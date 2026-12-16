@@ -29,6 +29,8 @@ import { KeyboardShortcut } from "../components/keyboard_shortcut.slint";
 import { GallerySection } from "gallery_section.slint";
 import { GallerySwatch } from "gallery_swatch.slint";
 import { GalleryDiffLine, GalleryDiffKind } from "gallery_diff_line.slint";
+import { DiffViewer } from "../diff/diff_viewer.slint";
+import { DiffViewRow, DiffViewFile } from "../diff/diff_types.slint";
 
 export component GalleryWindow inherits Window {
     property <[image]> icon-set: [Icons.arrow-down, Icons.arrow-up, Icons.changes, Icons.check, Icons.chevron-down, Icons.chevron-left, Icons.chevron-right, Icons.chevron-up, Icons.close, Icons.cloud, Icons.copy, Icons.download, Icons.error, Icons.external-link, Icons.eye, Icons.file-added, Icons.file-conflict, Icons.file-modified, Icons.file-removed, Icons.file-renamed, Icons.file-untracked, Icons.file, Icons.folder-open, Icons.folder, Icons.git-branch, Icons.git-commit, Icons.git-merge, Icons.history, Icons.info, Icons.keyboard, Icons.link, Icons.list-tree, Icons.list, Icons.lock, Icons.logo, Icons.menu, Icons.minus, Icons.more, Icons.pin, Icons.plus, Icons.refresh, Icons.search, Icons.settings, Icons.sidebar, Icons.sign-out, Icons.stash, Icons.success, Icons.tag, Icons.terminal, Icons.trash, Icons.user, Icons.warning, Icons.worktree];
@@ -46,6 +48,31 @@ export component GalleryWindow inherits Window {
     property <bool> confirm-open;
     property <bool> toast-open: true;
     property <float> progress: 0.42;
+    in-out property <int> page;
+    in-out property <int> diff-sample;
+    in-out property <bool> diff-hunk-actions: true;
+    in property <string> diff-status;
+    in property <[DiffViewRow]> diff-rows <=> diff-viewer.rows;
+    in property <[DiffViewFile]> diff-files <=> diff-viewer.files;
+    in property <int> diff-additions <=> diff-viewer.additions;
+    in property <int> diff-deletions <=> diff-viewer.deletions;
+    in property <int> diff-max-columns <=> diff-viewer.max-columns;
+    in property <int> diff-gutter-digits <=> diff-viewer.gutter-digits;
+    in property <int> diff-selected-lines <=> diff-viewer.selected-lines;
+    in property <bool> diff-loading <=> diff-viewer.loading;
+    in-out property <bool> diff-side-by-side <=> diff-viewer.side-by-side;
+    in-out property <bool> diff-wrap <=> diff-viewer.wrap;
+    in-out property <length> diff-scroll-x <=> diff-viewer.scroll-x;
+    in-out property <length> diff-scroll-y <=> diff-viewer.scroll-y;
+    callback diff-sample-selected(index: int);
+    callback diff-layout-toggled <=> diff-viewer.layout-toggled;
+    callback diff-file-toggled <=> diff-viewer.file-toggled;
+    callback diff-all-files-toggled <=> diff-viewer.all-files-toggled;
+    callback diff-gutter-pressed <=> diff-viewer.gutter-pressed;
+    callback diff-gutter-dragged <=> diff-viewer.gutter-dragged;
+    callback diff-selection-cleared <=> diff-viewer.selection-cleared;
+    callback diff-copy-selection <=> diff-viewer.copy-selection;
+    callback diff-rows-shown <=> diff-viewer.rows-shown;
 
     title: "GitRooter gallery (" + (Theme.dark ? "dark" : "light") + ")";
     preferred-width: Theme.window-width;
@@ -88,838 +115,924 @@ export component GalleryWindow inherits Window {
             }
         }
 
-        scroll := ScrollView {
-            content-width: self.visible-width;
-            content-height: content.preferred-height;
+        Rectangle {
+            background: Theme.surface-chrome;
 
-            content := HorizontalLayout {
-                width: scroll.visible-width;
-                padding: Theme.space-16;
-                spacing: Theme.space-16;
+            HorizontalLayout {
+                padding-left: Theme.space-16;
+                padding-right: Theme.space-16;
 
-                VerticalLayout {
+                Tabs {
+                    items: ["Components", "Diff viewer"];
+                    current-index <=> root.page;
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+
+            scroll := ScrollView {
+                visible: root.page == 0;
+                content-width: self.visible-width;
+                content-height: content.preferred-height;
+
+                content := HorizontalLayout {
+                    width: scroll.visible-width;
+                    padding: Theme.space-16;
                     spacing: Theme.space-16;
-                    alignment: start;
-                    horizontal-stretch: 1;
 
-                    GallerySection {
-                        title: "BUTTONS";
+                    VerticalLayout {
+                        spacing: Theme.space-16;
+                        alignment: start;
+                        horizontal-stretch: 1;
 
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-8;
+                        GallerySection {
+                            title: "BUTTONS";
 
-                            Button {
-                                text: "Push";
-                                trailing-text: "↑1";
-                                variant: ButtonVariant.primary;
-                                clicked => {
-                                    root.last-action = "Primary clicked";
-                                }
-                            }
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-8;
 
-                            Button {
-                                text: "Pull";
-                                trailing-text: "↓2";
-                                icon: Icons.arrow-down;
-                                tooltip: "Pull from origin";
-                                shortcut: "Ctrl+Shift+P";
-                            }
-
-                            Button {
-                                text: "Ghost";
-                                variant: ButtonVariant.ghost;
-                            }
-
-                            Button {
-                                text: "Delete";
-                                variant: ButtonVariant.danger;
-                                icon: Icons.trash;
-                            }
-
-                            Button {
-                                icon: Icons.settings;
-                                tooltip: "Settings";
-                            }
-                        }
-
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-8;
-
-                            Button {
-                                text: "Small";
-                                size: ControlSize.small;
-                            }
-
-                            Button {
-                                text: "Medium";
-                            }
-
-                            Button {
-                                text: "Large";
-                                size: ControlSize.large;
-                                variant: ButtonVariant.primary;
-                            }
-
-                            Button {
-                                text: "Fetching";
-                                loading: true;
-                            }
-
-                            Button {
-                                text: "Disabled";
-                                enabled: false;
-                            }
-                        }
-
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-4;
-
-                            IconButton {
-                                icon: Icons.refresh;
-                                tooltip: "Fetch";
-                            }
-
-                            IconButton {
-                                icon: Icons.folder;
-                                tooltip: "Open folder";
-                            }
-
-                            IconButton {
-                                icon: Icons.terminal;
-                                tooltip: "Open in terminal";
-                            }
-
-                            IconButton {
-                                icon: Icons.pin;
-                                tooltip: "Pinned";
-                                checked: true;
-                            }
-
-                            IconButton {
-                                icon: Icons.more;
-                                tooltip: "More";
-                                size: ControlSize.small;
-                            }
-
-                            IconButton {
-                                icon: Icons.sidebar;
-                                tooltip: "Toggle sidebar";
-                                size: ControlSize.large;
-                            }
-
-                            IconButton {
-                                icon: Icons.trash;
-                                tooltip: "Disabled";
-                                enabled: false;
-                            }
-
-                            IconButton {
-                                icon: Icons.refresh;
-                                tooltip: "Loading";
-                                loading: true;
-                            }
-                        }
-                    }
-
-                    GallerySection {
-                        title: "TEXT INPUT";
-
-                        SearchField {
-                            placeholder: "Search by name, path or group";
-                            shortcut: ["Ctrl", "F"];
-                            size: ControlSize.large;
-                        }
-
-                        HorizontalLayout {
-                            spacing: Theme.space-8;
-
-                            TextField {
-                                placeholder: "Branch name";
-                                text: "feat/design-system";
-                            }
-
-                            TextField {
-                                placeholder: "Remote URL";
-                                mono: true;
-                                icon: Icons.link;
-                            }
-                        }
-
-                        HorizontalLayout {
-                            spacing: Theme.space-8;
-
-                            TextField {
-                                text: "bad..name";
-                                invalid: true;
-                            }
-
-                            TextField {
-                                text: "Disabled";
-                                enabled: false;
-                            }
-                        }
-                    }
-
-                    GallerySection {
-                        title: "SELECTION";
-
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-16;
-
-                            Checkbox {
-                                text: "Amend";
-                            }
-
-                            Checkbox {
-                                text: "Sign off";
-                                checked: true;
-                            }
-
-                            Checkbox {
-                                text: "Partial";
-                                indeterminate: true;
-                            }
-
-                            Checkbox {
-                                text: "Disabled";
-                                enabled: false;
-                            }
-                        }
-
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-16;
-
-                            Toggle {
-                                text: "Show remote branches";
-                                checked: true;
-                            }
-
-                            Toggle {
-                                text: "Prune";
-                            }
-                        }
-
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-12;
-
-                            SegmentedControl {
-                                items: ["Uncommitted", "Diff against main"];
-                                current-index: 1;
-                            }
-
-                            Select {
-                                label: "Sort";
-                                items: ["Last activity", "Name", "Branch"];
-                                current-index: 0;
-                                selected(index, value) => {
-                                    root.last-action = "Selected " + value;
-                                }
-                            }
-                        }
-
-                        Tabs {
-                            items: ["History", "Changes", "Worktrees"];
-                            current-index: 2;
-                        }
-                    }
-
-                    GallerySection {
-                        title: "MENUS AND TOOLTIPS";
-
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-12;
-
-                            Rectangle {
-                                width: menu-button.preferred-width;
-                                height: menu-button.preferred-height;
-
-                                menu-button := Button {
-                                    text: "Open menu";
-                                    icon: Icons.chevron-down;
+                                Button {
+                                    text: "Push";
+                                    trailing-text: "↑1";
+                                    variant: ButtonVariant.primary;
                                     clicked => {
-                                        demo-menu.open(0px, self.height + Theme.space-4);
+                                        root.last-action = "Primary clicked";
                                     }
                                 }
 
-                                demo-menu := Menu {
-                                    entries: root.menu-entries;
-                                    activated(index, id) => {
-                                        root.last-action = "Menu: " + id;
-                                    }
+                                Button {
+                                    text: "Pull";
+                                    trailing-text: "↓2";
+                                    icon: Icons.arrow-down;
+                                    tooltip: "Pull from origin";
+                                    shortcut: "Ctrl+Shift+P";
+                                }
+
+                                Button {
+                                    text: "Ghost";
+                                    variant: ButtonVariant.ghost;
+                                }
+
+                                Button {
+                                    text: "Delete";
+                                    variant: ButtonVariant.danger;
+                                    icon: Icons.trash;
+                                }
+
+                                Button {
+                                    icon: Icons.settings;
+                                    tooltip: "Settings";
                                 }
                             }
 
-                            TooltipBubble {
-                                text: "Tooltip bubble";
-                                shortcut: "Ctrl+K";
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-8;
+
+                                Button {
+                                    text: "Small";
+                                    size: ControlSize.small;
+                                }
+
+                                Button {
+                                    text: "Medium";
+                                }
+
+                                Button {
+                                    text: "Large";
+                                    size: ControlSize.large;
+                                    variant: ButtonVariant.primary;
+                                }
+
+                                Button {
+                                    text: "Fetching";
+                                    loading: true;
+                                }
+
+                                Button {
+                                    text: "Disabled";
+                                    enabled: false;
+                                }
+                            }
+
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-4;
+
+                                IconButton {
+                                    icon: Icons.refresh;
+                                    tooltip: "Fetch";
+                                }
+
+                                IconButton {
+                                    icon: Icons.folder;
+                                    tooltip: "Open folder";
+                                }
+
+                                IconButton {
+                                    icon: Icons.terminal;
+                                    tooltip: "Open in terminal";
+                                }
+
+                                IconButton {
+                                    icon: Icons.pin;
+                                    tooltip: "Pinned";
+                                    checked: true;
+                                }
+
+                                IconButton {
+                                    icon: Icons.more;
+                                    tooltip: "More";
+                                    size: ControlSize.small;
+                                }
+
+                                IconButton {
+                                    icon: Icons.sidebar;
+                                    tooltip: "Toggle sidebar";
+                                    size: ControlSize.large;
+                                }
+
+                                IconButton {
+                                    icon: Icons.trash;
+                                    tooltip: "Disabled";
+                                    enabled: false;
+                                }
+
+                                IconButton {
+                                    icon: Icons.refresh;
+                                    tooltip: "Loading";
+                                    loading: true;
+                                }
                             }
                         }
 
-                        ContextMenu {
-                            entries: root.menu-entries;
-                            activated(index, id) => {
-                                root.last-action = "Context menu: " + id;
+                        GallerySection {
+                            title: "TEXT INPUT";
+
+                            SearchField {
+                                placeholder: "Search by name, path or group";
+                                shortcut: ["Ctrl", "F"];
+                                size: ControlSize.large;
                             }
 
-                            Rectangle {
-                                height: Theme.row-height-lg;
-                                border-radius: Theme.radius-md;
-                                border-width: Theme.border-width;
-                                border-color: Theme.border-strong;
-                                background: Theme.surface-sunken;
+                            HorizontalLayout {
+                                spacing: Theme.space-8;
 
-                                Text {
-                                    text: "Right-click here for a context menu";
-                                    color: Theme.text-muted;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
+                                TextField {
+                                    placeholder: "Branch name";
+                                    text: "feat/design-system";
+                                }
+
+                                TextField {
+                                    placeholder: "Remote URL";
+                                    mono: true;
+                                    icon: Icons.link;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: Theme.space-8;
+
+                                TextField {
+                                    text: "bad..name";
+                                    invalid: true;
+                                }
+
+                                TextField {
+                                    text: "Disabled";
+                                    enabled: false;
+                                }
+                            }
+                        }
+
+                        GallerySection {
+                            title: "SELECTION";
+
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-16;
+
+                                Checkbox {
+                                    text: "Amend";
+                                }
+
+                                Checkbox {
+                                    text: "Sign off";
+                                    checked: true;
+                                }
+
+                                Checkbox {
+                                    text: "Partial";
+                                    indeterminate: true;
+                                }
+
+                                Checkbox {
+                                    text: "Disabled";
+                                    enabled: false;
+                                }
+                            }
+
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-16;
+
+                                Toggle {
+                                    text: "Show remote branches";
+                                    checked: true;
+                                }
+
+                                Toggle {
+                                    text: "Prune";
+                                }
+                            }
+
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-12;
+
+                                SegmentedControl {
+                                    items: ["Uncommitted", "Diff against main"];
+                                    current-index: 1;
+                                }
+
+                                Select {
+                                    label: "Sort";
+                                    items: ["Last activity", "Name", "Branch"];
+                                    current-index: 0;
+                                    selected(index, value) => {
+                                        root.last-action = "Selected " + value;
+                                    }
+                                }
+                            }
+
+                            Tabs {
+                                items: ["History", "Changes", "Worktrees"];
+                                current-index: 2;
+                            }
+                        }
+
+                        GallerySection {
+                            title: "MENUS AND TOOLTIPS";
+
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-12;
+
+                                Rectangle {
+                                    width: menu-button.preferred-width;
+                                    height: menu-button.preferred-height;
+
+                                    menu-button := Button {
+                                        text: "Open menu";
+                                        icon: Icons.chevron-down;
+                                        clicked => {
+                                            demo-menu.open(0px, self.height + Theme.space-4);
+                                        }
+                                    }
+
+                                    demo-menu := Menu {
+                                        entries: root.menu-entries;
+                                        activated(index, id) => {
+                                            root.last-action = "Menu: " + id;
+                                        }
+                                    }
+                                }
+
+                                TooltipBubble {
+                                    text: "Tooltip bubble";
+                                    shortcut: "Ctrl+K";
+                                }
+                            }
+
+                            ContextMenu {
+                                entries: root.menu-entries;
+                                activated(index, id) => {
+                                    root.last-action = "Context menu: " + id;
+                                }
+
+                                Rectangle {
+                                    height: Theme.row-height-lg;
+                                    border-radius: Theme.radius-md;
+                                    border-width: Theme.border-width;
+                                    border-color: Theme.border-strong;
+                                    background: Theme.surface-sunken;
+
+                                    Text {
+                                        text: "Right-click here for a context menu";
+                                        color: Theme.text-muted;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        GallerySection {
+                            title: "LISTS";
+
+                            VerticalLayout {
+                                spacing: Theme.space-4;
+
+                                ListRow {
+                                    icon: Icons.worktree;
+                                    title: "gitrooter";
+                                    subtitle: "D:\\SoftwareDevelopment\\GitRooter";
+                                    mono-subtitle: true;
+                                    emphasized: true;
+                                    selected: root.selected-row == 0;
+                                    outlined: true;
+                                    clicked => {
+                                        root.selected-row = 0;
+                                    }
+
+                                    Pill {
+                                        text: "main";
+                                        lane: 0;
+                                    }
+
+                                    Text {
+                                        text: "2m";
+                                        color: Theme.text-muted;
+                                        font-size: Theme.font-size-xs;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                ListRow {
+                                    icon: Icons.worktree;
+                                    icon-color: Theme.success;
+                                    title: "agent-git-read";
+                                    subtitle: "D:\\SoftwareDevelopment\\GitRooter\\.claude\\worktrees\\agent-git-read";
+                                    mono-subtitle: true;
+                                    emphasized: true;
+                                    selected: root.selected-row == 1;
+                                    outlined: true;
+                                    clicked => {
+                                        root.selected-row = 1;
+                                    }
+
+                                    Badge {
+                                        text: "3 staged";
+                                        tone: Tone.success;
+                                    }
+
+                                    Badge {
+                                        text: "5 modified";
+                                        tone: Tone.warning;
+                                    }
+                                }
+
+                                ListRow {
+                                    icon: Icons.warning;
+                                    icon-color: Theme.danger;
+                                    title: "hotfix-login";
+                                    subtitle: "merging";
+                                    selected: root.selected-row == 2;
+                                    clicked => {
+                                        root.selected-row = 2;
+                                    }
+
+                                    Badge {
+                                        text: "1 conflict";
+                                        tone: Tone.danger;
+                                    }
+                                }
+
+                                ListRow {
+                                    icon: Icons.history;
+                                    title: "History";
+                                    selected: root.selected-row == 3;
+                                    clicked => {
+                                        root.selected-row = 3;
+                                    }
+
+                                    Badge {
+                                        text: "6";
+                                        tone: Tone.accent;
+                                    }
+                                }
+                            }
+                        }
+
+                        GallerySection {
+                            title: "SPLIT VIEW";
+
+                            split := SplitView {
+                                height: Theme.row-height-lg * 3;
+                                first-size: Theme.pane-min-size;
+                                min-first-size: Theme.space-32 * 2;
+                                min-second-size: Theme.space-32 * 2;
+
+                                Rectangle {
+                                    width: split.pane-size;
+                                    background: Theme.surface-sidebar;
+
+                                    Text {
+                                        text: "Sidebar";
+                                        color: Theme.text-muted;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    background: Theme.surface-raised;
+
+                                    Text {
+                                        text: "Drag the divider";
+                                        color: Theme.text-muted;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
                                 }
                             }
                         }
                     }
 
-                    GallerySection {
-                        title: "LISTS";
+                    VerticalLayout {
+                        spacing: Theme.space-16;
+                        alignment: start;
+                        horizontal-stretch: 1;
 
-                        VerticalLayout {
-                            spacing: Theme.space-4;
+                        GallerySection {
+                            title: "BADGES, PILLS, AVATARS, SHORTCUTS";
 
-                            ListRow {
-                                icon: Icons.worktree;
-                                title: "gitrooter";
-                                subtitle: "D:\\SoftwareDevelopment\\GitRooter";
-                                mono-subtitle: true;
-                                emphasized: true;
-                                selected: root.selected-row == 0;
-                                outlined: true;
-                                clicked => {
-                                    root.selected-row = 0;
-                                }
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-6;
 
-                                Pill {
-                                    text: "main";
-                                    lane: 0;
-                                }
-
-                                Text {
-                                    text: "2m";
-                                    color: Theme.text-muted;
-                                    font-size: Theme.font-size-xs;
-                                    vertical-alignment: center;
-                                }
-                            }
-
-                            ListRow {
-                                icon: Icons.worktree;
-                                icon-color: Theme.success;
-                                title: "agent-git-read";
-                                subtitle: "D:\\SoftwareDevelopment\\GitRooter\\.claude\\worktrees\\agent-git-read";
-                                mono-subtitle: true;
-                                emphasized: true;
-                                selected: root.selected-row == 1;
-                                outlined: true;
-                                clicked => {
-                                    root.selected-row = 1;
+                                Badge {
+                                    text: "neutral";
                                 }
 
                                 Badge {
-                                    text: "3 staged";
+                                    text: "accent";
+                                    tone: Tone.accent;
+                                }
+
+                                Badge {
+                                    text: "staged";
                                     tone: Tone.success;
                                 }
 
                                 Badge {
-                                    text: "5 modified";
+                                    text: "modified";
                                     tone: Tone.warning;
                                 }
-                            }
-
-                            ListRow {
-                                icon: Icons.warning;
-                                icon-color: Theme.danger;
-                                title: "hotfix-login";
-                                subtitle: "merging";
-                                selected: root.selected-row == 2;
-                                clicked => {
-                                    root.selected-row = 2;
-                                }
 
                                 Badge {
-                                    text: "1 conflict";
+                                    text: "conflict";
                                     tone: Tone.danger;
-                                }
-                            }
-
-                            ListRow {
-                                icon: Icons.history;
-                                title: "History";
-                                selected: root.selected-row == 3;
-                                clicked => {
-                                    root.selected-row = 3;
+                                    icon: Icons.warning;
                                 }
 
                                 Badge {
-                                    text: "6";
-                                    tone: Tone.accent;
+                                    text: "private";
+                                    tone: Tone.info;
+                                    icon: Icons.lock;
+                                }
+                            }
+
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-6;
+
+                                Pill {
+                                    text: "develop";
+                                }
+
+                                Pill {
+                                    text: "HEAD";
+                                    kind: PillKind.head;
+                                    current: true;
+                                }
+
+                                Pill {
+                                    text: "origin/main";
+                                    kind: PillKind.remote;
+                                    lane: 4;
+                                }
+
+                                Pill {
+                                    text: "v1.2.0";
+                                    kind: PillKind.tag;
+                                    lane: 2;
+                                }
+
+                                Pill {
+                                    text: "feat/02-git-read";
+                                    lane: 1;
+                                    current: true;
+                                }
+                            }
+
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-6;
+
+                                for lane in 8: Pill {
+                                    text: "lane " + lane;
+                                    lane: lane;
+                                    show-icon: false;
+                                }
+                            }
+
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-12;
+
+                                Avatar {
+                                    initials: "ES";
+                                    size: ControlSize.small;
+                                }
+
+                                Avatar {
+                                    initials: "ES";
+                                }
+
+                                Avatar {
+                                    initials: "GR";
+                                    size: ControlSize.large;
+                                }
+
+                                KeyboardShortcut {
+                                    keys: ["Ctrl", "Shift", "O"];
+                                }
+
+                                KeyboardShortcut {
+                                    keys: ["Ctrl", "Enter"];
                                 }
                             }
                         }
-                    }
 
-                    GallerySection {
-                        title: "SPLIT VIEW";
+                        GallerySection {
+                            title: "PROGRESS AND FEEDBACK";
 
-                        split := SplitView {
-                            height: Theme.row-height-lg * 3;
-                            first-size: Theme.pane-min-size;
-                            min-first-size: Theme.space-32 * 2;
-                            min-second-size: Theme.space-32 * 2;
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-12;
 
-                            Rectangle {
-                                width: split.pane-size;
-                                background: Theme.surface-sidebar;
+                                Spinner { }
 
-                                Text {
-                                    text: "Sidebar";
-                                    color: Theme.text-muted;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
+                                Spinner {
+                                    indicator-color: Theme.text-muted;
+                                }
+
+                                Button {
+                                    text: "Progress -";
+                                    size: ControlSize.small;
+                                    clicked => {
+                                        root.progress = Math.max(0, root.progress - 0.1);
+                                    }
+                                }
+
+                                Button {
+                                    text: "Progress +";
+                                    size: ControlSize.small;
+                                    clicked => {
+                                        root.progress = Math.min(1, root.progress + 0.1);
+                                    }
                                 }
                             }
 
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                background: Theme.surface-raised;
+                            ProgressBar {
+                                progress: root.progress;
+                                label: "Cloning";
+                            }
 
-                                Text {
-                                    text: "Drag the divider";
-                                    color: Theme.text-muted;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
+                            ProgressBar {
+                                indeterminate: true;
+                                label: "Fetching";
+                            }
+
+                            if root.toast-open: Toast {
+                                tone: Tone.danger;
+                                title: "Push failed";
+                                message: "The remote rejected the push because it contains work you do not have locally.";
+                                details: "! [rejected] main -> main (fetch first)\nerror: failed to push some refs";
+                                action-text: "Pull";
+                                dismissed => {
+                                    root.toast-open = false;
+                                }
+                            }
+
+                            Toast {
+                                tone: Tone.success;
+                                title: "Fetched origin";
+                                message: "3 new commits on develop.";
+                                dismissed => {
+                                    root.toast-open = true;
+                                }
+                            }
+
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-8;
+
+                                Button {
+                                    text: "Open dialog";
+                                    clicked => {
+                                        root.dialog-open = true;
+                                    }
+                                }
+
+                                Button {
+                                    text: "Confirm delete";
+                                    variant: ButtonVariant.danger;
+                                    clicked => {
+                                        root.confirm-open = true;
+                                    }
+                                }
+                            }
+                        }
+
+                        GallerySection {
+                            title: "TOOLBAR AND EMPTY STATE";
+
+                            Toolbar {
+                                Button {
+                                    text: "Fetch";
+                                    icon: Icons.refresh;
+                                }
+
+                                Button {
+                                    text: "Pull";
+                                    trailing-text: "↓2";
+                                }
+
+                                Button {
+                                    text: "Push";
+                                    trailing-text: "↑1";
+                                    variant: ButtonVariant.primary;
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                }
+
+                                IconButton {
+                                    icon: Icons.more;
+                                    tooltip: "More actions";
+                                }
+                            }
+
+                            EmptyState {
+                                icon: Icons.folder;
+                                title: "No repositories yet";
+                                message: "Add a local repository, clone one, or create a new one.";
+
+                                Button {
+                                    text: "Add local…";
+                                }
+
+                                Button {
+                                    text: "Clone…";
+                                    variant: ButtonVariant.primary;
+                                }
+                            }
+                        }
+
+                        GallerySection {
+                            title: "DIFF";
+
+                            VerticalLayout {
+                                GalleryDiffLine {
+                                    kind: GalleryDiffKind.hunk;
+                                    text: "@@ -41,9 +41,18 @@ impl Repository {";
+                                }
+
+                                GalleryDiffLine {
+                                    old-number: "41";
+                                    new-number: "41";
+                                    text: "    pub fn log(&self, query: &LogQuery) -> Result<LogPage> {";
+                                }
+
+                                GalleryDiffLine {
+                                    kind: GalleryDiffKind.removed;
+                                    old-number: "42";
+                                    text: "        let walk = repo.rev_walk(self.heads()?);";
+                                }
+
+                                GalleryDiffLine {
+                                    kind: GalleryDiffKind.added;
+                                    new-number: "42";
+                                    text: "        let starts = query.resolve_starts(&repo)?;";
+                                }
+
+                                GalleryDiffLine {
+                                    kind: GalleryDiffKind.added;
+                                    new-number: "43";
+                                    text: "        let mut lanes = LaneBuilder::new(query.skip);";
+                                }
+                            }
+                        }
+
+                        GallerySection {
+                            title: "COLOURS";
+
+                            GridLayout {
+                                spacing: Theme.space-8;
+
+                                Row {
+                                    GallerySwatch {
+                                        name: "background";
+                                        swatch: Theme.background;
+                                    }
+
+                                    GallerySwatch {
+                                        name: "surface";
+                                        swatch: Theme.surface;
+                                    }
+
+                                    GallerySwatch {
+                                        name: "surface-raised";
+                                        swatch: Theme.surface-raised;
+                                    }
+                                }
+
+                                Row {
+                                    GallerySwatch {
+                                        name: "surface-sunken";
+                                        swatch: Theme.surface-sunken;
+                                    }
+
+                                    GallerySwatch {
+                                        name: "border";
+                                        swatch: Theme.border;
+                                    }
+
+                                    GallerySwatch {
+                                        name: "border-strong";
+                                        swatch: Theme.border-strong;
+                                    }
+                                }
+
+                                Row {
+                                    GallerySwatch {
+                                        name: "text";
+                                        swatch: Theme.text;
+                                    }
+
+                                    GallerySwatch {
+                                        name: "text-muted";
+                                        swatch: Theme.text-muted;
+                                    }
+
+                                    GallerySwatch {
+                                        name: "text-faint";
+                                        swatch: Theme.text-faint;
+                                    }
+                                }
+
+                                Row {
+                                    GallerySwatch {
+                                        name: "accent";
+                                        swatch: Theme.accent;
+                                    }
+
+                                    GallerySwatch {
+                                        name: "accent-fill";
+                                        swatch: Theme.accent-fill;
+                                    }
+
+                                    GallerySwatch {
+                                        name: "focus-ring";
+                                        swatch: Theme.focus-ring;
+                                    }
+                                }
+
+                                Row {
+                                    GallerySwatch {
+                                        name: "success";
+                                        swatch: Theme.success;
+                                    }
+
+                                    GallerySwatch {
+                                        name: "warning";
+                                        swatch: Theme.warning;
+                                    }
+
+                                    GallerySwatch {
+                                        name: "danger";
+                                        swatch: Theme.danger;
+                                    }
+                                }
+
+                                Row {
+                                    GallerySwatch {
+                                        name: "info";
+                                        swatch: Theme.info;
+                                    }
+
+                                    GallerySwatch {
+                                        name: "selection";
+                                        swatch: Theme.selection;
+                                    }
+
+                                    GallerySwatch {
+                                        name: "pill-text";
+                                        swatch: Theme.pill-text;
+                                    }
+                                }
+                            }
+
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-4;
+
+                                for lane-color in Theme.graph-lanes: Rectangle {
+                                    width: Theme.icon-size-lg;
+                                    height: Theme.icon-size-lg;
+                                    border-radius: self.width / 2;
+                                    background: lane-color;
+                                }
+                            }
+                        }
+
+                        GallerySection {
+                            title: "ICONS";
+
+                            FlexboxLayout {
+                                cross-axis-alignment: CrossAxisAlignment.center;
+                                spacing: Theme.space-8;
+
+                                for icon in root.icon-set: Image {
+                                    source: icon;
+                                    colorize: Theme.text-secondary;
+                                    width: Theme.icon-size-md;
+                                    height: Theme.icon-size-md;
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            Rectangle {
+                visible: root.page == 1;
 
                 VerticalLayout {
-                    spacing: Theme.space-16;
-                    alignment: start;
-                    horizontal-stretch: 1;
+                    padding: Theme.space-16;
+                    spacing: Theme.space-12;
 
-                    GallerySection {
-                        title: "BADGES, PILLS, AVATARS, SHORTCUTS";
+                    HorizontalLayout {
+                        spacing: Theme.space-12;
 
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-6;
-
-                            Badge {
-                                text: "neutral";
-                            }
-
-                            Badge {
-                                text: "accent";
-                                tone: Tone.accent;
-                            }
-
-                            Badge {
-                                text: "staged";
-                                tone: Tone.success;
-                            }
-
-                            Badge {
-                                text: "modified";
-                                tone: Tone.warning;
-                            }
-
-                            Badge {
-                                text: "conflict";
-                                tone: Tone.danger;
-                                icon: Icons.warning;
-                            }
-
-                            Badge {
-                                text: "private";
-                                tone: Tone.info;
-                                icon: Icons.lock;
+                        SegmentedControl {
+                            items: ["Multi-file", "Single file", "20k lines", "Empty", "Loading"];
+                            current-index <=> root.diff-sample;
+                            selected(index) => {
+                                root.diff-sample-selected(index);
                             }
                         }
 
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-6;
-
-                            Pill {
-                                text: "develop";
-                            }
-
-                            Pill {
-                                text: "HEAD";
-                                kind: PillKind.head;
-                                current: true;
-                            }
-
-                            Pill {
-                                text: "origin/main";
-                                kind: PillKind.remote;
-                                lane: 4;
-                            }
-
-                            Pill {
-                                text: "v1.2.0";
-                                kind: PillKind.tag;
-                                lane: 2;
-                            }
-
-                            Pill {
-                                text: "feat/02-git-read";
-                                lane: 1;
-                                current: true;
-                            }
+                        Toggle {
+                            text: "Hunk actions";
+                            checked <=> root.diff-hunk-actions;
                         }
 
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-6;
-
-                            for lane in 8: Pill {
-                                text: "lane " + lane;
-                                lane: lane;
-                                show-icon: false;
-                            }
-                        }
-
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-12;
-
-                            Avatar {
-                                initials: "ES";
-                                size: ControlSize.small;
-                            }
-
-                            Avatar {
-                                initials: "ES";
-                            }
-
-                            Avatar {
-                                initials: "GR";
-                                size: ControlSize.large;
-                            }
-
-                            KeyboardShortcut {
-                                keys: ["Ctrl", "Shift", "O"];
-                            }
-
-                            KeyboardShortcut {
-                                keys: ["Ctrl", "Enter"];
-                            }
+                        Text {
+                            text: root.diff-status;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-size-sm;
+                            vertical-alignment: center;
+                            horizontal-alignment: right;
+                            horizontal-stretch: 1;
                         }
                     }
 
-                    GallerySection {
-                        title: "PROGRESS AND FEEDBACK";
+                    Rectangle {
+                        border-radius: Theme.radius-lg;
+                        border-width: Theme.border-width;
+                        border-color: Theme.border;
+                        clip: true;
 
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-12;
-
-                            Spinner { }
-
-                            Spinner {
-                                indicator-color: Theme.text-muted;
+                        diff-viewer := DiffViewer {
+                            x: Theme.border-width;
+                            y: Theme.border-width;
+                            width: parent.width - 2 * Theme.border-width;
+                            height: parent.height - 2 * Theme.border-width;
+                            show-hunk-actions: root.diff-hunk-actions;
+                            hunk-actions: [
+                                { id: "stage", text: "Stage hunk" },
+                                { id: "discard", text: "Discard hunk", danger: true },
+                            ];
+                            empty-message: "Pick a sample above to load a diff.";
+                            hunk-action(id, file, hunk) => {
+                                root.last-action = id + " hunk " + hunk + " of file " + file;
                             }
-
-                            Button {
-                                text: "Progress -";
-                                size: ControlSize.small;
-                                clicked => {
-                                    root.progress = Math.max(0, root.progress - 0.1);
-                                }
+                            open-file(file) => {
+                                root.last-action = "Open file " + file;
                             }
-
-                            Button {
-                                text: "Progress +";
-                                size: ControlSize.small;
-                                clicked => {
-                                    root.progress = Math.min(1, root.progress + 0.1);
-                                }
+                            context-lines-changed(lines) => {
+                                root.last-action = "Context lines: " + lines;
                             }
-                        }
-
-                        ProgressBar {
-                            progress: root.progress;
-                            label: "Cloning";
-                        }
-
-                        ProgressBar {
-                            indeterminate: true;
-                            label: "Fetching";
-                        }
-
-                        if root.toast-open: Toast {
-                            tone: Tone.danger;
-                            title: "Push failed";
-                            message: "The remote rejected the push because it contains work you do not have locally.";
-                            details: "! [rejected] main -> main (fetch first)\nerror: failed to push some refs";
-                            action-text: "Pull";
-                            dismissed => {
-                                root.toast-open = false;
-                            }
-                        }
-
-                        Toast {
-                            tone: Tone.success;
-                            title: "Fetched origin";
-                            message: "3 new commits on develop.";
-                            dismissed => {
-                                root.toast-open = true;
-                            }
-                        }
-
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-8;
-
-                            Button {
-                                text: "Open dialog";
-                                clicked => {
-                                    root.dialog-open = true;
-                                }
-                            }
-
-                            Button {
-                                text: "Confirm delete";
-                                variant: ButtonVariant.danger;
-                                clicked => {
-                                    root.confirm-open = true;
-                                }
-                            }
-                        }
-                    }
-
-                    GallerySection {
-                        title: "TOOLBAR AND EMPTY STATE";
-
-                        Toolbar {
-                            Button {
-                                text: "Fetch";
-                                icon: Icons.refresh;
-                            }
-
-                            Button {
-                                text: "Pull";
-                                trailing-text: "↓2";
-                            }
-
-                            Button {
-                                text: "Push";
-                                trailing-text: "↑1";
-                                variant: ButtonVariant.primary;
-                            }
-
-                            Rectangle {
-                                horizontal-stretch: 1;
-                            }
-
-                            IconButton {
-                                icon: Icons.more;
-                                tooltip: "More actions";
-                            }
-                        }
-
-                        EmptyState {
-                            icon: Icons.folder;
-                            title: "No repositories yet";
-                            message: "Add a local repository, clone one, or create a new one.";
-
-                            Button {
-                                text: "Add local…";
-                            }
-
-                            Button {
-                                text: "Clone…";
-                                variant: ButtonVariant.primary;
-                            }
-                        }
-                    }
-
-                    GallerySection {
-                        title: "DIFF";
-
-                        VerticalLayout {
-                            GalleryDiffLine {
-                                kind: GalleryDiffKind.hunk;
-                                text: "@@ -41,9 +41,18 @@ impl Repository {";
-                            }
-
-                            GalleryDiffLine {
-                                old-number: "41";
-                                new-number: "41";
-                                text: "    pub fn log(&self, query: &LogQuery) -> Result<LogPage> {";
-                            }
-
-                            GalleryDiffLine {
-                                kind: GalleryDiffKind.removed;
-                                old-number: "42";
-                                text: "        let walk = repo.rev_walk(self.heads()?);";
-                            }
-
-                            GalleryDiffLine {
-                                kind: GalleryDiffKind.added;
-                                new-number: "42";
-                                text: "        let starts = query.resolve_starts(&repo)?;";
-                            }
-
-                            GalleryDiffLine {
-                                kind: GalleryDiffKind.added;
-                                new-number: "43";
-                                text: "        let mut lanes = LaneBuilder::new(query.skip);";
-                            }
-                        }
-                    }
-
-                    GallerySection {
-                        title: "COLOURS";
-
-                        GridLayout {
-                            spacing: Theme.space-8;
-
-                            Row {
-                                GallerySwatch {
-                                    name: "background";
-                                    swatch: Theme.background;
-                                }
-
-                                GallerySwatch {
-                                    name: "surface";
-                                    swatch: Theme.surface;
-                                }
-
-                                GallerySwatch {
-                                    name: "surface-raised";
-                                    swatch: Theme.surface-raised;
-                                }
-                            }
-
-                            Row {
-                                GallerySwatch {
-                                    name: "surface-sunken";
-                                    swatch: Theme.surface-sunken;
-                                }
-
-                                GallerySwatch {
-                                    name: "border";
-                                    swatch: Theme.border;
-                                }
-
-                                GallerySwatch {
-                                    name: "border-strong";
-                                    swatch: Theme.border-strong;
-                                }
-                            }
-
-                            Row {
-                                GallerySwatch {
-                                    name: "text";
-                                    swatch: Theme.text;
-                                }
-
-                                GallerySwatch {
-                                    name: "text-muted";
-                                    swatch: Theme.text-muted;
-                                }
-
-                                GallerySwatch {
-                                    name: "text-faint";
-                                    swatch: Theme.text-faint;
-                                }
-                            }
-
-                            Row {
-                                GallerySwatch {
-                                    name: "accent";
-                                    swatch: Theme.accent;
-                                }
-
-                                GallerySwatch {
-                                    name: "accent-fill";
-                                    swatch: Theme.accent-fill;
-                                }
-
-                                GallerySwatch {
-                                    name: "focus-ring";
-                                    swatch: Theme.focus-ring;
-                                }
-                            }
-
-                            Row {
-                                GallerySwatch {
-                                    name: "success";
-                                    swatch: Theme.success;
-                                }
-
-                                GallerySwatch {
-                                    name: "warning";
-                                    swatch: Theme.warning;
-                                }
-
-                                GallerySwatch {
-                                    name: "danger";
-                                    swatch: Theme.danger;
-                                }
-                            }
-
-                            Row {
-                                GallerySwatch {
-                                    name: "info";
-                                    swatch: Theme.info;
-                                }
-
-                                GallerySwatch {
-                                    name: "selection";
-                                    swatch: Theme.selection;
-                                }
-
-                                GallerySwatch {
-                                    name: "pill-text";
-                                    swatch: Theme.pill-text;
-                                }
-                            }
-                        }
-
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-4;
-
-                            for lane-color in Theme.graph-lanes: Rectangle {
-                                width: Theme.icon-size-lg;
-                                height: Theme.icon-size-lg;
-                                border-radius: self.width / 2;
-                                background: lane-color;
-                            }
-                        }
-                    }
-
-                    GallerySection {
-                        title: "ICONS";
-
-                        FlexboxLayout {
-                            cross-axis-alignment: CrossAxisAlignment.center;
-                            spacing: Theme.space-8;
-
-                            for icon in root.icon-set: Image {
-                                source: icon;
-                                colorize: Theme.text-secondary;
-                                width: Theme.icon-size-md;
-                                height: Theme.icon-size-md;
+                            ignore-whitespace-changed(ignore) => {
+                                root.last-action = ignore ? "Ignoring whitespace" : "Showing whitespace";
                             }
                         }
                     }
