@@ -5,3 +5,4 @@ mod commit_details;
 mod info;
 mod log;
 mod refs;
+mod status;

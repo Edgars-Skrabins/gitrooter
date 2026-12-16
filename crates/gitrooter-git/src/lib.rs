@@ -11,6 +11,7 @@ mod remotes;
 mod repository;
 mod signature;
 mod stashes;
+mod status;
 mod tags;
 mod text;
 
@@ -27,4 +28,5 @@ pub use remotes::Remote;
 pub use repository::Repository;
 pub use signature::{Signature, Timestamp};
 pub use stashes::Stash;
+pub use status::{FileState, FileStatus, WorkingStatus};
 pub use tags::Tag;
