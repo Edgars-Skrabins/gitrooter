@@ -1,5 +1,7 @@
 mod branches;
+mod change_kind;
 mod cli;
+mod commit_details;
 mod commit_id;
 mod error;
 mod graph;
@@ -13,7 +15,9 @@ mod tags;
 mod text;
 
 pub use branches::Branch;
+pub use change_kind::ChangeKind;
 pub use cli::{GitCli, GitVersion};
+pub use commit_details::{ChangedFile, CommitDetails};
 pub use commit_id::CommitId;
 pub use error::{Error, Result};
 pub use graph::{EdgeKind, GraphEdge};
