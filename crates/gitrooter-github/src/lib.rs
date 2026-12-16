@@ -1,11 +1,13 @@
 mod account;
 mod auth;
+mod client;
 mod config;
 mod device_code;
 mod error;
 mod http;
 mod keyring_token_store;
 mod memory_token_store;
+mod pagination;
 mod remote_repository;
 mod repository_page;
 mod secret_token;
@@ -13,6 +15,7 @@ mod token_store;
 
 pub use account::Account;
 pub use auth::GitHubAuth;
+pub use client::GitHubClient;
 pub use config::{CLIENT_ID_PLACEHOLDER, GitHubConfig};
 pub use device_code::DeviceCode;
 pub use error::{Error, Result};
