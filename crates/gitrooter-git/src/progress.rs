@@ -1,8 +1,10 @@
 use std::io::Read;
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::Result;
+use crate::cancel::{isolate, kill_when_cancelled};
 use crate::text::lossy;
+use crate::{CancelFlag, Error, Result};
 
 const REMOTE_PREFIX: &str = "remote:";
 
@@ -31,13 +33,26 @@ impl Progress {
 
 pub(crate) fn run_streaming(
     mut command: Command,
+    cancel: Option<&CancelFlag>,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<Output> {
+    if cancel.is_some_and(CancelFlag::is_cancelled) {
+        return Err(Error::Cancelled);
+    }
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    if cancel.is_some() {
+        isolate(&mut command);
+    }
     let mut child = command.spawn()?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
+    let finished = AtomicBool::new(false);
     let (stdout, stderr) = std::thread::scope(|scope| {
+        if let Some(cancel) = cancel {
+            let child = &mut child;
+            let finished = &finished;
+            scope.spawn(move || kill_when_cancelled(child, cancel, finished));
+        }
         let reader = scope.spawn(move || {
             let mut buffer = Vec::new();
             if let Some(mut stdout) = stdout {
@@ -52,9 +67,13 @@ pub(crate) fn run_streaming(
         let stdout = reader
             .join()
             .unwrap_or_else(|_| Err(std::io::Error::other("stdout reader panicked")));
+        finished.store(true, Ordering::SeqCst);
         (stdout, stderr)
     });
     let status = child.wait()?;
+    if cancel.is_some_and(CancelFlag::is_cancelled) {
+        return Err(Error::Cancelled);
+    }
     Ok(Output {
         status,
         stdout: stdout?,

@@ -4,7 +4,7 @@ use std::process::Output;
 
 use crate::askpass::configure_credential;
 use crate::progress::run_streaming;
-use crate::{GitCli, HttpsCredential, Progress, Repository, Result};
+use crate::{CancelFlag, GitCli, HttpsCredential, Progress, Repository, Result};
 
 impl Repository {
     pub(crate) fn transfer<S: AsRef<OsStr>>(
@@ -15,7 +15,7 @@ impl Repository {
     ) -> Result<()> {
         let dir = self.command_dir();
         let args: Vec<OsString> = args.iter().map(|arg| arg.as_ref().to_os_string()).collect();
-        let output = run_transfer(self.cli(), &dir, &args, credential, progress)?;
+        let output = run_transfer(self.cli(), &dir, &args, credential, None, progress)?;
         if output.status.success() {
             Ok(())
         } else {
@@ -29,11 +29,12 @@ pub(crate) fn run_transfer(
     dir: &Path,
     args: &[OsString],
     credential: Option<&HttpsCredential>,
+    cancel: Option<&CancelFlag>,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<Output> {
     let mut command = cli.command(dir);
     command.env("GIT_EDITOR", "true");
     configure_credential(&mut command, cli, credential)?;
     command.args(args);
-    run_streaming(command, progress)
+    run_streaming(command, cancel, progress)
 }

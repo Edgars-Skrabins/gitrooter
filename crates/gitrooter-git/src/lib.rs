@@ -1,6 +1,7 @@
 mod askpass;
 mod branch_ops;
 mod branches;
+mod cancel;
 mod change_kind;
 mod cli;
 mod clone;
@@ -36,6 +37,7 @@ mod write;
 
 pub use askpass::{ASKPASS_ARGUMENT, HttpsCredential, is_askpass_invocation, run_askpass};
 pub use branches::Branch;
+pub use cancel::CancelFlag;
 pub use change_kind::ChangeKind;
 pub use cli::{GitCli, GitVersion};
 pub use commit_details::{ChangedFile, CommitDetails};

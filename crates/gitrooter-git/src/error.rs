@@ -32,6 +32,8 @@ pub enum Error {
     NothingToCommit,
     #[error("no merge, rebase, cherry-pick or revert is in progress")]
     NoOperationInProgress,
+    #[error("the operation was cancelled")]
+    Cancelled,
     #[error("credentials were given but no askpass program is configured")]
     AskpassNotConfigured,
     #[error("unexpected git output: {message}")]

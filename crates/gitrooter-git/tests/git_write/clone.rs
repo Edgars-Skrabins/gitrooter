@@ -1,6 +1,30 @@
-use gitrooter_git::{Error, Head, Progress, Repository};
+use std::io::Read;
+use std::net::TcpListener;
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+
+use gitrooter_git::{CancelFlag, Error, Head, Progress, Repository};
 
 use crate::support::{TestRepo, file_url, no_progress, with_origin};
+
+fn serve_silently() -> (String, Receiver<()>, Receiver<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!(
+        "http://127.0.0.1:{}/repo.git",
+        listener.local_addr().unwrap().port()
+    );
+    let (connected_sender, connected) = mpsc::channel();
+    let (closed_sender, closed) = mpsc::channel();
+    std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            connected_sender.send(()).ok();
+            let mut buffer = [0u8; 1024];
+            while matches!(stream.read(&mut buffer), Ok(read) if read > 0) {}
+            closed_sender.send(()).ok();
+        }
+    });
+    (url, connected, closed)
+}
 
 #[test]
 fn clones_a_file_url_with_progress() {
@@ -40,6 +64,62 @@ fn fails_to_clone_a_missing_repository() {
     .err()
     .unwrap();
     assert!(matches!(error, Error::GitFailed { .. }), "{error:?}");
+}
+
+#[test]
+fn cancellable_clone_completes_when_not_cancelled() {
+    let (repo, origin) = with_origin();
+    let dest = repo.sibling("copy");
+    let clone = Repository::clone_cancellable(
+        repo.cli(),
+        &origin.url(),
+        &dest,
+        None,
+        &CancelFlag::new(),
+        no_progress,
+    )
+    .unwrap();
+    assert_eq!(clone.info().unwrap().head, Head::Branch("main".to_owned()));
+}
+
+#[test]
+fn cancelling_kills_a_hanging_clone() {
+    let repo = TestRepo::new();
+    let (url, connected, closed) = serve_silently();
+    let cancel = CancelFlag::new();
+    let trigger = cancel.clone();
+    std::thread::spawn(move || {
+        connected.recv_timeout(Duration::from_secs(30)).ok();
+        trigger.cancel();
+    });
+    let started = Instant::now();
+    let error = Repository::clone_cancellable(
+        repo.cli().with_env("no_proxy", "*"),
+        &url,
+        &repo.sibling("copy"),
+        None,
+        &cancel,
+        no_progress,
+    )
+    .err()
+    .unwrap();
+    assert!(matches!(error, Error::Cancelled), "{error:?}");
+    assert!(started.elapsed() < Duration::from_secs(30));
+    assert!(closed.recv_timeout(Duration::from_secs(10)).is_ok());
+}
+
+#[test]
+fn cancelled_flag_prevents_the_clone() {
+    let (repo, origin) = with_origin();
+    let dest = repo.sibling("copy");
+    let cancel = CancelFlag::new();
+    cancel.cancel();
+    let error =
+        Repository::clone_cancellable(repo.cli(), &origin.url(), &dest, None, &cancel, no_progress)
+            .err()
+            .unwrap();
+    assert!(matches!(error, Error::Cancelled), "{error:?}");
+    assert!(!dest.exists());
 }
 
 #[test]
