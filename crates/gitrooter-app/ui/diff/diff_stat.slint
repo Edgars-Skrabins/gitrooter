@@ -1,0 +1,27 @@
+import { Theme } from "../theme.slint";
+
+export component DiffStat inherits HorizontalLayout {
+    in property <int> additions;
+    in property <int> deletions;
+
+    spacing: Theme.space-6;
+    horizontal-stretch: 0;
+
+    Text {
+        text: "+" + root.additions;
+        color: Theme.diff-added-text;
+        font-family: Theme.font-mono;
+        font-size: Theme.font-size-xs;
+        vertical-alignment: center;
+        accessible-label: root.additions + " additions";
+    }
+
+    Text {
+        text: "−" + root.deletions;
+        color: Theme.diff-removed-text;
+        font-family: Theme.font-mono;
+        font-size: Theme.font-size-xs;
+        vertical-alignment: center;
+        accessible-label: root.deletions + " deletions";
+    }
+}

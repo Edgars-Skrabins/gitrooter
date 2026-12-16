@@ -1,0 +1,191 @@
+import { Theme } from "../theme.slint";
+import { DiffViewCell, DiffViewLineKind, DiffViewToken } from "diff_types.slint";
+
+export component DiffCell inherits Rectangle {
+    in property <DiffViewCell> cell;
+    in property <bool> show-old-number: true;
+    in property <bool> show-new-number: true;
+    in property <length> number-width;
+    in property <length> text-offset;
+    in property <bool> wrap;
+    in property <bool> selectable: true;
+    in property <length> row-height: Theme.diff-row-height;
+    callback gutter-pressed(extend: bool);
+    callback gutter-dragged(offset: int);
+
+    property <int> drag-offset;
+    property <bool> has-line: root.cell.kind != DiffViewLineKind.none;
+    property <bool> is-note: root.cell.kind == DiffViewLineKind.no-newline;
+    property <color> kind-background: root.cell.kind == DiffViewLineKind.added ? Theme.diff-added-bg : root.cell.kind == DiffViewLineKind.removed ? Theme.diff-removed-bg : root.cell.kind == DiffViewLineKind.none ? Theme.surface-sunken : transparent;
+    property <color> marker-color: root.cell.kind == DiffViewLineKind.added ? Theme.diff-added-text : Theme.diff-removed-text;
+
+    pure function token-color(token: DiffViewToken) -> color {
+        if token == DiffViewToken.keyword {
+            return Theme.syntax-keyword;
+        }
+        if token == DiffViewToken.string {
+            return Theme.syntax-string;
+        }
+        if token == DiffViewToken.comment {
+            return Theme.syntax-comment;
+        }
+        if token == DiffViewToken.number {
+            return Theme.syntax-number;
+        }
+        if token == DiffViewToken.constant {
+            return Theme.syntax-constant;
+        }
+        if token == DiffViewToken.type {
+            return Theme.syntax-type;
+        }
+        if token == DiffViewToken.function {
+            return Theme.syntax-function;
+        }
+        if token == DiffViewToken.variable {
+            return Theme.syntax-variable;
+        }
+        if token == DiffViewToken.operator {
+            return Theme.syntax-operator;
+        }
+        if token == DiffViewToken.punctuation {
+            return Theme.syntax-punctuation;
+        }
+        if token == DiffViewToken.tag {
+            return Theme.syntax-tag;
+        }
+        if token == DiffViewToken.attribute {
+            return Theme.syntax-attribute;
+        }
+        Theme.syntax-plain
+    }
+
+    background: root.kind-background;
+    min-height: root.row-height;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.cell.text;
+
+    HorizontalLayout {
+        gutter := Rectangle {
+            width: (root.show-old-number ? root.number-width : 0px) + (root.show-new-number ? root.number-width : 0px) + Theme.space-16;
+            background: root.cell.selected ? Theme.selection : root.kind-background;
+
+            if root.cell.selected: Rectangle {
+                x: 0px;
+                width: Theme.focus-ring-width;
+                background: Theme.accent;
+            }
+
+            VerticalLayout {
+                alignment: start;
+
+                HorizontalLayout {
+                    height: root.row-height;
+
+                    if root.show-old-number: Text {
+                        width: root.number-width;
+                        text: root.cell.old-number;
+                        color: Theme.diff-gutter-text;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-size-xs;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+
+                    if root.show-new-number: Text {
+                        width: root.number-width;
+                        text: root.cell.new-number;
+                        color: Theme.diff-gutter-text;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-size-xs;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+
+                    Text {
+                        width: Theme.space-16;
+                        text: root.cell.kind == DiffViewLineKind.added ? "+" : root.cell.kind == DiffViewLineKind.removed ? "-" : "";
+                        color: root.marker-color;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-size-sm;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                }
+            }
+
+            TouchArea {
+                enabled: root.selectable && root.has-line && !root.is-note;
+                mouse-cursor: self.enabled ? MouseCursor.pointer : MouseCursor.default;
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                        root.drag-offset = 0;
+                        root.gutter-pressed(event.modifiers.shift);
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        if floor(self.mouse-y / root.row-height) != root.drag-offset {
+                            root.drag-offset = floor(self.mouse-y / root.row-height);
+                            root.gutter-dragged(root.drag-offset);
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.wrap: Text {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            min-height: root.row-height;
+            text: root.cell.text;
+            color: root.is-note ? Theme.text-faint : Theme.syntax-plain;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-size-sm;
+            font-italic: root.is-note;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+
+        if !root.wrap: Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+
+            if root.cell.segments.length == 0: Text {
+                x: root.text-offset + Theme.space-4;
+                height: root.row-height;
+                text: root.cell.text;
+                color: root.is-note ? Theme.text-faint : Theme.syntax-plain;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-size-sm;
+                font-italic: root.is-note;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            if root.cell.segments.length > 0: HorizontalLayout {
+                x: root.text-offset + Theme.space-4;
+                width: self.preferred-width;
+                height: root.row-height;
+
+                for segment in root.cell.segments: Rectangle {
+                    width: segment-text.preferred-width;
+                    background: segment.changed ? (root.cell.kind == DiffViewLineKind.added ? Theme.diff-added-strong-bg : Theme.diff-removed-strong-bg) : transparent;
+                    border-radius: segment.changed ? Theme.radius-sm / 2 : 0px;
+
+                    segment-text := Text {
+                        text: segment.text;
+                        color: root.token-color(segment.token);
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-size-sm;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                }
+            }
+        }
+    }
+}

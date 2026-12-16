@@ -1,0 +1,13 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { DiffViewFileStatus } from "diff_types.slint";
+
+export component DiffStatusIcon inherits Image {
+    in property <DiffViewFileStatus> status;
+
+    source: root.status == DiffViewFileStatus.added ? Icons.file-added : root.status == DiffViewFileStatus.deleted ? Icons.file-removed : root.status == DiffViewFileStatus.renamed || root.status == DiffViewFileStatus.copied ? Icons.file-renamed : root.status == DiffViewFileStatus.unmerged ? Icons.file-conflict : Icons.file-modified;
+    colorize: root.status == DiffViewFileStatus.added ? Theme.success : root.status == DiffViewFileStatus.deleted || root.status == DiffViewFileStatus.unmerged ? Theme.danger : root.status == DiffViewFileStatus.renamed || root.status == DiffViewFileStatus.copied ? Theme.info : Theme.warning;
+    width: Theme.icon-size-sm;
+    height: Theme.icon-size-sm;
+    accessible-role: none;
+}
