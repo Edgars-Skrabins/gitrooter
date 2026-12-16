@@ -1,8 +1,7 @@
-mod gallery;
-
 use std::process::ExitCode;
 
-slint::include_modules!();
+use gitrooter_app::{AppWindow, gallery};
+use slint::ComponentHandle;
 
 fn main() -> anyhow::Result<ExitCode> {
     if gitrooter_git::is_askpass_invocation() {
