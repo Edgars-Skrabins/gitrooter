@@ -7,7 +7,7 @@ use gitrooter_git::{CancelFlag, GitCli, HttpsCredential, Progress, Repository};
 use gitrooter_github::SecretToken;
 use gitrooter_store::{RepositoryEntry, RepositoryRegistry};
 
-use crate::{CloneError, CloneSource, unique_destination};
+use crate::{CloneError, CloneSource, create_destination};
 
 const GITHUB_HOST: &str = "github.com";
 const HTTPS_SCHEME: &str = "https://";
@@ -60,7 +60,7 @@ impl CloneService {
             .source
             .folder_name()
             .ok_or_else(|| CloneError::InvalidUrl(url.clone()))?;
-        let destination = unique_destination(&request.destination_root, &name);
+        let destination = create_destination(&request.destination_root, &name)?;
         let credential = credential_for(&url, request.token.as_ref());
         let cloned = Repository::clone_cancellable(
             self.cli.clone(),
