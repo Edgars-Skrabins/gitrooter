@@ -1,0 +1,297 @@
+use std::ffi::{OsStr, OsString};
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Output, Stdio};
+
+use crate::text::lossy;
+use crate::{Error, Repository, Result};
+
+const NOT_A_REPOSITORY: &[&str] = &["not a git repository"];
+const AUTHENTICATION_FAILED: &[&str] = &[
+    "Authentication failed",
+    "could not read Username",
+    "could not read Password",
+    "terminal prompts disabled",
+    "Invalid username or password",
+    "HTTP Basic: Access denied",
+    "returned error: 401",
+    "returned error: 403",
+    "Permission denied (publickey",
+];
+const UNCOMMITTED_CHANGES: &[&str] = &[
+    "would be overwritten by",
+    "Please commit your changes or stash them",
+    "Please commit or stash them",
+    "You have unstaged changes",
+    "Your index contains uncommitted changes",
+    "contains uncommitted changes",
+];
+const NOTHING_TO_COMMIT: &[&str] = &[
+    "nothing to commit",
+    "nothing added to commit",
+    "no changes added to commit",
+    "No local changes to save",
+];
+const REJECTED_MARKERS: &[&str] = &["[rejected]", "[remote rejected]"];
+const PUSH_FAILED: &str = "failed to push some refs";
+
+pub(crate) struct Failure {
+    pub(crate) dir: PathBuf,
+    pub(crate) args: Vec<String>,
+    pub(crate) code: Option<i32>,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
+}
+
+impl Failure {
+    pub(crate) fn new(dir: PathBuf, args: &[OsString], output: &Output) -> Failure {
+        Failure {
+            dir,
+            args: args
+                .iter()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect(),
+            code: output.status.code(),
+            stdout: lossy(&output.stdout).trim().to_owned(),
+            stderr: lossy(&output.stderr).trim().to_owned(),
+        }
+    }
+
+    pub(crate) fn into_error(self, conflicts: impl FnOnce() -> Vec<String>) -> Error {
+        let text = format!("{}\n{}", self.stderr, self.stdout);
+        if contains_any(&text, NOT_A_REPOSITORY) {
+            return Error::NotARepository { path: self.dir };
+        }
+        if contains_any(&text, AUTHENTICATION_FAILED) {
+            return Error::AuthenticationFailed;
+        }
+        if let Some(reason) = rejection(&self.stderr) {
+            return Error::Rejected { reason };
+        }
+        let paths = conflicts();
+        if !paths.is_empty() {
+            return Error::Conflict { paths };
+        }
+        if contains_any(&text, UNCOMMITTED_CHANGES) {
+            return Error::UncommittedChanges;
+        }
+        if contains_any(&text, NOTHING_TO_COMMIT) {
+            return Error::NothingToCommit;
+        }
+        Error::GitFailed {
+            args: self.args,
+            code: self.code,
+            stderr: self.stderr,
+        }
+    }
+}
+
+impl Repository {
+    pub(crate) fn command_dir(&self) -> PathBuf {
+        let repo = self.gix();
+        repo.workdir()
+            .unwrap_or_else(|| repo.git_dir())
+            .to_path_buf()
+    }
+
+    pub(crate) fn write_git<I, S>(&self, args: I) -> Result<Vec<u8>>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        self.write_git_with_input(args, None)
+    }
+
+    pub(crate) fn write_git_with_input<I, S>(
+        &self,
+        args: I,
+        input: Option<&[u8]>,
+    ) -> Result<Vec<u8>>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let dir = self.command_dir();
+        let args: Vec<OsString> = args
+            .into_iter()
+            .map(|arg| arg.as_ref().to_os_string())
+            .collect();
+        let mut command = self.cli().command(&dir);
+        command.env("GIT_EDITOR", "true").args(&args);
+        let output = run_with_input(command, input)?;
+        if output.status.success() {
+            Ok(output.stdout)
+        } else {
+            Err(self.failure(dir, &args, &output))
+        }
+    }
+
+    pub(crate) fn failure(&self, dir: PathBuf, args: &[OsString], output: &Output) -> Error {
+        Failure::new(dir, args, output).into_error(|| self.unmerged_paths().unwrap_or_default())
+    }
+
+    pub(crate) fn unmerged_paths(&self) -> Result<Vec<String>> {
+        let work_dir = self.work_dir()?;
+        let output = self
+            .cli()
+            .run(&work_dir, ["diff", "--name-only", "--diff-filter=U", "-z"])?;
+        Ok(split_nul(&output))
+    }
+}
+
+pub(crate) fn path_args<S: AsRef<str>>(prefix: &[&str], paths: &[S]) -> Vec<String> {
+    prefix
+        .iter()
+        .map(|arg| (*arg).to_owned())
+        .chain(["--".to_owned()])
+        .chain(paths.iter().map(|path| path.as_ref().to_owned()))
+        .collect()
+}
+
+pub(crate) fn split_nul(output: &[u8]) -> Vec<String> {
+    output
+        .split(|byte| *byte == 0)
+        .filter(|item| !item.is_empty())
+        .map(lossy)
+        .collect()
+}
+
+fn run_with_input(mut command: Command, input: Option<&[u8]>) -> Result<Output> {
+    let Some(input) = input else {
+        return Ok(command.output()?);
+    };
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn()?;
+    let stdin = child.stdin.take();
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            if let Some(mut stdin) = stdin {
+                stdin.write_all(input).ok();
+            }
+        });
+        Ok(child.wait_with_output()?)
+    })
+}
+
+fn contains_any(text: &str, needles: &[&str]) -> bool {
+    needles.iter().any(|needle| text.contains(needle))
+}
+
+fn rejection(stderr: &str) -> Option<String> {
+    let line = stderr
+        .lines()
+        .find(|line| REJECTED_MARKERS.iter().any(|marker| line.contains(marker)));
+    if let Some(line) = line {
+        let line = line.trim();
+        let reason = line
+            .rfind('(')
+            .filter(|_| line.ends_with(')'))
+            .map(|start| line[start + 1..line.len() - 1].to_owned());
+        return Some(reason.unwrap_or_else(|| line.to_owned()));
+    }
+    stderr
+        .lines()
+        .find(|line| line.contains(PUSH_FAILED))
+        .map(|line| line.trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn failure(stdout: &str, stderr: &str) -> Failure {
+        Failure {
+            dir: PathBuf::from("repo"),
+            args: vec!["push".to_owned()],
+            code: Some(1),
+            stdout: stdout.to_owned(),
+            stderr: stderr.to_owned(),
+        }
+    }
+
+    fn classify(stdout: &str, stderr: &str) -> Error {
+        failure(stdout, stderr).into_error(Vec::new)
+    }
+
+    #[test]
+    fn classifies_rejected_pushes() {
+        let error = classify(
+            "",
+            "To ../origin\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs to '../origin'",
+        );
+        assert!(matches!(error, Error::Rejected { reason } if reason == "fetch first"));
+        let error = classify(
+            "",
+            " ! [remote rejected] main -> main (pre-receive hook declined)",
+        );
+        assert!(
+            matches!(error, Error::Rejected { reason } if reason == "pre-receive hook declined")
+        );
+    }
+
+    #[test]
+    fn classifies_authentication_failures() {
+        for stderr in [
+            "fatal: Authentication failed for 'https://github.com/a/b.git/'",
+            "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+        ] {
+            assert!(matches!(classify("", stderr), Error::AuthenticationFailed));
+        }
+    }
+
+    #[test]
+    fn classifies_uncommitted_changes() {
+        let error = classify(
+            "",
+            "error: Your local changes to the following files would be overwritten by checkout:\n\ta.txt\nPlease commit your changes or stash them before you switch branches.",
+        );
+        assert!(matches!(error, Error::UncommittedChanges));
+        let error = classify("", "error: cannot rebase: You have unstaged changes.");
+        assert!(matches!(error, Error::UncommittedChanges));
+    }
+
+    #[test]
+    fn classifies_nothing_to_commit() {
+        let error = classify("On branch main\nnothing to commit, working tree clean", "");
+        assert!(matches!(error, Error::NothingToCommit));
+    }
+
+    #[test]
+    fn prefers_conflicts_reported_by_the_index() {
+        let error = failure("CONFLICT (content): Merge conflict in a.txt", "")
+            .into_error(|| vec!["a.txt".to_owned()]);
+        assert!(matches!(error, Error::Conflict { paths } if paths == ["a.txt"]));
+    }
+
+    #[test]
+    fn classifies_missing_repositories() {
+        let error = classify(
+            "",
+            "fatal: not a git repository (or any of the parent directories): .git",
+        );
+        assert!(matches!(error, Error::NotARepository { .. }));
+    }
+
+    #[test]
+    fn falls_back_to_git_failed() {
+        match classify("", "fatal: bad revision") {
+            Error::GitFailed { args, code, stderr } => {
+                assert_eq!(args, ["push"]);
+                assert_eq!(code, Some(1));
+                assert_eq!(stderr, "fatal: bad revision");
+            }
+            other => panic!("unexpected error {other:?}"),
+        }
+    }
+
+    #[test]
+    fn builds_path_arguments() {
+        assert_eq!(
+            path_args(&["add", "-A"], &["a.txt", "-b"]),
+            ["add", "-A", "--", "a.txt", "-b"]
+        );
+    }
+}

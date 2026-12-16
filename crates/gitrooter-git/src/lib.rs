@@ -15,6 +15,7 @@ mod stashes;
 mod status;
 mod tags;
 mod text;
+mod write;
 
 pub use branches::Branch;
 pub use change_kind::ChangeKind;
