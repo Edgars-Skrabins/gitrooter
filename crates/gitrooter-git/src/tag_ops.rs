@@ -4,7 +4,15 @@ impl Repository {
     pub fn create_tag(&self, name: &str, commit: &CommitId, message: Option<&str>) -> Result<()> {
         match message {
             Some(message) => self.write_git_with_input(
-                ["tag", "-a", "-F", "-", name, commit.as_str()],
+                [
+                    "tag",
+                    "-a",
+                    "--cleanup=whitespace",
+                    "-F",
+                    "-",
+                    name,
+                    commit.as_str(),
+                ],
                 Some(message.as_bytes()),
             )?,
             None => self.write_git(["tag", name, commit.as_str()])?,

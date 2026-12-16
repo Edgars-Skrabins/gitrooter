@@ -3,7 +3,7 @@ use crate::{CommitId, Repository, Result};
 
 impl Repository {
     pub fn commit(&self, message: &str, amend: bool, sign_off: bool) -> Result<CommitId> {
-        let mut args = vec!["commit", "-q", "--cleanup=strip", "-F", "-"];
+        let mut args = vec!["commit", "-q", "--cleanup=whitespace", "-F", "-"];
         if amend {
             args.push("--amend");
         }

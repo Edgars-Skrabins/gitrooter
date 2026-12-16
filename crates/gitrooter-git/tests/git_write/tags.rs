@@ -34,3 +34,16 @@ fn pushes_and_deletes_remote_tags() {
     assert!(origin.refs("refs/tags").is_empty());
     assert_eq!(repo.refs("refs/tags"), ["refs/tags/v1"]);
 }
+
+#[test]
+fn keeps_tag_message_lines_starting_with_a_hash() {
+    let repo = TestRepo::new();
+    let first = repo.commit_file("a.txt", "a\n", "first");
+    repo.open()
+        .create_tag("v1", &repo.id(&first), Some("#42 release\n\n#43 notes\n"))
+        .unwrap();
+    assert_eq!(
+        repo.git(&["tag", "-l", "--format=%(contents)", "v1"]),
+        "#42 release\n\n#43 notes"
+    );
+}
