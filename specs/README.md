@@ -52,8 +52,8 @@ Specs run three at a time in parallel, each on its own branch cut from `main`. W
 | 0 | 00 (scaffold, done before any wave) |
 | 1 | 02, 06, 08 |
 | 2 | 03, 04, 05 |
-| 3 | 01, 07, 13 |
-| 4 | 09, 10, 16-core (see 16) |
+| 3 | 01, 07, 13 (data model only) |
+| 4 | 09, 10, 13 (Slint component) |
 | 5 | 11, 12, 14 |
 | 6 | 15, 16, 17 |
 
