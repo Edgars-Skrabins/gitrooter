@@ -1,0 +1,52 @@
+use std::ffi::OsString;
+use std::path::Path;
+
+use crate::network::run_transfer;
+use crate::write::Failure;
+use crate::{GitCli, HttpsCredential, Progress, Repository, Result};
+
+impl Repository {
+    pub fn clone(
+        url: &str,
+        dest: &Path,
+        credential: Option<&HttpsCredential>,
+        progress: impl FnMut(Progress),
+    ) -> Result<Repository> {
+        Repository::clone_with_cli(GitCli::locate()?, url, dest, credential, progress)
+    }
+
+    pub fn clone_with_cli(
+        cli: GitCli,
+        url: &str,
+        dest: &Path,
+        credential: Option<&HttpsCredential>,
+        mut progress: impl FnMut(Progress),
+    ) -> Result<Repository> {
+        let dest = std::path::absolute(dest)?;
+        let parent = dest.parent().unwrap_or(&dest).to_path_buf();
+        std::fs::create_dir_all(&parent)?;
+        let args: Vec<OsString> = vec![
+            "clone".into(),
+            "--progress".into(),
+            "--".into(),
+            url.into(),
+            dest.clone().into_os_string(),
+        ];
+        let output = run_transfer(&cli, &parent, &args, credential, &mut progress)?;
+        if !output.status.success() {
+            return Err(Failure::new(parent, &args, &output).into_error(Vec::new));
+        }
+        Repository::open_with_cli(&dest, cli)
+    }
+
+    pub fn init(path: &Path) -> Result<Repository> {
+        Repository::init_with_cli(path, GitCli::locate()?)
+    }
+
+    pub fn init_with_cli(path: &Path, cli: GitCli) -> Result<Repository> {
+        let path = std::path::absolute(path)?;
+        std::fs::create_dir_all(&path)?;
+        cli.run(&path, ["init", "-q"])?;
+        Repository::open_with_cli(&path, cli)
+    }
+}

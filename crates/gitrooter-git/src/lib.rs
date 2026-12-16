@@ -3,6 +3,7 @@ mod branch_ops;
 mod branches;
 mod change_kind;
 mod cli;
+mod clone;
 mod commit;
 mod commit_details;
 mod commit_id;
