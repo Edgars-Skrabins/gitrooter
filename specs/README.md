@@ -45,7 +45,7 @@ GitRooter is a cross-platform desktop Git client (Windows, Linux, macOS) built f
 
 ## Waves
 
-Specs run three at a time in parallel sessions, each on its own branch cut from `develop`. When a wave finishes, its branches are merged into `develop` and the next wave starts from there. Nothing is merged into `main` or pushed before the owner reviews the finished app.
+Specs run three at a time in parallel, each on its own branch cut from `main`. When a wave finishes, its branches are merged into `main` and the next wave starts from there.
 
 | Wave | Specs |
 |---|---|
