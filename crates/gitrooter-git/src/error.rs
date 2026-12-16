@@ -18,6 +18,20 @@ pub enum Error {
         code: Option<i32>,
         stderr: String,
     },
+    #[error("the operation stopped on conflicts in {}", paths.join(", "))]
+    Conflict { paths: Vec<String> },
+    #[error("local changes would be overwritten, commit or stash them first")]
+    UncommittedChanges,
+    #[error("authentication with the remote failed")]
+    AuthenticationFailed,
+    #[error("the remote rejected the update: {reason}")]
+    Rejected { reason: String },
+    #[error("there is nothing to commit")]
+    NothingToCommit,
+    #[error("no merge, rebase, cherry-pick or revert is in progress")]
+    NoOperationInProgress,
+    #[error("credentials were given but no askpass program is configured")]
+    AskpassNotConfigured,
     #[error("unexpected git output: {message}")]
     UnexpectedOutput { message: String },
     #[error(transparent)]

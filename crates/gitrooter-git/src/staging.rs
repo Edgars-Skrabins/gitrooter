@@ -1,0 +1,62 @@
+use crate::write::{path_args, split_nul};
+use crate::{Repository, Result};
+
+impl Repository {
+    pub fn stage_paths<S: AsRef<str>>(&self, paths: &[S]) -> Result<()> {
+        if paths.is_empty() {
+            return Ok(());
+        }
+        self.write_git(path_args(&["add", "-A"], paths))?;
+        Ok(())
+    }
+
+    pub fn unstage_paths<S: AsRef<str>>(&self, paths: &[S]) -> Result<()> {
+        if paths.is_empty() {
+            return Ok(());
+        }
+        self.write_git(path_args(&["reset", "-q"], paths))?;
+        Ok(())
+    }
+
+    pub fn stage_all(&self) -> Result<()> {
+        self.write_git(["add", "-A"])?;
+        Ok(())
+    }
+
+    pub fn unstage_all(&self) -> Result<()> {
+        self.write_git(["reset", "-q"])?;
+        Ok(())
+    }
+
+    pub fn stage_patch(&self, patch: &str) -> Result<()> {
+        self.apply_patch(&["--cached"], patch)
+    }
+
+    pub fn unstage_patch(&self, patch: &str) -> Result<()> {
+        self.apply_patch(&["--cached", "--reverse"], patch)
+    }
+
+    pub fn discard_patch(&self, patch: &str) -> Result<()> {
+        self.apply_patch(&["--reverse"], patch)
+    }
+
+    pub fn discard_paths<S: AsRef<str>>(&self, paths: &[S]) -> Result<()> {
+        if paths.is_empty() {
+            return Ok(());
+        }
+        let tracked = split_nul(&self.write_git(path_args(&["ls-files", "-z"], paths))?);
+        if !tracked.is_empty() {
+            self.write_git(path_args(&["checkout", "-q"], &tracked))?;
+        }
+        self.write_git(path_args(&["clean", "-f", "-d", "-q"], paths))?;
+        Ok(())
+    }
+
+    fn apply_patch(&self, options: &[&str], patch: &str) -> Result<()> {
+        let mut args = vec!["apply"];
+        args.extend_from_slice(options);
+        args.extend(["--recount", "--whitespace=nowarn", "-"]);
+        self.write_git_with_input(args, Some(patch.as_bytes()))?;
+        Ok(())
+    }
+}
