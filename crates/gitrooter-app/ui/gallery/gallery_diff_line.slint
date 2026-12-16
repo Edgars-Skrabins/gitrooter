@@ -1,0 +1,58 @@
+import { Theme } from "../theme.slint";
+
+export enum GalleryDiffKind { context, added, removed, hunk }
+
+export component GalleryDiffLine inherits Rectangle {
+    in property <GalleryDiffKind> kind;
+    in property <string> old-number;
+    in property <string> new-number;
+    in property <string> text;
+
+    property <color> foreground: root.kind == GalleryDiffKind.added ? Theme.diff-added-text : root.kind == GalleryDiffKind.removed ? Theme.diff-removed-text : root.kind == GalleryDiffKind.hunk ? Theme.diff-hunk-text : Theme.diff-context-text;
+
+    background: root.kind == GalleryDiffKind.added ? Theme.diff-added-bg : root.kind == GalleryDiffKind.removed ? Theme.diff-removed-bg : root.kind == GalleryDiffKind.hunk ? Theme.diff-hunk-bg : transparent;
+    height: Theme.font-size-sm * Theme.line-height-code;
+
+    HorizontalLayout {
+        spacing: Theme.space-8;
+
+        Text {
+            width: Theme.space-32;
+            text: root.old-number;
+            color: Theme.diff-gutter-text;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-size-sm;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+
+        Text {
+            width: Theme.space-32;
+            text: root.new-number;
+            color: Theme.diff-gutter-text;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-size-sm;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+
+        Text {
+            width: Theme.space-12;
+            text: root.kind == GalleryDiffKind.added ? "+" : root.kind == GalleryDiffKind.removed ? "-" : "";
+            color: root.foreground;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.text;
+            color: root.foreground;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+}
