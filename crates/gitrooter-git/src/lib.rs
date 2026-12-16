@@ -16,6 +16,7 @@ mod status;
 mod tags;
 mod text;
 mod worktree;
+mod worktree_summary;
 
 pub use branches::Branch;
 pub use change_kind::ChangeKind;
@@ -34,3 +35,4 @@ pub use stashes::Stash;
 pub use status::{FileState, FileStatus, WorkingStatus};
 pub use tags::Tag;
 pub use worktree::{HeadCommit, Worktree, WorktreeState};
+pub use worktree_summary::WorktreeSummary;

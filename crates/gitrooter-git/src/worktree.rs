@@ -102,6 +102,18 @@ impl Repository {
             })
             .collect())
     }
+
+    pub(crate) fn open_worktree(&self, path: &Path) -> Result<Repository> {
+        let worktree = Repository::open_with_cli(path, self.cli().clone())?;
+        let own = std::fs::canonicalize(self.gix().common_dir()).ok();
+        let other = std::fs::canonicalize(worktree.gix().common_dir()).ok();
+        if own.is_none() || own != other {
+            return Err(Error::NotAWorktree {
+                path: path.to_path_buf(),
+            });
+        }
+        Ok(worktree)
+    }
 }
 
 pub(crate) fn head_commit(repo: &gix::Repository, id: gix::ObjectId) -> Result<HeadCommit> {
