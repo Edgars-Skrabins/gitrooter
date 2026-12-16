@@ -1,0 +1,37 @@
+import { Theme, ControlSize } from "../theme.slint";
+
+export component Avatar inherits Rectangle {
+    in property <string> initials;
+    in property <image> source;
+    in property <string> name;
+    in property <ControlSize> size: ControlSize.medium;
+
+    property <length> diameter: root.size == ControlSize.small ? Theme.avatar-size-sm : root.size == ControlSize.large ? Theme.avatar-size-lg : Theme.avatar-size-md;
+
+    width: root.diameter;
+    height: root.diameter;
+    border-radius: root.diameter / 2;
+    background: Theme.avatar-bg;
+    clip: true;
+    accessible-role: image;
+    accessible-label: root.name != "" ? root.name : root.initials;
+
+    if root.source.width == 0: Text {
+        text: root.initials;
+        color: Theme.avatar-text;
+        font-family: Theme.font-ui;
+        font-size: root.size == ControlSize.large ? Theme.font-size-md : root.size == ControlSize.small ? Theme.font-size-xs : Theme.font-size-sm;
+        font-weight: Theme.font-weight-semibold;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+
+    if root.source.width > 0: Image {
+        source: root.source;
+        width: root.diameter;
+        height: root.diameter;
+        image-fit: cover;
+        accessible-role: none;
+    }
+}

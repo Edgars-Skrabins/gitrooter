@@ -1,0 +1,58 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+
+export enum PillKind { branch, remote, tag, head }
+
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <PillKind> kind: PillKind.branch;
+    in property <int> lane: -1;
+    in property <bool> current;
+    in property <bool> show-icon: true;
+
+    property <bool> laned: root.lane >= 0 && Theme.graph-lanes.length > 0;
+    property <color> lane-color: root.laned ? Theme.graph-lanes[Math.mod(root.lane, Theme.graph-lanes.length)] : Theme.pill-text;
+    property <color> foreground: root.laned ? root.lane-color : Theme.pill-text;
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    height: self.preferred-height;
+    background: root.laned ? root.lane-color.with-alpha(Theme.lane-tint) : Theme.pill-bg;
+    border-radius: Theme.radius-sm;
+    border-width: root.current ? Theme.border-width : 0px;
+    border-color: root.foreground;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    accessible-description: root.kind == PillKind.tag ? "tag" : root.kind == PillKind.remote ? "remote branch" : root.kind == PillKind.head ? "HEAD" : "branch";
+
+    HorizontalLayout {
+        padding-left: Theme.space-6;
+        padding-right: Theme.space-6;
+        padding-top: Theme.space-2;
+        padding-bottom: Theme.space-2;
+        spacing: Theme.space-4;
+
+        if root.show-icon: VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.kind == PillKind.tag ? Icons.tag : root.kind == PillKind.remote ? Icons.cloud : root.kind == PillKind.head ? Icons.git-commit : Icons.git-branch;
+                colorize: root.foreground;
+                width: Theme.icon-size-xs;
+                height: Theme.icon-size-xs;
+                accessible-role: none;
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: root.foreground;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-size-xs;
+            font-weight: root.current ? Theme.font-weight-semibold : Theme.font-weight-regular;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+}

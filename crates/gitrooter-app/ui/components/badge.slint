@@ -1,0 +1,48 @@
+import { Theme, Tone } from "../theme.slint";
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <Tone> tone: Tone.neutral;
+    in property <image> icon;
+
+    property <color> foreground: root.tone == Tone.accent ? Theme.accent : root.tone == Tone.success ? Theme.success : root.tone == Tone.warning ? Theme.warning : root.tone == Tone.danger ? Theme.danger : root.tone == Tone.info ? Theme.info : Theme.text-secondary;
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    height: self.preferred-height;
+    background: root.tone == Tone.accent ? Theme.accent-bg : root.tone == Tone.success ? Theme.success-bg : root.tone == Tone.warning ? Theme.warning-bg : root.tone == Tone.danger ? Theme.danger-bg : root.tone == Tone.info ? Theme.info-bg : Theme.neutral-bg;
+    border-radius: Theme.radius-sm;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+
+    HorizontalLayout {
+        padding-left: Theme.space-6;
+        padding-right: Theme.space-6;
+        padding-top: Theme.space-2;
+        padding-bottom: Theme.space-2;
+        spacing: Theme.space-4;
+
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.icon;
+                colorize: root.foreground;
+                width: Theme.icon-size-xs;
+                height: Theme.icon-size-xs;
+                accessible-role: none;
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: root.foreground;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-xs;
+            font-weight: Theme.font-weight-medium;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
