@@ -26,3 +26,13 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 - Partial staging does not work for files with CRLF line endings (the diff parser strips `\r`).
 - Staging only added lines next to an unselected removed last line without a trailing newline is rejected by `git apply`.
+
+## Diff viewer
+
+- Slint's generated types now come from the library too (`slint::include_modules!()` in `lib.rs`), so the diff adapter in `diff_view` can build Slint models. `main.rs` still includes its own copy, which compiles the UI twice; windows should use the types from `gitrooter_app` and `main.rs` should drop its own `include_modules!()`.
+- Every diff row has the same height (`Theme.diff-row-height`, 22 px), so jumping to a file and drag selection in the gutter land on exact rows. With wrapping on, rows grow and both become approximate.
+- Wrapped lines are drawn as plain text without syntax colours or changed-range marks: a row of span `Text` elements cannot wrap, and Slint 1.19's `StyledText` has no per-range background and parses markdown. Without wrapping, lines use coloured span `Text` elements.
+- Tabs are expanded to 4 columns; wide characters count as one column when sizing the horizontal scroll range.
+- Copying uses a hidden `TextInput` (`select-all()` and `copy()`) instead of adding a clipboard crate.
+- The unified/split and wrap choices are emitted as callbacks; saving them in window state is left to the views that host the viewer.
+- Highlighting a whole 20k-line diff takes about 2 s on a background thread (release build). Visible hunks go first, but colours further down can take that long to appear.
