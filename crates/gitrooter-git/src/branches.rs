@@ -1,0 +1,141 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use crate::text::lossy;
+use crate::{CommitId, Repository, Result};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Branch {
+    pub name: String,
+    pub full_ref: String,
+    pub is_local: bool,
+    pub is_head: bool,
+    pub target: CommitId,
+    pub upstream: Option<String>,
+    pub ahead: usize,
+    pub behind: usize,
+    pub worktree_path: Option<PathBuf>,
+}
+
+struct Upstream {
+    name: String,
+    ahead: usize,
+    behind: usize,
+}
+
+impl Repository {
+    pub fn branches(&self) -> Result<Vec<Branch>> {
+        let repo = self.gix();
+        let head_ref = repo.head_name()?.map(|name| lossy(name.as_bstr()));
+        let mut checked_out = checked_out_branches(&repo)?;
+        let platform = repo.references()?;
+        let mut branches = Vec::new();
+        for reference in platform.local_branches()? {
+            let mut reference = reference?;
+            let full_ref = lossy(reference.name().as_bstr());
+            let target = reference.peel_to_id()?.detach();
+            let upstream = upstream(&repo, reference.name(), target);
+            branches.push(Branch {
+                name: lossy(reference.name().shorten()),
+                is_head: head_ref.as_deref() == Some(full_ref.as_str()),
+                worktree_path: checked_out.remove(&full_ref),
+                full_ref,
+                is_local: true,
+                target: CommitId::from_object_id(target),
+                ahead: upstream.as_ref().map_or(0, |upstream| upstream.ahead),
+                behind: upstream.as_ref().map_or(0, |upstream| upstream.behind),
+                upstream: upstream.map(|upstream| upstream.name),
+            });
+        }
+        for reference in platform.remote_branches()? {
+            let mut reference = reference?;
+            if reference.target().try_name().is_some() {
+                continue;
+            }
+            let target = reference.peel_to_id()?.detach();
+            branches.push(Branch {
+                name: lossy(reference.name().shorten()),
+                full_ref: lossy(reference.name().as_bstr()),
+                is_local: false,
+                is_head: false,
+                target: CommitId::from_object_id(target),
+                upstream: None,
+                ahead: 0,
+                behind: 0,
+                worktree_path: None,
+            });
+        }
+        Ok(branches)
+    }
+
+    pub fn default_branch(&self) -> Result<Option<String>> {
+        let repo = self.gix();
+        if let Some(reference) = repo.try_find_reference("refs/remotes/origin/HEAD")?
+            && let Some(target) = reference.target().try_name()
+        {
+            let target = lossy(target.as_bstr());
+            if let Some(branch) = target.strip_prefix("refs/remotes/origin/") {
+                let local = format!("refs/heads/{branch}");
+                if repo.try_find_reference(local.as_str())?.is_some() {
+                    return Ok(Some(branch.to_owned()));
+                }
+                return Ok(Some(format!("origin/{branch}")));
+            }
+        }
+        for candidate in ["main", "master"] {
+            let full_ref = format!("refs/heads/{candidate}");
+            if repo.try_find_reference(full_ref.as_str())?.is_some() {
+                return Ok(Some(candidate.to_owned()));
+            }
+        }
+        let main = repo.main_repo()?;
+        Ok(main.head_name()?.and_then(|name| {
+            let full_ref = lossy(name.as_bstr());
+            full_ref.strip_prefix("refs/heads/").map(str::to_owned)
+        }))
+    }
+}
+
+fn upstream(
+    repo: &gix::Repository,
+    name: &gix::refs::FullNameRef,
+    target: gix::ObjectId,
+) -> Option<Upstream> {
+    let tracking = repo
+        .branch_remote_tracking_ref_name(name, gix::remote::Direction::Fetch)?
+        .ok()?;
+    let name = lossy(tracking.as_ref().shorten());
+    let counts = repo
+        .try_find_reference(tracking.as_ref())
+        .ok()
+        .flatten()
+        .and_then(|mut reference| reference.peel_to_id().ok())
+        .and_then(|id| repo.ahead_behind_counts(target, id.detach()).ok());
+    Some(Upstream {
+        name,
+        ahead: counts.as_ref().map_or(0, |counts| counts.ahead),
+        behind: counts.as_ref().map_or(0, |counts| counts.behind),
+    })
+}
+
+fn checked_out_branches(repo: &gix::Repository) -> Result<HashMap<String, PathBuf>> {
+    let mut checked_out = HashMap::new();
+    let main = repo.main_repo()?;
+    if let Some(work_dir) = main.workdir()
+        && let Some(name) = main.head_name()?
+    {
+        checked_out.insert(lossy(name.as_bstr()), work_dir.to_path_buf());
+    }
+    for proxy in repo.worktrees()? {
+        let Ok(base) = proxy.base() else {
+            continue;
+        };
+        let Ok(worktree) = proxy.into_repo_with_possibly_inaccessible_worktree() else {
+            continue;
+        };
+        if let Ok(Some(name)) = worktree.head_name() {
+            checked_out.insert(lossy(name.as_bstr()), base);
+        }
+    }
+    Ok(checked_out)
+}
