@@ -1,0 +1,43 @@
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Toolbar } from "components/toolbar.slint";
+import { EmptyState } from "components/empty_state.slint";
+
+export component LauncherWindow inherits Window {
+    title: "GitRooter";
+    preferred-width: Theme.launcher-width;
+    preferred-height: Theme.launcher-height;
+    min-width: Theme.window-min-width;
+    min-height: Theme.window-min-height;
+    background: Theme.background;
+    default-font-family: Theme.font-ui;
+    default-font-size: Theme.font-size-md;
+
+    VerticalLayout {
+        Toolbar {
+            Image {
+                source: Icons.logo;
+                colorize: Theme.accent;
+                width: Theme.icon-size-lg;
+                height: Theme.icon-size-lg;
+                accessible-role: none;
+            }
+
+            Text {
+                text: "GitRooter";
+                color: Theme.text;
+                font-size: Theme.font-size-lg;
+                font-weight: Theme.font-weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+        }
+
+        EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.folder;
+            title: "Repositories";
+            message: "Your repositories will appear here.";
+        }
+    }
+}

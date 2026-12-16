@@ -1,0 +1,54 @@
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Toolbar } from "components/toolbar.slint";
+import { EmptyState } from "components/empty_state.slint";
+
+export component RepositoryWindow inherits Window {
+    in property <string> repository-name;
+    in property <string> repository-path;
+
+    title: root.repository-name;
+    preferred-width: Theme.window-width;
+    preferred-height: Theme.window-height;
+    min-width: Theme.window-min-width;
+    min-height: Theme.window-min-height;
+    background: Theme.background;
+    default-font-family: Theme.font-ui;
+    default-font-size: Theme.font-size-md;
+
+    VerticalLayout {
+        Toolbar {
+            Image {
+                source: Icons.git-branch;
+                colorize: Theme.accent;
+                width: Theme.icon-size-lg;
+                height: Theme.icon-size-lg;
+                accessible-role: none;
+            }
+
+            Text {
+                text: root.repository-name;
+                color: Theme.text;
+                font-size: Theme.font-size-lg;
+                font-weight: Theme.font-weight-semibold;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: root.repository-path;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+        }
+
+        EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.history;
+            title: root.repository-name;
+            message: "History, changes and worktrees will appear here.";
+        }
+    }
+}
