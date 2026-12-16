@@ -1,4 +1,4 @@
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -54,6 +54,8 @@ impl fmt::Display for GitVersion {
 pub struct GitCli {
     executable: PathBuf,
     version: GitVersion,
+    environment: Vec<(OsString, OsString)>,
+    askpass: Option<PathBuf>,
 }
 
 impl GitCli {
@@ -95,7 +97,27 @@ impl GitCli {
         Ok(GitCli {
             executable: executable.to_path_buf(),
             version,
+            environment: Vec::new(),
+            askpass: None,
         })
+    }
+
+    pub fn with_env<K, V>(mut self, key: K, value: V) -> GitCli
+    where
+        K: Into<OsString>,
+        V: Into<OsString>,
+    {
+        self.environment.push((key.into(), value.into()));
+        self
+    }
+
+    pub fn with_askpass(mut self, program: impl Into<PathBuf>) -> GitCli {
+        self.askpass = Some(program.into());
+        self
+    }
+
+    pub fn askpass(&self) -> Option<&Path> {
+        self.askpass.as_deref()
     }
 
     pub fn executable(&self) -> &Path {
@@ -110,6 +132,7 @@ impl GitCli {
         let mut command = Command::new(&self.executable);
         command.current_dir(dir);
         configure(&mut command);
+        command.envs(self.environment.iter().map(|(key, value)| (key, value)));
         command.args(["-c", "color.ui=false", "-c", "core.quotepath=false"]);
         command
     }
