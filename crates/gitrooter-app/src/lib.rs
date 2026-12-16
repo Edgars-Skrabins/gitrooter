@@ -1,10 +1,23 @@
+pub mod app_context;
 mod clone_destination;
 mod clone_error;
 mod clone_service;
 mod clone_source;
 pub mod diff_view;
+pub mod gallery;
+pub mod launch_arguments;
+pub mod logging;
+pub mod tasks;
+pub mod theme;
+mod window_geometry;
+mod window_registry;
+pub mod window_state_store;
+pub mod windows;
 
+pub use app_context::AppContext;
 pub use clone_destination::unique_destination;
 pub use clone_error::CloneError;
 pub use clone_service::{CloneRequest, CloneService};
 pub use clone_source::CloneSource;
+
+slint::include_modules!();

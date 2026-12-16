@@ -28,6 +28,9 @@ tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = "1.54.2"
 tokio-util = "0.7.20"
+tracing = "0.1.45"
+tracing-appender = "0.2.6"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 uuid = { version = "1.29.3", features = ["serde", "v4"] }
 wiremock = "0.6.5"
 zeroize = "1.9.2"
