@@ -86,18 +86,7 @@ pub enum DiffLineKind {
 
 impl Repository {
     pub fn diff(&self, request: &DiffRequest) -> Result<Diff> {
-        let mut args = vec![
-            "diff".to_owned(),
-            "--no-color".to_owned(),
-            "--no-ext-diff".to_owned(),
-            "-M".to_owned(),
-            "--src-prefix=a/".to_owned(),
-            "--dst-prefix=b/".to_owned(),
-            format!("--unified={}", request.context_lines),
-        ];
-        if request.ignore_whitespace {
-            args.push("--ignore-all-space".to_owned());
-        }
+        let mut args = diff_options(request);
         match &request.target {
             DiffTarget::WorkingTree { staged } => {
                 if *staged {
@@ -128,6 +117,22 @@ impl Repository {
         };
         Ok(parse_diff(&output))
     }
+}
+
+pub(crate) fn diff_options(request: &DiffRequest) -> Vec<String> {
+    let mut args = vec![
+        "diff".to_owned(),
+        "--no-color".to_owned(),
+        "--no-ext-diff".to_owned(),
+        "-M".to_owned(),
+        "--src-prefix=a/".to_owned(),
+        "--dst-prefix=b/".to_owned(),
+        format!("--unified={}", request.context_lines),
+    ];
+    if request.ignore_whitespace {
+        args.push("--ignore-all-space".to_owned());
+    }
+    args
 }
 
 struct FileBuilder {
@@ -310,7 +315,7 @@ impl FileBuilder {
     }
 }
 
-fn parse_diff(output: &[u8]) -> Diff {
+pub(crate) fn parse_diff(output: &[u8]) -> Diff {
     let mut files = Vec::new();
     let mut current: Option<FileBuilder> = None;
     let mut lines = output.split(|byte| *byte == b'\n').peekable();

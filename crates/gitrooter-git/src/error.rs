@@ -8,6 +8,8 @@ pub enum Error {
     UnsupportedGitVersion { version: String },
     #[error("{} is not a git repository", path.display())]
     NotARepository { path: PathBuf },
+    #[error("{} is not a worktree of this repository", path.display())]
+    NotAWorktree { path: PathBuf },
     #[error("the repository has no working tree")]
     NoWorkingTree,
     #[error("{revision} does not name a commit")]

@@ -29,6 +29,9 @@ mod sync;
 mod tag_ops;
 mod tags;
 mod text;
+mod worktree;
+mod worktree_diff;
+mod worktree_summary;
 mod write;
 
 pub use askpass::{ASKPASS_ARGUMENT, HttpsCredential, is_askpass_invocation, run_askpass};
@@ -51,3 +54,6 @@ pub use signature::{Signature, Timestamp};
 pub use stashes::Stash;
 pub use status::{FileState, FileStatus, WorkingStatus};
 pub use tags::Tag;
+pub use worktree::{HeadCommit, Worktree, WorktreeState};
+pub use worktree_diff::WorktreeDiffMode;
+pub use worktree_summary::WorktreeSummary;
