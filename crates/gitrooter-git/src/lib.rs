@@ -1,14 +1,22 @@
+mod branches;
 mod cli;
 mod commit_id;
 mod error;
 mod info;
+mod remotes;
 mod repository;
 mod signature;
+mod stashes;
+mod tags;
 mod text;
 
+pub use branches::Branch;
 pub use cli::{GitCli, GitVersion};
 pub use commit_id::CommitId;
 pub use error::{Error, Result};
 pub use info::{Head, Operation, RepositoryInfo};
+pub use remotes::Remote;
 pub use repository::Repository;
 pub use signature::{Signature, Timestamp};
+pub use stashes::Stash;
+pub use tags::Tag;
