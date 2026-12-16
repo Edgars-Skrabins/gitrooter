@@ -10,6 +10,9 @@ rust-version = "1.100"
 
 [workspace.dependencies]
 anyhow = "1.0.105"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde", "std"] }
+directories = "6.0.0"
+dunce = "1.0.5"
 gix = { version = "0.91.0", default-features = false, features = ["max-performance", "revision", "sha1"] }
 keyring = "4.2.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["charset", "form", "http2", "json", "rustls", "system-proxy"] }
@@ -21,5 +24,6 @@ tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = "1.54.2"
 tokio-util = "0.7.20"
+uuid = { version = "1.29.3", features = ["serde", "v4"] }
 wiremock = "0.6.5"
 zeroize = "1.9.2"
