@@ -11,7 +11,12 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+gitrooter-git = { path = "../gitrooter-git" }
 slint.workspace = true
+syntect.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true
