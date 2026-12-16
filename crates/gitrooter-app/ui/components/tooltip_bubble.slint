@@ -1,0 +1,36 @@
+import { Theme } from "../theme.slint";
+
+export component TooltipBubble inherits Rectangle {
+    in property <string> text;
+    in property <string> shortcut;
+
+    background: Theme.tooltip-bg;
+    border-radius: Theme.radius-sm;
+    max-width: Theme.tooltip-max-width;
+    accessible-role: none;
+
+    HorizontalLayout {
+        padding-left: Theme.space-8;
+        padding-right: Theme.space-8;
+        padding-top: Theme.space-4;
+        padding-bottom: Theme.space-4;
+        spacing: Theme.space-8;
+
+        Text {
+            text: root.text;
+            color: Theme.tooltip-text;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-sm;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+
+        if root.shortcut != "": Text {
+            text: root.shortcut;
+            color: Theme.tooltip-text;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-xs;
+            vertical-alignment: center;
+        }
+    }
+}
