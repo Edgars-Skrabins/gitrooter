@@ -189,7 +189,12 @@ fn common_locations() -> Vec<PathBuf> {
     let mut locations = Vec::new();
     for variable in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"] {
         if let Some(dir) = std::env::var_os(variable) {
-            locations.push(PathBuf::from(dir).join("Git").join("cmd").join(EXECUTABLE_NAME));
+            locations.push(
+                PathBuf::from(dir)
+                    .join("Git")
+                    .join("cmd")
+                    .join(EXECUTABLE_NAME),
+            );
         }
     }
     if let Some(dir) = std::env::var_os("LOCALAPPDATA") {
