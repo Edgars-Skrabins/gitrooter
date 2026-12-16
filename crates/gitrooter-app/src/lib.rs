@@ -6,6 +6,8 @@ pub mod diff_view;
 pub mod gallery;
 pub mod logging;
 pub mod tasks;
+mod window_geometry;
+pub mod window_state_store;
 
 pub use clone_destination::unique_destination;
 pub use clone_error::CloneError;
