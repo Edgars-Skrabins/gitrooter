@@ -119,22 +119,46 @@ impl Repository {
         }
         let labels = ref_labels(&repo)?;
         let filter = Filter::from_query(query);
+        let sorting = match repo.commit_graph_if_enabled() {
+            Ok(Some(_)) => Sorting::DateOrder,
+            _ => Sorting::ByCommitTime(CommitTimeOrder::NewestFirst),
+        };
+        let walk = Walk {
+            repo: &repo,
+            query,
+            labels: &labels,
+            filter: filter.as_ref(),
+        };
+        let (page, is_out_of_order) = walk.page(tips.clone(), sorting)?;
+        if is_out_of_order && !matches!(sorting, Sorting::DateOrder) {
+            return Ok(walk.page(tips, Sorting::DateOrder)?.0);
+        }
+        Ok(page)
+    }
+}
+
+struct Walk<'a> {
+    repo: &'a gix::Repository,
+    query: &'a LogQuery,
+    labels: &'a HashMap<gix::ObjectId, Vec<RefLabel>>,
+    filter: Option<&'a Filter>,
+}
+
+impl Walk<'_> {
+    fn page(&self, tips: Vec<gix::ObjectId>, sorting: Sorting) -> Result<(LogPage, bool)> {
+        let query = self.query;
         let end = query.skip.saturating_add(query.limit);
         let mut layout = LaneLayout::new();
         let mut rows: Vec<GraphRow> = Vec::new();
         let mut index = 0;
         let mut has_more = false;
-        let sorting = match repo.commit_graph_if_enabled() {
-            Ok(Some(_)) => Sorting::DateOrder,
-            _ => Sorting::ByCommitTime(CommitTimeOrder::NewestFirst),
-        };
-        let walk = repo.rev_walk(tips).sorting(sorting).all()?;
+        let walk = self.repo.rev_walk(tips).sorting(sorting).all()?;
         for info in walk {
             let info = info?;
-            let commit = match &filter {
+            let commit = match self.filter {
                 Some(filter) => {
                     let commit = info.object()?;
-                    if !filter.matches(&repo, &commit)? {
+                    if !filter.matches(self.repo, &commit)? {
                         continue;
                     }
                     Some(commit)
@@ -144,7 +168,7 @@ impl Repository {
             if index == end {
                 has_more = true;
             }
-            let (placement, previous_edges) = if filter.is_some() {
+            let (placement, previous_edges) = if self.filter.is_some() {
                 linear_placement(index)
             } else {
                 let parents: Vec<gix::ObjectId> = info.parent_ids.iter().copied().collect();
@@ -167,7 +191,7 @@ impl Repository {
                 let id = commit.id;
                 rows.push(GraphRow {
                     commit: summarize(&commit)?,
-                    refs: labels.get(&id).cloned().unwrap_or_default(),
+                    refs: self.labels.get(&id).cloned().unwrap_or_default(),
                     column: placement.column,
                     colour: placement.colour,
                     edges: Vec::new(),
@@ -175,13 +199,13 @@ impl Repository {
             }
             index += 1;
         }
-        if !has_more && filter.is_none() && index > query.skip {
+        if !has_more && self.filter.is_none() && index > query.skip {
             let edges = layout.finish();
             if let Some(row) = rows.last_mut() {
                 row.edges = edges;
             }
         }
-        Ok(LogPage { rows, has_more })
+        Ok((LogPage { rows, has_more }, layout.is_out_of_order()))
     }
 }
 

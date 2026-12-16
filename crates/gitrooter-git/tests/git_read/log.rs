@@ -301,3 +301,54 @@ fn lays_out_the_same_lanes_with_a_commit_graph() {
     let with_graph = topology.repo.open().log(&LogQuery::default()).unwrap();
     assert_eq!(with_graph, without_graph);
 }
+
+#[test]
+fn draws_every_parent_below_its_child_despite_clock_skew() {
+    let repo = TestRepo::new();
+    repo.set_clock(1_700_000_000);
+    let base = repo.commit_file("a.txt", "1\n", "base");
+    repo.set_clock(1_700_100_000);
+    let parent = repo.commit_file("a.txt", "2\n", "parent");
+    repo.git(&["branch", "side"]);
+    repo.set_clock(1_700_050_000);
+    let skewed = repo.commit_file("a.txt", "3\n", "skewed child");
+    repo.git(&["checkout", "-q", "side"]);
+    repo.set_clock(1_700_200_000);
+    let side = repo.commit_file("b.txt", "1\n", "side child");
+    let open = repo.open();
+    let page = open.log(&LogQuery::default()).unwrap();
+    let order = ids(&page.rows);
+    assert_eq!(order.len(), 4);
+    for row in &page.rows {
+        let position = order
+            .iter()
+            .position(|id| *id == row.commit.id.as_str())
+            .unwrap();
+        for parent in &row.commit.parents {
+            let parent_position = order.iter().position(|id| *id == parent.as_str()).unwrap();
+            assert!(parent_position > position, "{order:?}");
+        }
+    }
+    let position = |id: &str| order.iter().position(|row| *row == id).unwrap();
+    assert!(position(&parent) > position(&skewed));
+    assert!(position(&parent) > position(&side));
+    assert_eq!(position(&base), 3);
+    assert!(page.rows[..3].iter().all(|row| !row.edges.is_empty()));
+    let mut paged = Vec::new();
+    let mut skip = 0;
+    loop {
+        let page = open
+            .log(&LogQuery {
+                skip,
+                limit: 1,
+                ..LogQuery::default()
+            })
+            .unwrap();
+        skip += page.rows.len();
+        paged.extend(page.rows);
+        if !page.has_more {
+            break;
+        }
+    }
+    assert_eq!(paged, page.rows);
+}
