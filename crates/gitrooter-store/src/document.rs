@@ -3,8 +3,8 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -134,7 +134,10 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
         path: path.to_path_buf(),
         source,
     };
-    if let Some(parent) = path.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
         fs::create_dir_all(parent).map_err(io_error)?;
     }
     let temp_path = temp_path(path);
@@ -303,7 +306,10 @@ mod tests {
         let backup_name = recovered.backup.file_name().unwrap().to_string_lossy();
         assert!(backup_name.starts_with("sample.json.corrupt-"));
         assert_eq!(fs::read(&recovered.backup).unwrap(), b"{ not json");
-        assert_eq!(load_document::<Sample>(&path).unwrap().value, Sample::default());
+        assert_eq!(
+            load_document::<Sample>(&path).unwrap().value,
+            Sample::default()
+        );
         assert_eq!(load_document::<Sample>(&path).unwrap().recovered, None);
     }
 
@@ -332,7 +338,10 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, r#"{"version":2,"name":"future"}"#).unwrap();
         let error = load_document::<Sample>(&path).unwrap_err();
-        assert!(matches!(error, Error::UnsupportedVersion { version: 2, .. }));
+        assert!(matches!(
+            error,
+            Error::UnsupportedVersion { version: 2, .. }
+        ));
         assert_eq!(entries(path.parent().unwrap()), vec!["sample.json"]);
     }
 }

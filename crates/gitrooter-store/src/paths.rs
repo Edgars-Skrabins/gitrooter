@@ -24,7 +24,8 @@ impl StorePaths {
     }
 
     pub fn locate() -> Result<Self> {
-        let dirs = ProjectDirs::from("dev", "gitrooter", "GitRooter").ok_or(Error::NoHomeDirectory)?;
+        let dirs =
+            ProjectDirs::from("dev", "gitrooter", "GitRooter").ok_or(Error::NoHomeDirectory)?;
         Ok(Self::new(dirs.config_dir(), dirs.data_dir()))
     }
 
@@ -60,7 +61,10 @@ mod tests {
     #[test]
     fn files_live_in_their_folders() {
         let paths = StorePaths::new("config", "data");
-        assert_eq!(paths.settings_file(), Path::new("config").join("settings.json"));
+        assert_eq!(
+            paths.settings_file(),
+            Path::new("config").join("settings.json")
+        );
         assert_eq!(
             paths.repositories_file(),
             Path::new("config").join("repositories.json")
