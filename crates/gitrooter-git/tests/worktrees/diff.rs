@@ -197,3 +197,41 @@ fn rejects_unknown_paths_and_base_branches() {
         Err(Error::GitFailed { .. })
     ));
 }
+
+#[test]
+fn keeps_its_temporary_index_private_and_removes_it() {
+    let repo = TestRepo::new();
+    repo.write("a.txt", "one\n");
+    repo.commit("first");
+    let path = repo.add_worktree("agent", &["-b", "agent"]);
+    write(&path, "a.txt", "two\n");
+    write(&path, "new.txt", "new\n");
+    let planted: Vec<_> = (0..256)
+        .map(|index| {
+            std::env::temp_dir().join(format!("gitrooter-index-{}-{index}", std::process::id()))
+        })
+        .collect();
+    for file in &planted {
+        std::fs::write(file, "planted").unwrap();
+    }
+    let opened = repo.open();
+    let diff = opened
+        .worktree_diff(&path, &WorktreeDiffMode::Uncommitted)
+        .unwrap();
+    let survived = planted
+        .iter()
+        .filter(|file| std::fs::read_to_string(file).ok().as_deref() == Some("planted"))
+        .count();
+    for file in &planted {
+        std::fs::remove_file(file).ok();
+    }
+    assert_eq!(survived, planted.len());
+    assert_eq!(find(&diff, "new.txt").status, ChangeKind::Added);
+    let admin = repo.path.join(".git/worktrees/agent");
+    let leftovers: Vec<String> = std::fs::read_dir(&admin)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with("gitrooter-index"))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+}
