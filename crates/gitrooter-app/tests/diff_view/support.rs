@@ -44,6 +44,10 @@ impl TestRepo {
     }
 
     pub fn git(&self, args: &[&str]) -> String {
+        String::from_utf8_lossy(&self.git_bytes(args)).into_owned()
+    }
+
+    pub fn git_bytes(&self, args: &[&str]) -> Vec<u8> {
         let output = Command::new("git")
             .current_dir(&self.path)
             .args(args)
@@ -59,7 +63,7 @@ impl TestRepo {
             args.join(" "),
             String::from_utf8_lossy(&output.stderr)
         );
-        String::from_utf8_lossy(&output.stdout).into_owned()
+        output.stdout
     }
 
     pub fn write(&self, path: &str, contents: &str) {
@@ -68,6 +72,24 @@ impl TestRepo {
             std::fs::create_dir_all(parent).unwrap();
         }
         std::fs::write(full, contents).unwrap();
+    }
+
+    pub fn write_bytes(&self, path: &str, contents: &[u8]) {
+        std::fs::write(self.path.join(path), contents).unwrap();
+    }
+
+    pub fn read_bytes(&self, path: &str) -> Vec<u8> {
+        std::fs::read(self.path.join(path)).unwrap()
+    }
+
+    pub fn staged_bytes(&self, path: &str) -> Vec<u8> {
+        self.git_bytes(&["show", &format!(":{path}")])
+    }
+
+    pub fn commit_bytes(&self, path: &str, contents: &[u8]) {
+        self.write_bytes(path, contents);
+        self.git(&["add", "-A"]);
+        self.git(&["commit", "-q", "-m", "commit"]);
     }
 
     pub fn read(&self, path: &str) -> String {

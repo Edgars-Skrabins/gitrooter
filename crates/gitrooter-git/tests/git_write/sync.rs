@@ -130,10 +130,7 @@ fn force_pushes_with_lease() {
 #[test]
 fn requires_an_askpass_program_for_credentials() {
     let (repo, _origin) = with_origin();
-    let credential = HttpsCredential {
-        username: "octocat".to_owned(),
-        token: "secret".to_owned(),
-    };
+    let credential = HttpsCredential::new("octocat", "secret", "github.com");
     let error = repo
         .open()
         .fetch(Some("origin"), false, Some(&credential), no_progress)
@@ -145,10 +142,7 @@ fn requires_an_askpass_program_for_credentials() {
 fn fetches_with_a_credential_over_a_file_url() {
     let (repo, origin) = with_origin();
     let peer_commit = push_from_peer(&origin, "b.txt", "b\n");
-    let credential = HttpsCredential {
-        username: "octocat".to_owned(),
-        token: "secret".to_owned(),
-    };
+    let credential = HttpsCredential::new("octocat", "secret", "github.com");
     let cli = repo.cli().with_askpass(crate::askpass::helper());
     let open = gitrooter_git::Repository::open_with_cli(&repo.path, cli).unwrap();
     open.fetch(Some("origin"), false, Some(&credential), no_progress)

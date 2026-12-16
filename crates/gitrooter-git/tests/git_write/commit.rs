@@ -73,3 +73,17 @@ fn reports_nothing_to_commit() {
     assert!(matches!(error, Error::NothingToCommit), "{error:?}");
     assert_eq!(repo.head(), first);
 }
+
+#[test]
+fn keeps_lines_starting_with_a_hash() {
+    let repo = TestRepo::new();
+    repo.write("a.txt", "a\n");
+    let open = repo.open();
+    open.stage_all().unwrap();
+    open.commit("#42 fix crash\n\n#43 also related\n\n", false, false)
+        .unwrap();
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]),
+        "#42 fix crash\n\n#43 also related"
+    );
+}

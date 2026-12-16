@@ -125,3 +125,46 @@ fn deletes_remote_branches() {
         ["refs/remotes/origin/main"]
     );
 }
+
+#[test]
+fn treats_option_like_branch_names_as_names() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.git(&["branch", "feature"]);
+    let open = repo.open();
+    let error = open
+        .create_branch("-D", Some("feature"), false)
+        .unwrap_err();
+    assert!(
+        matches!(&error, Error::InvalidRefName { name } if name == "-D"),
+        "{error:?}"
+    );
+    assert!(open.create_branch("-D", Some("feature"), true).is_err());
+    assert!(open.delete_branch("--all", false).is_err());
+    assert!(open.checkout_branch("--orphan").is_err());
+    assert!(open.rename_branch("feature", "-m").is_err());
+    assert!(
+        open.create_branch("feature", Some("--orphan"), false)
+            .is_err()
+    );
+    assert_eq!(
+        repo.refs("refs/heads"),
+        ["refs/heads/feature", "refs/heads/main"]
+    );
+    assert_eq!(current_head(&repo), Head::Branch("main".to_owned()));
+}
+
+#[test]
+fn rejects_malformed_branch_names() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    let open = repo.open();
+    for name in ["bad..name", "with space", "x:y", "ends.lock", ""] {
+        let error = open.create_branch(name, None, false).unwrap_err();
+        assert!(
+            matches!(error, Error::InvalidRefName { .. }),
+            "{name}: {error:?}"
+        );
+    }
+    open.create_branch("feature/ok-1", None, false).unwrap();
+}

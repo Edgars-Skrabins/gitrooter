@@ -133,7 +133,13 @@ impl GitCli {
         command.current_dir(dir);
         configure(&mut command);
         command.envs(self.environment.iter().map(|(key, value)| (key, value)));
-        command.args(["-c", "color.ui=false", "-c", "core.quotepath=false"]);
+        command.args([
+            "--literal-pathspecs",
+            "-c",
+            "color.ui=false",
+            "-c",
+            "core.quotepath=false",
+        ]);
         command
     }
 

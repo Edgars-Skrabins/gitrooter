@@ -43,6 +43,7 @@ pub fn hunk(old_start: usize, new_start: usize, lines: &[&str]) -> Hunk {
             old_line: old,
             new_line: new,
             text: text.to_owned(),
+            raw: text.as_bytes().to_vec(),
         });
     }
     Hunk {
@@ -67,8 +68,11 @@ pub fn file(path: &str, status: ChangeKind, hunks: Vec<Hunk>) -> FileDiff {
         old_path: (status != ChangeKind::Added).then(|| path.to_owned()),
         new_path: (status != ChangeKind::Deleted).then(|| path.to_owned()),
         status,
+        old_mode: None,
+        new_mode: None,
         is_binary: false,
         truncated: false,
+        ignores_whitespace: false,
         additions: count(DiffLineKind::Added),
         deletions: count(DiffLineKind::Removed),
         hunks,

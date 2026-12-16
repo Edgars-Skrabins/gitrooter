@@ -13,11 +13,13 @@ fn large_diff(files: usize, lines_per_file: usize) -> Diff {
                         1 => DiffLineKind::Added,
                         _ => DiffLineKind::Context,
                     };
+                    let text = format!("    let value_{index} = compute({index}, \"text\");");
                     DiffLine {
                         kind,
                         old_line: (kind != DiffLineKind::Added).then_some(index + 1),
                         new_line: (kind != DiffLineKind::Removed).then_some(index + 1),
-                        text: format!("    let value_{index} = compute({index}, \"text\");"),
+                        text: text.clone(),
+                        raw: text.into_bytes(),
                     }
                 })
                 .collect();
@@ -25,8 +27,11 @@ fn large_diff(files: usize, lines_per_file: usize) -> Diff {
                 old_path: Some(format!("src/file_{file}.rs")),
                 new_path: Some(format!("src/file_{file}.rs")),
                 status: ChangeKind::Modified,
+                old_mode: None,
+                new_mode: None,
                 is_binary: false,
                 truncated: false,
+                ignores_whitespace: false,
                 additions: lines_per_file / 4,
                 deletions: lines_per_file / 4,
                 hunks: vec![Hunk {

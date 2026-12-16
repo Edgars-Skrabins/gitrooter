@@ -47,11 +47,14 @@ impl GitHubClient {
         if let Some(etag) = self.cached_etag(page) {
             request = request.header(IF_NONE_MATCH, etag);
         }
-        let response = request.send().await?;
-        if response.status() == StatusCode::NOT_MODIFIED
-            && let Some(cached) = self.cached_page(page)
-        {
-            return Ok(cached);
+        let mut response = request.send().await?;
+        if response.status() == StatusCode::NOT_MODIFIED {
+            if let Some(cached) = self.cached_page(page) {
+                return Ok(cached);
+            }
+            response = http::api_get(&self.http, &self.config, &self.token, &path)
+                .send()
+                .await?;
         }
         let response = http::check_status(response).await?;
         let etag = response

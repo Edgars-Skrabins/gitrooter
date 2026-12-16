@@ -1,3 +1,4 @@
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 pub fn unique_destination(root: &Path, name: &str) -> PathBuf {
@@ -8,6 +9,22 @@ pub fn unique_destination(root: &Path, name: &str) -> PathBuf {
         suffix += 1;
     }
     candidate
+}
+
+pub fn create_destination(root: &Path, name: &str) -> io::Result<PathBuf> {
+    std::fs::create_dir_all(root)?;
+    let mut candidate = root.join(name);
+    let mut suffix = 2u32;
+    loop {
+        match std::fs::create_dir(&candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+                candidate = root.join(format!("{name}-{suffix}"));
+                suffix += 1;
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 fn is_occupied(path: &Path) -> bool {
@@ -52,6 +69,19 @@ mod tests {
             unique_destination(dir.path(), "hello"),
             dir.path().join("hello-4")
         );
+    }
+
+    #[test]
+    fn creates_a_fresh_folder_each_time() {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path().join("root");
+        let first = create_destination(&root, "hello").unwrap();
+        fs::write(root.join("hello-2"), "file").unwrap();
+        let second = create_destination(&root, "hello").unwrap();
+        assert_eq!(first, root.join("hello"));
+        assert_eq!(second, root.join("hello-3"));
+        assert!(second.is_dir());
+        assert!(fs::read_dir(&second).unwrap().next().is_none());
     }
 
     #[test]

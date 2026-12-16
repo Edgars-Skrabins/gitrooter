@@ -7,7 +7,7 @@ use gitrooter_git::{CancelFlag, GitCli, HttpsCredential, Progress, Repository};
 use gitrooter_github::SecretToken;
 use gitrooter_store::{RepositoryEntry, RepositoryRegistry};
 
-use crate::{CloneError, CloneSource, unique_destination};
+use crate::{CloneError, CloneSource, create_destination};
 
 const GITHUB_HOST: &str = "github.com";
 const HTTPS_SCHEME: &str = "https://";
@@ -60,7 +60,7 @@ impl CloneService {
             .source
             .folder_name()
             .ok_or_else(|| CloneError::InvalidUrl(url.clone()))?;
-        let destination = unique_destination(&request.destination_root, &name);
+        let destination = create_destination(&request.destination_root, &name)?;
         let credential = credential_for(&url, request.token.as_ref());
         let cloned = Repository::clone_cancellable(
             self.cli.clone(),
@@ -82,10 +82,7 @@ impl CloneService {
 
 fn credential_for(url: &str, token: Option<&SecretToken>) -> Option<HttpsCredential> {
     let token = token?;
-    is_github_https(url).then(|| HttpsCredential {
-        username: TOKEN_USERNAME.to_string(),
-        token: token.expose().to_string(),
-    })
+    is_github_https(url).then(|| HttpsCredential::new(TOKEN_USERNAME, token.expose(), GITHUB_HOST))
 }
 
 fn is_github_https(url: &str) -> bool {
@@ -158,8 +155,9 @@ mod tests {
     #[test]
     fn token_is_supplied_only_for_github_https() {
         let credential = credential_for("https://github.com/o/r.git", Some(&token())).unwrap();
-        assert_eq!(credential.username, TOKEN_USERNAME);
-        assert_eq!(credential.token, "gho_secret");
+        assert_eq!(credential.username(), TOKEN_USERNAME);
+        assert_eq!(credential.token(), "gho_secret");
+        assert_eq!(credential.host(), GITHUB_HOST);
         assert_eq!(credential_for("https://github.com/o/r.git", None), None);
         assert_eq!(
             credential_for("git@github.com:o/r.git", Some(&token())),

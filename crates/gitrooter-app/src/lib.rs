@@ -15,7 +15,7 @@ pub mod window_state_store;
 pub mod windows;
 
 pub use app_context::AppContext;
-pub use clone_destination::unique_destination;
+pub use clone_destination::{create_destination, unique_destination};
 pub use clone_error::CloneError;
 pub use clone_service::{CloneRequest, CloneService};
 pub use clone_source::CloneSource;

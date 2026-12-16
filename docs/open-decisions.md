@@ -35,5 +35,20 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Known gaps
 
-- Partial staging does not work for files with CRLF line endings (the diff parser strips `\r`).
 - Staging only added lines next to an unselected removed last line without a trailing newline is rejected by `git apply`.
+
+## Git credentials
+
+- The GitHub token still reaches the askpass helper through the `GITROOTER_ASKPASS_TOKEN` environment variable of the git process (as the spec asks). Every child git spawns, including repository hooks (`pre-push`, `post-checkout`, ...) and filters, inherits it and could read it. Alternatives: a short-lived local pipe/socket the helper reads from, or a git credential helper protocol on stdin. `HttpsCredential` now zeroizes its token on drop, but the copy in the child environment is outside our control.
+
+## Worktree diffs
+
+- The temporary index for worktree diffs now lives in the worktree's own git dir as `gitrooter-index-<random>.lock`, created with `create_new` and always removed. The `.lock` suffix is deliberate: the file watcher already ignores `*.lock` entries, so the temporary file does not trigger a worktree refresh. Alternative: teach `gitrooter-watch` to ignore a dedicated name.
+
+## Commit graph
+
+- Without a commit-graph file the log walks by commit time and only switches to topological (date) order when the lane layout meets a parent that was already drawn (clock skew). Pages are laid out independently, so in a skewed repository an earlier page computed before the skew was seen can, rarely, order rows differently from a later page. Alternative: always walk in topological order, which explores the whole history before the first row when no commit-graph exists.
+
+## Worktree pruning
+
+- `prune_worktrees(false)` still prunes everything git considers prunable at that moment. The UI should confirm a dry-run list and then call `prune_worktrees_matching`, which removes only the confirmed entries whose folder and `gitdir` target are still missing and which are not locked.

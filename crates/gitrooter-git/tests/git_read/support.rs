@@ -58,6 +58,10 @@ impl TestRepo {
         Repository::open(&self.path).unwrap()
     }
 
+    pub fn set_clock(&self, seconds: i64) {
+        self.clock.set(seconds);
+    }
+
     pub fn git(&self, args: &[&str]) -> String {
         self.git_in(&self.path, args)
     }

@@ -35,6 +35,7 @@ pub(crate) struct LaneLayout<T> {
     placed: HashSet<T>,
     next_colour: usize,
     has_pending_row: bool,
+    is_out_of_order: bool,
 }
 
 impl<T: Clone + Eq + Hash> LaneLayout<T> {
@@ -45,6 +46,7 @@ impl<T: Clone + Eq + Hash> LaneLayout<T> {
             placed: HashSet::new(),
             next_colour: 0,
             has_pending_row: false,
+            is_out_of_order: false,
         }
     }
 
@@ -68,7 +70,11 @@ impl<T: Clone + Eq + Hash> LaneLayout<T> {
         }
         self.placed.insert(id.clone());
         for (index, parent) in parents.iter().enumerate() {
-            if self.placed.contains(parent) || parents[..index].contains(parent) {
+            if self.placed.contains(parent) {
+                self.is_out_of_order = true;
+                continue;
+            }
+            if parents[..index].contains(parent) {
                 continue;
             }
             self.place_parent(parent, index == 0, column, colour);
@@ -78,6 +84,10 @@ impl<T: Clone + Eq + Hash> LaneLayout<T> {
         }
         self.has_pending_row = true;
         (Placement { column, colour }, previous_edges)
+    }
+
+    pub(crate) fn is_out_of_order(&self) -> bool {
+        self.is_out_of_order
     }
 
     pub(crate) fn finish(&mut self) -> Vec<GraphEdge> {
@@ -321,6 +331,11 @@ mod tests {
 
     #[test]
     fn already_placed_parents_are_ignored() {
+        let mut lanes = LaneLayout::new();
+        lanes.place(&1, &[]);
+        assert!(!lanes.is_out_of_order());
+        lanes.place(&2, &[1]);
+        assert!(lanes.is_out_of_order());
         let rows = layout(&[(1, &[]), (2, &[1])]);
         assert!(rows[0].1.is_empty());
         assert!(rows[1].1.is_empty());

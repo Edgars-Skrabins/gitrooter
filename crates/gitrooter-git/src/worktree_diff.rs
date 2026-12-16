@@ -1,11 +1,16 @@
+use std::collections::hash_map::RandomState;
+use std::fs::{File, OpenOptions};
+use std::hash::BuildHasher;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::diff::{diff_options, parse_diff};
+use crate::ref_names::check_revision;
 use crate::{Diff, DiffRequest, DiffTarget, Error, GitCli, Repository, Result};
 
-static NEXT_INDEX: AtomicUsize = AtomicUsize::new(0);
+const INDEX_PREFIX: &str = "gitrooter-index-";
+const INDEX_SUFFIX: &str = ".lock";
+const CREATE_ATTEMPTS: usize = 16;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum WorktreeDiffMode {
@@ -18,23 +23,45 @@ struct TemporaryIndex {
 }
 
 impl TemporaryIndex {
-    fn copy_of(index: &Path) -> Result<TemporaryIndex> {
-        let path = std::env::temp_dir().join(format!(
-            "gitrooter-index-{}-{}",
-            std::process::id(),
-            NEXT_INDEX.fetch_add(1, Ordering::Relaxed)
-        ));
-        let temporary = TemporaryIndex { path };
-        temporary.remove();
-        match std::fs::copy(index, &temporary.path) {
-            Ok(_) => Ok(temporary),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(temporary),
-            Err(error) => Err(error.into()),
+    fn copy_of(index: &Path, dir: &Path) -> Result<TemporaryIndex> {
+        let (temporary, mut file) = TemporaryIndex::create(dir)?;
+        match File::open(index) {
+            Ok(mut source) => {
+                std::io::copy(&mut source, &mut file)?;
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                drop(file);
+                temporary.remove();
+            }
+            Err(error) => return Err(error.into()),
         }
+        Ok(temporary)
+    }
+
+    fn create(dir: &Path) -> Result<(TemporaryIndex, File)> {
+        let mut last_error = None;
+        for _ in 0..CREATE_ATTEMPTS {
+            let name = format!(
+                "{INDEX_PREFIX}{:016x}{INDEX_SUFFIX}",
+                RandomState::new().hash_one(0u8)
+            );
+            let path = dir.join(name);
+            match OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(file) => return Ok((TemporaryIndex { path }, file)),
+                Err(error) if error.kind() == ErrorKind::AlreadyExists => last_error = Some(error),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Err(last_error
+            .unwrap_or_else(|| ErrorKind::AlreadyExists.into())
+            .into())
     }
 
     fn remove(&self) {
         let _ = std::fs::remove_file(&self.path);
+        let mut lock = self.path.clone().into_os_string();
+        lock.push(INDEX_SUFFIX);
+        let _ = std::fs::remove_file(lock);
     }
 }
 
@@ -60,11 +87,12 @@ impl Repository {
             }
             WorktreeDiffMode::Against { base_branch } => {
                 args.push("--merge-base".to_owned());
-                args.push(base_branch.clone());
+                args.push("--end-of-options".to_owned());
+                args.push(check_revision(base_branch)?.to_owned());
             }
         }
         args.push("--".to_owned());
-        let index = TemporaryIndex::copy_of(&repo.index_path())?;
+        let index = TemporaryIndex::copy_of(&repo.index_path(), repo.git_dir())?;
         run_with_index(
             worktree.cli(),
             &work_dir,

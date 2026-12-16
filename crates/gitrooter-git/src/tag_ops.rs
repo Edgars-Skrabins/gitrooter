@@ -1,19 +1,31 @@
+use crate::ref_names::{TAG_PREFIX, check_revision};
 use crate::{CommitId, HttpsCredential, Repository, Result};
 
 impl Repository {
     pub fn create_tag(&self, name: &str, commit: &CommitId, message: Option<&str>) -> Result<()> {
+        let name = self.check_ref_name(TAG_PREFIX, name)?;
         match message {
             Some(message) => self.write_git_with_input(
-                ["tag", "-a", "-F", "-", name, commit.as_str()],
+                [
+                    "tag",
+                    "-a",
+                    "--cleanup=whitespace",
+                    "-F",
+                    "-",
+                    "--end-of-options",
+                    name,
+                    commit.as_str(),
+                ],
                 Some(message.as_bytes()),
             )?,
-            None => self.write_git(["tag", name, commit.as_str()])?,
+            None => self.write_git(["tag", "--end-of-options", name, commit.as_str()])?,
         };
         Ok(())
     }
 
     pub fn delete_tag(&self, name: &str) -> Result<()> {
-        self.write_git(["tag", "-d", name])?;
+        let name = check_revision(name)?;
+        self.write_git(["tag", "-d", "--end-of-options", name])?;
         Ok(())
     }
 
@@ -23,7 +35,9 @@ impl Repository {
         name: &str,
         credential: Option<&HttpsCredential>,
     ) -> Result<()> {
-        let refspec = format!("refs/tags/{name}:refs/tags/{name}");
+        let remote = check_revision(remote)?;
+        let name = self.check_ref_name(TAG_PREFIX, name)?;
+        let refspec = format!("{TAG_PREFIX}{name}:{TAG_PREFIX}{name}");
         self.transfer(&["push", "--", remote, &refspec], credential, &mut |_| {})
     }
 
@@ -33,9 +47,11 @@ impl Repository {
         name: &str,
         credential: Option<&HttpsCredential>,
     ) -> Result<()> {
-        let refspec = format!("refs/tags/{name}");
+        let remote = check_revision(remote)?;
+        let name = self.check_ref_name(TAG_PREFIX, name)?;
+        let refspec = format!("{TAG_PREFIX}{name}");
         self.transfer(
-            &["push", remote, "--delete", &refspec],
+            &["push", "--delete", "--", remote, &refspec],
             credential,
             &mut |_| {},
         )

@@ -11,6 +11,8 @@ use crate::{Account, DeviceCode, Error, GitHubConfig, Result, SecretToken, Token
 const SCOPES: &str = "repo read:user user:email";
 const DEVICE_GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const SLOW_DOWN_INCREMENT: Duration = Duration::from_secs(5);
+const FIRST_RETRY_DELAY: Duration = Duration::from_secs(1);
+const MAX_RETRY_DELAY: Duration = Duration::from_secs(30);
 
 #[derive(Deserialize)]
 struct OAuthErrorBody {
@@ -110,19 +112,27 @@ impl GitHubAuth {
     async fn poll_until_granted(&self, code: &DeviceCode) -> Result<Account> {
         let deadline = Instant::now() + code.expires_in;
         let mut interval = code.interval;
+        let mut retry_delay = Duration::ZERO;
         loop {
-            tokio::time::sleep(interval).await;
+            let wait =
+                (interval + retry_delay).min(deadline.saturating_duration_since(Instant::now()));
+            tokio::time::sleep(wait).await;
             if Instant::now() >= deadline {
                 return Err(Error::Expired);
             }
-            match self.request_token(code).await? {
-                TokenPoll::Granted(token) => {
+            match self.request_token(code).await {
+                Ok(TokenPoll::Granted(token)) => {
                     let account = self.fetch_account(&token).await?;
                     self.store.save(account.id, &token)?;
                     return Ok(account);
                 }
-                TokenPoll::Pending => {}
-                TokenPoll::SlowDown => interval += SLOW_DOWN_INCREMENT,
+                Ok(TokenPoll::Pending) => retry_delay = Duration::ZERO,
+                Ok(TokenPoll::SlowDown) => {
+                    interval += SLOW_DOWN_INCREMENT;
+                    retry_delay = Duration::ZERO;
+                }
+                Err(Error::Network(_)) => retry_delay = next_retry_delay(retry_delay),
+                Err(error) => return Err(error),
             }
         }
     }
@@ -159,6 +169,14 @@ impl GitHubAuth {
     }
 }
 
+fn next_retry_delay(previous: Duration) -> Duration {
+    if previous.is_zero() {
+        FIRST_RETRY_DELAY
+    } else {
+        (previous * 2).min(MAX_RETRY_DELAY)
+    }
+}
+
 fn oauth_error(status: StatusCode, error: OAuthErrorBody) -> Error {
     Error::Api {
         status: status.as_u16(),
@@ -170,5 +188,21 @@ fn unexpected_response(status: StatusCode) -> Error {
     Error::Api {
         status: status.as_u16(),
         message: "unexpected response from GitHub".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retry_delay_doubles_up_to_a_limit() {
+        let mut delay = Duration::ZERO;
+        let mut delays = Vec::new();
+        for _ in 0..7 {
+            delay = next_retry_delay(delay);
+            delays.push(delay.as_secs());
+        }
+        assert_eq!(delays, vec![1, 2, 4, 8, 16, 30, 30]);
     }
 }

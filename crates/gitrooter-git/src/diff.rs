@@ -1,3 +1,4 @@
+use crate::ref_names::check_revision;
 use crate::text::{lossy, unquote};
 use crate::{ChangeKind, CommitId, Repository, Result};
 
@@ -42,8 +43,11 @@ pub struct FileDiff {
     pub old_path: Option<String>,
     pub new_path: Option<String>,
     pub status: ChangeKind,
+    pub old_mode: Option<String>,
+    pub new_mode: Option<String>,
     pub is_binary: bool,
     pub truncated: bool,
+    pub ignores_whitespace: bool,
     pub additions: usize,
     pub deletions: usize,
     pub hunks: Vec<Hunk>,
@@ -74,6 +78,7 @@ pub struct DiffLine {
     pub old_line: Option<usize>,
     pub new_line: Option<usize>,
     pub text: String,
+    pub raw: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -97,12 +102,19 @@ impl Repository {
                 args[0] = "show".to_owned();
                 args.push("--format=".to_owned());
                 args.push("--diff-merges=first-parent".to_owned());
+                args.push("--end-of-options".to_owned());
                 args.push(id.to_string());
             }
-            DiffTarget::Range { base, head } => args.push(format!("{base}...{head}")),
+            DiffTarget::Range { base, head } => {
+                check_revision(base)?;
+                check_revision(head)?;
+                args.push("--end-of-options".to_owned());
+                args.push(format!("{base}...{head}"));
+            }
             DiffTarget::RangeWorkingTree { base } => {
                 args.push("--merge-base".to_owned());
-                args.push(base.clone());
+                args.push("--end-of-options".to_owned());
+                args.push(check_revision(base)?.to_owned());
             }
         }
         args.push("--".to_owned());
@@ -115,7 +127,11 @@ impl Repository {
             }
             DiffTarget::Commit(_) | DiffTarget::Range { .. } => self.run_git(&args)?,
         };
-        Ok(parse_diff(&output))
+        let mut diff = parse_diff(&output);
+        for file in &mut diff.files {
+            file.ignores_whitespace = request.ignore_whitespace;
+        }
+        Ok(diff)
     }
 }
 
@@ -124,6 +140,7 @@ pub(crate) fn diff_options(request: &DiffRequest) -> Vec<String> {
         "diff".to_owned(),
         "--no-color".to_owned(),
         "--no-ext-diff".to_owned(),
+        "--no-textconv".to_owned(),
         "-M".to_owned(),
         "--src-prefix=a/".to_owned(),
         "--dst-prefix=b/".to_owned(),
@@ -156,8 +173,11 @@ impl FileBuilder {
                 } else {
                     ChangeKind::Modified
                 },
+                old_mode: None,
+                new_mode: None,
                 is_binary: false,
                 truncated: false,
+                ignores_whitespace: false,
                 additions: 0,
                 deletions: 0,
                 hunks: Vec::new(),
@@ -176,12 +196,23 @@ impl FileBuilder {
             self.diff.old_path = diff_path(path, b"a/");
         } else if let Some(path) = line.strip_prefix(b"+++ ") {
             self.diff.new_path = diff_path(path, b"b/");
-        } else if line.starts_with(b"new file mode") {
+        } else if let Some(mode) = line.strip_prefix(b"new file mode ") {
             self.diff.status = ChangeKind::Added;
             self.diff.old_path = None;
-        } else if line.starts_with(b"deleted file mode") {
+            self.diff.new_mode = Some(lossy(mode));
+        } else if let Some(mode) = line.strip_prefix(b"deleted file mode ") {
             self.diff.status = ChangeKind::Deleted;
             self.diff.new_path = None;
+            self.diff.old_mode = Some(lossy(mode));
+        } else if let Some(mode) = line.strip_prefix(b"old mode ") {
+            self.diff.old_mode = Some(lossy(mode));
+        } else if let Some(mode) = line.strip_prefix(b"new mode ") {
+            self.diff.new_mode = Some(lossy(mode));
+        } else if let Some(index) = line.strip_prefix(b"index ") {
+            if let Some((_, mode)) = lossy(index).split_once(' ') {
+                self.diff.old_mode.get_or_insert_with(|| mode.to_owned());
+                self.diff.new_mode.get_or_insert_with(|| mode.to_owned());
+            }
         } else if let Some(path) = line.strip_prefix(b"rename from ") {
             self.diff.status = ChangeKind::Renamed;
             self.diff.old_path = Some(unquote(path));
@@ -301,6 +332,7 @@ impl FileBuilder {
                 old_line,
                 new_line,
                 text: lossy(text.strip_suffix(b"\r").unwrap_or(text)),
+                raw: text.to_vec(),
             });
         }
     }
@@ -466,9 +498,21 @@ mod tests {
         assert_eq!(diff.files[1].status, ChangeKind::Deleted);
         assert_eq!(diff.files[1].new_path, None);
         assert_eq!(diff.files[1].deletions, 1);
+        assert_eq!(diff.files[0].new_mode.as_deref(), Some("100644"));
+        assert_eq!(diff.files[1].old_mode.as_deref(), Some("100644"));
+        assert_eq!(diff.files[2].old_mode.as_deref(), Some("100644"));
+        assert_eq!(diff.files[2].new_mode.as_deref(), Some("100644"));
         assert!(diff.files[2].is_binary);
         assert_eq!(diff.files[2].path(), "img.png");
         assert!(diff.files[2].hunks.is_empty());
+    }
+
+    #[test]
+    fn parses_mode_changes() {
+        let output = b"diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n";
+        let file = &parse_diff(output).files[0];
+        assert_eq!(file.old_mode.as_deref(), Some("100644"));
+        assert_eq!(file.new_mode.as_deref(), Some("100755"));
     }
 
     #[test]
@@ -506,6 +550,16 @@ mod tests {
         let diff = parse_diff(b"* Unmerged path f.txt\n");
         assert_eq!(diff.files[0].status, ChangeKind::Unmerged);
         assert!(diff.files[0].hunks.is_empty());
+    }
+
+    #[test]
+    fn keeps_raw_line_bytes() {
+        let output = b"diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1,2 @@\n one\r\n+na\xefve\r\n";
+        let lines = &parse_diff(output).files[0].hunks[0].lines;
+        assert_eq!(lines[0].text, "one");
+        assert_eq!(lines[0].raw, b"one\r");
+        assert_eq!(lines[1].text, "na\u{fffd}ve");
+        assert_eq!(lines[1].raw, b"na\xefve\r");
     }
 
     #[test]

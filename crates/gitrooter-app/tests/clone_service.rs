@@ -355,3 +355,28 @@ async fn invalid_urls_are_rejected() {
     assert!(matches!(error, CloneError::InvalidUrl(_)), "{error:?}");
     assert!(!fixture.root().exists());
 }
+
+#[tokio::test]
+async fn concurrent_clones_of_the_same_name_get_their_own_folders() {
+    let fixture = Fixture::new();
+    let url = fixture.origin();
+    let (one, two) = (fixture.service(), fixture.service());
+    for _ in 0..4 {
+        let first = one.clone_repository(
+            fixture.request(CloneSource::Url(url.clone())),
+            CancelFlag::new(),
+            no_progress,
+        );
+        let second = two.clone_repository(
+            fixture.request(CloneSource::Url(url.clone())),
+            CancelFlag::new(),
+            no_progress,
+        );
+        let (first, second) = tokio::join!(first, second);
+        let (first, second) = (first.unwrap(), second.unwrap());
+        assert_ne!(first.path, second.path);
+        assert!(first.path.join("a.txt").is_file());
+        assert!(second.path.join("a.txt").is_file());
+    }
+    assert_eq!(fixture.registered().len(), 8);
+}
