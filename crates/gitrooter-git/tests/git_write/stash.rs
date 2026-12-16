@@ -101,3 +101,15 @@ fn refuses_to_apply_over_local_changes() {
     let error = open.stash_apply(0).unwrap_err();
     assert!(matches!(error, Error::UncommittedChanges), "{error:?}");
 }
+
+#[test]
+fn pushes_glob_like_paths_literally() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.commit_file("[ab].txt", "glob\n", "second");
+    repo.write("a.txt", "changed a\n");
+    repo.write("[ab].txt", "changed glob\n");
+    repo.open().stash_push(None, false, &["[ab].txt"]).unwrap();
+    assert_eq!(repo.read("[ab].txt"), "glob\n");
+    assert_eq!(repo.read("a.txt"), "changed a\n");
+}

@@ -208,3 +208,47 @@ fn discards_tracked_and_untracked_paths() {
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].path, "kept.txt");
 }
+
+fn with_glob_like_name() -> TestRepo {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.commit_file("[ab].txt", "glob\n", "second");
+    repo.write("a.txt", "precious\n");
+    repo.write("[ab].txt", "scratch\n");
+    repo.write("b.txt", "untracked\n");
+    repo
+}
+
+#[test]
+fn discards_glob_like_paths_literally() {
+    let repo = with_glob_like_name();
+    repo.open().discard_paths(&["[ab].txt"]).unwrap();
+    assert_eq!(repo.read("[ab].txt"), "glob\n");
+    assert_eq!(repo.read("a.txt"), "precious\n");
+    assert!(repo.exists("b.txt"));
+}
+
+#[test]
+fn stages_and_unstages_glob_like_paths_literally() {
+    let repo = with_glob_like_name();
+    let open = repo.open();
+    open.stage_paths(&["[ab].txt"]).unwrap();
+    assert_eq!(
+        state(&open, "a.txt"),
+        Some((FileState::Unmodified, FileState::Modified))
+    );
+    assert_eq!(
+        state(&open, "b.txt"),
+        Some((FileState::Untracked, FileState::Untracked))
+    );
+    open.stage_paths(&["a.txt"]).unwrap();
+    open.unstage_paths(&["[ab].txt"]).unwrap();
+    assert_eq!(
+        state(&open, "a.txt"),
+        Some((FileState::Modified, FileState::Unmodified))
+    );
+    assert_eq!(
+        state(&open, "[ab].txt"),
+        Some((FileState::Unmodified, FileState::Modified))
+    );
+}

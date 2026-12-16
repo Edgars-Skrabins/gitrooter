@@ -223,3 +223,17 @@ fn returns_an_empty_diff_for_a_clean_tree() {
             .is_empty()
     );
 }
+
+#[test]
+fn filters_by_glob_like_paths_literally() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.commit_file("[ab].txt", "glob\n", "second");
+    repo.write("a.txt", "changed a\n");
+    repo.write("[ab].txt", "changed glob\n");
+    let mut request = working_tree(false);
+    request.path = Some("[ab].txt".to_owned());
+    let diff = repo.open().diff(&request).unwrap();
+    let paths: Vec<&str> = diff.files.iter().map(FileDiff::path).collect();
+    assert_eq!(paths, vec!["[ab].txt"]);
+}
