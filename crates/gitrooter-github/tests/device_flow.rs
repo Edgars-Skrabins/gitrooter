@@ -1,3 +1,5 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use gitrooter_github::{
@@ -462,4 +464,71 @@ async fn sign_out_clears_stored_token() {
 
     assert!(auth.token().unwrap().is_none());
     assert!(auth.current_account().await.unwrap().is_none());
+}
+
+async fn flaky_proxy(server: &MockServer, dropped: usize) -> (String, Arc<AtomicUsize>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let uri = format!("http://{}", listener.local_addr().unwrap());
+    let target = server.address().to_owned();
+    let accepted = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&accepted);
+    tokio::spawn(async move {
+        while let Ok((mut inbound, _)) = listener.accept().await {
+            if counter.fetch_add(1, Ordering::SeqCst) < dropped {
+                drop(inbound);
+                continue;
+            }
+            tokio::spawn(async move {
+                if let Ok(mut outbound) = tokio::net::TcpStream::connect(target).await {
+                    tokio::io::copy_bidirectional(&mut inbound, &mut outbound)
+                        .await
+                        .ok();
+                }
+            });
+        }
+    });
+    (uri, accepted)
+}
+
+#[tokio::test]
+async fn poll_retries_after_transient_network_errors() {
+    let server = MockServer::start().await;
+    mount_device_code(&server, 900, 0).await;
+    mount_token_success(&server).await;
+    mount_user(&server).await;
+    let code = auth(&server).start_device_flow().await.unwrap();
+    let (proxy, accepted) = flaky_proxy(&server, 2).await;
+    let config = GitHubConfig {
+        oauth_base: proxy,
+        ..config(&server)
+    };
+    let auth = GitHubAuth::new(config, Box::new(MemoryTokenStore::new()));
+
+    let account = auth
+        .poll_for_token(&code, CancellationToken::new())
+        .await
+        .unwrap();
+
+    assert_eq!(account.login, "octocat");
+    assert!(accepted.load(Ordering::SeqCst) >= 3);
+    assert_eq!(token_requests(&server).await, 1);
+    assert_eq!(auth.token().unwrap().unwrap().expose(), TOKEN);
+}
+
+#[tokio::test]
+async fn poll_gives_up_on_network_errors_when_the_code_expires() {
+    let server = MockServer::start().await;
+    mount_device_code(&server, 2, 0).await;
+    let code = auth(&server).start_device_flow().await.unwrap();
+    let (proxy, accepted) = flaky_proxy(&server, usize::MAX).await;
+    let config = GitHubConfig {
+        oauth_base: proxy,
+        ..config(&server)
+    };
+    let auth = GitHubAuth::new(config, Box::new(MemoryTokenStore::new()));
+
+    let result = auth.poll_for_token(&code, CancellationToken::new()).await;
+
+    assert!(matches!(result, Err(Error::Expired)), "{result:?}");
+    assert!(accepted.load(Ordering::SeqCst) >= 1);
 }
