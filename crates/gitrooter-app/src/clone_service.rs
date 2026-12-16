@@ -82,10 +82,7 @@ impl CloneService {
 
 fn credential_for(url: &str, token: Option<&SecretToken>) -> Option<HttpsCredential> {
     let token = token?;
-    is_github_https(url).then(|| HttpsCredential {
-        username: TOKEN_USERNAME.to_string(),
-        token: token.expose().to_string(),
-    })
+    is_github_https(url).then(|| HttpsCredential::new(TOKEN_USERNAME, token.expose(), GITHUB_HOST))
 }
 
 fn is_github_https(url: &str) -> bool {
@@ -158,8 +155,9 @@ mod tests {
     #[test]
     fn token_is_supplied_only_for_github_https() {
         let credential = credential_for("https://github.com/o/r.git", Some(&token())).unwrap();
-        assert_eq!(credential.username, TOKEN_USERNAME);
-        assert_eq!(credential.token, "gho_secret");
+        assert_eq!(credential.username(), TOKEN_USERNAME);
+        assert_eq!(credential.token(), "gho_secret");
+        assert_eq!(credential.host(), GITHUB_HOST);
         assert_eq!(credential_for("https://github.com/o/r.git", None), None);
         assert_eq!(
             credential_for("git@github.com:o/r.git", Some(&token())),
