@@ -31,6 +31,7 @@ fn large_diff(files: usize, lines_per_file: usize) -> Diff {
                 new_mode: None,
                 is_binary: false,
                 truncated: false,
+                ignores_whitespace: false,
                 additions: lines_per_file / 4,
                 deletions: lines_per_file / 4,
                 hunks: vec![Hunk {

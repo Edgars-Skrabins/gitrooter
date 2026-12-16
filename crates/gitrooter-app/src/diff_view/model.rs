@@ -6,8 +6,8 @@ use gitrooter_git::{ChangeKind, Diff, DiffLine, FileDiff, Hunk};
 
 use crate::diff_view::pairing::{HunkBlock, change_rows, hunk_blocks};
 use crate::diff_view::{
-    HunkDecorations, HunkRef, LineDecoration, LineRef, LineSelection, PatchDirection, build_patch,
-    hunk_patch,
+    HunkDecorations, HunkRef, LineDecoration, LineRef, LineSelection, PatchDirection, PatchError,
+    build_patch, hunk_patch,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -269,12 +269,22 @@ impl DiffModel {
         &self,
         selection: &LineSelection,
         direction: PatchDirection,
-    ) -> Option<Vec<u8>> {
-        build_patch(self.file_diff(selection.file())?, selection, direction)
+    ) -> Result<Vec<u8>, PatchError> {
+        let file = self
+            .file_diff(selection.file())
+            .ok_or(PatchError::NothingSelected)?;
+        build_patch(file, selection, direction)
     }
 
-    pub fn hunk_patch(&self, hunk: HunkRef, direction: PatchDirection) -> Option<Vec<u8>> {
-        hunk_patch(self.file_diff(hunk.file)?, hunk, direction)
+    pub fn hunk_patch(
+        &self,
+        hunk: HunkRef,
+        direction: PatchDirection,
+    ) -> Result<Vec<u8>, PatchError> {
+        let file = self
+            .file_diff(hunk.file)
+            .ok_or(PatchError::NothingSelected)?;
+        hunk_patch(file, hunk, direction)
     }
 
     fn rows_in(&self, rows: Range<usize>) -> &[DiffRow] {
@@ -566,7 +576,7 @@ mod tests {
         assert!(
             model
                 .hunk_patch(hunk_ref(1, 0), PatchDirection::Forward)
-                .is_none()
+                .is_err()
         );
     }
 }

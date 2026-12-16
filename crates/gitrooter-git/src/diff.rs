@@ -47,6 +47,7 @@ pub struct FileDiff {
     pub new_mode: Option<String>,
     pub is_binary: bool,
     pub truncated: bool,
+    pub ignores_whitespace: bool,
     pub additions: usize,
     pub deletions: usize,
     pub hunks: Vec<Hunk>,
@@ -126,7 +127,11 @@ impl Repository {
             }
             DiffTarget::Commit(_) | DiffTarget::Range { .. } => self.run_git(&args)?,
         };
-        Ok(parse_diff(&output))
+        let mut diff = parse_diff(&output);
+        for file in &mut diff.files {
+            file.ignores_whitespace = request.ignore_whitespace;
+        }
+        Ok(diff)
     }
 }
 
@@ -135,6 +140,7 @@ pub(crate) fn diff_options(request: &DiffRequest) -> Vec<String> {
         "diff".to_owned(),
         "--no-color".to_owned(),
         "--no-ext-diff".to_owned(),
+        "--no-textconv".to_owned(),
         "-M".to_owned(),
         "--src-prefix=a/".to_owned(),
         "--dst-prefix=b/".to_owned(),
@@ -171,6 +177,7 @@ impl FileBuilder {
                 new_mode: None,
                 is_binary: false,
                 truncated: false,
+                ignores_whitespace: false,
                 additions: 0,
                 deletions: 0,
                 hunks: Vec::new(),

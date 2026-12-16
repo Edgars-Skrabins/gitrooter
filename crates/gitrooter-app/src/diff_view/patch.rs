@@ -6,6 +6,16 @@ use crate::diff_view::{HunkRef, LineRef, LineSelection};
 
 const DEFAULT_MODE: &str = "100644";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum PatchError {
+    #[error("no added or removed lines are selected")]
+    NothingSelected,
+    #[error("binary, truncated or conflicted files cannot be staged by line")]
+    Unsupported,
+    #[error("a diff that ignores whitespace cannot be staged by line")]
+    IgnoresWhitespace,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PatchDirection {
     Forward,
@@ -23,8 +33,11 @@ pub fn hunk_patch(
     file: &FileDiff,
     hunk_ref: HunkRef,
     direction: PatchDirection,
-) -> Option<Vec<u8>> {
-    let hunk = file.hunks.get(hunk_ref.hunk)?;
+) -> Result<Vec<u8>, PatchError> {
+    let hunk = file
+        .hunks
+        .get(hunk_ref.hunk)
+        .ok_or(PatchError::NothingSelected)?;
     build_patch(file, &LineSelection::whole_hunk(hunk_ref, hunk), direction)
 }
 
@@ -32,9 +45,12 @@ pub fn build_patch(
     file: &FileDiff,
     selection: &LineSelection,
     direction: PatchDirection,
-) -> Option<Vec<u8>> {
+) -> Result<Vec<u8>, PatchError> {
+    if file.ignores_whitespace {
+        return Err(PatchError::IgnoresWhitespace);
+    }
     if file.is_binary || file.truncated || file.status == ChangeKind::Unmerged {
-        return None;
+        return Err(PatchError::Unsupported);
     }
     let mut body = Vec::new();
     let mut delta = 0isize;
@@ -78,11 +94,11 @@ pub fn build_patch(
         body.extend_from_slice(&patch.body);
     }
     if body.is_empty() {
-        return None;
+        return Err(PatchError::NothingSelected);
     }
     let mut patch = file_header(file, selected == total).into_bytes();
     patch.extend_from_slice(&body);
-    Some(patch)
+    Ok(patch)
 }
 
 fn hunk_body(
@@ -225,11 +241,15 @@ mod tests {
         file: &FileDiff,
         selection: &LineSelection,
         direction: PatchDirection,
-    ) -> Option<String> {
+    ) -> Result<String, PatchError> {
         build_patch(file, selection, direction).map(|patch| String::from_utf8(patch).unwrap())
     }
 
-    fn hunk_text(file: &FileDiff, hunk_ref: HunkRef, direction: PatchDirection) -> Option<String> {
+    fn hunk_text(
+        file: &FileDiff,
+        hunk_ref: HunkRef,
+        direction: PatchDirection,
+    ) -> Result<String, PatchError> {
         hunk_patch(file, hunk_ref, direction).map(|patch| String::from_utf8(patch).unwrap())
     }
 
@@ -316,16 +336,14 @@ mod tests {
                 &two_hunks(),
                 &select(0, &[(0, 0), (1, 3)]),
                 PatchDirection::Forward
-            )
-            .is_none()
+            ) == Err(PatchError::NothingSelected)
         );
         assert!(
             build_text(
                 &two_hunks(),
                 &LineSelection::new(0),
                 PatchDirection::Reverse
-            )
-            .is_none()
+            ) == Err(PatchError::NothingSelected)
         );
     }
 
@@ -338,7 +356,7 @@ mod tests {
             patch,
             "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -10,3 +10,3 @@\n ten\n-eleven\n+ELEVEN\n twelve\n"
         );
-        assert!(hunk_text(&file, HunkRef { file: 0, hunk: 5 }, PatchDirection::Forward).is_none());
+        assert!(hunk_text(&file, HunkRef { file: 0, hunk: 5 }, PatchDirection::Forward).is_err());
     }
 
     #[test]
@@ -446,10 +464,26 @@ mod tests {
         let mut file = two_hunks();
         let selection = select(0, &[(0, 1)]);
         file.is_binary = true;
-        assert!(build_text(&file, &selection, PatchDirection::Forward).is_none());
+        assert_eq!(
+            build_text(&file, &selection, PatchDirection::Forward),
+            Err(PatchError::Unsupported)
+        );
         file.is_binary = false;
         file.status = ChangeKind::Unmerged;
-        assert!(build_text(&file, &selection, PatchDirection::Forward).is_none());
+        assert_eq!(
+            build_text(&file, &selection, PatchDirection::Forward),
+            Err(PatchError::Unsupported)
+        );
+    }
+
+    #[test]
+    fn refuses_whitespace_insensitive_diffs() {
+        let mut file = two_hunks();
+        file.ignores_whitespace = true;
+        assert_eq!(
+            build_text(&file, &select(0, &[(0, 1)]), PatchDirection::Forward),
+            Err(PatchError::IgnoresWhitespace)
+        );
     }
 
     #[test]

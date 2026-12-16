@@ -260,3 +260,26 @@ fn rejects_option_like_revisions() {
     }
     assert!(!repo.path.join("x").exists());
 }
+
+#[test]
+fn ignores_textconv_drivers_and_marks_whitespace_insensitive_diffs() {
+    let repo = TestRepo::new();
+    repo.git(&["config", "diff.shout.textconv", "sed s/^/CONVERTED/"]);
+    repo.commit_file(".gitattributes", "*.txt diff=shout\n", "attributes");
+    repo.commit_file("a.txt", "one\n", "first");
+    repo.write("a.txt", "one\ntwo\n");
+    let opened = repo.open();
+    let diff = opened.diff(&working_tree(false)).unwrap();
+    let file = find(&diff.files, "a.txt");
+    assert!(!file.ignores_whitespace);
+    let texts: Vec<&str> = file.hunks[0]
+        .lines
+        .iter()
+        .map(|line| line.text.as_str())
+        .collect();
+    assert_eq!(texts, vec!["one", "two"]);
+    let mut request = working_tree(false);
+    request.ignore_whitespace = true;
+    let diff = opened.diff(&request).unwrap();
+    assert!(find(&diff.files, "a.txt").ignores_whitespace);
+}

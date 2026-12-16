@@ -72,6 +72,7 @@ pub fn file(path: &str, status: ChangeKind, hunks: Vec<Hunk>) -> FileDiff {
         new_mode: None,
         is_binary: false,
         truncated: false,
+        ignores_whitespace: false,
         additions: count(DiffLineKind::Added),
         deletions: count(DiffLineKind::Removed),
         hunks,
