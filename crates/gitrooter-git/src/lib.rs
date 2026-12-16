@@ -15,6 +15,7 @@ mod stashes;
 mod status;
 mod tags;
 mod text;
+mod worktree;
 
 pub use branches::Branch;
 pub use change_kind::ChangeKind;
@@ -32,3 +33,4 @@ pub use signature::{Signature, Timestamp};
 pub use stashes::Stash;
 pub use status::{FileState, FileStatus, WorkingStatus};
 pub use tags::Tag;
+pub use worktree::{HeadCommit, Worktree, WorktreeState};
