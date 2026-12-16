@@ -3,6 +3,8 @@ use std::fmt;
 use std::io::Write;
 use std::process::{Command, ExitCode};
 
+use zeroize::{ZeroizeOnDrop, Zeroizing};
+
 use crate::{Error, GitCli, Result};
 
 pub const ASKPASS_ARGUMENT: &str = "--askpass";
@@ -18,7 +20,7 @@ const HTTP_SCHEME: &str = "http";
 #[derive(Clone, PartialEq, Eq)]
 pub struct HttpsCredential {
     username: String,
-    token: String,
+    token: Zeroizing<String>,
     host: String,
     allows_http: bool,
 }
@@ -31,7 +33,7 @@ impl HttpsCredential {
     ) -> HttpsCredential {
         HttpsCredential {
             username: username.into(),
-            token: token.into(),
+            token: Zeroizing::new(token.into()),
             host: host.into(),
             allows_http: false,
         }
@@ -53,13 +55,15 @@ impl HttpsCredential {
     }
 
     pub fn token(&self) -> &str {
-        &self.token
+        self.token.as_str()
     }
 
     pub fn host(&self) -> &str {
         &self.host
     }
 }
+
+impl ZeroizeOnDrop for HttpsCredential {}
 
 impl fmt::Debug for HttpsCredential {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -130,7 +134,7 @@ pub(crate) fn configure_credential(
         .env("GIT_ASKPASS", program)
         .env(MARKER_VARIABLE, "1")
         .env(USERNAME_VARIABLE, &credential.username)
-        .env(TOKEN_VARIABLE, &credential.token)
+        .env(TOKEN_VARIABLE, credential.token.as_str())
         .env(HOST_VARIABLE, &credential.host);
     if credential.allows_http {
         command.env(ALLOW_HTTP_VARIABLE, "1");
@@ -279,6 +283,15 @@ mod tests {
             answer("Password for 'http://a@127.0.0.1:9090': ", "a", "b", &local),
             None
         );
+    }
+
+    #[test]
+    fn zeroizes_the_token_on_drop() {
+        fn assert_zeroize_on_drop<T: ZeroizeOnDrop>(_: &T) {}
+        let credential = HttpsCredential::new("octocat", "secret", "github.com");
+        assert_zeroize_on_drop(&credential);
+        assert_zeroize_on_drop(&credential.token);
+        assert_eq!(credential.token(), "secret");
     }
 
     #[test]

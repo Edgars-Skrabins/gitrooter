@@ -1862,6 +1862,7 @@ dependencies = [
  "gix",
  "tempfile",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
