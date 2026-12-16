@@ -1,0 +1,209 @@
+use gitrooter_git::{ConflictSide, Error, Operation, Repository};
+
+use crate::support::TestRepo;
+
+struct Diverged {
+    repo: TestRepo,
+    main: String,
+    feature: String,
+}
+
+fn diverged(feature_contents: &str) -> Diverged {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "base\n", "base");
+    repo.git(&["checkout", "-q", "-b", "feature"]);
+    let feature = repo.commit_file("a.txt", feature_contents, "feature change");
+    repo.git(&["checkout", "-q", "main"]);
+    let main = repo.commit_file("a.txt", "main\n", "main change");
+    Diverged {
+        repo,
+        main,
+        feature,
+    }
+}
+
+fn assert_conflict(error: Error) {
+    assert!(
+        matches!(&error, Error::Conflict { paths } if paths == &["a.txt"]),
+        "{error:?}"
+    );
+}
+
+fn operation(repo: &Repository) -> Operation {
+    repo.info().unwrap().operation
+}
+
+#[test]
+fn merges_with_fast_forward_and_without() {
+    let repo = TestRepo::new();
+    let base = repo.commit_file("a.txt", "a\n", "base");
+    repo.git(&["checkout", "-q", "-b", "feature"]);
+    let feature = repo.commit_file("b.txt", "b\n", "feature");
+    repo.git(&["checkout", "-q", "main"]);
+    let open = repo.open();
+    open.merge("feature", false).unwrap();
+    assert_eq!(repo.head(), feature);
+    repo.git(&["reset", "-q", "--hard", &base]);
+    open.merge("feature", true).unwrap();
+    assert_eq!(repo.parents("HEAD"), [base, feature]);
+}
+
+#[test]
+fn refuses_to_merge_over_local_changes() {
+    let setup = diverged("feature\n");
+    setup.repo.write("a.txt", "local\n");
+    let error = setup.repo.open().merge("feature", false).unwrap_err();
+    assert!(matches!(error, Error::UncommittedChanges), "{error:?}");
+    assert_eq!(setup.repo.read("a.txt"), "local\n");
+}
+
+#[test]
+fn aborts_a_conflicted_merge() {
+    let setup = diverged("feature\n");
+    let open = setup.repo.open();
+    assert_conflict(open.merge("feature", false).unwrap_err());
+    assert_eq!(operation(&open), Operation::Merge);
+    open.abort_operation().unwrap();
+    assert_eq!(operation(&open), Operation::None);
+    assert_eq!(setup.repo.head(), setup.main);
+    assert_eq!(setup.repo.read("a.txt"), "main\n");
+}
+
+#[test]
+fn continues_a_merge_after_resolving() {
+    let setup = diverged("feature\n");
+    let open = setup.repo.open();
+    assert_conflict(open.merge("feature", true).unwrap_err());
+    assert_conflict(open.continue_operation().unwrap_err());
+    open.resolve_with("a.txt", ConflictSide::Theirs).unwrap();
+    open.continue_operation().unwrap();
+    assert_eq!(operation(&open), Operation::None);
+    assert_eq!(setup.repo.parents("HEAD"), [setup.main, setup.feature]);
+    assert_eq!(setup.repo.read("a.txt"), "feature\n");
+}
+
+#[test]
+fn aborts_a_conflicted_rebase() {
+    let setup = diverged("feature\n");
+    setup.repo.git(&["checkout", "-q", "feature"]);
+    let open = setup.repo.open();
+    assert_conflict(open.rebase("main").unwrap_err());
+    assert_eq!(operation(&open), Operation::Rebase);
+    open.abort_operation().unwrap();
+    assert_eq!(operation(&open), Operation::None);
+    assert_eq!(setup.repo.head(), setup.feature);
+}
+
+#[test]
+fn continues_a_rebase_after_resolving() {
+    let setup = diverged("feature\n");
+    setup.repo.git(&["checkout", "-q", "feature"]);
+    let open = setup.repo.open();
+    assert_conflict(open.rebase("main").unwrap_err());
+    setup.repo.write("a.txt", "combined\n");
+    open.mark_resolved("a.txt").unwrap();
+    open.continue_operation().unwrap();
+    assert_eq!(operation(&open), Operation::None);
+    assert_eq!(setup.repo.parents("HEAD"), [setup.main]);
+    assert_eq!(setup.repo.subject("HEAD"), "feature change");
+    assert_eq!(setup.repo.read("a.txt"), "combined\n");
+}
+
+#[test]
+fn refuses_to_rebase_with_local_changes() {
+    let setup = diverged("feature\n");
+    setup.repo.git(&["checkout", "-q", "feature"]);
+    setup.repo.write("a.txt", "local\n");
+    let error = setup.repo.open().rebase("main").unwrap_err();
+    assert!(matches!(error, Error::UncommittedChanges), "{error:?}");
+}
+
+#[test]
+fn cherry_picks_commits() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "base");
+    repo.git(&["checkout", "-q", "-b", "feature"]);
+    let first = repo.commit_file("b.txt", "b\n", "first pick");
+    let second = repo.commit_file("c.txt", "c\n", "second pick");
+    repo.git(&["checkout", "-q", "main"]);
+    let main = repo.head();
+    repo.open()
+        .cherry_pick(&[repo.id(&first), repo.id(&second)])
+        .unwrap();
+    assert_eq!(repo.subject("HEAD"), "second pick");
+    assert_eq!(repo.subject("HEAD~1"), "first pick");
+    assert_eq!(repo.parents("HEAD~1"), [main]);
+}
+
+#[test]
+fn aborts_a_conflicted_cherry_pick() {
+    let setup = diverged("feature\n");
+    let open = setup.repo.open();
+    let feature = setup.repo.id(&setup.feature);
+    assert_conflict(open.cherry_pick(&[feature]).unwrap_err());
+    assert_eq!(operation(&open), Operation::CherryPick);
+    open.abort_operation().unwrap();
+    assert_eq!(operation(&open), Operation::None);
+    assert_eq!(setup.repo.head(), setup.main);
+}
+
+#[test]
+fn continues_a_cherry_pick_after_resolving() {
+    let setup = diverged("feature\n");
+    let open = setup.repo.open();
+    let feature = setup.repo.id(&setup.feature);
+    assert_conflict(open.cherry_pick(&[feature]).unwrap_err());
+    open.resolve_with("a.txt", ConflictSide::Theirs).unwrap();
+    open.continue_operation().unwrap();
+    assert_eq!(operation(&open), Operation::None);
+    assert_eq!(setup.repo.parents("HEAD"), [setup.main]);
+    assert_eq!(setup.repo.subject("HEAD"), "feature change");
+    assert_eq!(setup.repo.read("a.txt"), "feature\n");
+}
+
+#[test]
+fn reverts_a_commit() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "base");
+    let change = repo.commit_file("a.txt", "b\n", "change");
+    repo.open().revert(&repo.id(&change)).unwrap();
+    assert_eq!(repo.parents("HEAD"), [change]);
+    assert_eq!(repo.subject("HEAD"), "Revert \"change\"");
+    assert_eq!(repo.read("a.txt"), "a\n");
+}
+
+#[test]
+fn aborts_and_continues_a_conflicted_revert() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "base");
+    let change = repo.commit_file("a.txt", "b\n", "change");
+    let latest = repo.commit_file("a.txt", "c\n", "latest");
+    let open = repo.open();
+    let id = repo.id(&change);
+    assert_conflict(open.revert(&id).unwrap_err());
+    assert_eq!(operation(&open), Operation::Revert);
+    open.abort_operation().unwrap();
+    assert_eq!(repo.head(), latest);
+    assert_conflict(open.revert(&id).unwrap_err());
+    open.resolve_with("a.txt", ConflictSide::Ours).unwrap();
+    repo.write("a.txt", "resolved\n");
+    open.mark_resolved("a.txt").unwrap();
+    open.continue_operation().unwrap();
+    assert_eq!(repo.parents("HEAD"), [latest]);
+    assert_eq!(repo.read("a.txt"), "resolved\n");
+}
+
+#[test]
+fn reports_when_no_operation_is_in_progress() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "base");
+    let open = repo.open();
+    assert!(matches!(
+        open.abort_operation().unwrap_err(),
+        Error::NoOperationInProgress
+    ));
+    assert!(matches!(
+        open.continue_operation().unwrap_err(),
+        Error::NoOperationInProgress
+    ));
+}

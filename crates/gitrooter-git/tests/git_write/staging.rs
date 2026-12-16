@@ -1,0 +1,210 @@
+use gitrooter_git::{FileState, FileStatus, Repository};
+
+use crate::support::TestRepo;
+
+const ORIGINAL: &str = "one\ntwo\nthree\nfour\nfive\n";
+
+fn state(repo: &Repository, path: &str) -> Option<(FileState, FileState)> {
+    repo.status()
+        .unwrap()
+        .files
+        .into_iter()
+        .find(|file: &FileStatus| file.path == path)
+        .map(|file| (file.index, file.work_tree))
+}
+
+fn two_changes() -> TestRepo {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", ORIGINAL, "first");
+    repo.write("a.txt", "one\nTWO\nthree\nFOUR\nfive\n");
+    repo
+}
+
+const SECOND_LINE_PATCH: &str = "diff --git a/a.txt b/a.txt
+--- a/a.txt
++++ b/a.txt
+@@ -1,5 +1,5 @@
+ one
+-two
++TWO
+ three
+ four
+ five
+";
+
+const FOURTH_LINE_PATCH: &str = "diff --git a/a.txt b/a.txt
+--- a/a.txt
++++ b/a.txt
+@@ -1,5 +1,5 @@
+ one
+ TWO
+ three
+-four
++FOUR
+ five
+";
+
+#[test]
+fn stages_and_unstages_paths() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.commit_file("gone.txt", "g\n", "second");
+    repo.write("a.txt", "changed\n");
+    repo.write("b.txt", "new\n");
+    std::fs::remove_file(repo.path.join("gone.txt")).unwrap();
+    let open = repo.open();
+    open.stage_paths(&["a.txt", "gone.txt"]).unwrap();
+    assert_eq!(
+        state(&open, "a.txt"),
+        Some((FileState::Modified, FileState::Unmodified))
+    );
+    assert_eq!(
+        state(&open, "gone.txt"),
+        Some((FileState::Deleted, FileState::Unmodified))
+    );
+    assert_eq!(
+        state(&open, "b.txt"),
+        Some((FileState::Untracked, FileState::Untracked))
+    );
+    open.unstage_paths(&["a.txt".to_owned()]).unwrap();
+    assert_eq!(
+        state(&open, "a.txt"),
+        Some((FileState::Unmodified, FileState::Modified))
+    );
+    assert_eq!(
+        state(&open, "gone.txt"),
+        Some((FileState::Deleted, FileState::Unmodified))
+    );
+}
+
+#[test]
+fn stages_and_unstages_everything() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.write("a.txt", "changed\n");
+    repo.write("dir/b.txt", "new\n");
+    let open = repo.open();
+    open.stage_all().unwrap();
+    assert_eq!(
+        state(&open, "a.txt"),
+        Some((FileState::Modified, FileState::Unmodified))
+    );
+    assert_eq!(
+        state(&open, "dir/b.txt"),
+        Some((FileState::Added, FileState::Unmodified))
+    );
+    open.unstage_all().unwrap();
+    assert_eq!(
+        state(&open, "a.txt"),
+        Some((FileState::Unmodified, FileState::Modified))
+    );
+    assert_eq!(
+        state(&open, "dir/b.txt"),
+        Some((FileState::Untracked, FileState::Untracked))
+    );
+}
+
+#[test]
+fn unstages_in_a_repository_without_commits() {
+    let repo = TestRepo::new();
+    repo.write("a.txt", "a\n");
+    let open = repo.open();
+    open.stage_paths(&["a.txt"]).unwrap();
+    assert_eq!(
+        state(&open, "a.txt"),
+        Some((FileState::Added, FileState::Unmodified))
+    );
+    open.unstage_paths(&["a.txt"]).unwrap();
+    assert_eq!(
+        state(&open, "a.txt"),
+        Some((FileState::Untracked, FileState::Untracked))
+    );
+    open.stage_all().unwrap();
+    open.unstage_all().unwrap();
+    assert_eq!(
+        state(&open, "a.txt"),
+        Some((FileState::Untracked, FileState::Untracked))
+    );
+}
+
+#[test]
+fn ignores_empty_path_lists() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.write("a.txt", "changed\n");
+    let open = repo.open();
+    let none: [&str; 0] = [];
+    open.stage_paths(&none).unwrap();
+    open.unstage_paths(&none).unwrap();
+    open.discard_paths(&none).unwrap();
+    assert_eq!(
+        state(&open, "a.txt"),
+        Some((FileState::Unmodified, FileState::Modified))
+    );
+}
+
+#[test]
+fn stages_a_single_line_with_a_patch() {
+    let repo = two_changes();
+    let open = repo.open();
+    open.stage_patch(SECOND_LINE_PATCH).unwrap();
+    assert_eq!(repo.staged("a.txt"), "one\nTWO\nthree\nfour\nfive");
+    assert_eq!(repo.read("a.txt"), "one\nTWO\nthree\nFOUR\nfive\n");
+    assert_eq!(
+        state(&open, "a.txt"),
+        Some((FileState::Modified, FileState::Modified))
+    );
+    open.unstage_patch(SECOND_LINE_PATCH).unwrap();
+    assert_eq!(repo.staged("a.txt"), ORIGINAL.trim_end());
+    assert_eq!(repo.read("a.txt"), "one\nTWO\nthree\nFOUR\nfive\n");
+}
+
+#[test]
+fn recounts_patches_with_stale_line_counts() {
+    let repo = two_changes();
+    let patch = SECOND_LINE_PATCH.replace("@@ -1,5 +1,5 @@", "@@ -1,9 +1,9 @@");
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(repo.staged("a.txt"), "one\nTWO\nthree\nfour\nfive");
+}
+
+#[test]
+fn rejects_patches_that_do_not_apply() {
+    let repo = two_changes();
+    let patch = SECOND_LINE_PATCH.replace("-two", "-missing");
+    assert!(repo.open().stage_patch(&patch).is_err());
+    assert_eq!(repo.staged("a.txt"), ORIGINAL.trim_end());
+}
+
+#[test]
+fn discards_a_single_line_with_a_patch() {
+    let repo = two_changes();
+    repo.open().discard_patch(FOURTH_LINE_PATCH).unwrap();
+    assert_eq!(repo.read("a.txt"), "one\nTWO\nthree\nfour\nfive\n");
+    assert_eq!(repo.staged("a.txt"), ORIGINAL.trim_end());
+}
+
+#[test]
+fn discards_tracked_and_untracked_paths() {
+    let repo = TestRepo::new();
+    repo.commit_file(".gitignore", "*.log\n", "ignore");
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.commit_file("deleted.txt", "d\n", "second");
+    repo.write("a.txt", "changed\n");
+    std::fs::remove_file(repo.path.join("deleted.txt")).unwrap();
+    repo.write("new.txt", "new\n");
+    repo.write("dir/nested/x.txt", "x\n");
+    repo.write("dir/debug.log", "log\n");
+    repo.write("kept.txt", "kept\n");
+    let open = repo.open();
+    open.discard_paths(&["a.txt", "deleted.txt", "new.txt", "dir"])
+        .unwrap();
+    assert_eq!(repo.read("a.txt"), "a\n");
+    assert_eq!(repo.read("deleted.txt"), "d\n");
+    assert!(!repo.exists("new.txt"));
+    assert!(!repo.exists("dir/nested/x.txt"));
+    assert!(repo.exists("dir/debug.log"));
+    assert!(repo.exists("kept.txt"));
+    let files = open.status().unwrap().files;
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].path, "kept.txt");
+}
