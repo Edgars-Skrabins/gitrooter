@@ -6,4 +6,8 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+gix.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
