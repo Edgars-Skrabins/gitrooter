@@ -13,13 +13,17 @@ pub enum PatchDirection {
 }
 
 struct HunkPatch {
-    body: String,
+    body: Vec<u8>,
     old_count: usize,
     new_count: usize,
     changes: usize,
 }
 
-pub fn hunk_patch(file: &FileDiff, hunk_ref: HunkRef, direction: PatchDirection) -> Option<String> {
+pub fn hunk_patch(
+    file: &FileDiff,
+    hunk_ref: HunkRef,
+    direction: PatchDirection,
+) -> Option<Vec<u8>> {
     let hunk = file.hunks.get(hunk_ref.hunk)?;
     build_patch(file, &LineSelection::whole_hunk(hunk_ref, hunk), direction)
 }
@@ -28,11 +32,11 @@ pub fn build_patch(
     file: &FileDiff,
     selection: &LineSelection,
     direction: PatchDirection,
-) -> Option<String> {
+) -> Option<Vec<u8>> {
     if file.is_binary || file.truncated || file.status == ChangeKind::Unmerged {
         return None;
     }
-    let mut body = String::new();
+    let mut body = Vec::new();
     let mut delta = 0isize;
     let mut selected = 0;
     let mut total = 0;
@@ -64,19 +68,21 @@ pub fn build_patch(
             }
         };
         delta += patch.new_count as isize - patch.old_count as isize;
-        let _ = writeln!(
-            body,
-            "@@ -{} +{} @@{}",
+        let header = format!(
+            "@@ -{} +{} @@{}\n",
             range(old_first, patch.old_count),
             range(new_first, patch.new_count),
             section(&hunk.header)
         );
-        body.push_str(&patch.body);
+        body.extend_from_slice(header.as_bytes());
+        body.extend_from_slice(&patch.body);
     }
     if body.is_empty() {
         return None;
     }
-    Some(file_header(file, selected == total) + &body)
+    let mut patch = file_header(file, selected == total).into_bytes();
+    patch.extend_from_slice(&body);
+    Some(patch)
 }
 
 fn hunk_body(
@@ -85,7 +91,7 @@ fn hunk_body(
     selected: impl Fn(usize) -> bool,
 ) -> HunkPatch {
     let mut patch = HunkPatch {
-        body: String::new(),
+        body: Vec::new(),
         old_count: 0,
         new_count: 0,
         changes: 0,
@@ -96,30 +102,30 @@ fn hunk_body(
         let marker = match (line.kind, is_selected, direction) {
             (DiffLineKind::NoNewline, _, _) => {
                 if kept {
-                    patch.body.push_str("\\ ");
-                    patch.body.push_str(&line.text);
-                    patch.body.push('\n');
+                    patch.body.extend_from_slice(b"\\ ");
+                    patch.body.extend_from_slice(&line.raw);
+                    patch.body.push(b'\n');
                 }
                 continue;
             }
-            (DiffLineKind::Context, _, _) => Some(' '),
-            (DiffLineKind::Added, true, _) => Some('+'),
-            (DiffLineKind::Removed, true, _) => Some('-'),
+            (DiffLineKind::Context, _, _) => Some(b' '),
+            (DiffLineKind::Added, true, _) => Some(b'+'),
+            (DiffLineKind::Removed, true, _) => Some(b'-'),
             (DiffLineKind::Added, false, PatchDirection::Forward)
             | (DiffLineKind::Removed, false, PatchDirection::Reverse) => None,
             (DiffLineKind::Added, false, PatchDirection::Reverse)
-            | (DiffLineKind::Removed, false, PatchDirection::Forward) => Some(' '),
+            | (DiffLineKind::Removed, false, PatchDirection::Forward) => Some(b' '),
         };
         kept = marker.is_some();
         let Some(marker) = marker else {
             continue;
         };
         match marker {
-            '+' => {
+            b'+' => {
                 patch.new_count += 1;
                 patch.changes += 1;
             }
-            '-' => {
+            b'-' => {
                 patch.old_count += 1;
                 patch.changes += 1;
             }
@@ -129,8 +135,8 @@ fn hunk_body(
             }
         }
         patch.body.push(marker);
-        patch.body.push_str(&line.text);
-        patch.body.push('\n');
+        patch.body.extend_from_slice(&line.raw);
+        patch.body.push(b'\n');
     }
     patch
 }
@@ -211,6 +217,18 @@ mod tests {
     use super::*;
     use crate::diff_view::fixtures::{file, hunk};
 
+    fn build_text(
+        file: &FileDiff,
+        selection: &LineSelection,
+        direction: PatchDirection,
+    ) -> Option<String> {
+        build_patch(file, selection, direction).map(|patch| String::from_utf8(patch).unwrap())
+    }
+
+    fn hunk_text(file: &FileDiff, hunk_ref: HunkRef, direction: PatchDirection) -> Option<String> {
+        hunk_patch(file, hunk_ref, direction).map(|patch| String::from_utf8(patch).unwrap())
+    }
+
     fn select(file_index: usize, lines: &[(usize, usize)]) -> LineSelection {
         let mut selection = LineSelection::new(file_index);
         for (hunk, line) in lines {
@@ -236,7 +254,7 @@ mod tests {
 
     #[test]
     fn stages_a_single_added_and_removed_pair() {
-        let patch = build_patch(
+        let patch = build_text(
             &two_hunks(),
             &select(0, &[(0, 1), (0, 2)]),
             PatchDirection::Forward,
@@ -251,34 +269,34 @@ mod tests {
     #[test]
     fn turns_unselected_removed_lines_into_context_when_staging() {
         let patch =
-            build_patch(&two_hunks(), &select(0, &[(0, 3)]), PatchDirection::Forward).unwrap();
+            build_text(&two_hunks(), &select(0, &[(0, 3)]), PatchDirection::Forward).unwrap();
         assert!(patch.ends_with("@@ -1,3 +1,4 @@\n one\n two\n+extra\n three\n"));
     }
 
     #[test]
     fn turns_unselected_added_lines_into_context_when_reversing() {
         let patch =
-            build_patch(&two_hunks(), &select(0, &[(0, 1)]), PatchDirection::Reverse).unwrap();
+            build_text(&two_hunks(), &select(0, &[(0, 1)]), PatchDirection::Reverse).unwrap();
         assert!(patch.ends_with("@@ -1,5 +1,4 @@\n one\n-two\n TWO\n extra\n three\n"));
     }
 
     #[test]
     fn shifts_later_hunks_by_earlier_selected_changes() {
         let selection = select(0, &[(0, 3), (1, 1), (1, 2)]);
-        let forward = build_patch(&two_hunks(), &selection, PatchDirection::Forward).unwrap();
+        let forward = build_text(&two_hunks(), &selection, PatchDirection::Forward).unwrap();
         assert!(forward.contains("@@ -1,3 +1,4 @@\n"));
         assert!(forward.contains("@@ -10,3 +11,3 @@\n ten\n-eleven\n+ELEVEN\n twelve\n"));
-        let forward_second_only = build_patch(
+        let forward_second_only = build_text(
             &two_hunks(),
             &select(0, &[(1, 1), (1, 2)]),
             PatchDirection::Forward,
         )
         .unwrap();
         assert!(forward_second_only.contains("@@ -10,3 +10,3 @@\n"));
-        let reverse = build_patch(&two_hunks(), &selection, PatchDirection::Reverse).unwrap();
+        let reverse = build_text(&two_hunks(), &selection, PatchDirection::Reverse).unwrap();
         assert!(reverse.contains("@@ -1,3 +1,4 @@\n one\n TWO\n+extra\n three\n"));
         assert!(reverse.contains("@@ -10,3 +11,3 @@\n"));
-        let reverse_second_only = build_patch(
+        let reverse_second_only = build_text(
             &two_hunks(),
             &select(0, &[(1, 1), (1, 2)]),
             PatchDirection::Reverse,
@@ -290,7 +308,7 @@ mod tests {
     #[test]
     fn ignores_context_only_selections() {
         assert!(
-            build_patch(
+            build_text(
                 &two_hunks(),
                 &select(0, &[(0, 0), (1, 3)]),
                 PatchDirection::Forward
@@ -298,7 +316,7 @@ mod tests {
             .is_none()
         );
         assert!(
-            build_patch(
+            build_text(
                 &two_hunks(),
                 &LineSelection::new(0),
                 PatchDirection::Reverse
@@ -311,12 +329,12 @@ mod tests {
     fn builds_whole_hunk_patches() {
         let file = two_hunks();
         let patch =
-            hunk_patch(&file, HunkRef { file: 0, hunk: 1 }, PatchDirection::Forward).unwrap();
+            hunk_text(&file, HunkRef { file: 0, hunk: 1 }, PatchDirection::Forward).unwrap();
         assert_eq!(
             patch,
             "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -10,3 +10,3 @@\n ten\n-eleven\n+ELEVEN\n twelve\n"
         );
-        assert!(hunk_patch(&file, HunkRef { file: 0, hunk: 5 }, PatchDirection::Forward).is_none());
+        assert!(hunk_text(&file, HunkRef { file: 0, hunk: 5 }, PatchDirection::Forward).is_none());
     }
 
     #[test]
@@ -324,7 +342,7 @@ mod tests {
         let mut file = two_hunks();
         file.hunks[1].header = "@@ -10,3 +11,3 @@ fn main() {".to_owned();
         let patch =
-            hunk_patch(&file, HunkRef { file: 0, hunk: 1 }, PatchDirection::Forward).unwrap();
+            hunk_text(&file, HunkRef { file: 0, hunk: 1 }, PatchDirection::Forward).unwrap();
         assert!(patch.contains("@@ -10,3 +10,3 @@ fn main() {\n"));
     }
 
@@ -335,7 +353,7 @@ mod tests {
             ChangeKind::Added,
             vec![hunk(0, 1, &["+a", "+b"])],
         );
-        let whole = build_patch(
+        let whole = build_text(
             &added,
             &select(0, &[(0, 0), (0, 1)]),
             PatchDirection::Reverse,
@@ -345,7 +363,7 @@ mod tests {
             whole,
             "diff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n"
         );
-        let partial = build_patch(&added, &select(0, &[(0, 1)]), PatchDirection::Reverse).unwrap();
+        let partial = build_text(&added, &select(0, &[(0, 1)]), PatchDirection::Reverse).unwrap();
         assert_eq!(
             partial,
             "diff --git a/new.txt b/new.txt\n--- a/new.txt\n+++ b/new.txt\n@@ -1,1 +1,2 @@\n a\n+b\n"
@@ -355,7 +373,7 @@ mod tests {
             ChangeKind::Deleted,
             vec![hunk(1, 0, &["-a", "-b"])],
         );
-        let whole = build_patch(
+        let whole = build_text(
             &deleted,
             &select(0, &[(0, 0), (0, 1)]),
             PatchDirection::Forward,
@@ -365,8 +383,7 @@ mod tests {
             whole,
             "diff --git a/old.txt b/old.txt\ndeleted file mode 100644\n--- a/old.txt\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-a\n-b\n"
         );
-        let partial =
-            build_patch(&deleted, &select(0, &[(0, 0)]), PatchDirection::Forward).unwrap();
+        let partial = build_text(&deleted, &select(0, &[(0, 0)]), PatchDirection::Forward).unwrap();
         assert_eq!(
             partial,
             "diff --git a/old.txt b/old.txt\n--- a/old.txt\n+++ b/old.txt\n@@ -1,2 +1,1 @@\n-a\n b\n"
@@ -390,7 +407,7 @@ mod tests {
                 ],
             )],
         );
-        let both = build_patch(
+        let both = build_text(
             &file,
             &select(0, &[(0, 1), (0, 3)]),
             PatchDirection::Forward,
@@ -400,7 +417,7 @@ mod tests {
             "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+c\n\\ No newline at end of file\n"
         ));
         let removed_only =
-            build_patch(&file, &select(0, &[(0, 1)]), PatchDirection::Forward).unwrap();
+            build_text(&file, &select(0, &[(0, 1)]), PatchDirection::Forward).unwrap();
         assert!(removed_only.ends_with("@@ -1,2 +1,1 @@\n a\n-b\n\\ No newline at end of file\n"));
     }
 
@@ -409,10 +426,10 @@ mod tests {
         let mut file = two_hunks();
         let selection = select(0, &[(0, 1)]);
         file.is_binary = true;
-        assert!(build_patch(&file, &selection, PatchDirection::Forward).is_none());
+        assert!(build_text(&file, &selection, PatchDirection::Forward).is_none());
         file.is_binary = false;
         file.status = ChangeKind::Unmerged;
-        assert!(build_patch(&file, &selection, PatchDirection::Forward).is_none());
+        assert!(build_text(&file, &selection, PatchDirection::Forward).is_none());
     }
 
     #[test]

@@ -28,16 +28,16 @@ impl Repository {
         Ok(())
     }
 
-    pub fn stage_patch(&self, patch: &str) -> Result<()> {
-        self.apply_patch(&["--cached"], patch)
+    pub fn stage_patch(&self, patch: impl AsRef<[u8]>) -> Result<()> {
+        self.apply_patch(&["--cached"], patch.as_ref())
     }
 
-    pub fn unstage_patch(&self, patch: &str) -> Result<()> {
-        self.apply_patch(&["--cached", "--reverse"], patch)
+    pub fn unstage_patch(&self, patch: impl AsRef<[u8]>) -> Result<()> {
+        self.apply_patch(&["--cached", "--reverse"], patch.as_ref())
     }
 
-    pub fn discard_patch(&self, patch: &str) -> Result<()> {
-        self.apply_patch(&["--reverse"], patch)
+    pub fn discard_patch(&self, patch: impl AsRef<[u8]>) -> Result<()> {
+        self.apply_patch(&["--reverse"], patch.as_ref())
     }
 
     pub fn discard_paths<S: AsRef<str>>(&self, paths: &[S]) -> Result<()> {
@@ -52,11 +52,11 @@ impl Repository {
         Ok(())
     }
 
-    fn apply_patch(&self, options: &[&str], patch: &str) -> Result<()> {
+    fn apply_patch(&self, options: &[&str], patch: &[u8]) -> Result<()> {
         let mut args = vec!["apply"];
         args.extend_from_slice(options);
         args.extend(["--recount", "--whitespace=nowarn", "-"]);
-        self.write_git_with_input(args, Some(patch.as_bytes()))?;
+        self.write_git_with_input(args, Some(patch))?;
         Ok(())
     }
 }

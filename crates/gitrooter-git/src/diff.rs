@@ -75,6 +75,7 @@ pub struct DiffLine {
     pub old_line: Option<usize>,
     pub new_line: Option<usize>,
     pub text: String,
+    pub raw: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -309,6 +310,7 @@ impl FileBuilder {
                 old_line,
                 new_line,
                 text: lossy(text.strip_suffix(b"\r").unwrap_or(text)),
+                raw: text.to_vec(),
             });
         }
     }
@@ -514,6 +516,16 @@ mod tests {
         let diff = parse_diff(b"* Unmerged path f.txt\n");
         assert_eq!(diff.files[0].status, ChangeKind::Unmerged);
         assert!(diff.files[0].hunks.is_empty());
+    }
+
+    #[test]
+    fn keeps_raw_line_bytes() {
+        let output = b"diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1 +1,2 @@\n one\r\n+na\xefve\r\n";
+        let lines = &parse_diff(output).files[0].hunks[0].lines;
+        assert_eq!(lines[0].text, "one");
+        assert_eq!(lines[0].raw, b"one\r");
+        assert_eq!(lines[1].text, "na\u{fffd}ve");
+        assert_eq!(lines[1].raw, b"na\xefve\r");
     }
 
     #[test]

@@ -43,6 +43,7 @@ pub fn hunk(old_start: usize, new_start: usize, lines: &[&str]) -> Hunk {
             old_line: old,
             new_line: new,
             text: text.to_owned(),
+            raw: text.as_bytes().to_vec(),
         });
     }
     Hunk {

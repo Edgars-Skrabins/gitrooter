@@ -269,11 +269,11 @@ impl DiffModel {
         &self,
         selection: &LineSelection,
         direction: PatchDirection,
-    ) -> Option<String> {
+    ) -> Option<Vec<u8>> {
         build_patch(self.file_diff(selection.file())?, selection, direction)
     }
 
-    pub fn hunk_patch(&self, hunk: HunkRef, direction: PatchDirection) -> Option<String> {
+    pub fn hunk_patch(&self, hunk: HunkRef, direction: PatchDirection) -> Option<Vec<u8>> {
         hunk_patch(self.file_diff(hunk.file)?, hunk, direction)
     }
 
@@ -537,7 +537,11 @@ mod tests {
         let patch = model
             .selection_patch(&selection, PatchDirection::Forward)
             .unwrap();
-        assert!(patch.contains("@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n"));
+        assert!(
+            String::from_utf8(patch)
+                .unwrap()
+                .contains("@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n")
+        );
         assert!(model.selection(9..13).is_none());
         let crossing = model.selection(8..16).unwrap();
         assert_eq!(crossing.lines().collect::<Vec<_>>(), vec![line(0, 1, 0)]);
@@ -558,7 +562,7 @@ mod tests {
         let patch = model
             .hunk_patch(hunk_ref(0, 1), PatchDirection::Forward)
             .unwrap();
-        assert!(patch.ends_with("@@ -10,1 +9,0 @@\n-gone\n"));
+        assert!(patch.ends_with(b"@@ -10,1 +9,0 @@\n-gone\n"));
         assert!(
             model
                 .hunk_patch(hunk_ref(1, 0), PatchDirection::Forward)

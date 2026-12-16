@@ -24,5 +24,4 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Known gaps
 
-- Partial staging does not work for files with CRLF line endings (the diff parser strips `\r`).
 - Staging only added lines next to an unselected removed last line without a trailing newline is rejected by `git apply`.

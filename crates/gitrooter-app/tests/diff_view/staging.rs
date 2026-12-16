@@ -1,4 +1,6 @@
-use gitrooter_app::diff_view::{DiffModel, DiffRow, HunkRef, LineSelection, PatchDirection};
+use gitrooter_app::diff_view::{
+    DiffModel, DiffRow, HunkRef, LineRef, LineSelection, PatchDirection,
+};
 use gitrooter_git::DiffLineKind;
 
 use crate::support::TestRepo;
@@ -240,4 +242,99 @@ fn stages_lines_in_one_file_of_many() {
         .unwrap();
     repo.open().stage_patch(&patch).unwrap();
     assert_eq!(repo.cached_changes(), vec!["+more"]);
+}
+
+fn select_raw(model: &DiffModel, wanted: &[(DiffLineKind, &[u8])]) -> LineSelection {
+    let mut selection = LineSelection::new(0);
+    for (hunk_index, hunk) in model.file_diff(0).unwrap().hunks.iter().enumerate() {
+        for (line_index, line) in hunk.lines.iter().enumerate() {
+            if wanted
+                .iter()
+                .any(|(kind, raw)| line.kind == *kind && line.raw == *raw)
+            {
+                selection.insert(LineRef {
+                    file: 0,
+                    hunk: hunk_index,
+                    line: line_index,
+                });
+            }
+        }
+    }
+    assert_eq!(selection.len(), wanted.len());
+    selection
+}
+
+#[test]
+fn stages_a_latin1_line_byte_for_byte() {
+    let repo = TestRepo::new();
+    repo.commit_bytes("a.txt", b"one\ncaf\xe9\nthree\n");
+    repo.write_bytes("a.txt", b"one\ncaf\xe9\nna\xefve\nthree\nfour\n");
+    let model = repo.model(false);
+    let selection = select_raw(&model, &[(DiffLineKind::Added, b"na\xefve")]);
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Forward)
+        .unwrap();
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(
+        repo.staged_bytes("a.txt"),
+        b"one\ncaf\xe9\nna\xefve\nthree\n"
+    );
+    assert_eq!(
+        repo.read_bytes("a.txt"),
+        b"one\ncaf\xe9\nna\xefve\nthree\nfour\n"
+    );
+}
+
+#[test]
+fn stages_a_single_line_of_a_crlf_file() {
+    let repo = TestRepo::new();
+    repo.commit_bytes("a.txt", b"one\r\ntwo\r\nthree\r\nfour\r\n");
+    repo.write_bytes("a.txt", b"one\r\nTWO\r\nthree\r\nFOUR\r\n");
+    let model = repo.model(false);
+    let selection = select_raw(
+        &model,
+        &[
+            (DiffLineKind::Removed, b"two\r"),
+            (DiffLineKind::Added, b"TWO\r"),
+        ],
+    );
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Forward)
+        .unwrap();
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(
+        repo.staged_bytes("a.txt"),
+        b"one\r\nTWO\r\nthree\r\nfour\r\n"
+    );
+}
+
+#[test]
+fn stages_a_line_of_a_mixed_line_ending_file() {
+    let repo = TestRepo::new();
+    repo.commit_bytes("a.txt", b"one\r\ntwo\nthree\r\nfour\n");
+    repo.write_bytes("a.txt", b"one\r\ntwo\nadded\r\nthree\r\nfour\nlast\n");
+    let model = repo.model(false);
+    let selection = select_raw(&model, &[(DiffLineKind::Added, b"added\r")]);
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Forward)
+        .unwrap();
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(
+        repo.staged_bytes("a.txt"),
+        b"one\r\ntwo\nadded\r\nthree\r\nfour\n"
+    );
+}
+
+#[test]
+fn discards_a_single_line_of_a_crlf_file() {
+    let repo = TestRepo::new();
+    repo.commit_bytes("a.txt", b"one\r\ntwo\r\nthree\r\n");
+    repo.write_bytes("a.txt", b"one\r\nTWO\r\nthree\r\nextra\r\n");
+    let model = repo.model(false);
+    let selection = select_raw(&model, &[(DiffLineKind::Added, b"extra\r")]);
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Reverse)
+        .unwrap();
+    repo.open().discard_patch(&patch).unwrap();
+    assert_eq!(repo.read_bytes("a.txt"), b"one\r\nTWO\r\nthree\r\n");
 }
