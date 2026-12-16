@@ -11,7 +11,17 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+gitrooter-git = { path = "../gitrooter-git" }
+gitrooter-github = { path = "../gitrooter-github" }
+gitrooter-store = { path = "../gitrooter-store" }
 slint.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+
+[dev-dependencies]
+dunce.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [build-dependencies]
 slint-build.workspace = true

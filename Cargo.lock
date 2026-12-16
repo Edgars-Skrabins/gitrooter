@@ -1808,8 +1808,15 @@ name = "gitrooter-app"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "dunce",
+ "gitrooter-git",
+ "gitrooter-github",
+ "gitrooter-store",
  "slint",
  "slint-build",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -1825,6 +1832,7 @@ dependencies = [
 name = "gitrooter-github"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "keyring",
  "reqwest",
  "serde",
