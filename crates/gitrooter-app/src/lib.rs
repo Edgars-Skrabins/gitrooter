@@ -4,6 +4,7 @@ mod clone_service;
 mod clone_source;
 pub mod diff_view;
 pub mod gallery;
+pub mod tasks;
 
 pub use clone_destination::unique_destination;
 pub use clone_error::CloneError;
