@@ -1,4 +1,5 @@
 mod askpass;
+mod branch_ops;
 mod branches;
 mod change_kind;
 mod cli;
@@ -18,6 +19,7 @@ mod signature;
 mod staging;
 mod stashes;
 mod status;
+mod sync;
 mod tags;
 mod text;
 mod write;
