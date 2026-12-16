@@ -1,0 +1,167 @@
+import { Theme } from "../theme.slint";
+import { KeyboardShortcut } from "keyboard_shortcut.slint";
+
+export struct MenuEntry {
+    id: string,
+    text: string,
+    icon: image,
+    shortcut: [string],
+    disabled: bool,
+    danger: bool,
+    separator: bool,
+}
+
+export component Menu {
+    in property <[MenuEntry]> entries;
+    callback activated(index: int, id: string);
+
+    property <length> anchor-x;
+    property <length> anchor-y;
+    property <int> highlighted: -1;
+
+    public function open(x: length, y: length) {
+        root.anchor-x = x;
+        root.anchor-y = y;
+        root.highlighted = -1;
+        popup.show();
+    }
+
+    public function close() {
+        popup.close();
+    }
+
+    function selectable(index: int) -> bool {
+        index >= 0 && index < root.entries.length && !root.entries[index].separator && !root.entries[index].disabled
+    }
+
+    function step(delta: int) {
+        let count = root.entries.length;
+        if count == 0 {
+            return;
+        }
+        let start = root.highlighted < 0 && delta < 0 ? 0 : root.highlighted;
+        let next = Math.mod(start + delta + count, count);
+        root.highlighted = root.selectable(next) ? next : Math.mod(next + delta + count, count);
+    }
+
+    function activate(index: int) {
+        if root.selectable(index) {
+            popup.close();
+            root.activated(index, root.entries[index].id);
+        }
+    }
+
+    popup := PopupWindow {
+        x: root.anchor-x;
+        y: root.anchor-y;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        Rectangle {
+            min-width: Theme.menu-min-width;
+            background: Theme.surface-overlay;
+            border-radius: Theme.radius-lg;
+            border-width: Theme.border-width;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-offset;
+            drop-shadow-color: Theme.shadow;
+            accessible-role: list;
+
+            keys := FocusScope {
+                init => {
+                    self.focus();
+                }
+                key-pressed(event) => {
+                    if event.text == Key.DownArrow {
+                        root.step(1);
+                        return accept;
+                    }
+                    if event.text == Key.UpArrow {
+                        root.step(-1);
+                        return accept;
+                    }
+                    if event.text == Key.Return || event.text == " " {
+                        root.activate(root.highlighted);
+                        return accept;
+                    }
+                    if event.text == Key.Escape {
+                        popup.close();
+                        return accept;
+                    }
+                    reject
+                }
+            }
+
+            VerticalLayout {
+                padding: Theme.space-4;
+
+                for entry[index] in root.entries: item := Rectangle {
+                    property <bool> active: index == root.highlighted;
+
+                    height: entry.separator ? Theme.space-8 + Theme.border-width : Theme.menu-item-height;
+                    border-radius: Theme.radius-sm;
+                    background: self.active && !entry.separator ? Theme.selection : transparent;
+                    accessible-role: list-item;
+                    accessible-label: entry.text;
+                    accessible-enabled: !entry.disabled;
+                    accessible-item-selectable: !entry.separator;
+                    accessible-item-selected: self.active;
+                    accessible-action-default => {
+                        root.activate(index);
+                    }
+
+                    if entry.separator: Rectangle {
+                        height: Theme.border-width;
+                        background: Theme.border;
+                    }
+
+                    if !entry.separator: TouchArea {
+                        enabled: !entry.disabled;
+                        mouse-cursor: entry.disabled ? MouseCursor.default : MouseCursor.pointer;
+                        changed has-hover => {
+                            if self.has-hover {
+                                root.highlighted = index;
+                            }
+                        }
+                        clicked => {
+                            root.activate(index);
+                        }
+                    }
+
+                    if !entry.separator: HorizontalLayout {
+                        padding-left: Theme.space-8;
+                        padding-right: Theme.space-8;
+                        spacing: Theme.space-8;
+                        opacity: entry.disabled ? Theme.disabled-opacity : 1;
+
+                        Rectangle {
+                            width: Theme.icon-size-sm;
+
+                            if entry.icon.width > 0: Image {
+                                source: entry.icon;
+                                colorize: entry.danger ? Theme.danger : Theme.text-muted;
+                                width: Theme.icon-size-sm;
+                                height: Theme.icon-size-sm;
+                                accessible-role: none;
+                            }
+                        }
+
+                        Text {
+                            text: entry.text;
+                            color: entry.danger ? Theme.danger : Theme.text;
+                            font-family: Theme.font-ui;
+                            font-size: Theme.font-size-md;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            accessible-role: none;
+                        }
+
+                        if entry.shortcut.length > 0: KeyboardShortcut {
+                            keys: entry.shortcut;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
