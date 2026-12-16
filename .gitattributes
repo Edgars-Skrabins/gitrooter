@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.slint text
+*.png binary
+*.ico binary
+*.ttf binary
