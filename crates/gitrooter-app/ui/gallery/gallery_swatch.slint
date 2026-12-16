@@ -1,0 +1,26 @@
+import { Theme } from "../theme.slint";
+
+export component GallerySwatch inherits HorizontalLayout {
+    in property <string> name;
+    in property <color> swatch;
+
+    spacing: Theme.space-8;
+
+    Rectangle {
+        width: Theme.icon-size-lg;
+        height: Theme.icon-size-lg;
+        border-radius: Theme.radius-sm;
+        border-width: Theme.border-width;
+        border-color: Theme.border-strong;
+        background: root.swatch;
+    }
+
+    Text {
+        text: root.name;
+        color: Theme.text-secondary;
+        font-family: Theme.font-mono;
+        font-size: Theme.font-size-xs;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}

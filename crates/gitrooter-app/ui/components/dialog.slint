@@ -1,0 +1,77 @@
+import { Theme, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { IconButton } from "icon_button.slint";
+
+export component Dialog inherits Rectangle {
+    in property <string> title;
+    in property <length> dialog-width: Theme.dialog-width;
+    in property <bool> closable: true;
+    callback close-requested();
+
+    background: Theme.scrim;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+
+    TouchArea {
+        mouse-cursor: MouseCursor.default;
+    }
+
+    FocusScope {
+        init => {
+            self.focus();
+        }
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.closable {
+                root.close-requested();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(root.dialog-width, parent.width - 2 * Theme.space-24);
+            height: min(self.preferred-height, parent.height - 2 * Theme.space-24);
+            background: Theme.surface-raised;
+            border-radius: Theme.radius-xl;
+            border-width: Theme.border-width;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-offset;
+            drop-shadow-color: Theme.shadow;
+            clip: true;
+
+            VerticalLayout {
+                padding: Theme.space-20;
+                spacing: Theme.space-16;
+
+                HorizontalLayout {
+                    spacing: Theme.space-8;
+
+                    Text {
+                        text: root.title;
+                        color: Theme.text;
+                        font-family: Theme.font-ui;
+                        font-size: Theme.font-size-lg;
+                        font-weight: Theme.font-weight-semibold;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+
+                    if root.closable: IconButton {
+                        icon: Icons.close;
+                        tooltip: "Close";
+                        size: ControlSize.small;
+                        clicked => {
+                            root.close-requested();
+                        }
+                    }
+                }
+
+                @children
+            }
+        }
+    }
+}

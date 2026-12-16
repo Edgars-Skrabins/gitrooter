@@ -1,0 +1,104 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Motion } from "../motion.slint";
+
+export component Checkbox inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> indeterminate;
+    in property <string> text;
+    in property <bool> enabled: true;
+    out property <bool> has-focus: focus-scope.has-focus;
+    callback toggled(checked: bool);
+
+    property <bool> filled: root.checked || root.indeterminate;
+
+    function toggle() {
+        if root.enabled {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+
+    min-height: Theme.control-height-xs;
+    horizontal-stretch: 0;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    forward-focus: focus-scope;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        root.toggle();
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            root.toggle();
+        }
+    }
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " {
+                root.toggle();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-8;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+
+            box := Rectangle {
+                width: Theme.checkbox-size;
+                height: Theme.checkbox-size;
+                border-radius: Theme.radius-sm;
+                background: root.filled ? (touch.has-hover ? Theme.accent-fill-hover : Theme.accent-fill) : touch.has-hover ? Theme.control-hover : Theme.field;
+                border-width: root.filled ? 0px : Theme.border-width;
+                border-color: touch.has-hover ? Theme.text-faint : Theme.control-border-strong;
+
+                animate background {
+                    duration: Motion.duration-fast;
+                    easing: Motion.easing;
+                }
+
+                if root.filled: Image {
+                    source: root.checked ? Icons.check : Icons.minus;
+                    colorize: Theme.accent-text;
+                    width: Theme.icon-size-xs;
+                    height: Theme.icon-size-xs;
+                    accessible-role: none;
+                }
+
+                if root.has-focus: Rectangle {
+                    x: -Theme.focus-ring-offset;
+                    y: -Theme.focus-ring-offset;
+                    width: parent.width + 2 * Theme.focus-ring-offset;
+                    height: parent.height + 2 * Theme.focus-ring-offset;
+                    border-radius: Theme.radius-sm + Theme.focus-ring-offset;
+                    border-width: Theme.focus-ring-width;
+                    border-color: Theme.focus-ring;
+                }
+            }
+        }
+
+        if root.text != "": Text {
+            text: root.text;
+            color: Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-md;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}

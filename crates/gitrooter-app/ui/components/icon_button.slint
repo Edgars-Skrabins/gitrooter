@@ -1,0 +1,95 @@
+import { Theme, ControlSize } from "../theme.slint";
+import { Motion } from "../motion.slint";
+import { Spinner } from "spinner.slint";
+import { TooltipBubble } from "tooltip_bubble.slint";
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tooltip;
+    in property <string> shortcut;
+    in property <ControlSize> size: ControlSize.medium;
+    in property <bool> enabled: true;
+    in property <bool> loading;
+    in property <bool> checked;
+    in property <color> icon-color: Theme.text-muted;
+    out property <bool> has-focus: focus-scope.has-focus;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked();
+
+    property <bool> interactive: root.enabled && !root.loading;
+    property <length> control-height: root.size == ControlSize.small ? Theme.control-height-xs : root.size == ControlSize.large ? Theme.control-height-md : Theme.control-height-sm;
+    property <length> icon-size: root.size == ControlSize.small ? Theme.icon-size-sm : root.size == ControlSize.large ? Theme.icon-size-lg : Theme.icon-size-md;
+    property <color> foreground: root.checked ? Theme.accent : touch.has-hover ? Theme.text : root.icon-color;
+
+    width: root.control-height;
+    height: root.control-height;
+    background: touch.pressed ? Theme.ghost-pressed : root.checked ? Theme.selection : touch.has-hover ? Theme.ghost-hover : transparent;
+    border-radius: Theme.radius-md;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    forward-focus: focus-scope;
+    accessible-role: button;
+    accessible-label: root.tooltip;
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.checked;
+    accessible-checked: root.checked;
+    accessible-action-default => {
+        if root.interactive {
+            root.clicked();
+        }
+    }
+
+    animate background {
+        duration: Motion.duration-fast;
+        easing: Motion.easing;
+    }
+
+    touch := TouchArea {
+        enabled: root.interactive;
+        mouse-cursor: root.interactive ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if root.interactive && (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if root.loading: Spinner {
+        size: root.icon-size;
+        indicator-color: root.foreground;
+    }
+
+    if !root.loading: Image {
+        source: root.icon;
+        colorize: root.foreground;
+        width: root.icon-size;
+        height: root.icon-size;
+        accessible-role: none;
+    }
+
+    if root.has-focus: Rectangle {
+        x: -Theme.focus-ring-offset;
+        y: -Theme.focus-ring-offset;
+        width: root.width + 2 * Theme.focus-ring-offset;
+        height: root.height + 2 * Theme.focus-ring-offset;
+        border-radius: Theme.radius-md + Theme.focus-ring-offset;
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
+    }
+
+    if root.tooltip != "": Tooltip {
+        TooltipBubble {
+            text: root.tooltip;
+            shortcut: root.shortcut;
+        }
+    }
+}

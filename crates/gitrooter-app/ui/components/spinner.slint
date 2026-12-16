@@ -1,0 +1,28 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Motion } from "../motion.slint";
+
+export component Spinner inherits Rectangle {
+    in property <length> size: Theme.spinner-size;
+    in property <color> indicator-color: Theme.accent;
+    in property <bool> running: true;
+
+    width: root.size;
+    height: root.size;
+    accessible-role: progress-indicator;
+    accessible-label: "Loading";
+
+    Rectangle {
+        border-radius: root.size / 2;
+        border-width: root.size / 12;
+        border-color: root.indicator-color.with-alpha(Theme.spinner-track-alpha);
+    }
+
+    Image {
+        source: Icons.spinner;
+        colorize: root.indicator-color;
+        width: root.size;
+        height: root.size;
+        transform-rotation: root.running ? animation-tick() / Motion.duration-spin * 360deg : 0deg;
+    }
+}

@@ -1,0 +1,28 @@
+import { Theme } from "../theme.slint";
+
+export component GallerySection inherits Rectangle {
+    in property <string> title;
+
+    background: Theme.surface;
+    border-radius: Theme.radius-lg;
+    border-width: Theme.border-width;
+    border-color: Theme.border;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+
+    VerticalLayout {
+        padding: Theme.space-16;
+        spacing: Theme.space-12;
+
+        Text {
+            text: root.title;
+            color: Theme.text-faint;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-xs;
+            font-weight: Theme.font-weight-semibold;
+            accessible-role: none;
+        }
+
+        @children
+    }
+}

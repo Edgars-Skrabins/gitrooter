@@ -1,0 +1,126 @@
+import { Theme, Tone, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button, ButtonVariant } from "button.slint";
+import { IconButton } from "icon_button.slint";
+
+export component Toast inherits Rectangle {
+    in property <Tone> tone: Tone.info;
+    in property <string> title;
+    in property <string> message;
+    in property <string> details;
+    in property <string> action-text;
+    in-out property <bool> expanded;
+    callback dismissed();
+    callback action();
+
+    property <color> tone-color: root.tone == Tone.success ? Theme.success : root.tone == Tone.warning ? Theme.warning : root.tone == Tone.danger ? Theme.danger : root.tone == Tone.accent ? Theme.accent : root.tone == Tone.neutral ? Theme.text-muted : Theme.info;
+
+    width: Theme.toast-width;
+    height: self.preferred-height;
+    background: Theme.surface-overlay;
+    border-radius: Theme.radius-lg;
+    border-width: Theme.border-width;
+    border-color: Theme.border-strong;
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-offset;
+    drop-shadow-color: Theme.shadow;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+    accessible-description: root.message;
+    accessible-live-region: root.tone == Tone.danger ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
+
+    HorizontalLayout {
+        padding: Theme.space-12;
+        spacing: Theme.space-12;
+
+        VerticalLayout {
+            alignment: start;
+
+            Image {
+                source: root.tone == Tone.success ? Icons.success : root.tone == Tone.warning ? Icons.warning : root.tone == Tone.danger ? Icons.error : Icons.info;
+                colorize: root.tone-color;
+                width: Theme.icon-size-md;
+                height: Theme.icon-size-md;
+                accessible-role: none;
+            }
+        }
+
+        VerticalLayout {
+            spacing: Theme.space-4;
+            horizontal-stretch: 1;
+
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-md;
+                font-weight: Theme.font-weight-semibold;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+
+            if root.message != "": Text {
+                text: root.message;
+                color: Theme.text-muted;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+
+            if root.expanded && root.details != "": Rectangle {
+                background: Theme.surface-sunken;
+                border-radius: Theme.radius-sm;
+
+                HorizontalLayout {
+                    padding: Theme.space-8;
+
+                    Text {
+                        text: root.details;
+                        color: Theme.text-secondary;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-size-xs;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            if root.details != "" || root.action-text != "": HorizontalLayout {
+                spacing: Theme.space-8;
+                padding-top: Theme.space-4;
+                alignment: start;
+
+                if root.action-text != "": Button {
+                    text: root.action-text;
+                    size: ControlSize.small;
+                    clicked => {
+                        root.action();
+                    }
+                }
+
+                if root.details != "": Button {
+                    text: root.expanded ? "Hide details" : "Show details";
+                    variant: ButtonVariant.ghost;
+                    size: ControlSize.small;
+                    icon: root.expanded ? Icons.chevron-up : Icons.chevron-down;
+                    clicked => {
+                        root.expanded = !root.expanded;
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: start;
+
+            IconButton {
+                icon: Icons.close;
+                tooltip: "Dismiss";
+                size: ControlSize.small;
+                clicked => {
+                    root.dismissed();
+                }
+            }
+        }
+    }
+}

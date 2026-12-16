@@ -1,0 +1,36 @@
+import { Theme } from "../theme.slint";
+
+export component KeyboardShortcut inherits HorizontalLayout {
+    in property <[string]> keys;
+
+    spacing: Theme.space-2;
+    alignment: start;
+
+    for key in root.keys: VerticalLayout {
+        alignment: center;
+
+        Rectangle {
+            background: Theme.keycap-bg;
+            border-radius: Theme.radius-sm;
+            border-width: Theme.border-width;
+            border-color: Theme.border-strong;
+            horizontal-stretch: 0;
+
+            HorizontalLayout {
+                padding-left: Theme.space-6;
+                padding-right: Theme.space-6;
+                padding-top: Theme.space-2;
+                padding-bottom: Theme.space-2;
+
+                Text {
+                    text: key;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}

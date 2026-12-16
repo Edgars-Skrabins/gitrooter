@@ -1,0 +1,104 @@
+import { Theme } from "../theme.slint";
+import { Motion } from "../motion.slint";
+
+export component Tabs inherits Rectangle {
+    in property <[string]> items;
+    in-out property <int> current-index;
+    in property <bool> enabled: true;
+    out property <bool> has-focus: focus-scope.has-focus;
+    callback selected(index: int);
+
+    function select(index: int) {
+        if root.enabled && index >= 0 && index < root.items.length && index != root.current-index {
+            root.current-index = index;
+            root.selected(index);
+        }
+    }
+
+    min-height: Theme.control-height-md;
+    forward-focus: focus-scope;
+    accessible-role: tab-list;
+    accessible-enabled: root.enabled;
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow {
+                root.select(root.current-index - 1);
+                return accept;
+            }
+            if event.text == Key.RightArrow {
+                root.select(root.current-index + 1);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: Theme.border-width;
+        background: Theme.border;
+    }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-4;
+
+        for item[index] in root.items: tab-item := Rectangle {
+            property <bool> active: index == root.current-index;
+
+            accessible-role: tab;
+            accessible-label: item;
+            accessible-item-selectable: true;
+            accessible-item-selected: self.active;
+            accessible-item-index: index;
+            accessible-item-count: root.items.length;
+            accessible-action-default => {
+                root.select(index);
+            }
+
+            tab-touch := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    root.select(index);
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: Theme.space-12;
+                padding-right: Theme.space-12;
+
+                Text {
+                    text: item;
+                    color: tab-item.active ? Theme.text-strong : tab-touch.has-hover ? Theme.text : Theme.text-muted;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.font-size-md;
+                    font-weight: tab-item.active ? Theme.font-weight-medium : Theme.font-weight-regular;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+
+            Rectangle {
+                y: parent.height - self.height;
+                height: Theme.tab-indicator-height;
+                background: tab-item.active ? Theme.accent : transparent;
+                border-radius: Theme.tab-indicator-height / 2;
+
+                animate background {
+                    duration: Motion.duration-fast;
+                    easing: Motion.easing;
+                }
+            }
+
+            if root.has-focus && tab-item.active: Rectangle {
+                border-radius: Theme.radius-sm;
+                border-width: Theme.focus-ring-width;
+                border-color: Theme.focus-ring;
+            }
+        }
+    }
+}

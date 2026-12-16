@@ -1,0 +1,138 @@
+import { Theme, ControlSize } from "../theme.slint";
+import { Motion } from "../motion.slint";
+import { Spinner } from "spinner.slint";
+import { TooltipBubble } from "tooltip_bubble.slint";
+
+export enum ButtonVariant { primary, secondary, ghost, danger }
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <ButtonVariant> variant: ButtonVariant.secondary;
+    in property <ControlSize> size: ControlSize.medium;
+    in property <bool> enabled: true;
+    in property <bool> loading;
+    in property <string> trailing-text;
+    in property <string> tooltip;
+    in property <string> shortcut;
+    out property <bool> has-focus: focus-scope.has-focus;
+    out property <bool> pressed: touch.pressed;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked();
+
+    property <bool> interactive: root.enabled && !root.loading;
+    property <bool> icon-only: root.text == "" && root.icon.width > 0;
+    property <length> control-height: root.size == ControlSize.small ? Theme.control-height-xs : root.size == ControlSize.large ? Theme.control-height-md : Theme.control-height-sm;
+    property <length> icon-size: root.size == ControlSize.small ? Theme.icon-size-sm : Theme.icon-size-md;
+    property <length> padding-x: root.icon-only ? (root.control-height - root.icon-size) / 2 : root.size == ControlSize.small ? Theme.space-8 : root.size == ControlSize.large ? Theme.space-16 : Theme.space-12;
+    property <color> foreground: root.variant == ButtonVariant.primary ? Theme.accent-text : root.variant == ButtonVariant.danger ? Theme.danger-text : root.variant == ButtonVariant.ghost ? Theme.text-secondary : Theme.control-text;
+    property <color> fill: root.variant == ButtonVariant.primary ? (touch.pressed ? Theme.accent-fill-pressed : touch.has-hover ? Theme.accent-fill-hover : Theme.accent-fill) : root.variant == ButtonVariant.danger ? (touch.pressed ? Theme.danger-fill-pressed : touch.has-hover ? Theme.danger-fill-hover : Theme.danger-fill) : root.variant == ButtonVariant.ghost ? (touch.pressed ? Theme.ghost-pressed : touch.has-hover ? Theme.ghost-hover : transparent) : (touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : Theme.control);
+
+    min-height: root.control-height;
+    max-height: root.control-height;
+    horizontal-stretch: 0;
+    background: root.fill;
+    border-radius: Theme.radius-md;
+    border-width: root.variant == ButtonVariant.secondary ? Theme.border-width : 0px;
+    border-color: Theme.control-border;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    forward-focus: focus-scope;
+    accessible-role: button;
+    accessible-label: root.text != "" ? root.text : root.tooltip;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.interactive {
+            root.clicked();
+        }
+    }
+
+    animate background {
+        duration: Motion.duration-fast;
+        easing: Motion.easing;
+    }
+
+    touch := TouchArea {
+        enabled: root.interactive;
+        mouse-cursor: root.interactive ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if root.interactive && (event.text == " " || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: root.padding-x;
+        padding-right: root.padding-x;
+        spacing: Theme.space-6;
+        alignment: center;
+
+        if root.loading: VerticalLayout {
+            alignment: center;
+
+            Spinner {
+                size: root.icon-size;
+                indicator-color: root.foreground;
+            }
+        }
+
+        if !root.loading && root.icon.width > 0: VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.icon;
+                colorize: root.foreground;
+                width: root.icon-size;
+                height: root.icon-size;
+                accessible-role: none;
+            }
+        }
+
+        if root.text != "": Text {
+            text: root.text;
+            color: root.foreground;
+            font-family: Theme.font-ui;
+            font-size: root.size == ControlSize.small ? Theme.font-size-xs : Theme.font-size-sm;
+            font-weight: root.variant == ButtonVariant.primary || root.variant == ButtonVariant.danger ? Theme.font-weight-medium : Theme.font-weight-regular;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        if root.trailing-text != "": Text {
+            text: root.trailing-text;
+            color: root.variant == ButtonVariant.secondary || root.variant == ButtonVariant.ghost ? Theme.text-muted : root.foreground;
+            font-family: Theme.font-ui;
+            font-size: root.size == ControlSize.small ? Theme.font-size-xs : Theme.font-size-sm;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    if root.has-focus: Rectangle {
+        x: -Theme.focus-ring-offset;
+        y: -Theme.focus-ring-offset;
+        width: root.width + 2 * Theme.focus-ring-offset;
+        height: root.height + 2 * Theme.focus-ring-offset;
+        border-radius: Theme.radius-md + Theme.focus-ring-offset;
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
+    }
+
+    if root.tooltip != "": Tooltip {
+        TooltipBubble {
+            text: root.tooltip;
+            shortcut: root.shortcut;
+        }
+    }
+}

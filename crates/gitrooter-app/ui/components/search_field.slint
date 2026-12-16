@@ -1,0 +1,43 @@
+import { Theme, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { TextField } from "text_field.slint";
+import { IconButton } from "icon_button.slint";
+import { KeyboardShortcut } from "keyboard_shortcut.slint";
+
+export component SearchField inherits TextField {
+    in property <[string]> shortcut;
+    callback cleared();
+
+    icon: Icons.search;
+    placeholder: "Search";
+    accessible-label: root.placeholder;
+
+    key-pressed(event) => {
+        if event.text == Key.Escape && root.text != "" {
+            root.clear();
+            root.cleared();
+            return accept;
+        }
+        reject
+    }
+
+    if root.text != "": VerticalLayout {
+        alignment: center;
+
+        IconButton {
+            icon: Icons.close;
+            tooltip: "Clear";
+            size: ControlSize.small;
+            clicked => {
+                root.clear();
+                root.cleared();
+                root.focus();
+            }
+        }
+    }
+
+    if root.text == "" && root.shortcut.length > 0: KeyboardShortcut {
+        keys: root.shortcut;
+        padding-right: Theme.space-4;
+    }
+}

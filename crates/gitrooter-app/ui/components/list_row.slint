@@ -1,0 +1,113 @@
+import { Theme } from "../theme.slint";
+import { Motion } from "../motion.slint";
+
+export component ListRow inherits Rectangle {
+    in property <image> icon;
+    in property <color> icon-color: Theme.text-muted;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <bool> mono-subtitle;
+    in property <bool> selected;
+    in property <bool> emphasized;
+    in property <bool> enabled: true;
+    in property <bool> outlined;
+    in property <int> index: -1;
+    in property <int> count: -1;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked();
+    callback double-clicked();
+    callback context-requested(x: length, y: length);
+
+    min-height: root.subtitle != "" ? Theme.row-height-lg : Theme.row-height;
+    background: root.selected ? (root.outlined ? Theme.selection-subtle : Theme.selection) : touch.has-hover ? Theme.hover : transparent;
+    border-radius: Theme.radius-md;
+    border-width: root.selected && root.outlined ? Theme.border-width : 0px;
+    border-color: Theme.selection-border;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    accessible-role: list-item;
+    accessible-label: root.title;
+    accessible-description: root.subtitle;
+    accessible-enabled: root.enabled;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-item-index: root.index;
+    accessible-item-count: root.count;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    animate background {
+        duration: Motion.duration-fast;
+        easing: Motion.easing;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+        double-clicked => {
+            root.double-clicked();
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.context-requested(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-8;
+        padding-right: Theme.space-8;
+        padding-top: Theme.space-4;
+        padding-bottom: Theme.space-4;
+        spacing: Theme.space-8;
+
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.icon;
+                colorize: root.icon-color;
+                width: Theme.icon-size-md;
+                height: Theme.icon-size-md;
+                accessible-role: none;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: Theme.space-2;
+            horizontal-stretch: 1;
+
+            Text {
+                text: root.title;
+                color: root.selected ? Theme.text-strong : Theme.text;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-md;
+                font-weight: root.emphasized || root.selected ? Theme.font-weight-semibold : Theme.font-weight-regular;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                color: Theme.text-faint;
+                font-family: root.mono-subtitle ? Theme.font-mono : Theme.font-ui;
+                font-size: Theme.font-size-xs;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+
+        FlexboxLayout {
+            flex-wrap: FlexboxLayoutWrap.no-wrap;
+            cross-axis-alignment: CrossAxisAlignment.center;
+            alignment: LayoutAlignment.end;
+            spacing: Theme.space-6;
+            horizontal-stretch: 0;
+
+            @children
+        }
+    }
+}

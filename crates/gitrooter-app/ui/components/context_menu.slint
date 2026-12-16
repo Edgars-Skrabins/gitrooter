@@ -1,0 +1,39 @@
+import { Menu, MenuEntry } from "menu.slint";
+
+export component ContextMenu {
+    in property <[MenuEntry]> entries;
+    in property <bool> enabled: true;
+    callback activated(index: int, id: string);
+    callback opening();
+
+    public function open(x: length, y: length) {
+        if root.enabled && root.entries.length > 0 {
+            root.opening();
+            menu.open(x, y);
+        }
+    }
+
+    public function close() {
+        menu.close();
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.open(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+
+    VerticalLayout {
+        @children
+    }
+
+    menu := Menu {
+        entries: root.entries;
+        activated(index, id) => {
+            root.activated(index, id);
+        }
+    }
+}

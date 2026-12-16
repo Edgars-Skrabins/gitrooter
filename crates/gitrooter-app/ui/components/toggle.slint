@@ -1,0 +1,104 @@
+import { Theme } from "../theme.slint";
+import { Motion } from "../motion.slint";
+
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    in property <string> text;
+    in property <bool> enabled: true;
+    out property <bool> has-focus: focus-scope.has-focus;
+    callback toggled(checked: bool);
+
+    function toggle() {
+        if root.enabled {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+
+    min-height: Theme.control-height-xs;
+    horizontal-stretch: 0;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    forward-focus: focus-scope;
+    accessible-role: switch;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        root.toggle();
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            root.toggle();
+        }
+    }
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.toggle();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-8;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+
+            track := Rectangle {
+                width: Theme.toggle-width;
+                height: Theme.toggle-height;
+                border-radius: self.height / 2;
+                background: root.checked ? (touch.has-hover ? Theme.accent-fill-hover : Theme.accent-fill) : Theme.toggle-off;
+
+                animate background {
+                    duration: Motion.duration-normal;
+                    easing: Motion.easing;
+                }
+
+                Rectangle {
+                    width: Theme.toggle-knob-size;
+                    height: Theme.toggle-knob-size;
+                    y: (parent.height - self.height) / 2;
+                    x: root.checked ? parent.width - self.width - (parent.height - self.height) / 2 : (parent.height - self.height) / 2;
+                    border-radius: self.height / 2;
+                    background: Theme.toggle-knob;
+
+                    animate x {
+                        duration: Motion.duration-normal;
+                        easing: Motion.easing;
+                    }
+                }
+
+                if root.has-focus: Rectangle {
+                    x: -Theme.focus-ring-offset;
+                    y: -Theme.focus-ring-offset;
+                    width: parent.width + 2 * Theme.focus-ring-offset;
+                    height: parent.height + 2 * Theme.focus-ring-offset;
+                    border-radius: self.height / 2;
+                    border-width: Theme.focus-ring-width;
+                    border-color: Theme.focus-ring;
+                }
+            }
+        }
+
+        if root.text != "": Text {
+            text: root.text;
+            color: Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-md;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+}

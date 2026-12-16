@@ -1,0 +1,981 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, ThemeMode, ControlSize, Tone } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { TextField } from "../components/text_field.slint";
+import { SearchField } from "../components/search_field.slint";
+import { Checkbox } from "../components/checkbox.slint";
+import { Toggle } from "../components/toggle.slint";
+import { SegmentedControl } from "../components/segmented_control.slint";
+import { Tabs } from "../components/tabs.slint";
+import { Select } from "../components/select.slint";
+import { Menu, MenuEntry } from "../components/menu.slint";
+import { ContextMenu } from "../components/context_menu.slint";
+import { TooltipBubble } from "../components/tooltip_bubble.slint";
+import { Badge } from "../components/badge.slint";
+import { Pill, PillKind } from "../components/pill.slint";
+import { Avatar } from "../components/avatar.slint";
+import { ListRow } from "../components/list_row.slint";
+import { SplitView } from "../components/split_view.slint";
+import { Toolbar } from "../components/toolbar.slint";
+import { EmptyState } from "../components/empty_state.slint";
+import { Spinner } from "../components/spinner.slint";
+import { ProgressBar } from "../components/progress_bar.slint";
+import { Toast } from "../components/toast.slint";
+import { Dialog } from "../components/dialog.slint";
+import { ConfirmDialog } from "../components/confirm_dialog.slint";
+import { KeyboardShortcut } from "../components/keyboard_shortcut.slint";
+import { GallerySection } from "gallery_section.slint";
+import { GallerySwatch } from "gallery_swatch.slint";
+import { GalleryDiffLine, GalleryDiffKind } from "gallery_diff_line.slint";
+
+export component GalleryWindow inherits Window {
+    property <[image]> icon-set: [Icons.arrow-down, Icons.arrow-up, Icons.changes, Icons.check, Icons.chevron-down, Icons.chevron-left, Icons.chevron-right, Icons.chevron-up, Icons.close, Icons.cloud, Icons.copy, Icons.download, Icons.error, Icons.external-link, Icons.eye, Icons.file-added, Icons.file-conflict, Icons.file-modified, Icons.file-removed, Icons.file-renamed, Icons.file-untracked, Icons.file, Icons.folder-open, Icons.folder, Icons.git-branch, Icons.git-commit, Icons.git-merge, Icons.history, Icons.info, Icons.keyboard, Icons.link, Icons.list-tree, Icons.list, Icons.lock, Icons.logo, Icons.menu, Icons.minus, Icons.more, Icons.pin, Icons.plus, Icons.refresh, Icons.search, Icons.settings, Icons.sidebar, Icons.sign-out, Icons.stash, Icons.success, Icons.tag, Icons.terminal, Icons.trash, Icons.user, Icons.warning, Icons.worktree];
+    property <[MenuEntry]> menu-entries: [
+        { id: "checkout", text: "Checkout", icon: Icons.git-branch },
+        { id: "merge", text: "Merge into current", icon: Icons.git-merge },
+        { id: "copy", text: "Copy SHA", icon: Icons.copy, shortcut: ["Ctrl", "C"] },
+        { separator: true },
+        { id: "rebase", text: "Rebase current onto", disabled: true },
+        { id: "delete", text: "Delete branch", icon: Icons.trash, danger: true },
+    ];
+    property <string> last-action: "Nothing activated yet";
+    property <int> selected-row: 1;
+    property <bool> dialog-open;
+    property <bool> confirm-open;
+    property <bool> toast-open: true;
+    property <float> progress: 0.42;
+
+    title: "GitRooter gallery (" + (Theme.dark ? "dark" : "light") + ")";
+    preferred-width: Theme.window-width;
+    preferred-height: Theme.window-height;
+    background: Theme.background;
+    default-font-family: Theme.font-ui;
+    default-font-size: Theme.font-size-md;
+
+    VerticalLayout {
+        Toolbar {
+            Image {
+                source: Icons.logo;
+                colorize: Theme.accent;
+                width: Theme.icon-size-lg;
+                height: Theme.icon-size-lg;
+            }
+
+            Text {
+                text: "Design system gallery";
+                color: Theme.text;
+                font-size: Theme.font-size-lg;
+                font-weight: Theme.font-weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Text {
+                text: root.last-action;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+            }
+
+            SegmentedControl {
+                items: ["System", "Light", "Dark"];
+                current-index: Theme.mode == ThemeMode.light ? 1 : Theme.mode == ThemeMode.dark ? 2 : 0;
+                selected(index) => {
+                    Theme.mode = index == 1 ? ThemeMode.light : index == 2 ? ThemeMode.dark : ThemeMode.system;
+                }
+            }
+        }
+
+        scroll := ScrollView {
+            content-width: self.visible-width;
+            content-height: content.preferred-height;
+
+            content := HorizontalLayout {
+                width: scroll.visible-width;
+                padding: Theme.space-16;
+                spacing: Theme.space-16;
+
+                VerticalLayout {
+                    spacing: Theme.space-16;
+                    alignment: start;
+                    horizontal-stretch: 1;
+
+                    GallerySection {
+                        title: "BUTTONS";
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-8;
+
+                            Button {
+                                text: "Push";
+                                trailing-text: "↑1";
+                                variant: ButtonVariant.primary;
+                                clicked => {
+                                    root.last-action = "Primary clicked";
+                                }
+                            }
+
+                            Button {
+                                text: "Pull";
+                                trailing-text: "↓2";
+                                icon: Icons.arrow-down;
+                                tooltip: "Pull from origin";
+                                shortcut: "Ctrl+Shift+P";
+                            }
+
+                            Button {
+                                text: "Ghost";
+                                variant: ButtonVariant.ghost;
+                            }
+
+                            Button {
+                                text: "Delete";
+                                variant: ButtonVariant.danger;
+                                icon: Icons.trash;
+                            }
+
+                            Button {
+                                icon: Icons.settings;
+                                tooltip: "Settings";
+                            }
+                        }
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-8;
+
+                            Button {
+                                text: "Small";
+                                size: ControlSize.small;
+                            }
+
+                            Button {
+                                text: "Medium";
+                            }
+
+                            Button {
+                                text: "Large";
+                                size: ControlSize.large;
+                                variant: ButtonVariant.primary;
+                            }
+
+                            Button {
+                                text: "Fetching";
+                                loading: true;
+                            }
+
+                            Button {
+                                text: "Disabled";
+                                enabled: false;
+                            }
+                        }
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-4;
+
+                            IconButton {
+                                icon: Icons.refresh;
+                                tooltip: "Fetch";
+                            }
+
+                            IconButton {
+                                icon: Icons.folder;
+                                tooltip: "Open folder";
+                            }
+
+                            IconButton {
+                                icon: Icons.terminal;
+                                tooltip: "Open in terminal";
+                            }
+
+                            IconButton {
+                                icon: Icons.pin;
+                                tooltip: "Pinned";
+                                checked: true;
+                            }
+
+                            IconButton {
+                                icon: Icons.more;
+                                tooltip: "More";
+                                size: ControlSize.small;
+                            }
+
+                            IconButton {
+                                icon: Icons.sidebar;
+                                tooltip: "Toggle sidebar";
+                                size: ControlSize.large;
+                            }
+
+                            IconButton {
+                                icon: Icons.trash;
+                                tooltip: "Disabled";
+                                enabled: false;
+                            }
+
+                            IconButton {
+                                icon: Icons.refresh;
+                                tooltip: "Loading";
+                                loading: true;
+                            }
+                        }
+                    }
+
+                    GallerySection {
+                        title: "TEXT INPUT";
+
+                        SearchField {
+                            placeholder: "Search by name, path or group";
+                            shortcut: ["Ctrl", "F"];
+                            size: ControlSize.large;
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-8;
+
+                            TextField {
+                                placeholder: "Branch name";
+                                text: "feat/design-system";
+                            }
+
+                            TextField {
+                                placeholder: "Remote URL";
+                                mono: true;
+                                icon: Icons.link;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-8;
+
+                            TextField {
+                                text: "bad..name";
+                                invalid: true;
+                            }
+
+                            TextField {
+                                text: "Disabled";
+                                enabled: false;
+                            }
+                        }
+                    }
+
+                    GallerySection {
+                        title: "SELECTION";
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-16;
+
+                            Checkbox {
+                                text: "Amend";
+                            }
+
+                            Checkbox {
+                                text: "Sign off";
+                                checked: true;
+                            }
+
+                            Checkbox {
+                                text: "Partial";
+                                indeterminate: true;
+                            }
+
+                            Checkbox {
+                                text: "Disabled";
+                                enabled: false;
+                            }
+                        }
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-16;
+
+                            Toggle {
+                                text: "Show remote branches";
+                                checked: true;
+                            }
+
+                            Toggle {
+                                text: "Prune";
+                            }
+                        }
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-12;
+
+                            SegmentedControl {
+                                items: ["Uncommitted", "Diff against main"];
+                                current-index: 1;
+                            }
+
+                            Select {
+                                label: "Sort";
+                                items: ["Last activity", "Name", "Branch"];
+                                current-index: 0;
+                                selected(index, value) => {
+                                    root.last-action = "Selected " + value;
+                                }
+                            }
+                        }
+
+                        Tabs {
+                            items: ["History", "Changes", "Worktrees"];
+                            current-index: 2;
+                        }
+                    }
+
+                    GallerySection {
+                        title: "MENUS AND TOOLTIPS";
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-12;
+
+                            Rectangle {
+                                width: menu-button.preferred-width;
+                                height: menu-button.preferred-height;
+
+                                menu-button := Button {
+                                    text: "Open menu";
+                                    icon: Icons.chevron-down;
+                                    clicked => {
+                                        demo-menu.open(0px, self.height + Theme.space-4);
+                                    }
+                                }
+
+                                demo-menu := Menu {
+                                    entries: root.menu-entries;
+                                    activated(index, id) => {
+                                        root.last-action = "Menu: " + id;
+                                    }
+                                }
+                            }
+
+                            TooltipBubble {
+                                text: "Tooltip bubble";
+                                shortcut: "Ctrl+K";
+                            }
+                        }
+
+                        ContextMenu {
+                            entries: root.menu-entries;
+                            activated(index, id) => {
+                                root.last-action = "Context menu: " + id;
+                            }
+
+                            Rectangle {
+                                height: Theme.row-height-lg;
+                                border-radius: Theme.radius-md;
+                                border-width: Theme.border-width;
+                                border-color: Theme.border-strong;
+                                background: Theme.surface-sunken;
+
+                                Text {
+                                    text: "Right-click here for a context menu";
+                                    color: Theme.text-muted;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+
+                    GallerySection {
+                        title: "LISTS";
+
+                        VerticalLayout {
+                            spacing: Theme.space-4;
+
+                            ListRow {
+                                icon: Icons.worktree;
+                                title: "gitrooter";
+                                subtitle: "D:\\SoftwareDevelopment\\GitRooter";
+                                mono-subtitle: true;
+                                emphasized: true;
+                                selected: root.selected-row == 0;
+                                outlined: true;
+                                clicked => {
+                                    root.selected-row = 0;
+                                }
+
+                                Pill {
+                                    text: "main";
+                                    lane: 0;
+                                }
+
+                                Text {
+                                    text: "2m";
+                                    color: Theme.text-muted;
+                                    font-size: Theme.font-size-xs;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            ListRow {
+                                icon: Icons.worktree;
+                                icon-color: Theme.success;
+                                title: "agent-git-read";
+                                subtitle: "D:\\SoftwareDevelopment\\GitRooter\\.claude\\worktrees\\agent-git-read";
+                                mono-subtitle: true;
+                                emphasized: true;
+                                selected: root.selected-row == 1;
+                                outlined: true;
+                                clicked => {
+                                    root.selected-row = 1;
+                                }
+
+                                Badge {
+                                    text: "3 staged";
+                                    tone: Tone.success;
+                                }
+
+                                Badge {
+                                    text: "5 modified";
+                                    tone: Tone.warning;
+                                }
+                            }
+
+                            ListRow {
+                                icon: Icons.warning;
+                                icon-color: Theme.danger;
+                                title: "hotfix-login";
+                                subtitle: "merging";
+                                selected: root.selected-row == 2;
+                                clicked => {
+                                    root.selected-row = 2;
+                                }
+
+                                Badge {
+                                    text: "1 conflict";
+                                    tone: Tone.danger;
+                                }
+                            }
+
+                            ListRow {
+                                icon: Icons.history;
+                                title: "History";
+                                selected: root.selected-row == 3;
+                                clicked => {
+                                    root.selected-row = 3;
+                                }
+
+                                Badge {
+                                    text: "6";
+                                    tone: Tone.accent;
+                                }
+                            }
+                        }
+                    }
+
+                    GallerySection {
+                        title: "SPLIT VIEW";
+
+                        split := SplitView {
+                            height: Theme.row-height-lg * 3;
+                            first-size: Theme.pane-min-size;
+                            min-first-size: Theme.space-32 * 2;
+                            min-second-size: Theme.space-32 * 2;
+
+                            Rectangle {
+                                width: split.pane-size;
+                                background: Theme.surface-sidebar;
+
+                                Text {
+                                    text: "Sidebar";
+                                    color: Theme.text-muted;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                background: Theme.surface-raised;
+
+                                Text {
+                                    text: "Drag the divider";
+                                    color: Theme.text-muted;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: Theme.space-16;
+                    alignment: start;
+                    horizontal-stretch: 1;
+
+                    GallerySection {
+                        title: "BADGES, PILLS, AVATARS, SHORTCUTS";
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-6;
+
+                            Badge {
+                                text: "neutral";
+                            }
+
+                            Badge {
+                                text: "accent";
+                                tone: Tone.accent;
+                            }
+
+                            Badge {
+                                text: "staged";
+                                tone: Tone.success;
+                            }
+
+                            Badge {
+                                text: "modified";
+                                tone: Tone.warning;
+                            }
+
+                            Badge {
+                                text: "conflict";
+                                tone: Tone.danger;
+                                icon: Icons.warning;
+                            }
+
+                            Badge {
+                                text: "private";
+                                tone: Tone.info;
+                                icon: Icons.lock;
+                            }
+                        }
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-6;
+
+                            Pill {
+                                text: "develop";
+                            }
+
+                            Pill {
+                                text: "HEAD";
+                                kind: PillKind.head;
+                                current: true;
+                            }
+
+                            Pill {
+                                text: "origin/main";
+                                kind: PillKind.remote;
+                                lane: 4;
+                            }
+
+                            Pill {
+                                text: "v1.2.0";
+                                kind: PillKind.tag;
+                                lane: 2;
+                            }
+
+                            Pill {
+                                text: "feat/02-git-read";
+                                lane: 1;
+                                current: true;
+                            }
+                        }
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-6;
+
+                            for lane in 8: Pill {
+                                text: "lane " + lane;
+                                lane: lane;
+                                show-icon: false;
+                            }
+                        }
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-12;
+
+                            Avatar {
+                                initials: "ES";
+                                size: ControlSize.small;
+                            }
+
+                            Avatar {
+                                initials: "ES";
+                            }
+
+                            Avatar {
+                                initials: "GR";
+                                size: ControlSize.large;
+                            }
+
+                            KeyboardShortcut {
+                                keys: ["Ctrl", "Shift", "O"];
+                            }
+
+                            KeyboardShortcut {
+                                keys: ["Ctrl", "Enter"];
+                            }
+                        }
+                    }
+
+                    GallerySection {
+                        title: "PROGRESS AND FEEDBACK";
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-12;
+
+                            Spinner { }
+
+                            Spinner {
+                                indicator-color: Theme.text-muted;
+                            }
+
+                            Button {
+                                text: "Progress -";
+                                size: ControlSize.small;
+                                clicked => {
+                                    root.progress = Math.max(0, root.progress - 0.1);
+                                }
+                            }
+
+                            Button {
+                                text: "Progress +";
+                                size: ControlSize.small;
+                                clicked => {
+                                    root.progress = Math.min(1, root.progress + 0.1);
+                                }
+                            }
+                        }
+
+                        ProgressBar {
+                            progress: root.progress;
+                            label: "Cloning";
+                        }
+
+                        ProgressBar {
+                            indeterminate: true;
+                            label: "Fetching";
+                        }
+
+                        if root.toast-open: Toast {
+                            tone: Tone.danger;
+                            title: "Push failed";
+                            message: "The remote rejected the push because it contains work you do not have locally.";
+                            details: "! [rejected] main -> main (fetch first)\nerror: failed to push some refs";
+                            action-text: "Pull";
+                            dismissed => {
+                                root.toast-open = false;
+                            }
+                        }
+
+                        Toast {
+                            tone: Tone.success;
+                            title: "Fetched origin";
+                            message: "3 new commits on develop.";
+                            dismissed => {
+                                root.toast-open = true;
+                            }
+                        }
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-8;
+
+                            Button {
+                                text: "Open dialog";
+                                clicked => {
+                                    root.dialog-open = true;
+                                }
+                            }
+
+                            Button {
+                                text: "Confirm delete";
+                                variant: ButtonVariant.danger;
+                                clicked => {
+                                    root.confirm-open = true;
+                                }
+                            }
+                        }
+                    }
+
+                    GallerySection {
+                        title: "TOOLBAR AND EMPTY STATE";
+
+                        Toolbar {
+                            Button {
+                                text: "Fetch";
+                                icon: Icons.refresh;
+                            }
+
+                            Button {
+                                text: "Pull";
+                                trailing-text: "↓2";
+                            }
+
+                            Button {
+                                text: "Push";
+                                trailing-text: "↑1";
+                                variant: ButtonVariant.primary;
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+
+                            IconButton {
+                                icon: Icons.more;
+                                tooltip: "More actions";
+                            }
+                        }
+
+                        EmptyState {
+                            icon: Icons.folder;
+                            title: "No repositories yet";
+                            message: "Add a local repository, clone one, or create a new one.";
+
+                            Button {
+                                text: "Add local…";
+                            }
+
+                            Button {
+                                text: "Clone…";
+                                variant: ButtonVariant.primary;
+                            }
+                        }
+                    }
+
+                    GallerySection {
+                        title: "DIFF";
+
+                        VerticalLayout {
+                            GalleryDiffLine {
+                                kind: GalleryDiffKind.hunk;
+                                text: "@@ -41,9 +41,18 @@ impl Repository {";
+                            }
+
+                            GalleryDiffLine {
+                                old-number: "41";
+                                new-number: "41";
+                                text: "    pub fn log(&self, query: &LogQuery) -> Result<LogPage> {";
+                            }
+
+                            GalleryDiffLine {
+                                kind: GalleryDiffKind.removed;
+                                old-number: "42";
+                                text: "        let walk = repo.rev_walk(self.heads()?);";
+                            }
+
+                            GalleryDiffLine {
+                                kind: GalleryDiffKind.added;
+                                new-number: "42";
+                                text: "        let starts = query.resolve_starts(&repo)?;";
+                            }
+
+                            GalleryDiffLine {
+                                kind: GalleryDiffKind.added;
+                                new-number: "43";
+                                text: "        let mut lanes = LaneBuilder::new(query.skip);";
+                            }
+                        }
+                    }
+
+                    GallerySection {
+                        title: "COLOURS";
+
+                        GridLayout {
+                            spacing: Theme.space-8;
+
+                            Row {
+                                GallerySwatch {
+                                    name: "background";
+                                    swatch: Theme.background;
+                                }
+
+                                GallerySwatch {
+                                    name: "surface";
+                                    swatch: Theme.surface;
+                                }
+
+                                GallerySwatch {
+                                    name: "surface-raised";
+                                    swatch: Theme.surface-raised;
+                                }
+                            }
+
+                            Row {
+                                GallerySwatch {
+                                    name: "surface-sunken";
+                                    swatch: Theme.surface-sunken;
+                                }
+
+                                GallerySwatch {
+                                    name: "border";
+                                    swatch: Theme.border;
+                                }
+
+                                GallerySwatch {
+                                    name: "border-strong";
+                                    swatch: Theme.border-strong;
+                                }
+                            }
+
+                            Row {
+                                GallerySwatch {
+                                    name: "text";
+                                    swatch: Theme.text;
+                                }
+
+                                GallerySwatch {
+                                    name: "text-muted";
+                                    swatch: Theme.text-muted;
+                                }
+
+                                GallerySwatch {
+                                    name: "text-faint";
+                                    swatch: Theme.text-faint;
+                                }
+                            }
+
+                            Row {
+                                GallerySwatch {
+                                    name: "accent";
+                                    swatch: Theme.accent;
+                                }
+
+                                GallerySwatch {
+                                    name: "accent-fill";
+                                    swatch: Theme.accent-fill;
+                                }
+
+                                GallerySwatch {
+                                    name: "focus-ring";
+                                    swatch: Theme.focus-ring;
+                                }
+                            }
+
+                            Row {
+                                GallerySwatch {
+                                    name: "success";
+                                    swatch: Theme.success;
+                                }
+
+                                GallerySwatch {
+                                    name: "warning";
+                                    swatch: Theme.warning;
+                                }
+
+                                GallerySwatch {
+                                    name: "danger";
+                                    swatch: Theme.danger;
+                                }
+                            }
+
+                            Row {
+                                GallerySwatch {
+                                    name: "info";
+                                    swatch: Theme.info;
+                                }
+
+                                GallerySwatch {
+                                    name: "selection";
+                                    swatch: Theme.selection;
+                                }
+
+                                GallerySwatch {
+                                    name: "pill-text";
+                                    swatch: Theme.pill-text;
+                                }
+                            }
+                        }
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-4;
+
+                            for lane-color in Theme.graph-lanes: Rectangle {
+                                width: Theme.icon-size-lg;
+                                height: Theme.icon-size-lg;
+                                border-radius: self.width / 2;
+                                background: lane-color;
+                            }
+                        }
+                    }
+
+                    GallerySection {
+                        title: "ICONS";
+
+                        FlexboxLayout {
+                            cross-axis-alignment: CrossAxisAlignment.center;
+                            spacing: Theme.space-8;
+
+                            for icon in root.icon-set: Image {
+                                source: icon;
+                                colorize: Theme.text-secondary;
+                                width: Theme.icon-size-md;
+                                height: Theme.icon-size-md;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.dialog-open: Dialog {
+        title: "Create branch";
+        close-requested => {
+            root.dialog-open = false;
+        }
+
+        TextField {
+            placeholder: "Branch name";
+        }
+
+        Checkbox {
+            text: "Check out after creating";
+            checked: true;
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: Theme.space-8;
+
+            Button {
+                text: "Cancel";
+                clicked => {
+                    root.dialog-open = false;
+                }
+            }
+
+            Button {
+                text: "Create branch";
+                variant: ButtonVariant.primary;
+                clicked => {
+                    root.dialog-open = false;
+                    root.last-action = "Branch created";
+                }
+            }
+        }
+    }
+
+    if root.confirm-open: ConfirmDialog {
+        title: "Delete branch feat/old-spike?";
+        message: "The branch is not fully merged. Deleting it cannot be undone.";
+        confirm-text: "Delete";
+        danger: true;
+        confirmed => {
+            root.confirm-open = false;
+            root.last-action = "Deleted";
+        }
+        cancelled => {
+            root.confirm-open = false;
+        }
+    }
+}
