@@ -6,6 +6,8 @@ mod error;
 mod http;
 mod keyring_token_store;
 mod memory_token_store;
+mod remote_repository;
+mod repository_page;
 mod secret_token;
 mod token_store;
 
@@ -16,5 +18,7 @@ pub use device_code::DeviceCode;
 pub use error::{Error, Result};
 pub use keyring_token_store::KeyringTokenStore;
 pub use memory_token_store::MemoryTokenStore;
+pub use remote_repository::RemoteRepository;
+pub use repository_page::RepositoryPage;
 pub use secret_token::SecretToken;
 pub use token_store::TokenStore;
