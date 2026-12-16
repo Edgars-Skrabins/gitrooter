@@ -107,3 +107,50 @@ fn repairs_a_moved_worktree() {
     assert!(find(&from_moved.worktrees().unwrap(), "after").is_current);
     assert!(from_moved.status().unwrap().files.is_empty());
 }
+
+#[test]
+fn prunes_only_the_confirmed_worktrees() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    let confirmed = repo.add_worktree("confirmed", &["-b", "confirmed"]);
+    let later = repo.add_worktree("later", &["-b", "later"]);
+    let kept = repo.add_worktree("kept", &["-b", "kept"]);
+    let locked = repo.add_worktree("locked", &["--lock", "-b", "locked"]);
+    std::fs::remove_dir_all(&confirmed).unwrap();
+    std::fs::remove_dir_all(&locked).unwrap();
+    let opened = repo.open();
+    let planned: Vec<_> = opened
+        .prune_worktrees(true)
+        .unwrap()
+        .into_iter()
+        .map(|worktree| worktree.path)
+        .collect();
+    assert_eq!(planned.len(), 1);
+    std::fs::remove_dir_all(&later).unwrap();
+    let mut request = planned.clone();
+    request.push(find(&opened.worktrees().unwrap(), "kept").path.clone());
+    request.push(find(&opened.worktrees().unwrap(), "locked").path.clone());
+    request.push(repo.sibling("unknown"));
+    let pruned = opened.prune_worktrees_matching(&request).unwrap();
+    assert_eq!(
+        pruned
+            .iter()
+            .map(|worktree| worktree.path.clone())
+            .collect::<Vec<_>>(),
+        planned
+    );
+    let remaining = opened.worktrees().unwrap();
+    assert_eq!(remaining.len(), 4);
+    assert_eq!(find(&remaining, "later").state, WorktreeState::Missing);
+    assert_eq!(find(&remaining, "kept").state, WorktreeState::Ok);
+    assert!(find(&remaining, "locked").is_locked);
+    assert!(kept.join("a.txt").is_file());
+    assert!(!repo.path.join(".git/worktrees/confirmed").exists());
+    assert!(repo.path.join(".git/worktrees/later").exists());
+    assert!(
+        opened
+            .prune_worktrees_matching(&planned)
+            .unwrap()
+            .is_empty()
+    );
+}

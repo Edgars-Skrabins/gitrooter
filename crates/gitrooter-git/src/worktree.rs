@@ -1,10 +1,15 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::info::read_head;
 use crate::text::lossy;
 use crate::{CommitId, Error, Head, Repository, Result, Timestamp};
+
+const WORKTREES_DIR: &str = "worktrees";
+const GITDIR_FILE: &str = "gitdir";
+const LOCKED_FILE: &str = "locked";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
@@ -103,6 +108,27 @@ impl Repository {
             .collect())
     }
 
+    pub fn prune_worktrees_matching(&self, paths: &[PathBuf]) -> Result<Vec<Worktree>> {
+        let requested: Vec<PathBuf> = paths.iter().map(|path| normalize(path)).collect();
+        let admin_root = self.gix().common_dir().join(WORKTREES_DIR);
+        let mut pruned = Vec::new();
+        for worktree in self.worktrees()? {
+            let confirmed = !worktree.is_main
+                && !worktree.is_locked
+                && worktree.is_prunable
+                && worktree.state == WorktreeState::Missing
+                && requested.contains(&worktree.path);
+            if !confirmed {
+                continue;
+            }
+            if let Some(admin) = missing_admin_dir(&admin_root, &worktree.path)? {
+                std::fs::remove_dir_all(admin)?;
+                pruned.push(worktree);
+            }
+        }
+        Ok(pruned)
+    }
+
     pub(crate) fn open_worktree(&self, path: &Path) -> Result<Repository> {
         let worktree = Repository::open_with_cli(path, self.cli().clone())?;
         let own = std::fs::canonicalize(self.gix().common_dir()).ok();
@@ -138,6 +164,35 @@ fn cached_head_commit(
     let commit = head_commit(repo, id)?;
     commits.insert(id, commit.clone());
     Ok(commit)
+}
+
+fn normalize(path: &Path) -> PathBuf {
+    path.components().collect()
+}
+
+fn missing_admin_dir(admin_root: &Path, worktree: &Path) -> Result<Option<PathBuf>> {
+    let entries = match std::fs::read_dir(admin_root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    for entry in entries {
+        let admin = entry?.path();
+        if admin.join(LOCKED_FILE).exists() {
+            continue;
+        }
+        let Ok(gitdir) = std::fs::read(admin.join(GITDIR_FILE)) else {
+            continue;
+        };
+        let gitdir = PathBuf::from(lossy(&gitdir).trim());
+        let points_here = gitdir
+            .parent()
+            .is_some_and(|parent| normalize(parent) == *worktree);
+        if points_here && !gitdir.exists() && !worktree.exists() {
+            return Ok(Some(admin));
+        }
+    }
+    Ok(None)
 }
 
 fn is_current(path: &Path, current: Option<&Path>) -> bool {
