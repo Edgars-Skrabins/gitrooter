@@ -1,4 +1,5 @@
 mod change_set;
+mod coalescer;
 mod error;
 mod ignore_rules;
 mod watch_paths;
