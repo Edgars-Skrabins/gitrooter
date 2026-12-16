@@ -17,6 +17,7 @@ mod integrate;
 mod log;
 mod network;
 mod progress;
+mod ref_names;
 mod remote_ops;
 mod remotes;
 mod repository;

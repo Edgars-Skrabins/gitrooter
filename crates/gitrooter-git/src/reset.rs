@@ -19,7 +19,13 @@ impl ResetMode {
 
 impl Repository {
     pub fn reset(&self, commit: &CommitId, mode: ResetMode) -> Result<()> {
-        self.write_git(["reset", "-q", mode.flag(), commit.as_str()])?;
+        self.write_git([
+            "reset",
+            "-q",
+            mode.flag(),
+            "--end-of-options",
+            commit.as_str(),
+        ])?;
         Ok(())
     }
 }

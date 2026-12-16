@@ -1,3 +1,4 @@
+use crate::ref_names::check_revision;
 use crate::text::{lossy, unquote};
 use crate::{ChangeKind, CommitId, Repository, Result};
 
@@ -97,12 +98,19 @@ impl Repository {
                 args[0] = "show".to_owned();
                 args.push("--format=".to_owned());
                 args.push("--diff-merges=first-parent".to_owned());
+                args.push("--end-of-options".to_owned());
                 args.push(id.to_string());
             }
-            DiffTarget::Range { base, head } => args.push(format!("{base}...{head}")),
+            DiffTarget::Range { base, head } => {
+                check_revision(base)?;
+                check_revision(head)?;
+                args.push("--end-of-options".to_owned());
+                args.push(format!("{base}...{head}"));
+            }
             DiffTarget::RangeWorkingTree { base } => {
                 args.push("--merge-base".to_owned());
-                args.push(base.clone());
+                args.push("--end-of-options".to_owned());
+                args.push(check_revision(base)?.to_owned());
             }
         }
         args.push("--".to_owned());

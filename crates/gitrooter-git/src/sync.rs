@@ -1,3 +1,4 @@
+use crate::ref_names::BRANCH_PREFIX;
 use crate::{HttpsCredential, Progress, Repository, Result};
 
 impl Repository {
@@ -42,6 +43,7 @@ impl Repository {
         credential: Option<&HttpsCredential>,
         mut progress: impl FnMut(Progress),
     ) -> Result<()> {
+        let branch = self.check_ref_name(BRANCH_PREFIX, branch)?;
         let mut args = vec!["push".to_owned(), "--progress".to_owned()];
         if set_upstream {
             args.push("--set-upstream".to_owned());
@@ -51,7 +53,7 @@ impl Repository {
         }
         args.push("--".to_owned());
         args.push(remote.to_owned());
-        args.push(format!("refs/heads/{branch}:refs/heads/{branch}"));
+        args.push(format!("{BRANCH_PREFIX}{branch}:{BRANCH_PREFIX}{branch}"));
         self.transfer(&args, credential, &mut progress)
     }
 }

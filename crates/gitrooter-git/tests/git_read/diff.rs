@@ -237,3 +237,26 @@ fn filters_by_glob_like_paths_literally() {
     let paths: Vec<&str> = diff.files.iter().map(FileDiff::path).collect();
     assert_eq!(paths, vec!["[ab].txt"]);
 }
+
+#[test]
+fn rejects_option_like_revisions() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    let opened = repo.open();
+    for target in [
+        DiffTarget::Range {
+            base: "--output=x".to_owned(),
+            head: "main".to_owned(),
+        },
+        DiffTarget::RangeWorkingTree {
+            base: "--output=x".to_owned(),
+        },
+    ] {
+        let error = opened.diff(&DiffRequest::new(target)).unwrap_err();
+        assert!(
+            matches!(error, gitrooter_git::Error::InvalidRefName { .. }),
+            "{error:?}"
+        );
+    }
+    assert!(!repo.path.join("x").exists());
+}

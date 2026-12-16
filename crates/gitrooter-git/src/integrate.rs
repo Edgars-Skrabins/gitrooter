@@ -1,14 +1,17 @@
+use crate::ref_names::check_revision;
 use crate::{CommitId, Error, Operation, Repository, Result};
 
 impl Repository {
     pub fn merge(&self, branch: &str, no_ff: bool) -> Result<()> {
+        let branch = check_revision(branch)?;
         let mode = if no_ff { "--no-ff" } else { "--ff" };
-        self.write_git(["merge", "--no-edit", mode, branch])?;
+        self.write_git(["merge", "--no-edit", mode, "--end-of-options", branch])?;
         Ok(())
     }
 
     pub fn rebase(&self, onto: &str) -> Result<()> {
-        self.write_git(["rebase", onto])?;
+        let onto = check_revision(onto)?;
+        self.write_git(["rebase", "--end-of-options", onto])?;
         Ok(())
     }
 
@@ -16,14 +19,14 @@ impl Repository {
         if commits.is_empty() {
             return Ok(());
         }
-        let mut args = vec!["cherry-pick"];
+        let mut args = vec!["cherry-pick", "--end-of-options"];
         args.extend(commits.iter().map(CommitId::as_str));
         self.write_git(args)?;
         Ok(())
     }
 
     pub fn revert(&self, commit: &CommitId) -> Result<()> {
-        self.write_git(["revert", "--no-edit", commit.as_str()])?;
+        self.write_git(["revert", "--no-edit", "--end-of-options", commit.as_str()])?;
         Ok(())
     }
 

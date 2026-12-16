@@ -207,3 +207,21 @@ fn reports_when_no_operation_is_in_progress() {
         Error::NoOperationInProgress
     ));
 }
+
+#[test]
+fn treats_option_like_revisions_as_names() {
+    let Diverged { repo, .. } = diverged("feature\n");
+    let open = repo.open();
+    assert_conflict(open.merge("feature", false).unwrap_err());
+    let error = open.merge("--abort", false).unwrap_err();
+    assert!(
+        matches!(&error, Error::InvalidRefName { name } if name == "--abort"),
+        "{error:?}"
+    );
+    assert_eq!(operation(&open), Operation::Merge);
+    assert!(matches!(
+        open.rebase("--abort").unwrap_err(),
+        Error::InvalidRefName { .. }
+    ));
+    assert_eq!(operation(&open), Operation::Merge);
+}

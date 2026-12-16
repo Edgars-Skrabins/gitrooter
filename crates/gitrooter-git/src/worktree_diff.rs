@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::diff::{diff_options, parse_diff};
+use crate::ref_names::check_revision;
 use crate::{Diff, DiffRequest, DiffTarget, Error, GitCli, Repository, Result};
 
 static NEXT_INDEX: AtomicUsize = AtomicUsize::new(0);
@@ -60,7 +61,8 @@ impl Repository {
             }
             WorktreeDiffMode::Against { base_branch } => {
                 args.push("--merge-base".to_owned());
-                args.push(base_branch.clone());
+                args.push("--end-of-options".to_owned());
+                args.push(check_revision(base_branch)?.to_owned());
             }
         }
         args.push("--".to_owned());

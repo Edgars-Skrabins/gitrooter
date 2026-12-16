@@ -47,3 +47,21 @@ fn keeps_tag_message_lines_starting_with_a_hash() {
         "#42 release\n\n#43 notes"
     );
 }
+
+#[test]
+fn rejects_option_like_and_malformed_tag_names() {
+    let repo = TestRepo::new();
+    let first = repo.commit_file("a.txt", "a\n", "first");
+    repo.git(&["tag", "v1"]);
+    let open = repo.open();
+    let id = repo.id(&first);
+    for name in ["-d", "-l", "bad..tag", "x:y"] {
+        let error = open.create_tag(name, &id, None).unwrap_err();
+        assert!(
+            matches!(error, gitrooter_git::Error::InvalidRefName { .. }),
+            "{name}: {error:?}"
+        );
+    }
+    assert!(open.delete_tag("-l").is_err());
+    assert_eq!(repo.refs("refs/tags"), ["refs/tags/v1"]);
+}
