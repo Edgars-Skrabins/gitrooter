@@ -16,6 +16,8 @@ pub enum Error {
     InvalidRevision { revision: String },
     #[error("{name:?} is not a valid branch, tag or revision name")]
     InvalidRefName { name: String },
+    #[error("stash {index} changed since it was listed, refresh and try again")]
+    StashChanged { index: usize },
     #[error("git {} failed with code {code:?}: {stderr}", args.join(" "))]
     GitFailed {
         args: Vec<String>,

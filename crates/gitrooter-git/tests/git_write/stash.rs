@@ -34,7 +34,7 @@ fn pushes_untracked_files_and_selected_paths() {
     assert_eq!(repo.read("a.txt"), "a\n");
     assert_eq!(repo.read("b.txt"), "changed b\n");
     assert!(!repo.exists("new.txt"));
-    open.stash_pop(0).unwrap();
+    open.stash_pop(0, &open.stashes().unwrap()[0].id).unwrap();
     assert_eq!(repo.read("a.txt"), "changed a\n");
     assert!(repo.exists("new.txt"));
     assert!(open.stashes().unwrap().is_empty());
@@ -50,15 +50,15 @@ fn applies_pops_and_drops_by_index() {
     open.stash_push(Some("older"), false, &none).unwrap();
     repo.write("a.txt", "newer\n");
     open.stash_push(Some("newer"), false, &none).unwrap();
-    open.stash_apply(1).unwrap();
+    open.stash_apply(1, &open.stashes().unwrap()[1].id).unwrap();
     assert_eq!(repo.read("a.txt"), "older\n");
     assert_eq!(open.stashes().unwrap().len(), 2);
     repo.git(&["checkout", "--", "a.txt"]);
-    open.stash_drop(1).unwrap();
+    open.stash_drop(1, &open.stashes().unwrap()[1].id).unwrap();
     let stashes = open.stashes().unwrap();
     assert_eq!(stashes.len(), 1);
     assert_eq!(stashes[0].message, "newer");
-    open.stash_pop(0).unwrap();
+    open.stash_pop(0, &open.stashes().unwrap()[0].id).unwrap();
     assert_eq!(repo.read("a.txt"), "newer\n");
     assert!(open.stashes().unwrap().is_empty());
 }
@@ -81,7 +81,9 @@ fn reports_conflicts_when_popping() {
     repo.write("a.txt", "stashed\n");
     open.stash_push(None, false, &none).unwrap();
     repo.commit_file("a.txt", "committed\n", "second");
-    let error = open.stash_pop(0).unwrap_err();
+    let error = open
+        .stash_pop(0, &open.stashes().unwrap()[0].id)
+        .unwrap_err();
     assert!(
         matches!(&error, Error::Conflict { paths } if paths == &["a.txt"]),
         "{error:?}"
@@ -98,7 +100,9 @@ fn refuses_to_apply_over_local_changes() {
     repo.write("a.txt", "stashed\n");
     open.stash_push(None, false, &none).unwrap();
     repo.write("a.txt", "local\n");
-    let error = open.stash_apply(0).unwrap_err();
+    let error = open
+        .stash_apply(0, &open.stashes().unwrap()[0].id)
+        .unwrap_err();
     assert!(matches!(error, Error::UncommittedChanges), "{error:?}");
 }
 
@@ -112,4 +116,38 @@ fn pushes_glob_like_paths_literally() {
     repo.open().stash_push(None, false, &["[ab].txt"]).unwrap();
     assert_eq!(repo.read("[ab].txt"), "glob\n");
     assert_eq!(repo.read("a.txt"), "changed a\n");
+}
+
+#[test]
+fn refuses_stashes_that_moved_since_they_were_listed() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    let open = repo.open();
+    let none: [&str; 0] = [];
+    repo.write("a.txt", "mine\n");
+    open.stash_push(Some("mine"), false, &none).unwrap();
+    let mine = open.stashes().unwrap().remove(0);
+    repo.write("a.txt", "other agent\n");
+    repo.git(&["stash", "push", "-q", "-m", "other agent"]);
+    for error in [
+        open.stash_apply(mine.index, &mine.id).unwrap_err(),
+        open.stash_pop(mine.index, &mine.id).unwrap_err(),
+        open.stash_drop(mine.index, &mine.id).unwrap_err(),
+    ] {
+        assert!(
+            matches!(error, Error::StashChanged { index: 0 }),
+            "{error:?}"
+        );
+    }
+    assert_eq!(repo.read("a.txt"), "a\n");
+    let stashes = open.stashes().unwrap();
+    assert_eq!(stashes.len(), 2);
+    assert_eq!(stashes[1].id, mine.id);
+    open.stash_pop(1, &mine.id).unwrap();
+    assert_eq!(repo.read("a.txt"), "mine\n");
+    assert_eq!(open.stashes().unwrap().len(), 1);
+    assert!(matches!(
+        open.stash_drop(5, &mine.id).unwrap_err(),
+        Error::StashChanged { index: 5 }
+    ));
 }
