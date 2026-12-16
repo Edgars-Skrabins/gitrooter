@@ -1,0 +1,106 @@
+import { Theme } from "../theme.slint";
+import { Motion } from "../motion.slint";
+
+export component SegmentedControl inherits Rectangle {
+    in property <[string]> items;
+    in-out property <int> current-index;
+    in property <bool> enabled: true;
+    out property <bool> has-focus: focus-scope.has-focus;
+    callback selected(index: int);
+
+    function select(index: int) {
+        if root.enabled && index >= 0 && index < root.items.length && index != root.current-index {
+            root.current-index = index;
+            root.selected(index);
+        }
+    }
+
+    horizontal-stretch: 0;
+    background: Theme.segment-track;
+    border-radius: Theme.radius-lg;
+    border-width: Theme.border-width;
+    border-color: Theme.field-border;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    forward-focus: focus-scope;
+    accessible-role: tab-list;
+    accessible-enabled: root.enabled;
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow {
+                root.select(root.current-index - 1);
+                return accept;
+            }
+            if event.text == Key.RightArrow {
+                root.select(root.current-index + 1);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    HorizontalLayout {
+        padding: Theme.space-2;
+        spacing: Theme.space-2;
+
+        for item[index] in root.items: segment := Rectangle {
+            property <bool> active: index == root.current-index;
+
+            height: Theme.control-height-xs;
+            border-radius: Theme.radius-md;
+            background: self.active ? Theme.segment-selected : segment-touch.has-hover ? Theme.ghost-hover : transparent;
+            border-width: self.active && !Theme.dark ? Theme.border-width : 0px;
+            border-color: Theme.field-border;
+            accessible-role: tab;
+            accessible-label: item;
+            accessible-item-selectable: true;
+            accessible-item-selected: self.active;
+            accessible-item-index: index;
+            accessible-item-count: root.items.length;
+            accessible-action-default => {
+                root.select(index);
+            }
+
+            animate background {
+                duration: Motion.duration-fast;
+                easing: Motion.easing;
+            }
+
+            segment-touch := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    root.select(index);
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: Theme.space-12;
+                padding-right: Theme.space-12;
+
+                Text {
+                    text: item;
+                    color: segment.active ? Theme.text-strong : Theme.text-muted;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.font-size-sm;
+                    font-weight: segment.active ? Theme.font-weight-medium : Theme.font-weight-regular;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+
+    if root.has-focus: Rectangle {
+        x: -Theme.focus-ring-offset;
+        y: -Theme.focus-ring-offset;
+        width: root.width + 2 * Theme.focus-ring-offset;
+        height: root.height + 2 * Theme.focus-ring-offset;
+        border-radius: Theme.radius-lg + Theme.focus-ring-offset;
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
+    }
+}
