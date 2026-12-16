@@ -396,3 +396,36 @@ async fn search_reports_rate_limit() {
 
     assert!(matches!(result, Err(Error::RateLimited { .. })));
 }
+
+#[tokio::test]
+async fn list_refetches_when_not_modified_arrives_without_a_cached_page() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/user/repos"))
+        .respond_with(ResponseTemplate::new(304))
+        .with_priority(1)
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/user/repos"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("etag", "\"fresh\"")
+                .set_body_json(json!([repository("octocat", "fresh")])),
+        )
+        .with_priority(2)
+        .mount(&server)
+        .await;
+
+    let page = client(&server).list_repositories(1).await.unwrap();
+
+    assert_eq!(names(&page.repositories), ["octocat/fresh"]);
+    let requests = requests_to(&server, "/user/repos").await;
+    assert_eq!(requests.len(), 2);
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.headers.contains_key("if-none-match"))
+    );
+}
