@@ -1,0 +1,43 @@
+import { Theme, Tone } from "../theme.slint";
+import { Motion } from "../motion.slint";
+
+export component ProgressBar inherits Rectangle {
+    in property <float> progress;
+    in property <bool> indeterminate;
+    in property <string> label;
+    in property <Tone> tone: Tone.accent;
+
+    property <float> clamped: max(0, min(1, root.progress));
+    property <color> fill: root.tone == Tone.success ? Theme.success : root.tone == Tone.warning ? Theme.warning : root.tone == Tone.danger ? Theme.danger : root.tone == Tone.info ? Theme.info : Theme.accent;
+
+    height: Theme.progress-height;
+    border-radius: self.height / 2;
+    background: Theme.progress-track;
+    clip: true;
+    accessible-role: progress-indicator;
+    accessible-label: root.label;
+    accessible-value: root.indeterminate ? "" : round(root.clamped * 100) + "%";
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+
+    if !root.indeterminate: Rectangle {
+        x: 0px;
+        width: root.width * root.clamped;
+        border-radius: root.border-radius;
+        background: root.fill;
+
+        animate width {
+            duration: Motion.duration-normal;
+            easing: Motion.easing;
+        }
+    }
+
+    if root.indeterminate: Rectangle {
+        property <length> segment: root.width * Theme.progress-segment;
+
+        width: self.segment;
+        x: (root.width + self.segment) * Math.mod(animation-tick(), Motion.duration-sweep) / Motion.duration-sweep - self.segment;
+        border-radius: root.border-radius;
+        background: root.fill;
+    }
+}

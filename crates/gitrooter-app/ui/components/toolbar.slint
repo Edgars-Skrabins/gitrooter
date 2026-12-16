@@ -1,0 +1,28 @@
+import { Theme } from "../theme.slint";
+
+export component Toolbar inherits Rectangle {
+    in property <bool> bottom-border: true;
+
+    min-height: Theme.control-height-md + 2 * Theme.space-8;
+    background: Theme.surface-chrome;
+    accessible-role: groupbox;
+
+    FlexboxLayout {
+        flex-wrap: FlexboxLayoutWrap.no-wrap;
+        cross-axis-alignment: CrossAxisAlignment.center;
+        padding-left: Theme.space-16;
+        padding-right: Theme.space-16;
+        padding-top: Theme.space-8;
+        padding-bottom: Theme.space-8;
+        spacing: Theme.space-8;
+        alignment: LayoutAlignment.stretch;
+
+        @children
+    }
+
+    if root.bottom-border: Rectangle {
+        y: parent.height - self.height;
+        height: Theme.border-width;
+        background: Theme.border;
+    }
+}

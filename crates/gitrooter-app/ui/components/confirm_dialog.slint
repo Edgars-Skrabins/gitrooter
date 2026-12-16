@@ -1,0 +1,54 @@
+import { Theme } from "../theme.slint";
+import { Dialog } from "dialog.slint";
+import { Button, ButtonVariant } from "button.slint";
+
+export component ConfirmDialog inherits Dialog {
+    in property <string> message;
+    in property <string> confirm-text: "Confirm";
+    in property <string> cancel-text: "Cancel";
+    in property <bool> danger;
+    callback confirmed();
+    callback cancelled();
+
+    close-requested => {
+        root.cancelled();
+    }
+
+    Text {
+        text: root.message;
+        color: Theme.text-secondary;
+        font-family: Theme.font-ui;
+        font-size: Theme.font-size-md;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: root.cancel-text;
+            init => {
+                if root.danger {
+                    self.focus();
+                }
+            }
+            clicked => {
+                root.cancelled();
+            }
+        }
+
+        Button {
+            text: root.confirm-text;
+            variant: root.danger ? ButtonVariant.danger : ButtonVariant.primary;
+            init => {
+                if !root.danger {
+                    self.focus();
+                }
+            }
+            clicked => {
+                root.confirmed();
+            }
+        }
+    }
+}

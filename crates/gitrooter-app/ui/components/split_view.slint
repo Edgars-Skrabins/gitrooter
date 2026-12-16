@@ -1,0 +1,92 @@
+import { Theme } from "../theme.slint";
+
+export component SplitView inherits Rectangle {
+    in-out property <length> first-size: Theme.pane-min-size * 2;
+    in property <length> min-first-size: Theme.pane-min-size;
+    in property <length> min-second-size: Theme.pane-min-size;
+    in property <bool> vertical;
+    out property <bool> dragging: touch.pressed;
+    out property <length> pane-size: root.limit(root.first-size);
+    callback resized(size: length);
+
+    property <length> extent: root.vertical ? root.height : root.width;
+
+    function limit(size: length) -> length {
+        max(root.min-first-size, min(size, root.extent - root.min-second-size - Theme.splitter-size))
+    }
+
+    function resize-by(delta: length) {
+        root.first-size = root.limit(root.pane-size + delta);
+        root.resized(root.pane-size);
+    }
+
+    FlexboxLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        flex-direction: root.vertical ? FlexboxLayoutDirection.column : FlexboxLayoutDirection.row;
+        flex-wrap: FlexboxLayoutWrap.no-wrap;
+        alignment: LayoutAlignment.stretch;
+        spacing: Theme.splitter-size;
+
+        @children
+    }
+
+    Rectangle {
+        x: root.vertical ? 0px : root.pane-size;
+        y: root.vertical ? root.pane-size : 0px;
+        width: root.vertical ? root.width : Theme.splitter-size;
+        height: root.vertical ? Theme.splitter-size : root.height;
+        background: touch.pressed || touch.has-hover || handle.has-focus ? Theme.accent : Theme.border;
+    }
+
+    handle := FocusScope {
+        x: root.vertical ? 0px : root.pane-size - (Theme.splitter-hit-size - Theme.splitter-size) / 2;
+        y: root.vertical ? root.pane-size - (Theme.splitter-hit-size - Theme.splitter-size) / 2 : 0px;
+        width: root.vertical ? root.width : Theme.splitter-hit-size;
+        height: root.vertical ? Theme.splitter-hit-size : root.height;
+        focus-on-click: false;
+        accessible-role: slider;
+        accessible-label: "Resize panes";
+        accessible-value: round(root.pane-size / 1px);
+        accessible-value-minimum: round(root.min-first-size / 1px);
+        accessible-value-maximum: round((root.extent - root.min-second-size) / 1px);
+        accessible-value-step: round(Theme.space-16 / 1px);
+        accessible-orientation: root.vertical ? Orientation.vertical : Orientation.horizontal;
+        accessible-action-increment => {
+            root.resize-by(Theme.space-16);
+        }
+        accessible-action-decrement => {
+            root.resize-by(-Theme.space-16);
+        }
+
+        key-pressed(event) => {
+            if (!root.vertical && event.text == Key.RightArrow) || (root.vertical && event.text == Key.DownArrow) {
+                root.resize-by(Theme.space-16);
+                return accept;
+            }
+            if (!root.vertical && event.text == Key.LeftArrow) || (root.vertical && event.text == Key.UpArrow) {
+                root.resize-by(-Theme.space-16);
+                return accept;
+            }
+            reject
+        }
+
+        touch := TouchArea {
+            mouse-cursor: root.vertical ? MouseCursor.row-resize : MouseCursor.col-resize;
+
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.up {
+                    root.resized(root.pane-size);
+                }
+            }
+
+            moved => {
+                if self.pressed {
+                    root.first-size = root.limit(root.pane-size + (root.vertical ? self.mouse-y - self.pressed-y : self.mouse-x - self.pressed-x));
+                }
+            }
+        }
+    }
+}
