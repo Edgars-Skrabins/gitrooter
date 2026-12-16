@@ -1,0 +1,330 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button } from "../components/button.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Toggle } from "../components/toggle.slint";
+import { SegmentedControl } from "../components/segmented_control.slint";
+import { Toolbar } from "../components/toolbar.slint";
+import { EmptyState } from "../components/empty_state.slint";
+import { Spinner } from "../components/spinner.slint";
+import { DiffViewRow, DiffViewFile, DiffViewSide, DiffViewAction } from "diff_types.slint";
+import { DiffRowItem } from "diff_row.slint";
+import { DiffFileList } from "diff_file_list.slint";
+import { DiffStat } from "diff_stat.slint";
+
+export component DiffViewer inherits Rectangle {
+    in property <[DiffViewRow]> rows;
+    in property <[DiffViewFile]> files;
+    in property <int> additions;
+    in property <int> deletions;
+    in property <int> max-columns;
+    in property <int> gutter-digits: 3;
+    in property <int> selected-lines;
+    in property <bool> loading;
+    in property <string> empty-title: "No changes";
+    in property <string> empty-message;
+    in-out property <bool> side-by-side;
+    in-out property <bool> wrap;
+    in property <bool> show-toolbar: true;
+    in property <bool> show-file-list: root.files.length > 1;
+    in property <bool> show-diff-options: true;
+    in property <bool> selectable: true;
+    in property <bool> show-hunk-actions;
+    in property <[DiffViewAction]> hunk-actions;
+    in-out property <int> context-lines: 3;
+    in-out property <bool> ignore-whitespace;
+    in-out property <length> scroll-x <=> list.content-x;
+    in-out property <length> scroll-y <=> list.content-y;
+    out property <int> first-visible-row: root.wrap ? 0 : max(0, floor(-list.content-y / Theme.diff-row-height));
+    out property <int> current-file: root.rows.length > 0 ? root.rows[min(root.first-visible-row, root.rows.length - 1)].file : -1;
+    callback layout-toggled(side-by-side: bool);
+    callback wrap-toggled(wrap: bool);
+    callback file-toggled(file: int);
+    callback all-files-toggled(collapsed: bool);
+    callback gutter-pressed(row: int, side: DiffViewSide, extend: bool);
+    callback gutter-dragged(row: int, side: DiffViewSide);
+    callback selection-cleared();
+    callback copy-selection() -> string;
+    callback hunk-action(id: string, file: int, hunk: int);
+    callback open-file(file: int);
+    callback context-lines-changed(lines: int);
+    callback ignore-whitespace-changed(ignore: bool);
+    callback rows-shown(first: int, count: int);
+
+    property <bool> all-collapsed;
+    property <length> char-width: measure.preferred-width / 10;
+    property <length> number-width: root.gutter-digits * root.char-width + Theme.space-8;
+    property <length> text-area: root.side-by-side ? (list.visible-width - Theme.border-width) / 2 - root.number-width - Theme.space-16 - Theme.space-4 : list.visible-width - 2 * root.number-width - Theme.space-16 - Theme.space-4;
+    property <length> overflow: root.wrap ? 0px : max(0px, root.max-columns * root.char-width + Theme.space-16 - root.text-area);
+    property <int> visible-count: ceil(list.visible-height / Theme.diff-row-height) + 1;
+
+    public function scroll-to-row(row: int) {
+        list.content-y = -min(max(0, row) * Theme.diff-row-height, max(0px, list.content-height - list.visible-height));
+    }
+
+    public function scroll-to-file(file: int) {
+        if file >= 0 && file < root.files.length {
+            root.scroll-to-row(root.files[file].row);
+        }
+    }
+
+    public function copy-text(text: string) {
+        if text != "" {
+            clipboard.text = text;
+            clipboard.select-all();
+            clipboard.copy();
+        }
+    }
+
+    function copy-selected() {
+        root.copy-text(root.copy-selection());
+    }
+
+    background: Theme.surface;
+    clip: true;
+    forward-focus: keys;
+    accessible-role: groupbox;
+    accessible-label: "Diff";
+
+    changed first-visible-row => {
+        root.rows-shown(root.first-visible-row, root.visible-count);
+    }
+    changed visible-count => {
+        root.rows-shown(root.first-visible-row, root.visible-count);
+    }
+
+    measure := Text {
+        visible: false;
+        text: "0000000000";
+        font-family: Theme.font-mono;
+        font-size: Theme.font-size-sm;
+    }
+
+    clipboard := TextInput {
+        visible: false;
+        width: 0px;
+        height: 0px;
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.modifiers.control && (event.text == "c" || event.text == "C") && root.selected-lines > 0 {
+                root.copy-selected();
+                return accept;
+            }
+            if event.text == Key.Escape && root.selected-lines > 0 {
+                root.selection-cleared();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            if root.show-toolbar: Toolbar {
+                if root.files.length > 0: Text {
+                    text: root.files.length == 1 ? "1 file changed" : root.files.length + " files changed";
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                }
+
+                if root.files.length > 0: DiffStat {
+                    additions: root.additions;
+                    deletions: root.deletions;
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+
+                if root.selected-lines > 0: Button {
+                    text: root.selected-lines == 1 ? "Copy 1 line" : "Copy " + root.selected-lines + " lines";
+                    icon: Icons.copy;
+                    size: ControlSize.small;
+                    shortcut: "Ctrl+C";
+                    clicked => {
+                        root.copy-selected();
+                    }
+                }
+
+                if root.selected-lines > 0: IconButton {
+                    icon: Icons.close;
+                    tooltip: "Clear selection";
+                    shortcut: "Esc";
+                    size: ControlSize.small;
+                    clicked => {
+                        root.selection-cleared();
+                    }
+                }
+
+                if root.show-diff-options: HorizontalLayout {
+                    spacing: Theme.space-2;
+                    horizontal-stretch: 0;
+
+                    Text {
+                        text: "Context";
+                        color: Theme.text-muted;
+                        font-family: Theme.font-ui;
+                        font-size: Theme.font-size-sm;
+                        vertical-alignment: center;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        IconButton {
+                            icon: Icons.minus;
+                            tooltip: "Fewer context lines";
+                            size: ControlSize.small;
+                            enabled: root.context-lines > 0;
+                            clicked => {
+                                root.context-lines = max(0, root.context-lines - 1);
+                                root.context-lines-changed(root.context-lines);
+                            }
+                        }
+                    }
+
+                    Text {
+                        min-width: Theme.space-16;
+                        text: root.context-lines;
+                        color: Theme.text;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-size-sm;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        accessible-label: root.context-lines + " context lines";
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        IconButton {
+                            icon: Icons.plus;
+                            tooltip: "More context lines";
+                            size: ControlSize.small;
+                            clicked => {
+                                root.context-lines += 1;
+                                root.context-lines-changed(root.context-lines);
+                            }
+                        }
+                    }
+                }
+
+                if root.show-diff-options: Toggle {
+                    text: "Ignore whitespace";
+                    checked: root.ignore-whitespace;
+                    toggled(checked) => {
+                        root.ignore-whitespace = checked;
+                        root.ignore-whitespace-changed(checked);
+                    }
+                }
+
+                Toggle {
+                    text: "Wrap";
+                    checked: root.wrap;
+                    toggled(checked) => {
+                        root.wrap = checked;
+                        root.wrap-toggled(checked);
+                    }
+                }
+
+                SegmentedControl {
+                    items: ["Unified", "Split"];
+                    current-index: root.side-by-side ? 1 : 0;
+                    selected(index) => {
+                        root.side-by-side = index == 1;
+                        root.layout-toggled(root.side-by-side);
+                    }
+                }
+
+                if root.files.length > 1: IconButton {
+                    icon: root.all-collapsed ? Icons.chevron-down : Icons.chevron-up;
+                    tooltip: root.all-collapsed ? "Expand all files" : "Collapse all files";
+                    size: ControlSize.small;
+                    clicked => {
+                        root.all-collapsed = !root.all-collapsed;
+                        root.all-files-toggled(root.all-collapsed);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                if root.show-file-list: DiffFileList {
+                    width: Theme.diff-file-list-width;
+                    files: root.files;
+                    current-file: root.current-file;
+                    file-clicked(file) => {
+                        root.scroll-to-file(file);
+                    }
+                }
+
+                if root.show-file-list: Rectangle {
+                    width: Theme.border-width;
+                    background: Theme.border;
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+
+                    list := ListView {
+                        content-width: self.visible-width + root.overflow;
+
+                        for row[index] in root.rows: DiffRowItem {
+                            x: -list.content-x;
+                            width: list.visible-width;
+                            height: root.wrap ? self.preferred-height : Theme.diff-row-height;
+                            diff-row: row;
+                            index: index;
+                            side-by-side: root.side-by-side;
+                            wrap: root.wrap;
+                            number-width: root.number-width;
+                            text-offset: list.content-x;
+                            selectable: root.selectable;
+                            show-hunk-actions: root.show-hunk-actions;
+                            hunk-actions: root.hunk-actions;
+                            gutter-pressed(row, side, extend) => {
+                                keys.focus();
+                                root.gutter-pressed(row, side, extend);
+                            }
+                            gutter-dragged(row, side) => {
+                                root.gutter-dragged(max(0, min(row, root.rows.length - 1)), side);
+                            }
+                            file-toggled(file) => {
+                                root.file-toggled(file);
+                            }
+                            copy-path(path) => {
+                                root.copy-text(path);
+                            }
+                            open-file(file) => {
+                                root.open-file(file);
+                            }
+                            hunk-action(id, file, hunk) => {
+                                root.hunk-action(id, file, hunk);
+                            }
+                        }
+                    }
+
+                    if root.loading: VerticalLayout {
+                        alignment: center;
+
+                        HorizontalLayout {
+                            alignment: center;
+
+                            Spinner {
+                                size: Theme.icon-size-lg;
+                            }
+                        }
+                    }
+
+                    if root.rows.length == 0 && !root.loading: EmptyState {
+                        icon: Icons.changes;
+                        title: root.empty-title;
+                        message: root.empty-message;
+                    }
+                }
+            }
+        }
+    }
+}

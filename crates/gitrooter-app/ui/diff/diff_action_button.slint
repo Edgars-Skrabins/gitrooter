@@ -1,0 +1,78 @@
+import { Theme } from "../theme.slint";
+import { Motion } from "../motion.slint";
+import { TooltipBubble } from "../components/tooltip_bubble.slint";
+
+export component DiffActionButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <string> tooltip;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    property <bool> icon-only: root.text == "" && root.icon.width > 0;
+    property <color> foreground: root.danger ? Theme.danger : touch.has-hover ? Theme.text : Theme.text-secondary;
+
+    height: Theme.diff-action-height;
+    min-width: root.icon-only ? Theme.diff-action-height : 0px;
+    horizontal-stretch: 0;
+    background: touch.pressed ? Theme.ghost-pressed : touch.has-hover ? Theme.ghost-hover : transparent;
+    border-radius: Theme.radius-sm;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    accessible-role: button;
+    accessible-label: root.text != "" ? root.text : root.tooltip;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+
+    animate background {
+        duration: Motion.duration-fast;
+        easing: Motion.easing;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: root.icon-only ? 0px : Theme.space-6;
+        padding-right: root.icon-only ? 0px : Theme.space-6;
+        spacing: Theme.space-4;
+        alignment: center;
+
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.icon;
+                colorize: root.foreground;
+                width: Theme.icon-size-xs;
+                height: Theme.icon-size-xs;
+                accessible-role: none;
+            }
+        }
+
+        if root.text != "": Text {
+            text: root.text;
+            color: root.foreground;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-xs;
+            font-weight: Theme.font-weight-medium;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    if root.tooltip != "": Tooltip {
+        TooltipBubble {
+            text: root.tooltip;
+        }
+    }
+}

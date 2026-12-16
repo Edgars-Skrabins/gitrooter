@@ -52,3 +52,13 @@ Questions and choices collected while building, for the owner to settle. Each en
 ## Worktree pruning
 
 - `prune_worktrees(false)` still prunes everything git considers prunable at that moment. The UI should confirm a dry-run list and then call `prune_worktrees_matching`, which removes only the confirmed entries whose folder and `gitdir` target are still missing and which are not locked.
+
+## Diff viewer
+
+- Slint's generated types come from the library (`slint::include_modules!()` in `lib.rs`), so the diff adapter in `diff_view` can build Slint models.
+- Every diff row has the same height (`Theme.diff-row-height`, 22 px), so jumping to a file and drag selection in the gutter land on exact rows. With wrapping on, rows grow and both become approximate.
+- Wrapped lines are drawn as plain text without syntax colours or changed-range marks: a row of span `Text` elements cannot wrap, and Slint 1.19's `StyledText` has no per-range background and parses markdown. Without wrapping, lines use coloured span `Text` elements.
+- Tabs are expanded to 4 columns; wide characters count as one column when sizing the horizontal scroll range.
+- Copying uses a hidden `TextInput` (`select-all()` and `copy()`) instead of adding a clipboard crate.
+- The unified/split and wrap choices are emitted as callbacks; saving them in window state is left to the views that host the viewer.
+- Highlighting a whole 20k-line diff takes about 2 s on a background thread (release build). Visible hunks go first, but colours further down can take that long to appear.

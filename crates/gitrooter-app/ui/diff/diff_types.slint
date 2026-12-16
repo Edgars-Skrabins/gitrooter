@@ -1,0 +1,56 @@
+export enum DiffViewRowKind { file-header, hunk-header, line, binary, truncated }
+
+export enum DiffViewLineKind { none, context, added, removed, no-newline }
+
+export enum DiffViewSide { both, left, right }
+
+export enum DiffViewFileStatus { added, modified, deleted, renamed, copied, type-changed, unmerged }
+
+export enum DiffViewToken { plain, keyword, string, comment, number, constant, type, function, variable, operator, punctuation, tag, attribute }
+
+export struct DiffViewSegment {
+    text: string,
+    token: DiffViewToken,
+    changed: bool,
+}
+
+export struct DiffViewCell {
+    kind: DiffViewLineKind,
+    old-number: string,
+    new-number: string,
+    text: string,
+    segments: [DiffViewSegment],
+    selected: bool,
+}
+
+export struct DiffViewRow {
+    kind: DiffViewRowKind,
+    file: int,
+    hunk: int,
+    title: string,
+    detail: string,
+    status: DiffViewFileStatus,
+    additions: int,
+    deletions: int,
+    collapsed: bool,
+    left: DiffViewCell,
+    right: DiffViewCell,
+}
+
+export struct DiffViewFile {
+    path: string,
+    name: string,
+    directory: string,
+    status: DiffViewFileStatus,
+    additions: int,
+    deletions: int,
+    binary: bool,
+    collapsed: bool,
+    row: int,
+}
+
+export struct DiffViewAction {
+    id: string,
+    text: string,
+    danger: bool,
+}

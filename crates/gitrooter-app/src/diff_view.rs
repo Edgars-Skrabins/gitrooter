@@ -1,3 +1,5 @@
+mod controller;
+mod decoration_worker;
 mod decorations;
 #[cfg(test)]
 mod fixtures;
@@ -8,7 +10,10 @@ mod model;
 mod pairing;
 mod patch;
 mod selection;
+mod slint_model;
 
+pub use controller::{DiffSummary, DiffViewController};
+pub use decoration_worker::{DecoratedHunk, DecorationWorker};
 pub use decorations::{HunkDecorations, LineDecoration, decorate_file, decorate_hunk};
 pub use highlight::{HighlightSpan, Highlighter, TokenKind};
 pub use inline_changes::{InlineChanges, hunk_inline_changes, inline_changes};
@@ -16,3 +21,4 @@ pub use location::{HunkRef, LineRef};
 pub use model::{DiffLayout, DiffModel, DiffRow, FileEntry};
 pub use patch::{PatchDirection, PatchError, build_patch, hunk_patch};
 pub use selection::LineSelection;
+pub use slint_model::{DiffRows, view_file, view_row};

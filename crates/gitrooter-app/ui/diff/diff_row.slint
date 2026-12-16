@@ -1,0 +1,250 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { DiffViewRow, DiffViewRowKind, DiffViewSide, DiffViewAction } from "diff_types.slint";
+import { DiffCell } from "diff_cell.slint";
+import { DiffActionButton } from "diff_action_button.slint";
+import { DiffStatusIcon } from "diff_status.slint";
+import { DiffStat } from "diff_stat.slint";
+
+export component DiffRowItem inherits Rectangle {
+    in property <DiffViewRow> diff-row;
+    in property <int> index;
+    in property <bool> side-by-side;
+    in property <bool> wrap;
+    in property <length> number-width;
+    in property <length> text-offset;
+    in property <bool> selectable: true;
+    in property <bool> show-hunk-actions;
+    in property <[DiffViewAction]> hunk-actions;
+    in property <length> row-height: Theme.diff-row-height;
+    callback gutter-pressed(row: int, side: DiffViewSide, extend: bool);
+    callback gutter-dragged(row: int, side: DiffViewSide);
+    callback file-toggled(file: int);
+    callback copy-path(path: string);
+    callback open-file(file: int);
+    callback hunk-action(id: string, file: int, hunk: int);
+
+    property <length> unified-gutter: 2 * root.number-width + Theme.space-16;
+    property <length> split-gutter: root.number-width + Theme.space-16;
+
+    min-height: root.row-height;
+
+    VerticalLayout {
+        if root.diff-row.kind == DiffViewRowKind.file-header: Rectangle {
+            min-height: root.row-height;
+            background: Theme.diff-file-header-bg;
+            accessible-role: groupbox;
+            accessible-label: root.diff-row.title;
+
+            Rectangle {
+                y: 0px;
+                height: Theme.border-width;
+                background: Theme.border;
+            }
+
+            Rectangle {
+                y: parent.height - self.height;
+                height: Theme.border-width;
+                background: Theme.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding-left: Theme.space-4;
+                padding-right: Theme.space-8;
+                spacing: Theme.space-6;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    DiffActionButton {
+                        icon: root.diff-row.collapsed ? Icons.chevron-right : Icons.chevron-down;
+                        tooltip: root.diff-row.collapsed ? "Expand file" : "Collapse file";
+                        clicked => {
+                            root.file-toggled(root.diff-row.file);
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    DiffStatusIcon {
+                        status: root.diff-row.status;
+                    }
+                }
+
+                Text {
+                    text: root.diff-row.detail != "" ? root.diff-row.detail + "  →  " + root.diff-row.title : root.diff-row.title;
+                    color: Theme.text-strong;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-size-sm;
+                    font-weight: Theme.font-weight-semibold;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    accessible-role: none;
+                }
+
+                DiffStat {
+                    additions: root.diff-row.additions;
+                    deletions: root.diff-row.deletions;
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    DiffActionButton {
+                        icon: Icons.copy;
+                        tooltip: "Copy file path";
+                        clicked => {
+                            root.copy-path(root.diff-row.title);
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    DiffActionButton {
+                        icon: Icons.external-link;
+                        tooltip: "Open file";
+                        clicked => {
+                            root.open-file(root.diff-row.file);
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.diff-row.kind == DiffViewRowKind.hunk-header: Rectangle {
+            min-height: root.row-height;
+            background: Theme.diff-hunk-bg;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.diff-row.title;
+
+            HorizontalLayout {
+                padding-left: root.side-by-side ? root.split-gutter : root.unified-gutter;
+                padding-right: Theme.space-8;
+                spacing: Theme.space-4;
+
+                Text {
+                    text: root.diff-row.title;
+                    color: Theme.diff-hunk-text;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    accessible-role: none;
+                }
+
+                if root.show-hunk-actions: HorizontalLayout {
+                    spacing: Theme.space-4;
+                    alignment: end;
+
+                    for action in root.hunk-actions: VerticalLayout {
+                        alignment: center;
+
+                        DiffActionButton {
+                            text: action.text;
+                            danger: action.danger;
+                            clicked => {
+                                root.hunk-action(action.id, root.diff-row.file, root.diff-row.hunk);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.diff-row.kind == DiffViewRowKind.binary || root.diff-row.kind == DiffViewRowKind.truncated: Rectangle {
+            min-height: root.row-height;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.diff-row.title;
+
+            HorizontalLayout {
+                padding-left: root.side-by-side ? root.split-gutter : root.unified-gutter;
+                spacing: Theme.space-6;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Image {
+                        source: root.diff-row.kind == DiffViewRowKind.binary ? Icons.file : Icons.info;
+                        colorize: Theme.text-muted;
+                        width: Theme.icon-size-xs;
+                        height: Theme.icon-size-xs;
+                        accessible-role: none;
+                    }
+                }
+
+                Text {
+                    text: root.diff-row.title;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.font-size-sm;
+                    font-italic: true;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    accessible-role: none;
+                }
+            }
+        }
+
+        if root.diff-row.kind == DiffViewRowKind.line && !root.side-by-side: DiffCell {
+            cell: root.diff-row.left;
+            number-width: root.number-width;
+            text-offset: root.text-offset;
+            wrap: root.wrap;
+            selectable: root.selectable;
+            row-height: root.row-height;
+            gutter-pressed(extend) => {
+                root.gutter-pressed(root.index, DiffViewSide.both, extend);
+            }
+            gutter-dragged(offset) => {
+                root.gutter-dragged(root.index + offset, DiffViewSide.both);
+            }
+        }
+
+        if root.diff-row.kind == DiffViewRowKind.line && root.side-by-side: HorizontalLayout {
+            DiffCell {
+                width: (root.width - Theme.border-width) / 2;
+                cell: root.diff-row.left;
+                show-new-number: false;
+                number-width: root.number-width;
+                text-offset: root.text-offset;
+                wrap: root.wrap;
+                selectable: root.selectable;
+                row-height: root.row-height;
+                gutter-pressed(extend) => {
+                    root.gutter-pressed(root.index, DiffViewSide.left, extend);
+                }
+                gutter-dragged(offset) => {
+                    root.gutter-dragged(root.index + offset, DiffViewSide.left);
+                }
+            }
+
+            Rectangle {
+                width: Theme.border-width;
+                background: Theme.border;
+            }
+
+            DiffCell {
+                cell: root.diff-row.right;
+                show-old-number: false;
+                number-width: root.number-width;
+                text-offset: root.text-offset;
+                wrap: root.wrap;
+                selectable: root.selectable;
+                row-height: root.row-height;
+                gutter-pressed(extend) => {
+                    root.gutter-pressed(root.index, DiffViewSide.right, extend);
+                }
+                gutter-dragged(offset) => {
+                    root.gutter-dragged(root.index + offset, DiffViewSide.right);
+                }
+            }
+        }
+    }
+}

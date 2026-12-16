@@ -1,0 +1,113 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Motion } from "../motion.slint";
+import { DiffViewFile } from "diff_types.slint";
+import { DiffStatusIcon } from "diff_status.slint";
+import { DiffStat } from "diff_stat.slint";
+
+export component DiffFileList inherits Rectangle {
+    in property <[DiffViewFile]> files;
+    in property <int> current-file: -1;
+    callback file-clicked(file: int);
+
+    background: Theme.surface-sidebar;
+    accessible-role: list;
+    accessible-label: "Changed files";
+
+    VerticalLayout {
+        Rectangle {
+            height: Theme.control-height-md;
+
+            HorizontalLayout {
+                padding-left: Theme.space-12;
+                padding-right: Theme.space-12;
+
+                Text {
+                    text: root.files.length == 1 ? "1 file" : root.files.length + " files";
+                    color: Theme.text-faint;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.font-size-xs;
+                    font-weight: Theme.font-weight-semibold;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+        }
+
+        ListView {
+            for file[index] in root.files: Rectangle {
+                height: Theme.row-height;
+
+                Rectangle {
+                    x: Theme.space-4;
+                    width: parent.width - 2 * Theme.space-4;
+                    border-radius: Theme.radius-md;
+                    background: index == root.current-file ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
+                    accessible-role: list-item;
+                    accessible-label: file.path;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: index == root.current-file;
+                    accessible-item-index: index;
+                    accessible-item-count: root.files.length;
+                    accessible-action-default => {
+                        root.file-clicked(index);
+                    }
+
+                    animate background {
+                        duration: Motion.duration-fast;
+                        easing: Motion.easing;
+                    }
+
+                    touch := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.file-clicked(index);
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-8;
+                        padding-right: Theme.space-8;
+                        spacing: Theme.space-6;
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            DiffStatusIcon {
+                                status: file.status;
+                            }
+                        }
+
+                        Text {
+                            text: file.name;
+                            color: index == root.current-file ? Theme.text-strong : Theme.text;
+                            font-family: Theme.font-ui;
+                            font-size: Theme.font-size-sm;
+                            font-weight: index == root.current-file ? Theme.font-weight-medium : Theme.font-weight-regular;
+                            vertical-alignment: center;
+                            horizontal-stretch: 0;
+                            overflow: elide;
+                            accessible-role: none;
+                        }
+
+                        Text {
+                            text: file.directory;
+                            color: Theme.text-faint;
+                            font-family: Theme.font-ui;
+                            font-size: Theme.font-size-xs;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                            accessible-role: none;
+                        }
+
+                        DiffStat {
+                            additions: file.additions;
+                            deletions: file.deletions;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
