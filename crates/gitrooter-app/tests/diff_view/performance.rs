@@ -27,6 +27,8 @@ fn large_diff(files: usize, lines_per_file: usize) -> Diff {
                 old_path: Some(format!("src/file_{file}.rs")),
                 new_path: Some(format!("src/file_{file}.rs")),
                 status: ChangeKind::Modified,
+                old_mode: None,
+                new_mode: None,
                 is_binary: false,
                 truncated: false,
                 additions: lines_per_file / 4,

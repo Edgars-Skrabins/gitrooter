@@ -43,6 +43,8 @@ pub struct FileDiff {
     pub old_path: Option<String>,
     pub new_path: Option<String>,
     pub status: ChangeKind,
+    pub old_mode: Option<String>,
+    pub new_mode: Option<String>,
     pub is_binary: bool,
     pub truncated: bool,
     pub additions: usize,
@@ -165,6 +167,8 @@ impl FileBuilder {
                 } else {
                     ChangeKind::Modified
                 },
+                old_mode: None,
+                new_mode: None,
                 is_binary: false,
                 truncated: false,
                 additions: 0,
@@ -185,12 +189,23 @@ impl FileBuilder {
             self.diff.old_path = diff_path(path, b"a/");
         } else if let Some(path) = line.strip_prefix(b"+++ ") {
             self.diff.new_path = diff_path(path, b"b/");
-        } else if line.starts_with(b"new file mode") {
+        } else if let Some(mode) = line.strip_prefix(b"new file mode ") {
             self.diff.status = ChangeKind::Added;
             self.diff.old_path = None;
-        } else if line.starts_with(b"deleted file mode") {
+            self.diff.new_mode = Some(lossy(mode));
+        } else if let Some(mode) = line.strip_prefix(b"deleted file mode ") {
             self.diff.status = ChangeKind::Deleted;
             self.diff.new_path = None;
+            self.diff.old_mode = Some(lossy(mode));
+        } else if let Some(mode) = line.strip_prefix(b"old mode ") {
+            self.diff.old_mode = Some(lossy(mode));
+        } else if let Some(mode) = line.strip_prefix(b"new mode ") {
+            self.diff.new_mode = Some(lossy(mode));
+        } else if let Some(index) = line.strip_prefix(b"index ") {
+            if let Some((_, mode)) = lossy(index).split_once(' ') {
+                self.diff.old_mode.get_or_insert_with(|| mode.to_owned());
+                self.diff.new_mode.get_or_insert_with(|| mode.to_owned());
+            }
         } else if let Some(path) = line.strip_prefix(b"rename from ") {
             self.diff.status = ChangeKind::Renamed;
             self.diff.old_path = Some(unquote(path));
@@ -476,9 +491,21 @@ mod tests {
         assert_eq!(diff.files[1].status, ChangeKind::Deleted);
         assert_eq!(diff.files[1].new_path, None);
         assert_eq!(diff.files[1].deletions, 1);
+        assert_eq!(diff.files[0].new_mode.as_deref(), Some("100644"));
+        assert_eq!(diff.files[1].old_mode.as_deref(), Some("100644"));
+        assert_eq!(diff.files[2].old_mode.as_deref(), Some("100644"));
+        assert_eq!(diff.files[2].new_mode.as_deref(), Some("100644"));
         assert!(diff.files[2].is_binary);
         assert_eq!(diff.files[2].path(), "img.png");
         assert!(diff.files[2].hunks.is_empty());
+    }
+
+    #[test]
+    fn parses_mode_changes() {
+        let output = b"diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n";
+        let file = &parse_diff(output).files[0];
+        assert_eq!(file.old_mode.as_deref(), Some("100644"));
+        assert_eq!(file.new_mode.as_deref(), Some("100755"));
     }
 
     #[test]

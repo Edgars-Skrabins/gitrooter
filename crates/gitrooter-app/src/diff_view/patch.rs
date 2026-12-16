@@ -148,11 +148,15 @@ fn file_header(file: &FileDiff, whole: bool) -> String {
     let old_name = quote(&format!("a/{path}"));
     let new_name = quote(&format!("b/{path}"));
     let mut header = format!("diff --git {old_name} {new_name}\n");
+    let old_mode = file.old_mode.as_deref().unwrap_or(DEFAULT_MODE);
+    let new_mode = file.new_mode.as_deref().unwrap_or(DEFAULT_MODE);
     if creates {
-        let _ = writeln!(header, "new file mode {DEFAULT_MODE}");
-    }
-    if deletes {
-        let _ = writeln!(header, "deleted file mode {DEFAULT_MODE}");
+        let _ = writeln!(header, "new file mode {new_mode}");
+    } else if deletes {
+        let _ = writeln!(header, "deleted file mode {old_mode}");
+    } else if whole && old_mode != new_mode {
+        let _ = writeln!(header, "old mode {old_mode}");
+        let _ = writeln!(header, "new mode {new_mode}");
     }
     let _ = writeln!(
         header,
@@ -388,6 +392,22 @@ mod tests {
             partial,
             "diff --git a/old.txt b/old.txt\n--- a/old.txt\n+++ b/old.txt\n@@ -1,2 +1,1 @@\n-a\n b\n"
         );
+    }
+
+    #[test]
+    fn keeps_file_modes() {
+        let mut added = file("run.sh", ChangeKind::Added, vec![hunk(0, 1, &["+a"])]);
+        added.new_mode = Some("100755".to_owned());
+        let whole = build_text(&added, &select(0, &[(0, 0)]), PatchDirection::Reverse).unwrap();
+        assert!(whole.contains("new file mode 100755\n"));
+        let mut changed = two_hunks();
+        changed.old_mode = Some("100644".to_owned());
+        changed.new_mode = Some("100755".to_owned());
+        let all = select(0, &[(0, 1), (0, 2), (0, 3), (1, 1), (1, 2)]);
+        let whole = build_text(&changed, &all, PatchDirection::Forward).unwrap();
+        assert!(whole.contains("old mode 100644\nnew mode 100755\n"));
+        let partial = build_text(&changed, &select(0, &[(0, 3)]), PatchDirection::Forward).unwrap();
+        assert!(!partial.contains("mode"));
     }
 
     #[test]

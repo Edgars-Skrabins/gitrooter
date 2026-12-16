@@ -68,6 +68,8 @@ pub fn file(path: &str, status: ChangeKind, hunks: Vec<Hunk>) -> FileDiff {
         old_path: (status != ChangeKind::Added).then(|| path.to_owned()),
         new_path: (status != ChangeKind::Deleted).then(|| path.to_owned()),
         status,
+        old_mode: None,
+        new_mode: None,
         is_binary: false,
         truncated: false,
         additions: count(DiffLineKind::Added),

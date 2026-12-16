@@ -338,3 +338,37 @@ fn discards_a_single_line_of_a_crlf_file() {
     repo.open().discard_patch(&patch).unwrap();
     assert_eq!(repo.read_bytes("a.txt"), b"one\r\nTWO\r\nthree\r\n");
 }
+
+#[test]
+fn stages_the_deletion_of_an_executable_file() {
+    let repo = TestRepo::new();
+    repo.write("run.sh", "echo one\necho two\n");
+    repo.git(&["add", "run.sh"]);
+    repo.git(&["update-index", "--chmod=+x", "run.sh"]);
+    repo.git(&["commit", "-q", "-m", "executable"]);
+    std::fs::remove_file(repo.path.join("run.sh")).unwrap();
+    let model = repo.model(false);
+    let patch = model
+        .hunk_patch(HunkRef { file: 0, hunk: 0 }, PatchDirection::Forward)
+        .unwrap();
+    assert!(String::from_utf8_lossy(&patch).contains("deleted file mode 100755\n"));
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(repo.git(&["ls-files", "--", "run.sh"]), "");
+}
+
+#[test]
+fn unstages_a_new_executable_file() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n");
+    repo.write("run.sh", "echo one\n");
+    repo.git(&["add", "run.sh"]);
+    repo.git(&["update-index", "--chmod=+x", "run.sh"]);
+    let model = repo.model(true);
+    let patch = model
+        .hunk_patch(HunkRef { file: 0, hunk: 0 }, PatchDirection::Reverse)
+        .unwrap();
+    assert!(String::from_utf8_lossy(&patch).contains("new file mode 100755\n"));
+    repo.open().unstage_patch(&patch).unwrap();
+    assert_eq!(repo.git(&["ls-files", "--", "run.sh"]), "");
+    assert_eq!(repo.read("run.sh"), "echo one\n");
+}
