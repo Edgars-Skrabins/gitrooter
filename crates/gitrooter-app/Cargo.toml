@@ -15,6 +15,7 @@ gitrooter-git = { path = "../gitrooter-git" }
 gitrooter-github = { path = "../gitrooter-github" }
 gitrooter-store = { path = "../gitrooter-store" }
 slint.workspace = true
+syntect.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt"] }
 

@@ -23,6 +23,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 slint = "1.19.1"
 slint-build = "1.19.1"
+syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "regex-fancy"] }
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = "1.54.2"

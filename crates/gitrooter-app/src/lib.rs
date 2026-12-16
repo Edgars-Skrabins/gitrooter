@@ -2,6 +2,7 @@ mod clone_destination;
 mod clone_error;
 mod clone_service;
 mod clone_source;
+pub mod diff_view;
 
 pub use clone_destination::unique_destination;
 pub use clone_error::CloneError;

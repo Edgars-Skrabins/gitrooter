@@ -1,0 +1,243 @@
+use gitrooter_app::diff_view::{DiffModel, DiffRow, HunkRef, LineSelection, PatchDirection};
+use gitrooter_git::DiffLineKind;
+
+use crate::support::TestRepo;
+
+const ORIGINAL: &str =
+    "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\ntwelve\n";
+const CHANGED: &str =
+    "one\nTWO\nextra\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\nELEVEN\ntwelve\n";
+
+fn select(model: &DiffModel, path: &str, wanted: &[(DiffLineKind, &str)]) -> LineSelection {
+    let file = model
+        .files()
+        .iter()
+        .position(|entry| entry.path == path)
+        .unwrap();
+    let rows: Vec<usize> = model
+        .rows()
+        .iter()
+        .enumerate()
+        .filter_map(|(index, row)| match row {
+            DiffRow::Line(line) if line.file == file => {
+                let diff_line = model.line(*line).unwrap();
+                wanted
+                    .iter()
+                    .any(|(kind, text)| diff_line.kind == *kind && diff_line.text == *text)
+                    .then_some(index)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rows.len(), wanted.len());
+    let mut selection = LineSelection::new(file);
+    for row in rows {
+        for line in model.line_refs(row..row + 1) {
+            selection.insert(line);
+        }
+    }
+    selection
+}
+
+fn two_hunks() -> TestRepo {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", ORIGINAL);
+    repo.write("a.txt", CHANGED);
+    repo
+}
+
+#[test]
+fn stages_exactly_one_selected_line() {
+    let repo = two_hunks();
+    let model = repo.model(false);
+    let selection = select(&model, "a.txt", &[(DiffLineKind::Added, "extra")]);
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Forward)
+        .unwrap();
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(repo.cached_changes(), vec!["+extra"]);
+    assert_eq!(repo.read("a.txt"), CHANGED);
+}
+
+#[test]
+fn stages_a_removed_and_added_pair_from_the_second_hunk() {
+    let repo = two_hunks();
+    let model = repo.model(false);
+    let selection = select(
+        &model,
+        "a.txt",
+        &[
+            (DiffLineKind::Removed, "eleven"),
+            (DiffLineKind::Added, "ELEVEN"),
+        ],
+    );
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Forward)
+        .unwrap();
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(repo.cached_changes(), vec!["-eleven", "+ELEVEN"]);
+}
+
+#[test]
+fn stages_lines_across_hunks_with_shifted_positions() {
+    let repo = two_hunks();
+    let model = repo.model(false);
+    let selection = select(
+        &model,
+        "a.txt",
+        &[
+            (DiffLineKind::Added, "extra"),
+            (DiffLineKind::Removed, "eleven"),
+        ],
+    );
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Forward)
+        .unwrap();
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(repo.cached_changes(), vec!["+extra", "-eleven"]);
+}
+
+#[test]
+fn stages_a_whole_hunk() {
+    let repo = two_hunks();
+    let model = repo.model(false);
+    assert_eq!(model.file_diff(0).unwrap().hunks.len(), 2);
+    let patch = model
+        .hunk_patch(HunkRef { file: 0, hunk: 0 }, PatchDirection::Forward)
+        .unwrap();
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(repo.cached_changes(), vec!["-two", "+TWO", "+extra"]);
+    assert_eq!(repo.unstaged_changes(), vec!["-eleven", "+ELEVEN"]);
+}
+
+#[test]
+fn unstages_one_line_of_staged_changes() {
+    let repo = two_hunks();
+    repo.git(&["add", "a.txt"]);
+    let model = repo.model(true);
+    let selection = select(&model, "a.txt", &[(DiffLineKind::Removed, "two")]);
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Reverse)
+        .unwrap();
+    repo.open().unstage_patch(&patch).unwrap();
+    assert_eq!(
+        repo.cached_changes(),
+        vec!["+TWO", "+extra", "-eleven", "+ELEVEN"]
+    );
+    assert_eq!(repo.unstaged_changes(), vec!["-two"]);
+}
+
+#[test]
+fn unstages_a_line_after_a_hunk_that_stays_staged() {
+    let repo = two_hunks();
+    repo.git(&["add", "a.txt"]);
+    let model = repo.model(true);
+    let selection = select(&model, "a.txt", &[(DiffLineKind::Added, "ELEVEN")]);
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Reverse)
+        .unwrap();
+    repo.open().unstage_patch(&patch).unwrap();
+    assert_eq!(
+        repo.cached_changes(),
+        vec!["-two", "+TWO", "+extra", "-eleven"]
+    );
+}
+
+#[test]
+fn discards_one_line_from_the_work_tree() {
+    let repo = two_hunks();
+    let model = repo.model(false);
+    let selection = select(&model, "a.txt", &[(DiffLineKind::Added, "extra")]);
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Reverse)
+        .unwrap();
+    repo.open().discard_patch(&patch).unwrap();
+    assert_eq!(repo.read("a.txt"), CHANGED.replace("extra\n", ""));
+    assert!(repo.cached_changes().is_empty());
+}
+
+#[test]
+fn unstages_part_and_all_of_a_new_file() {
+    let repo = TestRepo::new();
+    repo.commit_file("base.txt", "base\n");
+    repo.write("new file é.txt", "a\nb\nc\n");
+    repo.git(&["add", "-A"]);
+    let model = repo.model(true);
+    let selection = select(&model, "new file é.txt", &[(DiffLineKind::Added, "b")]);
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Reverse)
+        .unwrap();
+    repo.open().unstage_patch(&patch).unwrap();
+    assert_eq!(repo.cached_changes(), vec!["+a", "+c"]);
+    repo.git(&["reset", "-q"]);
+    repo.git(&["add", "-A"]);
+    let model = repo.model(true);
+    let patch = model
+        .hunk_patch(HunkRef { file: 0, hunk: 0 }, PatchDirection::Reverse)
+        .unwrap();
+    repo.open().unstage_patch(&patch).unwrap();
+    assert!(repo.cached_changes().is_empty());
+    assert!(
+        repo.git(&["ls-files"])
+            .lines()
+            .all(|line| line == "base.txt")
+    );
+}
+
+#[test]
+fn stages_part_and_all_of_a_deleted_file() {
+    let repo = TestRepo::new();
+    repo.commit_file("gone.txt", "a\nb\nc\n");
+    std::fs::remove_file(repo.path.join("gone.txt")).unwrap();
+    let model = repo.model(false);
+    let selection = select(&model, "gone.txt", &[(DiffLineKind::Removed, "b")]);
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Forward)
+        .unwrap();
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(repo.cached_changes(), vec!["-b"]);
+    repo.git(&["reset", "-q"]);
+    let model = repo.model(false);
+    let patch = model
+        .hunk_patch(HunkRef { file: 0, hunk: 0 }, PatchDirection::Forward)
+        .unwrap();
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(repo.cached_changes(), vec!["-a", "-b", "-c"]);
+    assert!(repo.git(&["ls-files"]).is_empty());
+}
+
+#[test]
+fn stages_changes_at_the_end_of_a_file_without_newline() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\nb");
+    repo.write("a.txt", "a\nc");
+    let model = repo.model(false);
+    let selection = select(
+        &model,
+        "a.txt",
+        &[(DiffLineKind::Removed, "b"), (DiffLineKind::Added, "c")],
+    );
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Forward)
+        .unwrap();
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(repo.git(&["show", ":a.txt"]), "a\nc");
+}
+
+#[test]
+fn stages_lines_in_one_file_of_many() {
+    let repo = TestRepo::new();
+    repo.commit_file("x/first.txt", "1\n2\n");
+    repo.commit_file("x/second.txt", "1\n2\n");
+    repo.write("x/first.txt", "1\nfirst\n2\n");
+    repo.write("x/second.txt", "1\nsecond\nmore\n2\n");
+    let model = repo.model(false);
+    assert_eq!(model.files().len(), 2);
+    let selection = select(&model, "x/second.txt", &[(DiffLineKind::Added, "more")]);
+    assert_eq!(selection.file(), 1);
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Forward)
+        .unwrap();
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(repo.cached_changes(), vec!["+more"]);
+}
