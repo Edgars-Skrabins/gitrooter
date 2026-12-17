@@ -32,6 +32,7 @@ mod tag_ops;
 mod tags;
 mod text;
 mod worktree;
+mod worktree_commits;
 mod worktree_diff;
 mod worktree_summary;
 mod write;

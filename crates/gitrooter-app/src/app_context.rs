@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -16,7 +17,7 @@ use uuid::Uuid;
 use crate::tasks::spawn_ui_task;
 use crate::theme::theme_mode;
 use crate::window_geometry::{
-    record_geometry, restore_geometry, restore_maximized, track_geometry,
+    keep_on_screen, record_geometry, restore_geometry, restore_maximized, track_geometry,
 };
 use crate::window_registry::WindowRegistry;
 use crate::window_state_store::WindowStateStore;
@@ -24,6 +25,8 @@ use crate::windows::launcher::{LauncherController, notify};
 use crate::windows::repository::{RepositoryController, spawn_then};
 use crate::windows::{WindowController, focus_window};
 use crate::{ThemeMode, Tone};
+
+const GIT_DIR_NAME: &str = ".git";
 
 type Windows = WindowRegistry<Rc<LauncherController>, Rc<RepositoryController>>;
 
@@ -199,6 +202,37 @@ impl AppContext {
         Ok(())
     }
 
+    pub fn open_repository_entry(self: &Rc<Self>, entry: RepositoryEntry) -> anyhow::Result<()> {
+        let existing = self.windows.borrow().repository(entry.id).cloned();
+        if let Some(repository) = existing {
+            return focus_window(repository.window());
+        }
+        let git = self.git.clone();
+        let context = Rc::downgrade(self);
+        spawn_then(
+            &self.runtime,
+            move || {
+                let opened = open_entry(&git, entry.clone());
+                opened.map_err(|error| (entry.path, error))
+            },
+            move |opened| {
+                let Some(context) = context.upgrade() else {
+                    return;
+                };
+                let shown = opened.and_then(|opened| {
+                    let path = opened.entry.path.clone();
+                    context
+                        .show_repository(opened)
+                        .map_err(|error| (path, error))
+                });
+                if let Err((path, error)) = shown {
+                    context.report_open_failure(&path, &error);
+                }
+            },
+        );
+        Ok(())
+    }
+
     fn show_repository(self: &Rc<Self>, opened: OpenedRepository) -> anyhow::Result<()> {
         if let Some(launcher) = self.launcher() {
             launcher.repositories_changed();
@@ -217,6 +251,9 @@ impl AppContext {
             CloseRequestResponse::HideWindow
         });
         repository.window().show()?;
+        if state.position.is_some() {
+            keep_on_screen(repository.window());
+        }
         restore_maximized(repository.window(), &state);
         let context = Rc::downgrade(self);
         track_geometry(repository.component(), move |geometry| {
@@ -345,10 +382,39 @@ fn open_and_register(
         }
         .into());
     }
-    let repository = Repository::open_with_cli(path, git.clone())?;
+    let mut repository = Repository::open_with_cli(path, git.clone())?;
+    let mut paths = repository.paths();
+    let root = repository_root(&paths);
+    if paths.work_dir.as_ref() != Some(&root) && paths.common_dir != root {
+        repository = Repository::open_with_cli(&root, git.clone())?;
+        paths = repository.paths();
+    }
+    let entry = register_opened(registry, &root)?;
+    Ok(OpenedRepository {
+        entry,
+        repository,
+        paths,
+    })
+}
+
+fn repository_root(paths: &RepositoryPaths) -> PathBuf {
+    let common_dir = dunce::canonicalize(&paths.common_dir).unwrap_or(paths.common_dir.clone());
+    let linked = dunce::canonicalize(&paths.git_dir).unwrap_or(paths.git_dir.clone()) != common_dir;
+    match (&paths.work_dir, linked) {
+        (Some(work_dir), false) => work_dir.clone(),
+        _ if common_dir.file_name() == Some(OsStr::new(GIT_DIR_NAME)) => common_dir
+            .parent()
+            .map_or_else(|| common_dir.clone(), Path::to_path_buf),
+        _ => common_dir,
+    }
+}
+
+fn open_entry(git: &GitCli, entry: RepositoryEntry) -> anyhow::Result<OpenedRepository> {
+    if !entry.path.exists() {
+        return Err(FolderMissing { path: entry.path }.into());
+    }
+    let repository = Repository::open_with_cli(&entry.path, git.clone())?;
     let paths = repository.paths();
-    let root = paths.work_dir.as_ref().unwrap_or(&paths.common_dir);
-    let entry = register_opened(registry, root)?;
     Ok(OpenedRepository {
         entry,
         repository,
@@ -505,6 +571,33 @@ mod tests {
         assert_eq!(from_subfolder.entry.id, from_root.entry.id);
         assert!(from_root.entry.last_opened.is_some());
         assert_eq!(registry.lock().unwrap().list().len(), 1);
+        for args in [
+            &[
+                "-c",
+                "user.name=T",
+                "-c",
+                "user.email=t@example.com",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "first",
+            ][..],
+            &["worktree", "add", "-q", "-b", "feature", "../linked"][..],
+        ] {
+            let status = std::process::Command::new("git")
+                .args(args)
+                .current_dir(&repository)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+        let linked = open_and_register(&registry, &git, &dir.path().join("linked")).unwrap();
+        assert_eq!(linked.entry.id, from_root.entry.id);
+        assert_eq!(
+            dunce::canonicalize(linked.paths.work_dir.unwrap()).unwrap(),
+            dunce::canonicalize(&repository).unwrap()
+        );
         let missing = open_and_register(&registry, &git, &dir.path().join("gone"));
         assert!(
             missing

@@ -1,0 +1,92 @@
+import { Theme } from "../../theme.slint";
+import { Motion } from "../../motion.slint";
+
+export component MessageField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <bool> enabled <=> input.enabled;
+    out property <bool> has-focus: input.has-focus;
+    callback edited(text: string);
+    callback key-pressed(event: KeyEvent) -> EventResult;
+
+    background: Theme.field;
+    border-radius: Theme.radius-md;
+    border-width: root.has-focus ? Theme.focus-ring-width : Theme.border-width;
+    border-color: root.has-focus ? Theme.focus-ring : Theme.field-border;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    forward-focus: input;
+    accessible-role: text-input;
+    accessible-value: root.text;
+    accessible-placeholder-text: root.placeholder;
+    accessible-label: root.placeholder;
+    accessible-enabled: root.enabled;
+    accessible-action-set-value(value) => {
+        root.text = value;
+        root.edited(value);
+    }
+
+    animate border-color {
+        duration: Motion.duration-fast;
+        easing: Motion.easing;
+    }
+
+    TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => {
+            input.focus();
+        }
+    }
+
+    flick := Flickable {
+        x: Theme.space-8;
+        y: Theme.space-4;
+        width: root.width - 2 * Theme.space-8;
+        height: root.height - 2 * Theme.space-4;
+        content-width: self.width;
+        content-height: max(self.height, input.preferred-height);
+        interactive: true;
+
+        Text {
+            x: 0px;
+            y: 0px;
+            width: flick.width;
+            text: root.text == "" && input.preedit-text == "" ? root.placeholder : "";
+            color: Theme.text-faint;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-sm;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        input := TextInput {
+            x: 0px;
+            y: 0px;
+            width: flick.width;
+            height: flick.content-height;
+            single-line: false;
+            wrap: word-wrap;
+            color: Theme.text;
+            selection-background-color: Theme.text-selection;
+            selection-foreground-color: Theme.text-strong;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-sm;
+            accessible-role: none;
+
+            cursor-position-changed(position) => {
+                if position.y + flick.content-y < 0px {
+                    flick.content-y = -position.y;
+                } else if position.y + self.font-size * 1.5 + flick.content-y > flick.height {
+                    flick.content-y = min(0px, flick.height - position.y - self.font-size * 1.5);
+                }
+            }
+
+            edited => {
+                root.edited(self.text);
+            }
+
+            key-pressed(event) => {
+                root.key-pressed(event)
+            }
+        }
+    }
+}

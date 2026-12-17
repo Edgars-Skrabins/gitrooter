@@ -1,0 +1,144 @@
+import { Theme, ControlSize, Tone } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Badge } from "../../components/badge.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { DiffViewAction } from "../../diff/diff_types.slint";
+import { ChangesFileStatus } from "changes_types.slint";
+import { ChangeStatusIcon } from "change_status_icon.slint";
+
+export component DiffHeader inherits Rectangle {
+    in property <string> name;
+    in property <string> directory;
+    in property <ChangesFileStatus> status;
+    in property <string> mode;
+    in property <Tone> mode-tone: Tone.neutral;
+    in property <[DiffViewAction]> file-actions;
+    in property <[DiffViewAction]> line-actions;
+    in property <string> notice;
+    callback file-action(id: string);
+    callback line-action(id: string);
+
+    background: Theme.surface-chrome;
+    accessible-role: groupbox;
+    accessible-label: "Selected file";
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: Theme.space-16;
+            padding-right: Theme.space-12;
+            spacing: Theme.space-8;
+            height: Theme.control-height-md + Theme.space-8;
+
+            VerticalLayout {
+                alignment: center;
+
+                ChangeStatusIcon {
+                    status: root.status;
+                }
+            }
+
+            Text {
+                text: root.name;
+                color: Theme.text-strong;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-md;
+                font-weight: Theme.font-weight-semibold;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 0;
+            }
+
+            Text {
+                text: root.directory;
+                color: Theme.text-faint;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+                min-width: 0px;
+            }
+
+            if root.mode != "": VerticalLayout {
+                alignment: center;
+
+                Badge {
+                    text: root.mode;
+                    tone: root.mode-tone;
+                }
+            }
+
+            for action in root.line-actions: VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: action.text;
+                    size: ControlSize.small;
+                    variant: action.danger ? ButtonVariant.ghost : ButtonVariant.primary;
+                    clicked => {
+                        root.line-action(action.id);
+                    }
+                }
+            }
+
+            if root.line-actions.length > 0 && root.file-actions.length > 0: Rectangle {
+                width: Theme.border-width;
+                background: Theme.border;
+            }
+
+            for action in root.file-actions: VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: action.text;
+                    icon: action.danger ? Icons.trash : action.id == "unstage" ? Icons.minus : action.id == "mark-resolved" ? Icons.check : Icons.plus;
+                    size: ControlSize.small;
+                    variant: ButtonVariant.ghost;
+                    clicked => {
+                        root.file-action(action.id);
+                    }
+                }
+            }
+        }
+
+        if root.notice != "": Rectangle {
+            vertical-stretch: 0;
+            background: Theme.info-bg;
+
+            HorizontalLayout {
+                padding-left: Theme.space-16;
+                padding-right: Theme.space-12;
+                padding-top: Theme.space-4;
+                padding-bottom: Theme.space-4;
+                spacing: Theme.space-8;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Image {
+                        source: Icons.info;
+                        colorize: Theme.info;
+                        width: Theme.icon-size-sm;
+                        height: Theme.icon-size-sm;
+                        accessible-role: none;
+                    }
+                }
+
+                Text {
+                    text: root.notice;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.border;
+        }
+    }
+}

@@ -1,0 +1,210 @@
+import { Theme, Tone } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Motion } from "../../motion.slint";
+import { Badge } from "../../components/badge.slint";
+import { Pill, PillKind } from "../../components/pill.slint";
+import { SkeletonBar } from "skeleton_bar.slint";
+import { WorktreeListItem, WorktreeActivity } from "worktree_types.slint";
+
+export component WorktreeRowItem inherits Rectangle {
+    in property <WorktreeListItem> item;
+    in property <bool> selected;
+    callback clicked();
+
+    property <bool> clean: root.item.loaded && !root.item.failed && root.item.staged == "" && root.item.unstaged == "" && root.item.untracked == "" && root.item.conflicts == "";
+
+    background: root.item.pulsing ? Theme.accent-bg : root.selected ? Theme.selection-subtle : touch.has-hover ? Theme.hover : transparent;
+    border-radius: Theme.radius-lg;
+    border-width: Theme.border-width;
+    border-color: root.selected ? Theme.selection-border : root.item.pulsing ? Theme.accent.with-alpha(0.4) : transparent;
+    accessible-role: list-item;
+    accessible-label: root.item.name;
+    accessible-description: root.item.branch + (root.item.loaded ? "" : ", loading") + (root.item.staged != "" ? ", " + root.item.staged : "") + (root.item.unstaged != "" ? ", " + root.item.unstaged : "") + (root.item.untracked != "" ? ", " + root.item.untracked : "") + (root.item.conflicts != "" ? ", " + root.item.conflicts : "") + (root.item.activity-label != "" ? ", " + root.item.activity-label : "");
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    animate background, border-color {
+        duration: Motion.duration-normal;
+        easing: Motion.easing;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    VerticalLayout {
+        padding: Theme.space-8;
+        padding-left: Theme.space-12;
+        padding-right: Theme.space-12;
+        spacing: Theme.space-6;
+
+        HorizontalLayout {
+            spacing: Theme.space-8;
+
+            VerticalLayout {
+                alignment: center;
+
+                Rectangle {
+                    width: Theme.dot-size;
+                    height: Theme.dot-size;
+                    border-radius: Theme.dot-size / 2;
+                    background: root.item.state == WorktreeActivity.conflicted ? Theme.danger : root.item.state == WorktreeActivity.changed ? Theme.success : Theme.text-faint;
+                    accessible-role: none;
+                }
+            }
+
+            Text {
+                text: root.item.name;
+                color: root.selected ? Theme.text-strong : Theme.text;
+                font-size: Theme.font-size-md;
+                font-weight: Theme.font-weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: 0;
+                min-width: 0px;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            if root.item.is-main: Text {
+                text: "main";
+                color: Theme.text-faint;
+                font-size: Theme.font-size-xs;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            if root.item.is-current: Text {
+                text: "this window";
+                color: Theme.accent;
+                font-size: Theme.font-size-xs;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            if root.item.operation != "": Text {
+                text: root.item.operation;
+                color: Theme.warning;
+                font-size: Theme.font-size-xs;
+                font-weight: Theme.font-weight-medium;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            if root.item.locked: VerticalLayout {
+                alignment: center;
+
+                Image {
+                    source: Icons.lock;
+                    colorize: Theme.text-muted;
+                    width: Theme.icon-size-xs;
+                    height: Theme.icon-size-xs;
+                    accessible-role: AccessibleRole.image;
+                    accessible-label: root.item.lock-reason != "" ? "Locked: " + root.item.lock-reason : "Locked";
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            Text {
+                text: root.item.activity;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-xs;
+                vertical-alignment: center;
+                horizontal-stretch: 0;
+                accessible-role: none;
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.dot-size + Theme.space-8;
+            spacing: Theme.space-6;
+
+            Pill {
+                text: root.item.branch;
+                kind: root.item.detached ? PillKind.head : PillKind.branch;
+                show-icon: root.item.detached;
+                min-width: 0px;
+            }
+
+            Text {
+                text: root.item.ahead-behind;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-xs;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.dot-size + Theme.space-8;
+
+            Text {
+                text: root.item.path;
+                color: Theme.text-faint;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-size-xs;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.dot-size + Theme.space-8;
+            spacing: Theme.space-4;
+            min-height: Theme.control-height-xs - Theme.space-4;
+
+            if !root.item.loaded: SkeletonBar {
+                width: Theme.space-32 * 2;
+                height: Theme.space-12;
+            }
+
+            if !root.item.loaded: SkeletonBar {
+                width: Theme.space-32 + Theme.space-16;
+                height: Theme.space-12;
+            }
+
+            if root.item.conflicts != "": Badge {
+                text: root.item.conflicts;
+                tone: Tone.danger;
+            }
+
+            if root.item.staged != "": Badge {
+                text: root.item.staged;
+                tone: Tone.success;
+            }
+
+            if root.item.unstaged != "": Badge {
+                text: root.item.unstaged;
+                tone: Tone.warning;
+            }
+
+            if root.item.untracked != "": Badge {
+                text: root.item.untracked;
+                tone: Tone.neutral;
+            }
+
+            if root.clean || root.item.failed: Text {
+                text: root.item.failed ? "Status unavailable" : "No changes";
+                color: Theme.text-faint;
+                font-size: Theme.font-size-xs;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+    }
+}

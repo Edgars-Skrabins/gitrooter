@@ -1,0 +1,13 @@
+export enum ChangesArea { conflicted, unstaged, staged }
+
+export enum ChangesFileStatus { added, modified, deleted, renamed, untracked, conflicted }
+
+export struct ChangesRow {
+    key: string,
+    folder: bool,
+    name: string,
+    detail: string,
+    depth: int,
+    expanded: bool,
+    status: ChangesFileStatus,
+}

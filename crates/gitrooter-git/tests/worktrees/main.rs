@@ -4,6 +4,7 @@ mod support;
 
 mod fixtures;
 
+mod commits;
 mod diff;
 mod listing;
 mod missing;
