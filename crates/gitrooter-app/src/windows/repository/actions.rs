@@ -181,7 +181,7 @@ impl RepositoryController {
                 let message = (!message.is_empty()).then_some(message.as_str());
                 action
                     .repository()
-                    .stash_push(message, include_untracked, NO_FILES)
+                    .stash_push(message, include_untracked, false, NO_FILES)
             },
             |controller, result| {
                 controller.window.set_dialog_busy(false);
