@@ -80,7 +80,7 @@ impl DiffViewController {
         if !collapsed.is_empty() {
             model.restore_collapsed(&collapsed);
         }
-        let hunks = model.undecorated_hunks(0..model.rows().len());
+        let hunks = model.undecorated_hunks_everywhere(0..model.rows().len());
         self.summary.set(DiffSummary {
             files: diff.files.len(),
             additions: diff.files.iter().map(|file| file.additions).sum(),
@@ -117,6 +117,14 @@ impl DiffViewController {
         self.anchor.set(None);
         self.rows.update(|model| model.toggle_collapsed(file));
         self.refresh_files();
+        let rows = self
+            .rows
+            .model()
+            .as_ref()
+            .map(|model| model.file_rows(file));
+        if let Some(rows) = rows {
+            self.show_rows(rows);
+        }
     }
 
     pub fn set_all_collapsed(&self, collapsed: bool) {
@@ -137,6 +145,9 @@ impl DiffViewController {
         };
         if !hunks.is_empty() {
             self.worker.prioritize(&hunks);
+            if !self.timer.running() {
+                self.start_polling();
+            }
         }
     }
 
@@ -445,6 +456,23 @@ mod tests {
         assert_eq!(controller.rows().row_count(), 2);
         assert_eq!(controller.file_path(1).as_deref(), Some("src/b.py"));
         assert!(controller.file_path(5).is_none());
+    }
+
+    #[test]
+    fn expanding_a_file_collapsed_before_a_reload_gets_colours() {
+        let controller = DiffViewController::new();
+        controller.set_diff(sample());
+        controller.set_all_collapsed(true);
+        controller.set_diff(sample());
+        wait_for_decorations(&controller);
+        controller.toggle_file(0);
+        let rows = controller.rows();
+        controller.show_rows(0..rows.row_count());
+        wait_for_decorations(&controller);
+        assert!(rows.row_data(3).unwrap().left.segments.row_count() > 0);
+        controller.toggle_file(1);
+        wait_for_decorations(&controller);
+        assert!(rows.row_data(8).unwrap().left.segments.row_count() > 0);
     }
 
     #[test]

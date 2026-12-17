@@ -70,12 +70,16 @@ impl DecorationWorker {
     pub fn prioritize(&self, hunks: &[HunkRef]) {
         let mut queue = self.shared.lock();
         let queue = &mut *queue;
+        if queue.diff.is_none() {
+            return;
+        }
         for hunk in hunks.iter().rev() {
             if let Some(position) = queue.pending.iter().position(|pending| pending == hunk) {
                 queue.pending.remove(position);
-                queue.pending.push_front(*hunk);
             }
+            queue.pending.push_front(*hunk);
         }
+        self.shared.wake.notify_all();
     }
 
     pub fn cancel(&self) {
