@@ -95,3 +95,20 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Toasts are used for results and errors; success and info toasts close after 6 s, warnings and errors stay until dismissed. Long paths in toasts are middle-truncated because the toast component cannot wrap them.
 - Removing a repository from the list does not ask for confirmation, since nothing on disk changes.
 - The GitHub list (signed in) could not be checked visually: this build has no OAuth client ID.
+
+## Changes view
+
+- Conflicted files are listed only in the Conflicts section, not in Unstaged or Staged. A file selected when nothing else is selected is picked conflicts first, then unstaged, then staged.
+- When the selected file leaves its list (for example after staging it), the file in its place is selected; if the list is empty the same path is selected in the other list.
+- Untracked files are shown by reading the file and presenting every line as added, without touching the index. Staging only some of its lines builds a new-file patch from the selected lines.
+- Discards (file, hunk, lines), Use ours and Use theirs go through the shell's confirmation, which honours the `confirm_destructive` setting. Alternative: always confirm discards regardless of the setting.
+- Discarding a staged file unstages and then discards it (staged and unstaged changes); for a staged rename both paths are restored.
+- Ignore file adds an anchored, escaped pattern (`/path`), Ignore extension adds `*.ext`; both append to the work tree's root `.gitignore`, keep its line endings and skip patterns already present. They are offered for tracked files too, even though ignoring does not untrack them.
+- Copy path copies the repository-relative path; Open file and Show in folder use the system opener (Show in folder opens the containing folder without selecting the file).
+- External diff and merge tools run `git difftool --no-prompt` / `git mergetool --no-prompt` without a console, so terminal-based tools do not work; failures show Git's message in a toast.
+- The flat/tree choice per list, unified/split, wrap, context lines and ignore whitespace last for the session only; window state has no fields for them (only the list width is saved, under `splitter_positions["changes.files"]`).
+- Amend saves the current draft and fills in the last commit's message; turning Amend off restores the draft.
+- Commit is disabled while conflicts remain; Commit and push runs the toolbar's push after a successful commit and needs a remote.
+- Stage all uses `git add -A` unless there are conflicts, in which case only the unstaged paths are staged so conflicts are not marked resolved by accident.
+- Context menus have no icons, since the entries are built in Rust and the icon set is only reachable from Slint.
+- The running app could not be clicked during verification (no input automation for it), so line selection, context menus and keyboard handling were verified through unit tests of the same Rust paths rather than in screenshots.

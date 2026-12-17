@@ -1,0 +1,156 @@
+import { Theme, ControlSize } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { TextField } from "../../components/text_field.slint";
+import { Checkbox } from "../../components/checkbox.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { MessageField } from "message_field.slint";
+
+export component CommitBox inherits Rectangle {
+    in-out property <string> summary;
+    in-out property <string> description;
+    in-out property <bool> amend;
+    in-out property <bool> sign-off;
+    in property <string> counter-text;
+    in property <bool> summary-too-long;
+    in property <bool> can-commit;
+    in property <bool> can-push;
+    in property <bool> can-amend;
+    in property <bool> committing;
+    in property <string> commit-label;
+    in property <string> hint;
+    in property <string> modifier-key;
+    callback summary-edited(text: string);
+    callback description-edited(text: string);
+    callback amend-toggled(amend: bool);
+    callback sign-off-toggled(sign-off: bool);
+    callback commit(push: bool);
+
+    public function focus-summary() {
+        summary-field.focus();
+    }
+
+    function commit-key(event: KeyEvent) -> EventResult {
+        if (event.modifiers.control || event.modifiers.meta) && (event.text == Key.Return || event.text == "\n") {
+            if root.can-commit {
+                root.commit(false);
+            }
+            return accept;
+        }
+        reject
+    }
+
+    background: Theme.surface-chrome;
+    accessible-role: groupbox;
+    accessible-label: "Commit";
+
+    Rectangle {
+        y: 0px;
+        height: Theme.border-width;
+        background: Theme.border;
+    }
+
+    VerticalLayout {
+        padding: Theme.space-12;
+        spacing: Theme.space-8;
+
+        summary-field := TextField {
+            text <=> root.summary;
+            placeholder: "Summary (required)";
+            invalid: root.summary-too-long;
+            preferred-width: 0px;
+            edited(text) => {
+                root.summary-edited(text);
+            }
+            key-pressed(event) => {
+                root.commit-key(event)
+            }
+
+            Text {
+                text: root.counter-text;
+                color: root.summary-too-long ? Theme.warning : Theme.text-faint;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-xs;
+                vertical-alignment: center;
+                horizontal-stretch: 0;
+                accessible-label: "Summary length " + root.counter-text;
+            }
+        }
+
+        MessageField {
+            height: 4 * Theme.font-size-sm * 1.4 + Theme.space-8;
+            text <=> root.description;
+            placeholder: "Description";
+            edited(text) => {
+                root.description-edited(text);
+            }
+            key-pressed(event) => {
+                root.commit-key(event)
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-16;
+
+            Checkbox {
+                text: "Amend last commit";
+                checked: root.amend;
+                enabled: root.can-amend && !root.committing;
+                toggled(checked) => {
+                    root.amend = checked;
+                    root.amend-toggled(checked);
+                }
+            }
+
+            Checkbox {
+                text: "Sign off";
+                checked: root.sign-off;
+                enabled: !root.committing;
+                toggled(checked) => {
+                    root.sign-off = checked;
+                    root.sign-off-toggled(checked);
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-8;
+
+            Button {
+                text: root.commit-label;
+                icon: Icons.git-commit;
+                variant: ButtonVariant.primary;
+                horizontal-stretch: 1;
+                enabled: root.can-commit;
+                loading: root.committing;
+                shortcut: root.modifier-key + "+Enter";
+                tooltip: root.hint;
+                clicked => {
+                    root.commit(false);
+                }
+            }
+
+            Button {
+                text: "Commit and push";
+                icon: Icons.arrow-up;
+                enabled: root.can-commit && root.can-push;
+                tooltip: root.can-push ? "" : "Add a remote to push";
+                clicked => {
+                    root.commit(true);
+                }
+            }
+        }
+
+        if root.hint != "": Text {
+            text: root.hint;
+            color: Theme.text-faint;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-xs;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+}
