@@ -40,7 +40,8 @@ fn rejects_unknown_base_branches() {
     let repo = TestRepo::new();
     repo.commit_file("a.txt", "a\n", "first");
     assert!(matches!(
-        repo.open().worktree_commits(&repo.path, "no-such-branch", 10),
+        repo.open()
+            .worktree_commits(&repo.path, "no-such-branch", 10),
         Err(Error::InvalidRevision { .. })
     ));
 }
