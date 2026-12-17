@@ -1,8 +1,9 @@
 use std::collections::VecDeque;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, PoisonError};
 
-use gitrooter_git::Diff;
+use gitrooter_git::{Diff, Hunk};
 
 use crate::diff_view::{Highlighter, HunkDecorations, HunkRef, decorate_hunk};
 
@@ -49,12 +50,18 @@ impl Default for DecorationWorker {
 
 impl DecorationWorker {
     pub fn new() -> DecorationWorker {
+        DecorationWorker::with_decorator(|path, hunk| decorate_hunk(&HIGHLIGHTER, path, hunk))
+    }
+
+    fn with_decorator(
+        decorate: impl Fn(&str, &Hunk) -> HunkDecorations + Send + 'static,
+    ) -> DecorationWorker {
         let shared = Arc::new(Shared::default());
         let (sender, results) = channel();
         let worker = Arc::clone(&shared);
         let spawned = std::thread::Builder::new()
             .name("diff-decorations".into())
-            .spawn(move || run(&worker, &sender));
+            .spawn(move || run(&worker, &sender, &decorate));
         drop(spawned);
         DecorationWorker { shared, results }
     }
@@ -105,7 +112,11 @@ impl Drop for DecorationWorker {
     }
 }
 
-fn run(shared: &Shared, sender: &Sender<DecoratedHunk>) {
+fn run(
+    shared: &Shared,
+    sender: &Sender<DecoratedHunk>,
+    decorate: &dyn Fn(&str, &Hunk) -> HunkDecorations,
+) {
     loop {
         let (generation, diff, hunk) = {
             let mut queue = shared.lock();
@@ -132,7 +143,14 @@ fn run(shared: &Shared, sender: &Sender<DecoratedHunk>) {
         let Some(hunk_diff) = file.hunks.get(hunk.hunk) else {
             continue;
         };
-        let decorations = decorate_hunk(&HIGHLIGHTER, file.path(), hunk_diff);
+        let decorations =
+            match panic::catch_unwind(AssertUnwindSafe(|| decorate(file.path(), hunk_diff))) {
+                Ok(decorations) => decorations,
+                Err(_) => {
+                    tracing::error!(path = file.path(), ?hunk, "decorating a hunk panicked");
+                    continue;
+                }
+            };
         let decorated = DecoratedHunk {
             generation,
             hunk,
@@ -141,5 +159,64 @@ fn run(shared: &Shared, sender: &Sender<DecoratedHunk>) {
         if sender.send(decorated).is_err() {
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use gitrooter_git::ChangeKind;
+
+    use super::*;
+    use crate::diff_view::LineDecoration;
+    use crate::diff_view::fixtures::{file, hunk};
+
+    fn diff() -> Arc<Diff> {
+        Arc::new(Diff {
+            files: vec![file(
+                "a.txt",
+                ChangeKind::Modified,
+                vec![hunk(1, 1, &["+boom"]), hunk(9, 9, &["+fine"])],
+            )],
+        })
+    }
+
+    fn wait_until_idle(worker: &DecorationWorker) {
+        let started = Instant::now();
+        while !worker.is_idle() {
+            assert!(started.elapsed() < Duration::from_secs(10), "worker stuck");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_panicking_hunk_does_not_stop_the_worker() {
+        let worker = DecorationWorker::with_decorator(|_, hunk| {
+            assert!(hunk.lines[0].text != "boom", "decorator failed");
+            HunkDecorations {
+                lines: vec![LineDecoration::default(); hunk.lines.len()],
+            }
+        });
+        let first = HunkRef { file: 0, hunk: 0 };
+        let second = HunkRef { file: 0, hunk: 1 };
+        worker.submit(1, diff(), vec![first, second]);
+        wait_until_idle(&worker);
+        let hunks: Vec<HunkRef> = worker.take_results().iter().map(|done| done.hunk).collect();
+        assert_eq!(hunks, vec![second]);
+    }
+
+    #[test]
+    fn prioritizing_queues_hunks_that_were_never_submitted() {
+        let worker = DecorationWorker::new();
+        let second = HunkRef { file: 0, hunk: 1 };
+        worker.submit(1, diff(), Vec::new());
+        worker.prioritize(&[second]);
+        wait_until_idle(&worker);
+        let hunks: Vec<HunkRef> = worker.take_results().iter().map(|done| done.hunk).collect();
+        assert_eq!(hunks, vec![second]);
+        worker.cancel();
+        worker.prioritize(&[second]);
+        assert!(worker.is_idle());
     }
 }
