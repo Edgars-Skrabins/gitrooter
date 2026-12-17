@@ -1,0 +1,106 @@
+import { Theme } from "../../theme.slint";
+import { HistoryColumnHandle } from "history_column_handle.slint";
+
+component HistoryHeaderLabel inherits Text {
+    color: Theme.text-faint;
+    font-family: Theme.font-ui;
+    font-size: Theme.font-size-xs;
+    font-weight: Theme.font-weight-semibold;
+    vertical-alignment: center;
+    overflow: elide;
+    accessible-role: none;
+}
+
+export component HistoryHeader inherits Rectangle {
+    in-out property <length> graph-width;
+    in-out property <length> author-width;
+    in-out property <length> date-width;
+    in-out property <length> commit-width;
+    callback resized(key: string, size: length);
+
+    property <length> gap: Theme.space-8;
+    property <length> commit-x: root.width - Theme.space-8 - root.commit-width;
+    property <length> date-x: root.commit-x - root.gap - root.date-width;
+    property <length> author-x: root.date-x - root.gap - root.author-width;
+
+    height: Theme.control-height-sm;
+    background: Theme.surface-chrome;
+    accessible-role: none;
+
+    HorizontalLayout {
+        padding-left: Theme.space-8;
+        padding-right: Theme.space-8;
+        spacing: root.gap;
+
+        HistoryHeaderLabel {
+            width: root.graph-width - Theme.space-8;
+            text: "Graph";
+        }
+
+        HistoryHeaderLabel {
+            horizontal-stretch: 1;
+            text: "Description";
+        }
+
+        HistoryHeaderLabel {
+            width: root.author-width;
+            text: "Author";
+        }
+
+        HistoryHeaderLabel {
+            width: root.date-width;
+            text: "Date";
+        }
+
+        HistoryHeaderLabel {
+            width: root.commit-width;
+            text: "Commit";
+        }
+    }
+
+    HistoryColumnHandle {
+        x: root.graph-width + root.gap / 2 - self.width / 2;
+        height: root.height;
+        size <=> root.graph-width;
+        min-size: Theme.space-16 * 2;
+        resized(size) => {
+            root.resized("graph", size);
+        }
+    }
+
+    HistoryColumnHandle {
+        x: root.author-x - root.gap / 2 - self.width / 2;
+        height: root.height;
+        size <=> root.author-width;
+        grows-left: true;
+        resized(size) => {
+            root.resized("author", size);
+        }
+    }
+
+    HistoryColumnHandle {
+        x: root.date-x - root.gap / 2 - self.width / 2;
+        height: root.height;
+        size <=> root.date-width;
+        grows-left: true;
+        resized(size) => {
+            root.resized("date", size);
+        }
+    }
+
+    HistoryColumnHandle {
+        x: root.commit-x - root.gap / 2 - self.width / 2;
+        height: root.height;
+        size <=> root.commit-width;
+        grows-left: true;
+        resized(size) => {
+            root.resized("commit", size);
+        }
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: Theme.border-width;
+        background: Theme.border;
+    }
+}

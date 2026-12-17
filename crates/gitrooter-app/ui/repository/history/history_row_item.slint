@@ -1,0 +1,178 @@
+import { Theme, ControlSize } from "../../theme.slint";
+import { Pill, PillKind } from "../../components/pill.slint";
+import { Avatar } from "../../components/avatar.slint";
+import { TooltipBubble } from "../../components/tooltip_bubble.slint";
+import { HistoryRow } from "history_types.slint";
+import { HistoryGraph } from "history_graph.slint";
+
+export component HistoryRowItem inherits Rectangle {
+    in property <HistoryRow> entry;
+    in property <int> index;
+    in property <int> count;
+    in property <bool> selected;
+    in property <length> graph-width;
+    in property <length> author-width;
+    in property <length> date-width;
+    in property <length> commit-width;
+    callback clicked(index: int);
+    callback double-clicked(index: int);
+    callback context-requested(index: int, x: length, y: length);
+    callback ref-context-requested(index: int, ref-index: int, x: length, y: length);
+    callback ref-double-clicked(index: int, ref-index: int);
+
+    property <color> fill: root.selected ? Theme.selection : touch.has-hover ? Theme.hover : Theme.surface;
+
+    background: root.fill;
+    accessible-role: list-item;
+    accessible-label: root.entry.subject;
+    accessible-description: root.entry.uncommitted ? "" : root.entry.author + ", " + root.entry.date + ", " + root.entry.short-id;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-item-index: root.index;
+    accessible-item-count: root.count;
+    accessible-action-default => {
+        root.clicked(root.index);
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked(root.index);
+        }
+        double-clicked => {
+            root.double-clicked(root.index);
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up && !root.entry.uncommitted {
+                root.clicked(root.index);
+                root.context-requested(root.index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-right: Theme.space-8;
+        spacing: Theme.space-8;
+
+        HistoryGraph {
+            width: root.graph-width;
+            entry: root.entry;
+            surface: root.fill;
+        }
+
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: Theme.space-4;
+
+            for label[ref-index] in root.entry.refs: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+
+                Pill {
+                    text: label.name;
+                    kind: label.kind;
+                    current: label.current;
+                    lane: root.entry.colour;
+                    max-width: Theme.pane-min-size;
+
+                    pill-touch := TouchArea {
+                        mouse-cursor: label.kind == PillKind.branch ? MouseCursor.pointer : MouseCursor.default;
+                        clicked => {
+                            root.clicked(root.index);
+                        }
+                        double-clicked => {
+                            root.ref-double-clicked(root.index, ref-index);
+                        }
+                        pointer-event(event) => {
+                            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                                root.clicked(root.index);
+                                root.ref-context-requested(root.index, ref-index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.entry.more-refs > 0: Text {
+                text: "+" + root.entry.more-refs;
+                color: Theme.text-faint;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-xs;
+                vertical-alignment: center;
+                horizontal-stretch: 0;
+                accessible-role: none;
+            }
+
+            Text {
+                text: root.entry.subject;
+                color: root.entry.uncommitted ? Theme.text-muted : root.entry.head ? Theme.text-strong : Theme.text;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-md;
+                font-weight: root.entry.head || root.entry.uncommitted ? Theme.font-weight-semibold : Theme.font-weight-regular;
+                font-italic: root.entry.uncommitted;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                min-width: Theme.space-32;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+
+        HorizontalLayout {
+            width: root.author-width;
+            spacing: Theme.space-6;
+
+            if !root.entry.uncommitted: VerticalLayout {
+                alignment: center;
+
+                Avatar {
+                    initials: root.entry.initials;
+                    name: root.entry.author;
+                    size: ControlSize.small;
+                }
+            }
+
+            Text {
+                text: root.entry.author;
+                color: Theme.text-secondary;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+
+        Rectangle {
+            width: root.date-width;
+
+            Text {
+                width: 100%;
+                text: root.entry.date;
+                color: Theme.text-muted;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            if root.entry.date-tooltip != "": Tooltip {
+                TooltipBubble {
+                    text: root.entry.date-tooltip;
+                }
+            }
+        }
+
+        Text {
+            width: root.commit-width;
+            text: root.entry.short-id;
+            color: Theme.text-muted;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+}

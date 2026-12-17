@@ -1,0 +1,164 @@
+import { Theme } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { SplitView } from "../../components/split_view.slint";
+import { EmptyState } from "../../components/empty_state.slint";
+import { Spinner } from "../../components/spinner.slint";
+import { DiffViewer } from "../../diff/diff_viewer.slint";
+import { DiffFileList } from "../../diff/diff_file_list.slint";
+import { HistoryViewState } from "history_state.slint";
+import { HistoryCommitInfo } from "history_commit_info.slint";
+
+component HistorySummary inherits Rectangle {
+    callback copy(text: string);
+
+    background: Theme.surface;
+
+    VerticalLayout {
+        HistoryCommitInfo {
+            vertical-stretch: 0;
+            preferred-height: self.content-height;
+            min-height: Theme.row-height * 2;
+            commit: HistoryViewState.details;
+            parent-clicked(id) => {
+                HistoryViewState.parent-clicked(id);
+            }
+            copy(text) => {
+                root.copy(text);
+            }
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.border;
+        }
+
+        DiffFileList {
+            vertical-stretch: 1;
+            min-height: Theme.row-height * 4;
+            files: HistoryViewState.files;
+            current-file: HistoryViewState.selected-file;
+            file-clicked(file) => {
+                HistoryViewState.file-selected(file);
+            }
+        }
+    }
+}
+
+component HistoryDiff inherits DiffViewer {
+    rows: HistoryViewState.diff-rows;
+    files: HistoryViewState.diff-files;
+    additions: HistoryViewState.diff-additions;
+    deletions: HistoryViewState.diff-deletions;
+    max-columns: HistoryViewState.diff-max-columns;
+    gutter-digits: HistoryViewState.diff-gutter-digits;
+    selected-lines: HistoryViewState.diff-selected-lines;
+    loading: HistoryViewState.diff-loading;
+    empty-title: HistoryViewState.diff-empty-title;
+    empty-message: HistoryViewState.diff-empty-message;
+    side-by-side <=> HistoryViewState.diff-side-by-side;
+    wrap <=> HistoryViewState.diff-wrap;
+    context-lines <=> HistoryViewState.diff-context-lines;
+    ignore-whitespace <=> HistoryViewState.diff-ignore-whitespace;
+    show-file-list: false;
+    show-hunk-actions: false;
+    layout-toggled(side-by-side) => {
+        HistoryViewState.diff-layout-toggled(side-by-side);
+    }
+    wrap-toggled(wrap) => {
+        HistoryViewState.diff-wrap-toggled(wrap);
+    }
+    gutter-pressed(row, side, extend) => {
+        HistoryViewState.diff-gutter-pressed(row, side, extend);
+    }
+    gutter-dragged(row, side) => {
+        HistoryViewState.diff-gutter-dragged(row, side);
+    }
+    selection-cleared => {
+        HistoryViewState.diff-selection-cleared();
+    }
+    file-toggled(file) => {
+        HistoryViewState.diff-file-toggled(file);
+    }
+    open-file(file) => {
+        HistoryViewState.diff-open-file(file);
+    }
+    copy-selection => {
+        HistoryViewState.diff-copy-selection()
+    }
+    context-lines-changed(lines) => {
+        HistoryViewState.diff-context-lines-changed(lines);
+    }
+    ignore-whitespace-changed(ignore) => {
+        HistoryViewState.diff-ignore-whitespace-changed(ignore);
+    }
+    rows-shown(first, count) => {
+        HistoryViewState.diff-rows-shown(first, count);
+    }
+}
+
+export component HistoryDetails inherits Rectangle {
+    callback copy(text: string);
+
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: "Selected commit";
+
+    if HistoryViewState.has-details && !HistoryViewState.details-right: split-bottom := SplitView {
+        first-size <=> HistoryViewState.files-size-bottom;
+        min-first-size: Theme.pane-min-size * 1.5;
+        min-second-size: Theme.pane-min-size * 2;
+        resized(size) => {
+            HistoryViewState.pane-resized("files-bottom", size);
+        }
+
+        HistorySummary {
+            width: split-bottom.pane-size;
+            copy(text) => {
+                root.copy(text);
+            }
+        }
+
+        HistoryDiff {
+            horizontal-stretch: 1;
+        }
+    }
+
+    if HistoryViewState.has-details && HistoryViewState.details-right: split-right := SplitView {
+        vertical: true;
+        first-size <=> HistoryViewState.files-size-right;
+        min-first-size: Theme.pane-min-size;
+        min-second-size: Theme.pane-min-size;
+        resized(size) => {
+            HistoryViewState.pane-resized("files-right", size);
+        }
+
+        HistorySummary {
+            height: split-right.pane-size;
+            copy(text) => {
+                root.copy(text);
+            }
+        }
+
+        HistoryDiff {
+            vertical-stretch: 1;
+        }
+    }
+
+    if !HistoryViewState.has-details && HistoryViewState.details-loading: VerticalLayout {
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+
+            Spinner {
+                size: Theme.icon-size-lg;
+            }
+        }
+    }
+
+    if !HistoryViewState.has-details && !HistoryViewState.details-loading: EmptyState {
+        icon: Icons.git-commit;
+        title: "No commit selected";
+        message: "Select a commit to see its message, changed files and diff.";
+    }
+}
