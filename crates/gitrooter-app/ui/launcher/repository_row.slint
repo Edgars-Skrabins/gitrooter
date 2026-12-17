@@ -1,0 +1,265 @@
+import { Theme, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Motion } from "../motion.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { Badge } from "../components/badge.slint";
+import { Pill } from "../components/pill.slint";
+import { LauncherRepositoryRow } from "launcher_types.slint";
+import { LauncherMetrics } from "launcher_metrics.slint";
+
+export component RepositoryRow inherits Rectangle {
+    in property <LauncherRepositoryRow> entry;
+    in property <bool> selected;
+    in property <bool> focused;
+    in property <int> index;
+    in property <int> count;
+    callback clicked();
+    callback open();
+    callback toggle-pin();
+    callback open-folder();
+    callback remove();
+    callback locate();
+    callback context-requested(x: length, y: length);
+
+    property <bool> show-actions: touch.has-hover || root.selected;
+
+    height: LauncherMetrics.row-height;
+    border-radius: Theme.radius-lg;
+    background: root.selected ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.entry.title;
+    accessible-description: root.entry.missing ? "Folder not found, " + root.entry.path : root.entry.path;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-item-index: root.index;
+    accessible-item-count: root.count;
+    accessible-action-default => {
+        root.open();
+    }
+
+    animate background {
+        duration: Motion.duration-fast;
+        easing: Motion.easing;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+        double-clicked => {
+            if !root.entry.missing {
+                root.open();
+            }
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.clicked();
+                root.context-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.space-12;
+            padding-right: Theme.space-8;
+            spacing: Theme.space-16;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+                alignment: center;
+                spacing: Theme.space-2;
+
+                HorizontalLayout {
+                    spacing: Theme.space-6;
+
+                    if root.entry.missing: VerticalLayout {
+                        alignment: center;
+
+                        Image {
+                            source: Icons.warning;
+                            colorize: Theme.warning;
+                            width: Theme.icon-size-sm;
+                            height: Theme.icon-size-sm;
+                            accessible-role: none;
+                        }
+                    }
+
+                    Text {
+                        text: root.entry.title;
+                        color: root.entry.missing ? Theme.text-muted : root.selected ? Theme.text-strong : Theme.text;
+                        font-size: Theme.font-size-md;
+                        font-weight: Theme.font-weight-semibold;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+                }
+
+                Text {
+                    text: root.entry.short-path;
+                    color: Theme.text-faint;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-size-xs;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+            }
+
+            if root.entry.missing: HorizontalLayout {
+                width: LauncherMetrics.branch-width + LauncherMetrics.badge-width + LauncherMetrics.actions-width + 2 * Theme.space-16;
+                alignment: end;
+                spacing: Theme.space-8;
+
+                Text {
+                    text: "Folder not found";
+                    color: Theme.warning;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Button {
+                        text: "Locate…";
+                        icon: Icons.search;
+                        size: ControlSize.small;
+                        clicked => {
+                            root.locate();
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Button {
+                        text: "Remove";
+                        icon: Icons.trash;
+                        size: ControlSize.small;
+                        variant: ButtonVariant.ghost;
+                        clicked => {
+                            root.remove();
+                        }
+                    }
+                }
+            }
+
+            if !root.entry.missing: HorizontalLayout {
+                width: LauncherMetrics.branch-width;
+                alignment: start;
+
+                if root.entry.branch != "": VerticalLayout {
+                    alignment: center;
+                    max-width: LauncherMetrics.branch-width;
+
+                    Pill {
+                        text: root.entry.branch;
+                    }
+                }
+
+                if root.entry.branch == "": Text {
+                    text: root.entry.loaded ? "—" : "…";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+
+            if !root.entry.missing: HorizontalLayout {
+                width: LauncherMetrics.badge-width;
+                alignment: start;
+
+                if root.entry.worktrees > 0: VerticalLayout {
+                    alignment: center;
+
+                    Badge {
+                        icon: Icons.worktree;
+                        text: root.entry.worktrees == 1 ? "1 worktree" : "\{root.entry.worktrees} worktrees";
+                    }
+                }
+            }
+
+            if !root.entry.missing: HorizontalLayout {
+                width: LauncherMetrics.actions-width;
+                alignment: end;
+                spacing: Theme.space-4;
+
+                if !root.show-actions: Text {
+                    text: root.entry.opened;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    horizontal-alignment: right;
+                    accessible-role: none;
+                }
+
+                if root.show-actions: VerticalLayout {
+                    alignment: center;
+
+                    IconButton {
+                        icon: Icons.pin;
+                        tooltip: root.entry.pinned ? "Unpin" : "Pin";
+                        checked: root.entry.pinned;
+                        size: ControlSize.small;
+                        clicked => {
+                            root.toggle-pin();
+                        }
+                    }
+                }
+
+                if root.show-actions: VerticalLayout {
+                    alignment: center;
+
+                    IconButton {
+                        icon: Icons.folder-open;
+                        tooltip: "Open folder";
+                        size: ControlSize.small;
+                        clicked => {
+                            root.open-folder();
+                        }
+                    }
+                }
+
+                if root.show-actions: VerticalLayout {
+                    alignment: center;
+
+                    IconButton {
+                        icon: Icons.trash;
+                        tooltip: "Remove from list";
+                        size: ControlSize.small;
+                        clicked => {
+                            root.remove();
+                        }
+                    }
+                }
+
+                if root.show-actions: VerticalLayout {
+                    alignment: center;
+
+                    IconButton {
+                        icon: Icons.chevron-right;
+                        tooltip: "Open";
+                        size: ControlSize.small;
+                        clicked => {
+                            root.open();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.focused: Rectangle {
+        border-radius: Theme.radius-lg;
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
+    }
+}

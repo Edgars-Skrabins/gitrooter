@@ -1,9 +1,122 @@
-import { Theme } from "theme.slint";
-import { Icons } from "icons.slint";
-import { Toolbar } from "components/toolbar.slint";
-import { EmptyState } from "components/empty_state.slint";
+import { Theme, Tone } from "theme.slint";
+import { Toast } from "components/toast.slint";
+import { LauncherSection, LauncherSignInStage, LauncherRemoteStatus, LauncherRepositoryRow, LauncherRemoteRow, LauncherSettings } from "launcher/launcher_types.slint";
+import { LauncherRail } from "launcher/launcher_rail.slint";
+import { RepositoriesSection } from "launcher/repositories_section.slint";
+import { GitHubSection } from "launcher/github_section.slint";
+import { CloneDialog } from "launcher/clone_dialog.slint";
+import { SignInDialog } from "launcher/sign_in_dialog.slint";
+import { SettingsDialog } from "launcher/settings_dialog.slint";
+import { GroupDialog } from "launcher/group_dialog.slint";
 
 export component LauncherWindow inherits Window {
+    in-out property <LauncherSection> section: LauncherSection.repositories;
+
+    in property <bool> signed-in;
+    in property <bool> account-busy;
+    in property <string> account-login;
+    in property <string> account-name;
+    in property <string> account-initials;
+
+    in property <[LauncherRepositoryRow]> repository-rows;
+    in property <int> repository-count;
+    in-out property <string> repository-query;
+    in-out property <int> selected-index: -1;
+
+    in property <[LauncherRemoteRow]> remote-rows;
+    in property <int> remote-count;
+    in property <LauncherRemoteStatus> remote-status;
+    in property <string> remote-error;
+    in-out property <string> remote-query;
+
+    in-out property <bool> clone-open;
+    in-out property <string> clone-url;
+    in-out property <string> clone-destination;
+    in property <string> clone-target;
+    in property <bool> clone-running;
+    in property <float> clone-progress;
+    in property <bool> clone-progress-known;
+    in property <string> clone-phase;
+    in property <string> clone-error;
+
+    in-out property <bool> sign-in-open;
+    in property <LauncherSignInStage> sign-in-stage;
+    in property <string> sign-in-code;
+    in property <string> sign-in-uri;
+    in property <string> sign-in-error;
+    in-out property <bool> sign-in-copied;
+
+    in-out property <bool> settings-open;
+    in-out property <LauncherSettings> settings;
+    in property <string> settings-error;
+    in-out property <int> settings-tab;
+    in property <string> version;
+
+    in-out property <bool> group-open;
+    in-out property <string> group-id;
+    in-out property <string> group-text;
+
+    in-out property <bool> toast-open;
+    in property <Tone> toast-tone: Tone.info;
+    in property <string> toast-title;
+    in property <string> toast-message;
+
+    callback repository-query-changed(query: string);
+    callback add-local();
+    callback show-clone(url: string);
+    callback new-repository();
+    callback open-repository(id: string);
+    callback toggle-pin(id: string);
+    callback open-folder(id: string);
+    callback remove-repository(id: string);
+    callback locate-repository(id: string);
+    callback save-group(id: string, group: string);
+    callback path-chars-changed(chars: int);
+
+    callback remote-query-changed(query: string);
+    callback refresh-remote();
+    callback clone-remote(index: int);
+
+    callback clone-url-edited(url: string);
+    callback clone-destination-edited(destination: string);
+    callback browse-clone-destination();
+    callback start-clone();
+    callback cancel-clone();
+
+    callback sign-in();
+    callback retry-sign-in();
+    callback cancel-sign-in();
+    callback open-verification();
+    callback sign-out();
+
+    callback open-settings();
+    callback browse-settings-clone-root();
+    callback browse-git-executable();
+    callback save-settings(settings: LauncherSettings);
+
+    property <bool> dialog-open: root.clone-open || root.sign-in-open || root.settings-open || root.group-open;
+
+    public function reveal-repository(index: int) {
+        root.section = LauncherSection.repositories;
+        repositories.reveal(index);
+    }
+
+    public function focus-content() {
+        if root.section == LauncherSection.repositories {
+            repositories.focus-list();
+        } else {
+            shortcuts.focus();
+        }
+    }
+
+    function focus-search() {
+        if root.section == LauncherSection.repositories {
+            repositories.focus-search();
+        } else {
+            github.focus-search();
+        }
+    }
+
     title: "GitRooter";
     preferred-width: Theme.launcher-width;
     preferred-height: Theme.launcher-height;
@@ -12,32 +125,221 @@ export component LauncherWindow inherits Window {
     background: Theme.background;
     default-font-family: Theme.font-ui;
     default-font-size: Theme.font-size-md;
+    forward-focus: shortcuts;
 
-    VerticalLayout {
-        Toolbar {
-            Image {
-                source: Icons.logo;
-                colorize: Theme.accent;
-                width: Theme.icon-size-lg;
-                height: Theme.icon-size-lg;
-                accessible-role: none;
+    shortcuts := FocusScope {
+        init => {
+            self.focus();
+        }
+        key-pressed(event) => {
+            if root.dialog-open || !event.modifiers.control {
+                return reject;
+            }
+            if (event.text == "o" || event.text == "O") && event.modifiers.shift {
+                root.show-clone("");
+                return accept;
+            }
+            if event.text == "o" || event.text == "O" {
+                root.add-local();
+                return accept;
+            }
+            if event.text == "f" || event.text == "F" {
+                root.focus-search();
+                return accept;
+            }
+            reject
+        }
+
+        HorizontalLayout {
+            LauncherRail {
+                section <=> root.section;
+                signed-in: root.signed-in;
+                account-busy: root.account-busy;
+                account-login: root.account-login;
+                account-name: root.account-name;
+                account-initials: root.account-initials;
+                repository-count: root.repository-count;
+                sign-in => {
+                    root.sign-in();
+                }
+                sign-out => {
+                    root.sign-out();
+                }
+                open-settings => {
+                    root.open-settings();
+                }
             }
 
-            Text {
-                text: "GitRooter";
-                color: Theme.text;
-                font-size: Theme.font-size-lg;
-                font-weight: Theme.font-weight-semibold;
-                vertical-alignment: center;
+            Rectangle {
                 horizontal-stretch: 1;
+
+                repositories := RepositoriesSection {
+                    visible: root.section == LauncherSection.repositories;
+                    rows: root.repository-rows;
+                    repository-count: root.repository-count;
+                    query <=> root.repository-query;
+                    selected-index <=> root.selected-index;
+                    query-changed(query) => {
+                        root.repository-query-changed(query);
+                    }
+                    add-local => {
+                        root.add-local();
+                    }
+                    clone-repository => {
+                        root.show-clone("");
+                    }
+                    new-repository => {
+                        root.new-repository();
+                    }
+                    open(id) => {
+                        root.open-repository(id);
+                    }
+                    toggle-pin(id) => {
+                        root.toggle-pin(id);
+                    }
+                    open-folder(id) => {
+                        root.open-folder(id);
+                    }
+                    remove(id) => {
+                        root.remove-repository(id);
+                    }
+                    locate(id) => {
+                        root.locate-repository(id);
+                    }
+                    path-chars-changed(chars) => {
+                        root.path-chars-changed(chars);
+                    }
+                    set-group(id, group) => {
+                        root.group-id = id;
+                        root.group-text = group;
+                        root.group-open = true;
+                    }
+                }
+
+                github := GitHubSection {
+                    visible: root.section == LauncherSection.github;
+                    signed-in: root.signed-in;
+                    account-busy: root.account-busy;
+                    account-login: root.account-login;
+                    rows: root.remote-rows;
+                    remote-count: root.remote-count;
+                    status: root.remote-status;
+                    error: root.remote-error;
+                    query <=> root.remote-query;
+                    query-changed(query) => {
+                        root.remote-query-changed(query);
+                    }
+                    refresh => {
+                        root.refresh-remote();
+                    }
+                    sign-in => {
+                        root.sign-in();
+                    }
+                    clone-remote(index) => {
+                        root.clone-remote(index);
+                    }
+                }
+            }
+        }
+    }
+
+    if root.toast-open: Rectangle {
+        x: parent.width - self.width - Theme.space-16;
+        y: parent.height - self.height - Theme.space-16;
+        width: toast.width;
+        height: toast.height;
+
+        toast := Toast {
+            tone: root.toast-tone;
+            title: root.toast-title;
+            message: root.toast-message;
+            dismissed => {
+                root.toast-open = false;
             }
         }
 
-        EmptyState {
-            vertical-stretch: 1;
-            icon: Icons.folder;
-            title: "Repositories";
-            message: "Your repositories will appear here.";
+        Timer {
+            interval: 6s;
+            running: root.toast-tone != Tone.danger && root.toast-tone != Tone.warning;
+            triggered => {
+                root.toast-open = false;
+            }
+        }
+    }
+
+    if root.clone-open: CloneDialog {
+        url <=> root.clone-url;
+        destination <=> root.clone-destination;
+        target: root.clone-target;
+        running: root.clone-running;
+        progress: root.clone-progress;
+        progress-known: root.clone-progress-known;
+        phase: root.clone-phase;
+        error: root.clone-error;
+        url-edited(url) => {
+            root.clone-url-edited(url);
+        }
+        destination-edited(destination) => {
+            root.clone-destination-edited(destination);
+        }
+        browse => {
+            root.browse-clone-destination();
+        }
+        submit => {
+            root.start-clone();
+        }
+        cancel => {
+            root.cancel-clone();
+        }
+    }
+
+    if root.sign-in-open: SignInDialog {
+        stage: root.sign-in-stage;
+        user-code: root.sign-in-code;
+        verification-uri: root.sign-in-uri;
+        error: root.sign-in-error;
+        copied <=> root.sign-in-copied;
+        open-verification => {
+            root.open-verification();
+        }
+        retry => {
+            root.retry-sign-in();
+        }
+        cancel => {
+            root.cancel-sign-in();
+        }
+    }
+
+    if root.settings-open: SettingsDialog {
+        settings <=> root.settings;
+        error: root.settings-error;
+        version: root.version;
+        tab <=> root.settings-tab;
+        browse-clone-root => {
+            root.browse-settings-clone-root();
+        }
+        browse-git-executable => {
+            root.browse-git-executable();
+        }
+        save(settings) => {
+            root.save-settings(settings);
+        }
+        cancel => {
+            root.settings-open = false;
+            root.focus-content();
+        }
+    }
+
+    if root.group-open: GroupDialog {
+        group <=> root.group-text;
+        save(group) => {
+            root.group-open = false;
+            root.save-group(root.group-id, group);
+            root.focus-content();
+        }
+        cancel => {
+            root.group-open = false;
+            root.focus-content();
         }
     }
 }

@@ -1,0 +1,19 @@
+import { Theme } from "../theme.slint";
+import { LauncherMetrics } from "launcher_metrics.slint";
+
+export component SettingsField inherits HorizontalLayout {
+    in property <string> label;
+
+    spacing: Theme.space-8;
+
+    Text {
+        width: LauncherMetrics.settings-label-width;
+        text: root.label;
+        color: Theme.text-secondary;
+        font-size: Theme.font-size-md;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    @children
+}

@@ -1,0 +1,176 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { TextField } from "../components/text_field.slint";
+import { ProgressBar } from "../components/progress_bar.slint";
+
+export component CloneDialog inherits Dialog {
+    in-out property <string> url;
+    in-out property <string> destination;
+    in property <string> target;
+    in property <bool> running;
+    in property <float> progress;
+    in property <bool> progress-known;
+    in property <string> phase;
+    in property <string> error;
+    callback url-edited(url: string);
+    callback destination-edited(destination: string);
+    callback browse();
+    callback submit();
+    callback cancel();
+
+    title: "Clone a repository";
+    dialog-width: Theme.dialog-width-lg;
+    closable: !root.running;
+
+    close-requested => {
+        root.cancel();
+    }
+
+    Timer {
+        interval: 0ms;
+        running: true;
+        triggered => {
+            self.running = false;
+            url-field.focus();
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-6;
+
+        Text {
+            text: "Repository URL";
+            color: Theme.text-secondary;
+            font-size: Theme.font-size-sm;
+            font-weight: Theme.font-weight-medium;
+        }
+
+        url-field := TextField {
+            text <=> root.url;
+            placeholder: "https://github.com/owner/repository.git";
+            mono: true;
+            enabled: !root.running;
+            preferred-width: 100%;
+            edited(text) => {
+                root.url-edited(text);
+            }
+            accepted => {
+                if !root.running {
+                    root.submit();
+                }
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-6;
+
+        Text {
+            text: "Clone into folder";
+            color: Theme.text-secondary;
+            font-size: Theme.font-size-sm;
+            font-weight: Theme.font-weight-medium;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-8;
+
+            TextField {
+                text <=> root.destination;
+                icon: Icons.folder;
+                enabled: !root.running;
+                horizontal-stretch: 1;
+                edited(text) => {
+                    root.destination-edited(text);
+                }
+            }
+
+            Button {
+                text: "Browse…";
+                enabled: !root.running;
+                clicked => {
+                    root.browse();
+                }
+            }
+        }
+
+        Text {
+            text: root.target != "" ? "Creates " + root.target : "Enter a URL to see where the repository goes.";
+            color: Theme.text-muted;
+            font-size: Theme.font-size-xs;
+            overflow: elide;
+        }
+    }
+
+    if root.running: VerticalLayout {
+        spacing: Theme.space-6;
+
+        ProgressBar {
+            progress: root.progress;
+            indeterminate: !root.progress-known;
+            label: root.phase;
+        }
+
+        Text {
+            text: root.phase;
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            overflow: elide;
+        }
+    }
+
+    if root.error != "": Rectangle {
+        background: Theme.danger-bg;
+        border-radius: Theme.radius-md;
+
+        HorizontalLayout {
+            padding: Theme.space-8;
+            spacing: Theme.space-8;
+
+            VerticalLayout {
+                alignment: start;
+
+                Image {
+                    source: Icons.error;
+                    colorize: Theme.danger;
+                    width: Theme.icon-size-sm;
+                    height: Theme.icon-size-sm;
+                    accessible-role: none;
+                }
+            }
+
+            Text {
+                text: root.error;
+                color: Theme.danger;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            clicked => {
+                root.cancel();
+            }
+        }
+
+        Button {
+            text: "Clone";
+            icon: Icons.download;
+            variant: ButtonVariant.primary;
+            loading: root.running;
+            enabled: root.url != "" && root.destination != "";
+            clicked => {
+                root.submit();
+            }
+        }
+    }
+}

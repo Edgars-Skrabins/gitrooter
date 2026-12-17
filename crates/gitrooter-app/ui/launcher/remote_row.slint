@@ -1,0 +1,122 @@
+import { Theme, ControlSize, Tone } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Motion } from "../motion.slint";
+import { Button } from "../components/button.slint";
+import { Badge } from "../components/badge.slint";
+import { LauncherRemoteRow } from "launcher_types.slint";
+import { LauncherMetrics } from "launcher_metrics.slint";
+
+export component RemoteRow inherits Rectangle {
+    in property <LauncherRemoteRow> entry;
+    in property <int> index;
+    in property <int> count;
+    callback clone-requested();
+
+    height: LauncherMetrics.remote-row-height;
+    border-radius: Theme.radius-lg;
+    background: touch.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.entry.full-name;
+    accessible-description: root.entry.description;
+    accessible-item-index: root.index;
+    accessible-item-count: root.count;
+
+    animate background {
+        duration: Motion.duration-fast;
+        easing: Motion.easing;
+    }
+
+    touch := TouchArea {
+        double-clicked => {
+            root.clone-requested();
+        }
+
+        HorizontalLayout {
+            padding-left: Theme.space-12;
+            padding-right: Theme.space-8;
+            spacing: Theme.space-16;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: Theme.space-2;
+                horizontal-stretch: 1;
+                min-width: 0px;
+
+                HorizontalLayout {
+                    spacing: Theme.space-6;
+
+                    Text {
+                        text: root.entry.full-name;
+                        color: Theme.text;
+                        font-size: Theme.font-size-md;
+                        font-weight: Theme.font-weight-semibold;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 0;
+                        accessible-role: none;
+                    }
+
+                    if root.entry.private: VerticalLayout {
+                        alignment: center;
+
+                        Badge {
+                            text: "Private";
+                            icon: Icons.lock;
+                            tone: Tone.warning;
+                        }
+                    }
+
+                    if root.entry.fork: VerticalLayout {
+                        alignment: center;
+
+                        Badge {
+                            text: "Fork";
+                            icon: Icons.git-merge;
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                }
+
+                Text {
+                    text: root.entry.description != "" ? root.entry.description : "No description";
+                    color: root.entry.description != "" ? Theme.text-muted : Theme.text-faint;
+                    font-size: Theme.font-size-sm;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+            }
+
+            if root.entry.language != "": Text {
+                text: root.entry.language;
+                color: Theme.text-secondary;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            Text {
+                text: root.entry.updated;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: "Clone";
+                    icon: Icons.download;
+                    size: ControlSize.small;
+                    clicked => {
+                        root.clone-requested();
+                    }
+                }
+            }
+        }
+    }
+}

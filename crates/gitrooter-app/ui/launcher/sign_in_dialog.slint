@@ -1,0 +1,198 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { Spinner } from "../components/spinner.slint";
+import { LauncherSignInStage } from "launcher_types.slint";
+import { LauncherMetrics } from "launcher_metrics.slint";
+
+export component SignInDialog inherits Dialog {
+    in property <LauncherSignInStage> stage;
+    in property <string> user-code;
+    in property <string> verification-uri;
+    in property <string> error;
+    in-out property <bool> copied;
+    callback open-verification();
+    callback retry();
+    callback cancel();
+
+    title: "Sign in to GitHub";
+
+    close-requested => {
+        root.cancel();
+    }
+
+    if root.stage == LauncherSignInStage.starting: HorizontalLayout {
+        spacing: Theme.space-8;
+        padding-top: Theme.space-8;
+        padding-bottom: Theme.space-8;
+
+        Spinner { }
+
+        Text {
+            text: "Requesting a sign-in code from GitHub…";
+            color: Theme.text-secondary;
+            vertical-alignment: center;
+        }
+    }
+
+    if root.stage == LauncherSignInStage.waiting: VerticalLayout {
+        spacing: Theme.space-16;
+
+        Text {
+            text: "Open " + root.verification-uri + " in your browser and enter this code:";
+            color: Theme.text-secondary;
+            wrap: word-wrap;
+        }
+
+        Rectangle {
+            background: Theme.surface-sunken;
+            border-radius: Theme.radius-lg;
+            border-width: Theme.border-width;
+            border-color: Theme.border;
+
+            clipboard := TextInput {
+                width: 0px;
+                height: 0px;
+                visible: false;
+                read-only: true;
+                accessible-role: none;
+            }
+
+            VerticalLayout {
+                padding: Theme.space-16;
+
+                Text {
+                    text: root.user-code;
+                    color: Theme.text-strong;
+                    font-family: Theme.font-mono;
+                    font-size: LauncherMetrics.code-font-size;
+                    font-weight: Theme.font-weight-semibold;
+                    letter-spacing: 4px;
+                    horizontal-alignment: center;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: "Sign-in code " + root.user-code;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: Theme.space-8;
+
+            Button {
+                text: root.copied ? "Copied" : "Copy code";
+                icon: root.copied ? Icons.check : Icons.copy;
+                clicked => {
+                    clipboard.text = root.user-code;
+                    clipboard.select-all();
+                    clipboard.copy();
+                    clipboard.clear-selection();
+                    root.copied = true;
+                }
+            }
+
+            Button {
+                text: "Open github.com";
+                icon: Icons.external-link;
+                variant: ButtonVariant.primary;
+                clicked => {
+                    root.open-verification();
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: Theme.space-8;
+
+            Spinner { }
+
+            Text {
+                text: "Waiting for you to approve GitRooter on GitHub…";
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    if root.stage == LauncherSignInStage.not-configured: HorizontalLayout {
+        spacing: Theme.space-12;
+
+        VerticalLayout {
+            alignment: start;
+
+            Image {
+                source: Icons.info;
+                colorize: Theme.info;
+                width: Theme.icon-size-md;
+                height: Theme.icon-size-md;
+                accessible-role: none;
+            }
+        }
+
+        VerticalLayout {
+            spacing: Theme.space-8;
+            horizontal-stretch: 1;
+
+            Text {
+                text: "GitHub sign-in is not configured in this build.";
+                color: Theme.text;
+                font-weight: Theme.font-weight-medium;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: "Sign-in needs the client ID of a GitHub OAuth App with device flow enabled. Set GITROOTER_GITHUB_CLIENT_ID when building GitRooter, as described in the “GitHub sign-in” section of the README.";
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    if root.stage == LauncherSignInStage.failed: HorizontalLayout {
+        spacing: Theme.space-12;
+
+        VerticalLayout {
+            alignment: start;
+
+            Image {
+                source: Icons.error;
+                colorize: Theme.danger;
+                width: Theme.icon-size-md;
+                height: Theme.icon-size-md;
+                accessible-role: none;
+            }
+        }
+
+        Text {
+            text: root.error;
+            color: Theme.text-secondary;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        if root.stage == LauncherSignInStage.failed: Button {
+            text: "Try again";
+            icon: Icons.refresh;
+            clicked => {
+                root.retry();
+            }
+        }
+
+        Button {
+            text: root.stage == LauncherSignInStage.not-configured || root.stage == LauncherSignInStage.failed ? "Close" : "Cancel";
+            variant: root.stage == LauncherSignInStage.not-configured ? ButtonVariant.primary : ButtonVariant.secondary;
+            clicked => {
+                root.cancel();
+            }
+        }
+    }
+}
