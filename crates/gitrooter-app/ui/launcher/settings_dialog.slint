@@ -1,0 +1,276 @@
+import { AboutSlint, Palette } from "std-widgets.slint";
+import { Theme, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { TextField } from "../components/text_field.slint";
+import { Toggle } from "../components/toggle.slint";
+import { SegmentedControl } from "../components/segmented_control.slint";
+import { Tabs } from "../components/tabs.slint";
+import { LauncherSettings } from "launcher_types.slint";
+import { LauncherMetrics } from "launcher_metrics.slint";
+import { SettingsField } from "settings_field.slint";
+
+export component SettingsDialog inherits Dialog {
+    in-out property <LauncherSettings> settings;
+    in property <string> error;
+    in property <string> version;
+    in-out property <int> tab;
+    callback browse-clone-root();
+    callback browse-git-executable();
+    callback save(settings: LauncherSettings);
+    callback cancel();
+
+    title: "Settings";
+    dialog-width: Theme.dialog-width-lg;
+
+    close-requested => {
+        root.cancel();
+    }
+
+    Tabs {
+        items: ["General", "About"];
+        current-index <=> root.tab;
+    }
+
+    if root.tab == 0: VerticalLayout {
+        spacing: Theme.space-12;
+
+        SettingsField {
+            label: "Theme";
+
+            SegmentedControl {
+                items: ["System", "Light", "Dark"];
+                current-index: root.settings.theme-index;
+                selected(index) => {
+                    root.settings.theme-index = index;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+
+        SettingsField {
+            label: "Clone into";
+
+            TextField {
+                text: root.settings.clone-root;
+                icon: Icons.folder;
+                horizontal-stretch: 1;
+                edited(text) => {
+                    root.settings.clone-root = text;
+                }
+            }
+
+            Button {
+                text: "Browse…";
+                clicked => {
+                    root.browse-clone-root();
+                }
+            }
+        }
+
+        SettingsField {
+            label: "Fetch every";
+
+            TextField {
+                text: root.settings.fetch-interval;
+                preferred-width: Theme.control-height-md * 2;
+                horizontal-stretch: 0;
+                input-type: InputType.number;
+                edited(text) => {
+                    root.settings.fetch-interval = text;
+                }
+            }
+
+            Text {
+                text: "minutes (0 turns automatic fetch off)";
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+        }
+
+        SettingsField {
+            label: "Diff context";
+
+            TextField {
+                text: root.settings.diff-context;
+                preferred-width: Theme.control-height-md * 2;
+                horizontal-stretch: 0;
+                input-type: InputType.number;
+                edited(text) => {
+                    root.settings.diff-context = text;
+                }
+            }
+
+            Text {
+                text: "lines around each change";
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+        }
+
+        SettingsField {
+            label: "Whitespace";
+
+            Toggle {
+                text: "Ignore whitespace in diffs";
+                checked: root.settings.ignore-whitespace;
+                toggled(checked) => {
+                    root.settings.ignore-whitespace = checked;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+
+        SettingsField {
+            label: "Git executable";
+
+            TextField {
+                text: root.settings.git-executable;
+                placeholder: "Use git from PATH";
+                icon: Icons.terminal;
+                horizontal-stretch: 1;
+                edited(text) => {
+                    root.settings.git-executable = text;
+                }
+            }
+
+            Button {
+                text: "Browse…";
+                clicked => {
+                    root.browse-git-executable();
+                }
+            }
+        }
+
+        SettingsField {
+            label: "Confirmations";
+
+            Toggle {
+                text: "Ask before destructive actions";
+                checked: root.settings.confirm-destructive;
+                toggled(checked) => {
+                    root.settings.confirm-destructive = checked;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+
+        if root.error != "": Text {
+            text: root.error;
+            color: Theme.danger;
+            font-size: Theme.font-size-sm;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: Theme.space-8;
+            padding-top: Theme.space-4;
+
+            Button {
+                text: "Cancel";
+                clicked => {
+                    root.cancel();
+                }
+            }
+
+            Button {
+                text: "Save";
+                variant: ButtonVariant.primary;
+                clicked => {
+                    root.save(root.settings);
+                }
+            }
+        }
+    }
+
+    if root.tab == 1: VerticalLayout {
+        spacing: Theme.space-12;
+
+        HorizontalLayout {
+            spacing: Theme.space-12;
+
+            VerticalLayout {
+                alignment: center;
+
+                Image {
+                    source: Icons.logo;
+                    colorize: Theme.accent;
+                    width: Theme.icon-size-xl;
+                    height: Theme.icon-size-xl;
+                    accessible-role: none;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: Theme.space-2;
+                horizontal-stretch: 1;
+
+                Text {
+                    text: "GitRooter";
+                    color: Theme.text-strong;
+                    font-size: Theme.font-size-xl;
+                    font-weight: Theme.font-weight-semibold;
+                }
+
+                Text {
+                    text: "Version " + root.version;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                }
+            }
+        }
+
+        Text {
+            text: "A Git client for working with many parallel agent sessions in Git worktrees.";
+            color: Theme.text-secondary;
+            wrap: word-wrap;
+        }
+
+        Text {
+            text: "Released under the MIT License. The user interface is built with Slint under the Slint Royalty-free License.";
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            wrap: word-wrap;
+        }
+
+        Rectangle {
+            height: LauncherMetrics.about-logo-height;
+            background: Palette.background;
+            border-radius: Theme.radius-lg;
+            border-width: Theme.border-width;
+            border-color: Theme.border;
+            clip: true;
+
+            AboutSlint { }
+        }
+
+        HorizontalLayout {
+            alignment: end;
+
+            Button {
+                text: "Close";
+                clicked => {
+                    root.cancel();
+                }
+            }
+        }
+    }
+}

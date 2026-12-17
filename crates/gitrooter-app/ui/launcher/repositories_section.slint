@@ -1,0 +1,322 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { SearchField } from "../components/search_field.slint";
+import { EmptyState } from "../components/empty_state.slint";
+import { Menu, MenuEntry } from "../components/menu.slint";
+import { LauncherRepositoryRow } from "launcher_types.slint";
+import { LauncherMetrics } from "launcher_metrics.slint";
+import { RepositoryRow } from "repository_row.slint";
+
+export component RepositoriesSection inherits Rectangle {
+    in property <[LauncherRepositoryRow]> rows;
+    in property <int> repository-count;
+    in-out property <string> query;
+    in-out property <int> selected-index: -1;
+    callback query-changed(query: string);
+    callback add-local();
+    callback clone-repository();
+    callback new-repository();
+    callback open(id: string);
+    callback toggle-pin(id: string);
+    callback open-folder(id: string);
+    callback remove(id: string);
+    callback locate(id: string);
+    callback set-group(id: string, group: string);
+    callback path-chars-changed(chars: int);
+
+    property <LauncherRepositoryRow> selected-row: root.selected-index >= 0 && root.selected-index < root.rows.length ? root.rows[root.selected-index] : { };
+    property <int> item-count: root.rows.length;
+    property <bool> mac: Platform.os == OperatingSystemType.macos;
+    property <string> modifier: root.mac ? "⌘" : "Ctrl+";
+    property <length> path-width: root.width - 2 * LauncherMetrics.content-padding-x - LauncherMetrics.list-scrollbar-width - Theme.space-12 - Theme.space-8 - LauncherMetrics.branch-width - LauncherMetrics.badge-width - LauncherMetrics.actions-width - 3 * Theme.space-16;
+    out property <int> path-chars: max(1, floor(root.path-width / (Theme.font-size-xs * LauncherMetrics.mono-char-ratio)));
+
+    changed path-chars => {
+        root.path-chars-changed(self.path-chars);
+    }
+
+    public function focus-search() {
+        search.focus();
+        search.select-all();
+    }
+
+    public function focus-list() {
+        if root.rows.length > 0 && (root.selected-index < 0 || root.selected-index >= root.rows.length || root.rows[root.selected-index].header) {
+            root.select(root.rows[0].header ? 1 : 0);
+        }
+        keys.focus();
+    }
+
+    public function reveal(index: int) {
+        root.select(index);
+        keys.focus();
+    }
+
+    function select(index: int) {
+        if index >= 0 && index < root.rows.length && !root.rows[index].header {
+            root.selected-index = index;
+            list.ensure-row-visible(index, ScrollBehavior.instant);
+        }
+    }
+
+    function step(delta: int) {
+        let start = root.selected-index < 0 ? (delta > 0 ? -1 : root.rows.length) : root.selected-index;
+        let next = start + delta;
+        if next >= 0 && next < root.rows.length && root.rows[next].header {
+            root.select(next + delta);
+        } else {
+            root.select(next);
+        }
+    }
+
+    function open-selected() {
+        if root.selected-row.id != "" && !root.selected-row.missing {
+            root.open(root.selected-row.id);
+        }
+    }
+
+    background: Theme.background;
+
+    VerticalLayout {
+        padding-left: LauncherMetrics.content-padding-x;
+        padding-right: LauncherMetrics.content-padding-x;
+        padding-top: LauncherMetrics.content-padding-y;
+        padding-bottom: Theme.space-16;
+        spacing: Theme.space-16;
+
+        HorizontalLayout {
+            spacing: Theme.space-8;
+
+            Text {
+                text: "Repositories";
+                color: Theme.text-strong;
+                font-size: Theme.font-size-xxl;
+                font-weight: Theme.font-weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                accessible-role: none;
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: "Add local…";
+                    icon: Icons.folder;
+                    tooltip: "Add a repository from disk";
+                    shortcut: root.modifier + "O";
+                    clicked => {
+                        root.add-local();
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: "New…";
+                    icon: Icons.plus;
+                    tooltip: "Create a new repository";
+                    clicked => {
+                        root.new-repository();
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: "Clone…";
+                    icon: Icons.download;
+                    variant: ButtonVariant.primary;
+                    tooltip: "Clone a repository";
+                    shortcut: root.modifier + (root.mac ? "⇧O" : "Shift+O");
+                    clicked => {
+                        root.clone-repository();
+                    }
+                }
+            }
+        }
+
+        search := SearchField {
+            visible: root.repository-count > 0;
+            min-height: root.repository-count > 0 ? LauncherMetrics.search-height : 0px;
+            max-height: root.repository-count > 0 ? LauncherMetrics.search-height : 0px;
+            preferred-width: 100%;
+            text <=> root.query;
+            placeholder: "Search by name, path or group";
+            shortcut: [root.mac ? "⌘" : "Ctrl", "F"];
+            edited(text) => {
+                list.content-y = 0px;
+                root.query-changed(text);
+            }
+            cleared => {
+                list.content-y = 0px;
+                root.query-changed("");
+            }
+            accepted => {
+                root.focus-list();
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+
+            if root.repository-count > 0 && root.rows.length == 0: EmptyState {
+                icon: Icons.search;
+                title: "No matching repositories";
+                message: "Nothing matches “" + root.query + "”. Try a different name, path or group.";
+            }
+
+            if root.repository-count == 0: EmptyState {
+                icon: Icons.folder;
+                title: "No repositories yet";
+                message: "Add a repository from disk, clone one, or start a new one. Each opens in its own window.";
+
+                Button {
+                    text: "Add local…";
+                    icon: Icons.folder;
+                    clicked => {
+                        root.add-local();
+                    }
+                }
+
+                Button {
+                    text: "Clone…";
+                    icon: Icons.download;
+                    variant: ButtonVariant.primary;
+                    clicked => {
+                        root.clone-repository();
+                    }
+                }
+
+                Button {
+                    text: "New…";
+                    icon: Icons.plus;
+                    clicked => {
+                        root.new-repository();
+                    }
+                }
+            }
+
+            keys := FocusScope {
+                visible: root.rows.length > 0;
+                key-pressed(event) => {
+                    if event.text == Key.DownArrow {
+                        root.step(1);
+                        return accept;
+                    }
+                    if event.text == Key.UpArrow {
+                        root.step(-1);
+                        return accept;
+                    }
+                    if event.text == Key.Home {
+                        root.select(root.rows[0].header ? 1 : 0);
+                        return accept;
+                    }
+                    if event.text == Key.End {
+                        root.select(root.rows.length - 1);
+                        return accept;
+                    }
+                    if event.text == Key.Return {
+                        root.open-selected();
+                        return accept;
+                    }
+                    if event.text == Key.Delete && root.selected-row.id != "" {
+                        root.remove(root.selected-row.id);
+                        return accept;
+                    }
+                    reject
+                }
+
+                list := ListView {
+                    accessible-label: "Repositories";
+
+                    for row[index] in root.rows: Rectangle {
+                        height: row.header ? LauncherMetrics.header-height : LauncherMetrics.row-height + Theme.space-2;
+
+                        if row.header: Text {
+                            x: Theme.space-12;
+                            y: parent.height - self.height - Theme.space-4;
+                            width: parent.width - 2 * Theme.space-12;
+                            text: row.title;
+                            color: Theme.text-faint;
+                            font-size: Theme.font-size-xs;
+                            font-weight: Theme.font-weight-semibold;
+                            letter-spacing: 0.6px;
+                            overflow: elide;
+                            accessible-role: AccessibleRole.text;
+                        }
+
+                        if !row.header: RepositoryRow {
+                            y: 0px;
+                            height: LauncherMetrics.row-height;
+                            entry: row;
+                            index: index;
+                            count: root.item-count;
+                            selected: index == root.selected-index;
+                            focused: keys.has-focus && index == root.selected-index;
+                            clicked => {
+                                root.selected-index = index;
+                                keys.focus();
+                            }
+                            open => {
+                                root.open(row.id);
+                            }
+                            toggle-pin => {
+                                root.toggle-pin(row.id);
+                            }
+                            open-folder => {
+                                root.open-folder(row.id);
+                            }
+                            remove => {
+                                root.remove(row.id);
+                            }
+                            locate => {
+                                root.locate(row.id);
+                            }
+                            context-requested(x, y) => {
+                                row-menu.open(x - root.absolute-position.x, y - root.absolute-position.y);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    row-menu := Menu {
+        entries: root.selected-row.missing ? [
+            { id: "locate", text: "Locate…", icon: Icons.folder },
+            { id: "group", text: "Set group…", icon: Icons.list-tree },
+            { separator: true },
+            { id: "remove", text: "Remove from list", icon: Icons.trash, danger: true },
+        ] : [
+            { id: "open", text: "Open", icon: Icons.chevron-right, shortcut: ["Enter"] },
+            { id: "pin", text: root.selected-row.pinned ? "Unpin" : "Pin", icon: Icons.pin },
+            { id: "folder", text: "Open folder", icon: Icons.folder-open },
+            { id: "group", text: "Set group…", icon: Icons.list-tree },
+            { separator: true },
+            { id: "remove", text: "Remove from list", icon: Icons.trash, danger: true, shortcut: ["Del"] },
+        ];
+        activated(index, id) => {
+            if id == "open" {
+                root.open(root.selected-row.id);
+            } else if id == "pin" {
+                root.toggle-pin(root.selected-row.id);
+            } else if id == "folder" {
+                root.open-folder(root.selected-row.id);
+            } else if id == "group" {
+                root.set-group(root.selected-row.id, root.selected-row.group);
+            } else if id == "remove" {
+                root.remove(root.selected-row.id);
+            } else if id == "locate" {
+                root.locate(root.selected-row.id);
+            }
+        }
+    }
+}

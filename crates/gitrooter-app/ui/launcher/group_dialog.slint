@@ -1,0 +1,64 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { TextField } from "../components/text_field.slint";
+
+export component GroupDialog inherits Dialog {
+    in-out property <string> group;
+    callback save(group: string);
+    callback cancel();
+
+    title: "Set group";
+
+    close-requested => {
+        root.cancel();
+    }
+
+    Timer {
+        interval: 0ms;
+        running: true;
+        triggered => {
+            self.running = false;
+            group-field.focus();
+            group-field.select-all();
+        }
+    }
+
+    Text {
+        text: "Repositories with the same group are listed together. Leave it empty to remove the group.";
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+
+    group-field := TextField {
+        text <=> root.group;
+        placeholder: "Group name";
+        icon: Icons.list-tree;
+        preferred-width: 100%;
+        accepted => {
+            root.save(root.group);
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            clicked => {
+                root.cancel();
+            }
+        }
+
+        Button {
+            text: "Save";
+            variant: ButtonVariant.primary;
+            clicked => {
+                root.save(root.group);
+            }
+        }
+    }
+}

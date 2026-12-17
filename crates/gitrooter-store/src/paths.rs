@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use directories::ProjectDirs;
@@ -8,6 +9,7 @@ const SETTINGS_FILE: &str = "settings.json";
 const REPOSITORIES_FILE: &str = "repositories.json";
 const WINDOW_STATE_FILE: &str = "window-state.json";
 const LOG_DIR: &str = "logs";
+const OVERRIDE_VARIABLE: &str = "GITROOTER_CONFIG_DIR";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StorePaths {
@@ -24,6 +26,9 @@ impl StorePaths {
     }
 
     pub fn locate() -> Result<Self> {
+        if let Some(dir) = override_dir(std::env::var_os(OVERRIDE_VARIABLE)) {
+            return Ok(Self::new(&dir, &dir));
+        }
         let dirs =
             ProjectDirs::from("dev", "gitrooter", "GitRooter").ok_or(Error::NoHomeDirectory)?;
         Ok(Self::new(dirs.config_dir(), dirs.data_dir()))
@@ -54,9 +59,23 @@ impl StorePaths {
     }
 }
 
+fn override_dir(value: Option<OsString>) -> Option<PathBuf> {
+    value.filter(|value| !value.is_empty()).map(PathBuf::from)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn override_directory_is_used_when_set() {
+        assert_eq!(
+            override_dir(Some(OsString::from("custom"))),
+            Some(PathBuf::from("custom"))
+        );
+        assert_eq!(override_dir(Some(OsString::new())), None);
+        assert_eq!(override_dir(None), None);
+    }
 
     #[test]
     fn files_live_in_their_folders() {

@@ -88,6 +88,22 @@ impl RepositoryRegistry {
         Ok(AddedRepository::New(added))
     }
 
+    pub fn relocate(&mut self, id: Uuid, path: &Path) -> Result<AddedRepository> {
+        let location = locate_repository(path).map_err(|source| Error::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        if let Some(existing) = self
+            .find_by_location(&location)
+            .filter(|existing| existing.id != id)
+        {
+            return Ok(AddedRepository::Existing(existing.clone()));
+        }
+        self.update_entry(id, |entry| entry.path = location.root)?;
+        let entry = self.get(id).cloned().ok_or(Error::RepositoryNotFound(id))?;
+        Ok(AddedRepository::New(entry))
+    }
+
     pub fn remove(&mut self, id: Uuid) -> Result<RepositoryEntry> {
         self.update(|document| {
             let index = document
@@ -523,6 +539,54 @@ mod tests {
         assert_eq!(raw["sort_mode"], "custom");
         assert_eq!(raw["repositories"][0]["color"], "teal");
         assert_eq!(raw["repositories"][0]["pinned"], true);
+    }
+
+    #[test]
+    fn relocate_moves_entry_and_keeps_its_settings() {
+        let fixture = Fixture::new();
+        let old = fixture.repository("alpha");
+        let mut registry = fixture.registry();
+        let id = registry.add(&old, None).unwrap().entry().id;
+        registry.set_pinned(id, true).unwrap();
+        registry.set_group(id, Some("work")).unwrap();
+        fs::remove_dir_all(&old).unwrap();
+        let moved = fixture.repository("alpha-moved");
+        let relocated = registry.relocate(id, &moved).unwrap();
+        let AddedRepository::New(entry) = relocated else {
+            panic!("expected the entry to move");
+        };
+        assert_eq!(entry.id, id);
+        assert_eq!(entry.path, dunce::canonicalize(&moved).unwrap());
+        assert!(entry.pinned);
+        assert_eq!(entry.group.as_deref(), Some("work"));
+        assert_eq!(fixture.registry().get(id), Some(&entry));
+    }
+
+    #[test]
+    fn relocate_onto_another_entry_reports_it() {
+        let fixture = Fixture::new();
+        let mut registry = fixture.registry();
+        let alpha = registry
+            .add(&fixture.repository("alpha"), None)
+            .unwrap()
+            .entry()
+            .clone();
+        let beta_path = fixture.repository("beta");
+        let beta = registry.add(&beta_path, None).unwrap().entry().clone();
+        let relocated = registry.relocate(alpha.id, &beta_path).unwrap();
+        assert_eq!(relocated, AddedRepository::Existing(beta));
+        assert_eq!(registry.get(alpha.id), Some(&alpha));
+    }
+
+    #[test]
+    fn relocate_unknown_id_fails() {
+        let fixture = Fixture::new();
+        let mut registry = fixture.registry();
+        let missing = Uuid::new_v4();
+        assert!(matches!(
+            registry.relocate(missing, &fixture.repository("alpha")),
+            Err(Error::RepositoryNotFound(id)) if id == missing
+        ));
     }
 
     #[test]

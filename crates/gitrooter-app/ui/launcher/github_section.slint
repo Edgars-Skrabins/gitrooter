@@ -1,0 +1,174 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { SearchField } from "../components/search_field.slint";
+import { EmptyState } from "../components/empty_state.slint";
+import { Spinner } from "../components/spinner.slint";
+import { LauncherRemoteRow, LauncherRemoteStatus } from "launcher_types.slint";
+import { LauncherMetrics } from "launcher_metrics.slint";
+import { RemoteRow } from "remote_row.slint";
+
+export component GitHubSection inherits Rectangle {
+    in property <bool> signed-in;
+    in property <bool> account-busy;
+    in property <string> account-login;
+    in property <[LauncherRemoteRow]> rows;
+    in property <int> remote-count;
+    in property <LauncherRemoteStatus> status;
+    in property <string> error;
+    in-out property <string> query;
+    callback query-changed(query: string);
+    callback refresh();
+    callback sign-in();
+    callback clone-remote(index: int);
+
+    property <bool> mac: Platform.os == OperatingSystemType.macos;
+
+    public function focus-search() {
+        search.focus();
+        search.select-all();
+    }
+
+    background: Theme.background;
+
+    VerticalLayout {
+        padding-left: LauncherMetrics.content-padding-x;
+        padding-right: LauncherMetrics.content-padding-x;
+        padding-top: LauncherMetrics.content-padding-y;
+        padding-bottom: Theme.space-16;
+        spacing: Theme.space-16;
+
+        HorizontalLayout {
+            spacing: Theme.space-8;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Theme.space-2;
+
+                Text {
+                    text: "GitHub";
+                    color: Theme.text-strong;
+                    font-size: Theme.font-size-xxl;
+                    font-weight: Theme.font-weight-semibold;
+                    accessible-role: none;
+                }
+
+                if root.signed-in: Text {
+                    text: root.status == LauncherRemoteStatus.loaded ? "\{root.remote-count} repositories available to " + root.account-login : "Repositories available to " + root.account-login;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    accessible-role: none;
+                }
+            }
+
+            if root.signed-in: VerticalLayout {
+                alignment: center;
+
+                IconButton {
+                    icon: Icons.refresh;
+                    tooltip: "Refresh";
+                    loading: root.status == LauncherRemoteStatus.loading;
+                    clicked => {
+                        root.refresh();
+                    }
+                }
+            }
+        }
+
+        search := SearchField {
+            visible: root.signed-in;
+            min-height: root.signed-in ? LauncherMetrics.search-height : 0px;
+            max-height: root.signed-in ? LauncherMetrics.search-height : 0px;
+            preferred-width: 100%;
+            text <=> root.query;
+            placeholder: "Filter by name, description or language";
+            shortcut: [root.mac ? "⌘" : "Ctrl", "F"];
+            edited(text) => {
+                root.query-changed(text);
+            }
+            cleared => {
+                root.query-changed("");
+            }
+        }
+
+        if !root.signed-in: EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.cloud;
+            title: "Sign in to GitHub";
+            message: root.account-busy ? "Checking your GitHub account…" : "See your repositories, including organization ones, and clone them in one click.";
+
+            Button {
+                text: "Sign in to GitHub";
+                icon: Icons.user;
+                variant: ButtonVariant.primary;
+                enabled: !root.account-busy;
+                clicked => {
+                    root.sign-in();
+                }
+            }
+        }
+
+        if root.signed-in && root.status == LauncherRemoteStatus.loading && root.rows.length == 0: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: Theme.space-12;
+
+            HorizontalLayout {
+                alignment: center;
+
+                Spinner {
+                    size: Theme.icon-size-xl;
+                }
+            }
+
+            Text {
+                text: "Loading your repositories…";
+                color: Theme.text-muted;
+                horizontal-alignment: center;
+            }
+        }
+
+        if root.signed-in && root.status == LauncherRemoteStatus.failed: EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.error;
+            title: "Could not load your repositories";
+            message: root.error;
+
+            Button {
+                text: "Try again";
+                icon: Icons.refresh;
+                clicked => {
+                    root.refresh();
+                }
+            }
+        }
+
+        if root.signed-in && root.status == LauncherRemoteStatus.loaded && root.rows.length == 0: EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.search;
+            title: root.remote-count == 0 ? "No repositories" : "No matching repositories";
+            message: root.remote-count == 0 ? "This account has no repositories yet." : "Nothing matches “" + root.query + "”.";
+        }
+
+        if root.signed-in && root.status != LauncherRemoteStatus.failed && root.rows.length > 0: ListView {
+            vertical-stretch: 1;
+            accessible-label: "GitHub repositories";
+
+            for row[index] in root.rows: Rectangle {
+                height: LauncherMetrics.remote-row-height + Theme.space-2;
+
+                RemoteRow {
+                    y: 0px;
+                    entry: row;
+                    index: index;
+                    count: root.rows.length;
+                    clone-requested => {
+                        root.clone-remote(row.index);
+                    }
+                }
+            }
+        }
+    }
+}
