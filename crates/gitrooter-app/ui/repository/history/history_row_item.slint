@@ -18,7 +18,7 @@ export component HistoryRowItem inherits Rectangle {
     callback double-clicked(index: int);
     callback context-requested(index: int, x: length, y: length);
     callback ref-context-requested(index: int, ref-index: int, x: length, y: length);
-    callback ref-double-clicked(index: int, ref-index: int);
+    callback ref-clicked(index: int, ref-index: int);
 
     property <color> fill: root.selected ? Theme.selection : touch.has-hover ? Theme.hover : Theme.surface;
 
@@ -59,61 +59,67 @@ export component HistoryRowItem inherits Rectangle {
             surface: root.fill;
         }
 
-        HorizontalLayout {
+        Rectangle {
             horizontal-stretch: 1;
-            spacing: Theme.space-4;
+            min-width: Theme.space-32;
+            clip: true;
 
-            for label[ref-index] in root.entry.refs: VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 0;
+            HorizontalLayout {
+                x: 0px;
+                width: parent.width;
+                height: parent.height;
+                spacing: Theme.space-4;
 
-                Pill {
-                    text: label.name;
-                    kind: label.kind;
-                    current: label.current;
-                    lane: root.entry.colour;
-                    max-width: Theme.pane-min-size;
+                for label[ref-index] in root.entry.refs: VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
 
-                    pill-touch := TouchArea {
-                        mouse-cursor: label.kind == PillKind.branch ? MouseCursor.pointer : MouseCursor.default;
-                        clicked => {
-                            root.clicked(root.index);
-                        }
-                        double-clicked => {
-                            root.ref-double-clicked(root.index, ref-index);
-                        }
-                        pointer-event(event) => {
-                            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                    Pill {
+                        text: label.name;
+                        kind: label.kind;
+                        current: label.current;
+                        lane: root.entry.colour;
+                        max-width: Theme.pane-min-size;
+
+                        TouchArea {
+                            mouse-cursor: label.kind == PillKind.branch || label.kind == PillKind.remote ? MouseCursor.pointer : MouseCursor.default;
+                            clicked => {
                                 root.clicked(root.index);
-                                root.ref-context-requested(root.index, ref-index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                root.ref-clicked(root.index, ref-index);
+                            }
+                            pointer-event(event) => {
+                                if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                                    root.clicked(root.index);
+                                    root.ref-context-requested(root.index, ref-index, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if root.entry.more-refs > 0: Text {
-                text: "+" + root.entry.more-refs;
-                color: Theme.text-faint;
-                font-family: Theme.font-ui;
-                font-size: Theme.font-size-xs;
-                vertical-alignment: center;
-                horizontal-stretch: 0;
-                accessible-role: none;
-            }
+                if root.entry.more-refs > 0: Text {
+                    text: "+" + root.entry.more-refs;
+                    color: Theme.text-faint;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    accessible-role: none;
+                }
 
-            Text {
-                text: root.entry.subject;
-                color: root.entry.uncommitted ? Theme.text-muted : root.entry.head ? Theme.text-strong : Theme.text;
-                font-family: Theme.font-ui;
-                font-size: Theme.font-size-md;
-                font-weight: root.entry.head || root.entry.uncommitted ? Theme.font-weight-semibold : Theme.font-weight-regular;
-                font-italic: root.entry.uncommitted;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                min-width: Theme.space-32;
-                overflow: elide;
-                accessible-role: none;
+                Text {
+                    text: root.entry.subject;
+                    color: root.entry.uncommitted ? Theme.text-muted : root.entry.head ? Theme.text-strong : Theme.text;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.font-size-md;
+                    font-weight: root.entry.head || root.entry.uncommitted ? Theme.font-weight-semibold : Theme.font-weight-regular;
+                    font-italic: root.entry.uncommitted;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: Theme.space-32;
+                    overflow: elide;
+                    accessible-role: none;
+                }
             }
         }
 
