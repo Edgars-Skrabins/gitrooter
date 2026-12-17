@@ -75,15 +75,6 @@ impl RepositorySnapshot {
             .or_else(|| self.status.as_ref()?.upstream.as_deref())
     }
 
-    pub fn remote_urls(&self) -> Vec<String> {
-        self.remotes
-            .iter()
-            .flatten()
-            .flat_map(|remote| [remote.fetch_url.clone(), remote.push_url.clone()])
-            .flatten()
-            .collect()
-    }
-
     pub fn conflict_count(&self) -> usize {
         self.status.as_ref().map_or(0, |status| {
             status
@@ -136,19 +127,5 @@ mod tests {
         ]));
         assert_eq!(snapshot.ahead_behind(), (1, 2));
         assert_eq!(snapshot.upstream(), Some("origin/main"));
-    }
-
-    #[test]
-    fn remote_urls_include_fetch_and_push_urls() {
-        let mut snapshot = RepositorySnapshot::default();
-        snapshot.apply(Loaded::Remotes(vec![Remote {
-            name: "origin".to_owned(),
-            fetch_url: Some("https://github.com/o/r.git".to_owned()),
-            push_url: Some("git@github.com:o/r.git".to_owned()),
-        }]));
-        assert_eq!(
-            snapshot.remote_urls(),
-            ["https://github.com/o/r.git", "git@github.com:o/r.git"]
-        );
     }
 }

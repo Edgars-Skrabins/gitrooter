@@ -301,7 +301,7 @@ impl RepositoryController {
         let action = GitActionContext::new(
             Arc::clone(&self.repository),
             Arc::clone(&self.github),
-            self.snapshot().remote_urls(),
+            self.snapshot().remotes.clone().unwrap_or_default(),
             sender,
         );
         let weak = Rc::downgrade(self);
@@ -653,7 +653,7 @@ impl RepositoryController {
         let action = GitActionContext::new(
             Arc::clone(&self.repository),
             Arc::clone(&self.github),
-            self.snapshot().remote_urls(),
+            self.snapshot().remotes.clone().unwrap_or_default(),
             sender,
         );
         let weak = Rc::downgrade(self);
