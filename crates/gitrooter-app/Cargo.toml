@@ -34,3 +34,4 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [build-dependencies]
 slint-build.workspace = true
+winresource.workspace = true

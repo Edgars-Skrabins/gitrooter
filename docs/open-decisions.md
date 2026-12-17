@@ -125,3 +125,13 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Paths are middle-truncated in Rust using a character budget computed from the list width and an average character width, so the cut is approximate with proportional fonts.
 - A summary that fails (for example a worktree with a broken `.git` file) shows "Status unavailable"; an unknown base branch falls back to a summary without base counts.
 - The commit list under "Diff against" shows at most 200 commits; the header shows the full ahead count.
+
+## Release build
+
+- The app icon is the design system's `logo` drawn in white on a rounded blue square (`#3a7be0` to `#1f58b4`), kept as `crates/gitrooter-app/assets/icon.svg`. `tools/icon-gen` (its own Cargo workspace, outside the app's, using `resvg`) renders it to `icon.ico` (16, 24, 32, 48, 64 and 256 px, PNG-compressed entries) and a 512 px `icon.png`; both are committed so builds need no generator. A designed icon can replace the SVG later.
+- The Windows icon is embedded by `winresource` without its default `toml` feature. With the temporary gnullvm toolchain it finds llvm-mingw's `windres` and `ar` on `PATH`; `WINDRES` and `AR` override them. On MSVC it uses the Windows SDK's `rc.exe`.
+- Every window sets `icon` to the 512 px PNG so Linux and macOS show it too. The PNG is embedded in the binary.
+- The workflow runs on pushes to `main` and `develop` (spec 17) and on all pull requests (task brief). It installs the pinned toolchain with `rustup toolchain install` (reads `rust-toolchain.toml`) rather than a third-party toolchain action, and passes the repository variable `GITROOTER_GITHUB_CLIENT_ID` to every build; it is empty until the variable is created. Artifacts are named `gitrooter-Windows`, `gitrooter-Linux` and `gitrooter-macOS`.
+- No test opens a window or touches the keychain, so the Linux job runs without `xvfb-run`. The Linux package list also covers Slint's linuxkms backend (udev, libinput, gbm, drm, libseat), which is in Slint's default features.
+- The workflow has not run yet: the repository has no GitHub remote.
+- The release binary is about 40 MB with thin LTO and stripped symbols (gnullvm toolchain). `opt-level = "s"` or `panic = "abort"` would shrink it further; not done.

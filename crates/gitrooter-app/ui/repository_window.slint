@@ -83,6 +83,7 @@ export component RepositoryWindow inherits Window {
     property <string> modifier-key: Platform.os == OperatingSystemType.macos ? "⌘" : "Ctrl";
 
     title: root.window-title != "" ? root.window-title : root.repository-name;
+    icon: @image-url("../assets/icon.png");
     preferred-width: Theme.window-width;
     preferred-height: Theme.window-height;
     min-width: Theme.window-min-width;
