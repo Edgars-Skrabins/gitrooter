@@ -1,3 +1,12 @@
+mod initials;
+mod local_repository;
+mod path_display;
+mod relative_time;
+mod remote_rows;
+mod repository_rows;
+mod settings_form;
+mod system_open;
+
 use std::rc::Rc;
 
 use crate::app_context::AppContext;
