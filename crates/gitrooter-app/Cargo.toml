@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+chrono.workspace = true
 gitrooter-git = { path = "../gitrooter-git" }
 gitrooter-github = { path = "../gitrooter-github" }
 gitrooter-store = { path = "../gitrooter-store" }
@@ -20,6 +21,7 @@ slint = { workspace = true, features = ["unstable-winit-030"] }
 syntect.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread"] }
+tokio-util.workspace = true
 tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
