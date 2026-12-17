@@ -1,0 +1,103 @@
+use std::rc::Rc;
+
+use crate::windows::repository::RepositoryController;
+
+impl RepositoryController {
+    pub(super) fn bind(self: &Rc<Self>) {
+        let window = &self.window;
+        window.on_fetch(self.handler(|controller| controller.fetch()));
+        window.on_pull(self.handler(|controller| controller.pull()));
+        window.on_push(self.handler(|controller| controller.push()));
+        window
+            .on_create_branch_requested(self.handler(|controller| controller.open_create_branch()));
+        window.on_stash_requested(self.handler(|controller| controller.open_stash()));
+        window.on_open_terminal(self.handler(|controller| controller.open_terminal()));
+        window.on_open_folder(self.handler(|controller| controller.open_folder()));
+        window.on_continue_operation(self.handler(|controller| controller.continue_operation()));
+        window.on_abort_operation(self.handler(|controller| controller.abort_operation()));
+        window.on_confirm_accepted(self.handler(|controller| controller.confirm_accepted()));
+        window.on_dialog_cancelled(self.handler(|controller| controller.dialog_cancelled()));
+
+        let weak = Rc::downgrade(self);
+        window.on_menu_activated(move |id| {
+            if let Some(controller) = weak.upgrade() {
+                controller.menu_activated(&id);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_tab_selected(move |tab| {
+            if let Some(controller) = weak.upgrade() {
+                controller.select_tab(tab);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_sidebar_filter_edited(move |text| {
+            if let Some(controller) = weak.upgrade() {
+                controller.filter_sidebar(&text);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_sidebar_row_clicked(move |row| {
+            if let Some(controller) = weak.upgrade() {
+                controller.sidebar_row_clicked(&row.id);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_sidebar_row_double_clicked(move |row| {
+            if let Some(controller) = weak.upgrade() {
+                controller.sidebar_row_double_clicked(&row.id);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_sidebar_row_toggled(move |row| {
+            if let Some(controller) = weak.upgrade() {
+                controller.toggle_sidebar_row(&row.id);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_sidebar_row_context_requested(move |row, x, y| {
+            if let Some(controller) = weak.upgrade() {
+                controller.sidebar_context_requested(&row.id, x, y);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_sidebar_resized(move |width| {
+            if let Some(controller) = weak.upgrade() {
+                controller.update_window_state(|state| state.sidebar_width = Some(width));
+            }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_toast_dismissed(move |id| {
+            if let Some(controller) = weak.upgrade() {
+                controller.toasts.dismiss(id);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_toast_action(move |id| {
+            if let Some(controller) = weak.upgrade() {
+                controller.toast_action(id);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_create_branch(move |name, checkout| {
+            if let Some(controller) = weak.upgrade() {
+                controller.create_branch(name.trim().to_owned(), checkout);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_stash(move |message, include_untracked| {
+            if let Some(controller) = weak.upgrade() {
+                controller.stash(message.trim().to_owned(), include_untracked);
+            }
+        });
+    }
+
+    fn handler(self: &Rc<Self>, action: impl Fn(&Rc<Self>) + 'static) -> impl FnMut() + 'static {
+        let weak = Rc::downgrade(self);
+        move || {
+            if let Some(controller) = weak.upgrade() {
+                action(&controller);
+            }
+        }
+    }
+}
