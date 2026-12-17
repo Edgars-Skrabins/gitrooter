@@ -27,7 +27,7 @@ export component DiffHeader inherits Rectangle {
             padding-left: Theme.space-16;
             padding-right: Theme.space-12;
             spacing: Theme.space-8;
-            min-height: Theme.control-height-md + Theme.space-8;
+            height: Theme.control-height-md + Theme.space-8;
 
             VerticalLayout {
                 alignment: center;
@@ -91,7 +91,7 @@ export component DiffHeader inherits Rectangle {
 
                 Button {
                     text: action.text;
-                    icon: action.danger ? Icons.trash : action.id == "unstage" ? Icons.minus : Icons.plus;
+                    icon: action.danger ? Icons.trash : action.id == "unstage" ? Icons.minus : action.id == "mark-resolved" ? Icons.check : Icons.plus;
                     size: ControlSize.small;
                     variant: ButtonVariant.ghost;
                     clicked => {
@@ -102,6 +102,7 @@ export component DiffHeader inherits Rectangle {
         }
 
         if root.notice != "": Rectangle {
+            vertical-stretch: 0;
             background: Theme.info-bg;
 
             HorizontalLayout {

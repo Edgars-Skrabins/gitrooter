@@ -168,6 +168,7 @@ export component ChangesView inherits Rectangle {
                     }
 
                     CommitBox {
+                        vertical-stretch: 0;
                         summary <=> ChangesViewState.summary;
                         description <=> ChangesViewState.description;
                         amend <=> ChangesViewState.amend;
@@ -199,6 +200,7 @@ export component ChangesView inherits Rectangle {
             horizontal-stretch: 1;
 
             if ChangesViewState.has-file: DiffHeader {
+                vertical-stretch: 0;
                 name: ChangesViewState.file-name;
                 directory: ChangesViewState.file-directory;
                 status: ChangesViewState.file-status;
