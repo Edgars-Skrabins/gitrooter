@@ -25,6 +25,7 @@ pub struct LauncherState {
     pub clone_remote: Option<RemoteRepository>,
     pub clone_cancel: Option<CancelFlag>,
     pub sign_in_cancel: Option<CancellationToken>,
+    pub closing: bool,
 }
 
 #[derive(Clone)]
