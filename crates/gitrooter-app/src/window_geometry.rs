@@ -4,7 +4,7 @@ use std::time::Duration;
 use gitrooter_store::{WindowPosition, WindowSize, WindowState};
 use slint::winit_030::winit::event::WindowEvent;
 use slint::winit_030::{EventResult, WinitWindowAccessor};
-use slint::{ComponentHandle, LogicalSize, PhysicalPosition, Timer};
+use slint::{ComponentHandle, LogicalSize, PhysicalPosition, PhysicalSize, Timer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WindowGeometry {
@@ -55,6 +55,91 @@ pub fn restore_geometry(window: &slint::Window, state: &WindowState) {
 pub fn restore_maximized(window: &slint::Window, state: &WindowState) {
     if state.maximized {
         window.set_maximized(true);
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScreenRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl ScreenRect {
+    fn overlap(&self, other: &ScreenRect) -> u64 {
+        let left = self.x.max(other.x);
+        let top = self.y.max(other.y);
+        let right = (i64::from(self.x) + i64::from(self.width))
+            .min(i64::from(other.x) + i64::from(other.width));
+        let bottom = (i64::from(self.y) + i64::from(self.height))
+            .min(i64::from(other.y) + i64::from(other.height));
+        let width = (right - i64::from(left)).max(0);
+        let height = (bottom - i64::from(top)).max(0);
+        u64::try_from(width * height).unwrap_or(0)
+    }
+
+    fn area(&self) -> u64 {
+        u64::from(self.width) * u64::from(self.height)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placement {
+    Keep,
+    Recenter { width: u32, height: u32 },
+}
+
+pub fn placement(window: ScreenRect, monitors: &[ScreenRect]) -> Placement {
+    if monitors.is_empty() {
+        return Placement::Keep;
+    }
+    let visible: u64 = monitors.iter().map(|monitor| window.overlap(monitor)).sum();
+    if visible * 2 >= window.area() && window.area() > 0 {
+        return Placement::Keep;
+    }
+    let primary = monitors[0];
+    Placement::Recenter {
+        width: window.width.min(primary.width),
+        height: window.height.min(primary.height),
+    }
+}
+
+pub fn keep_on_screen(window: &slint::Window) {
+    let position = window.position();
+    let size = window.size();
+    let rect = ScreenRect {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+    };
+    let monitors: Vec<ScreenRect> = window
+        .with_winit_window(|winit| {
+            let primary = winit.primary_monitor();
+            let mut monitors: Vec<_> = winit.available_monitors().collect();
+            if let Some(primary) = primary
+                && let Some(index) = monitors.iter().position(|monitor| *monitor == primary)
+            {
+                monitors.swap(0, index);
+            }
+            monitors
+                .iter()
+                .map(|monitor| ScreenRect {
+                    x: monitor.position().x,
+                    y: monitor.position().y,
+                    width: monitor.size().width,
+                    height: monitor.size().height,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Placement::Recenter { width, height } = placement(rect, &monitors) {
+        let primary = monitors[0];
+        window.set_size(PhysicalSize::new(width, height));
+        let x = primary.x + i32::try_from((primary.width - width) / 2).unwrap_or(0);
+        let y = primary.y + i32::try_from((primary.height - height) / 2).unwrap_or(0);
+        window.set_position(PhysicalPosition::new(x, y));
     }
 }
 
@@ -144,6 +229,48 @@ mod tests {
         record_geometry(&mut state, geometry(10, 0));
         assert_eq!(state.position, None);
         assert_eq!(state.size, None);
+    }
+
+    fn rect(x: i32, y: i32, width: u32, height: u32) -> ScreenRect {
+        ScreenRect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn windows_mostly_on_a_monitor_stay_put() {
+        let monitors = [rect(0, 0, 1920, 1080), rect(1920, 0, 2560, 1440)];
+        assert_eq!(
+            placement(rect(100, 100, 1000, 700), &monitors),
+            Placement::Keep
+        );
+        assert_eq!(
+            placement(rect(1500, 100, 1000, 700), &monitors),
+            Placement::Keep
+        );
+        assert_eq!(placement(rect(9000, 100, 1000, 700), &[]), Placement::Keep);
+    }
+
+    #[test]
+    fn off_screen_windows_are_recentred_and_shrunk_to_the_primary_monitor() {
+        let monitors = [rect(0, 0, 1920, 1080)];
+        assert_eq!(
+            placement(rect(9000, 100, 1000, 700), &monitors),
+            Placement::Recenter {
+                width: 1000,
+                height: 700
+            }
+        );
+        assert_eq!(
+            placement(rect(1500, 600, 3000, 2000), &monitors),
+            Placement::Recenter {
+                width: 1920,
+                height: 1080
+            }
+        );
     }
 
     #[test]
