@@ -9,14 +9,15 @@ import { HistoryViewState } from "history_state.slint";
 import { HistoryCommitInfo } from "history_commit_info.slint";
 
 component HistorySummary inherits Rectangle {
+    in property <bool> fit-info;
     callback copy(text: string);
 
     background: Theme.surface;
 
     VerticalLayout {
         HistoryCommitInfo {
-            vertical-stretch: 0;
-            preferred-height: self.content-height;
+            vertical-stretch: root.fit-info ? 0 : 2;
+            preferred-height: root.fit-info ? self.content-height : 0px;
             min-height: Theme.row-height * 2;
             commit: HistoryViewState.details;
             parent-clicked(id) => {
@@ -113,6 +114,7 @@ export component HistoryDetails inherits Rectangle {
 
         HistorySummary {
             width: split-bottom.pane-size;
+            fit-info: true;
             copy(text) => {
                 root.copy(text);
             }
