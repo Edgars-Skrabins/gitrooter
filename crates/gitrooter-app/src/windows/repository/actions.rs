@@ -24,6 +24,7 @@ impl RepositoryController {
         self.run_git_action_then(
             "Fetch",
             |action| {
+                let _guard = action.network_guard();
                 action
                     .repository()
                     .fetch(None, false, action.credential(), action.reporter())
@@ -55,6 +56,7 @@ impl RepositoryController {
         self.run_git_action_then(
             "Pull",
             move |action| {
+                let _guard = action.network_guard();
                 let credential = match &remote {
                     Some(remote) => action.credential_for_remote(remote),
                     None => action.credential().cloned(),
@@ -99,6 +101,7 @@ impl RepositoryController {
         self.run_git_action_then(
             "Push",
             move |action| {
+                let _guard = action.network_guard();
                 let credential = action.credential_for_remote(&target.remote);
                 action.repository().push(
                     &target.remote,

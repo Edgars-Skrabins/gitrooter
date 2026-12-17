@@ -42,7 +42,7 @@ use crate::{
     RepositoryDialog, RepositoryWindow, SidebarRow, SidebarRowKind, ThemeMode, WorkspaceTab,
 };
 
-use auto_fetch::{FetchFailures, fetch_interval};
+use auto_fetch::{FetchFailures, NetworkLock, fetch_interval, rescheduled};
 use change_routing::reloads_for;
 use reload::ReloadScheduler;
 use sidebar::{
@@ -104,6 +104,8 @@ pub struct RepositoryController {
     fetch_failures: RefCell<FetchFailures>,
     auto_fetch_timer: Timer,
     auto_fetch_interval: Cell<Option<Duration>>,
+    auto_fetch_running: Cell<bool>,
+    network: NetworkLock,
     focus_timer: Timer,
     focused: Cell<bool>,
     opened_at: Instant,
@@ -148,6 +150,8 @@ impl RepositoryController {
             fetch_failures: RefCell::new(FetchFailures::default()),
             auto_fetch_timer: Timer::default(),
             auto_fetch_interval: Cell::new(None),
+            auto_fetch_running: Cell::new(false),
+            network: NetworkLock::default(),
             focus_timer: Timer::default(),
             focused: Cell::new(true),
             opened_at,
@@ -312,6 +316,7 @@ impl RepositoryController {
             Arc::clone(&self.repository),
             Arc::clone(&self.github),
             self.snapshot().remotes.clone().unwrap_or_default(),
+            self.network.clone(),
             sender,
         );
         let weak = Rc::downgrade(self);
@@ -637,8 +642,18 @@ impl RepositoryController {
         }
     }
 
+    pub fn settings_changed(self: &Rc<Self>) {
+        let minutes = self.settings().fetch_interval_minutes;
+        if let Some(interval) = rescheduled(self.auto_fetch_interval.get(), minutes) {
+            self.start_auto_fetch_timer(interval);
+        }
+    }
+
     fn schedule_auto_fetch(self: &Rc<Self>) {
-        let interval = fetch_interval(self.settings().fetch_interval_minutes);
+        self.start_auto_fetch_timer(fetch_interval(self.settings().fetch_interval_minutes));
+    }
+
+    fn start_auto_fetch_timer(self: &Rc<Self>, interval: Option<Duration>) {
         self.auto_fetch_interval.set(interval);
         let Some(interval) = interval else {
             self.auto_fetch_timer.stop();
@@ -653,39 +668,50 @@ impl RepositoryController {
             });
     }
 
+    fn network_action_running(&self) -> bool {
+        self.auto_fetch_running.get()
+            || self.window.get_fetch_running()
+            || self.window.get_pull_running()
+            || self.window.get_push_running()
+    }
+
     fn auto_fetch(self: &Rc<Self>) {
-        let interval = fetch_interval(self.settings().fetch_interval_minutes);
-        if interval != self.auto_fetch_interval.get() {
-            self.schedule_auto_fetch();
-            if interval.is_none() {
-                return;
-            }
-        }
         let has_remotes = self
             .snapshot()
             .remotes
             .as_ref()
             .is_some_and(|remotes| !remotes.is_empty());
-        if self.window.get_fetch_running() || !has_remotes {
+        if self.network_action_running() || !has_remotes {
             return;
         }
+        self.auto_fetch_running.set(true);
         let (sender, _) = unbounded_channel();
         let action = GitActionContext::new(
             Arc::clone(&self.repository),
             Arc::clone(&self.github),
             self.snapshot().remotes.clone().unwrap_or_default(),
+            self.network.clone(),
             sender,
         );
         let weak = Rc::downgrade(self);
-        self.spawn(
+        self.spawn_result(
             move || {
-                action
-                    .repository()
-                    .fetch(None, false, action.credential(), |_| {})
+                let _guard = action.try_network_guard()?;
+                Some(
+                    action
+                        .repository()
+                        .fetch(None, false, action.credential(), |_| {}),
+                )
             },
             move |result| {
                 let Some(controller) = weak.upgrade() else {
                     return;
+                };
+                controller.auto_fetch_running.set(false);
+                let result = match result {
+                    Ok(Some(result)) => result,
+                    Ok(None) => return,
+                    Err(error) => Err(task_failure(&error)),
                 };
                 if let Err(error) = &result {
                     tracing::warn!(%error, "automatic fetch failed");

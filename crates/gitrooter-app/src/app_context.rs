@@ -99,6 +99,9 @@ impl AppContext {
         settings.save(&self.paths)?;
         *self.settings.borrow_mut() = settings;
         self.apply_theme();
+        for repository in self.repository_windows() {
+            repository.settings_changed();
+        }
         Ok(())
     }
 
@@ -186,20 +189,21 @@ impl AppContext {
 
     fn apply_theme(&self) {
         let mode = self.theme_mode();
-        let (launcher, repositories) = {
-            let windows = self.windows.borrow();
-            let repositories: Vec<_> = windows
-                .repositories()
-                .map(|(_, repository)| Rc::clone(repository))
-                .collect();
-            (windows.launcher().cloned(), repositories)
-        };
+        let launcher = self.windows.borrow().launcher().cloned();
         if let Some(launcher) = launcher {
             launcher.apply_theme(mode);
         }
-        for repository in repositories {
+        for repository in self.repository_windows() {
             repository.apply_theme(mode);
         }
+    }
+
+    fn repository_windows(&self) -> Vec<Rc<RepositoryController>> {
+        self.windows
+            .borrow()
+            .repositories()
+            .map(|(_, repository)| Rc::clone(repository))
+            .collect()
     }
 
     fn launcher_closed(&self) {

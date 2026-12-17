@@ -1,16 +1,18 @@
 use std::cell::OnceCell;
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard};
 
 use gitrooter_git::{Error, HttpsCredential, Progress, Remote, Repository};
 use gitrooter_github::{GitHubAuth, SecretToken};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::clone_service::credential_for;
+use crate::windows::repository::auto_fetch::NetworkLock;
 
 pub struct GitActionContext {
     repository: Arc<Repository>,
     github: Arc<GitHubAuth>,
     remotes: Vec<Remote>,
+    network: NetworkLock,
     token: OnceCell<Option<SecretToken>>,
     credential: OnceCell<Option<HttpsCredential>>,
     progress: UnboundedSender<Progress>,
@@ -21,12 +23,14 @@ impl GitActionContext {
         repository: Arc<Repository>,
         github: Arc<GitHubAuth>,
         remotes: Vec<Remote>,
+        network: NetworkLock,
         progress: UnboundedSender<Progress>,
     ) -> GitActionContext {
         GitActionContext {
             repository,
             github,
             remotes,
+            network,
             token: OnceCell::new(),
             credential: OnceCell::new(),
             progress,
@@ -35,6 +39,14 @@ impl GitActionContext {
 
     pub fn repository(&self) -> &Repository {
         &self.repository
+    }
+
+    pub fn network_guard(&self) -> MutexGuard<'_, ()> {
+        self.network.acquire()
+    }
+
+    pub fn try_network_guard(&self) -> Option<MutexGuard<'_, ()>> {
+        self.network.try_acquire()
     }
 
     pub fn credential(&self) -> Option<&HttpsCredential> {
