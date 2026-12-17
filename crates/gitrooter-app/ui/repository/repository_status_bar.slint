@@ -1,0 +1,107 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Spinner } from "../components/spinner.slint";
+import { ProgressBar } from "../components/progress_bar.slint";
+
+export component RepositoryStatusBar inherits Rectangle {
+    in property <string> branch-label;
+    in property <string> upstream;
+    in property <string> ahead-behind;
+    in property <string> task-label;
+    in property <string> task-message;
+    in property <float> task-progress: -1;
+    in property <int> task-count;
+    in property <string> watching-text;
+
+    property <bool> busy: root.task-count > 0;
+
+    height: Theme.control-height-sm;
+    background: Theme.surface-chrome;
+    accessible-role: groupbox;
+    accessible-label: "Status";
+
+    Rectangle {
+        y: 0px;
+        height: Theme.border-width;
+        background: Theme.border;
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-16;
+        padding-right: Theme.space-16;
+        spacing: Theme.space-8;
+
+        if root.branch-label != "": VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: Icons.git-branch;
+                colorize: Theme.text-muted;
+                width: Theme.icon-size-xs;
+                height: Theme.icon-size-xs;
+                accessible-role: none;
+            }
+        }
+
+        Text {
+            text: root.branch-label + (root.upstream != "" ? " → " + root.upstream : "") + (root.ahead-behind != "" ? " · " + root.ahead-behind : "");
+            color: Theme.text-muted;
+            font-size: Theme.font-size-xs;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+
+        if root.busy: VerticalLayout {
+            alignment: center;
+
+            Spinner {
+                size: Theme.icon-size-xs;
+            }
+        }
+
+        if root.busy: Text {
+            text: root.task-label + (root.task-message != "" ? " · " + root.task-message : "") + (root.task-count > 1 ? " (+" + (root.task-count - 1) + " more)" : "");
+            color: Theme.text-secondary;
+            font-size: Theme.font-size-xs;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: Theme.toast-width;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+
+        if root.busy: VerticalLayout {
+            alignment: center;
+
+            ProgressBar {
+                width: Theme.select-min-width;
+                progress: max(0, root.task-progress);
+                indeterminate: root.task-progress < 0;
+                label: root.task-label;
+            }
+        }
+
+        if !root.busy && root.watching-text != "": HorizontalLayout {
+            horizontal-stretch: 0;
+            spacing: Theme.space-6;
+
+            VerticalLayout {
+                alignment: center;
+
+                Rectangle {
+                    width: Theme.dot-size;
+                    height: Theme.dot-size;
+                    border-radius: Theme.dot-size / 2;
+                    background: Theme.success;
+                }
+            }
+
+            Text {
+                text: root.watching-text;
+                color: Theme.success;
+                font-size: Theme.font-size-xs;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
