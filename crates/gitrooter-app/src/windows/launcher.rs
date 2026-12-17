@@ -176,17 +176,13 @@ impl LauncherController {
             },
         ));
         let handle = self.handle.clone();
-        window.on_toggle_pin(with_id(&handle, |handle, window, id| {
-            handle.toggle_pin(window, id)
-        }));
+        window.on_toggle_pin(with_id(&handle, |handle, _, id| handle.toggle_pin(id)));
         let handle = self.handle.clone();
         window.on_open_folder(with_id(&handle, |handle, window, id| {
             handle.open_folder(window, id)
         }));
         let handle = self.handle.clone();
-        window.on_remove_repository(with_id(&handle, |handle, window, id| {
-            handle.remove(window, id)
-        }));
+        window.on_remove_repository(with_id(&handle, |handle, _, id| handle.remove(id)));
         let handle = self.handle.clone();
         window.on_locate_repository(with_id(&handle, |handle, _, id| {
             let start = handle
@@ -199,8 +195,8 @@ impl LauncherController {
         }));
         let handle = self.handle.clone();
         window.on_save_group(move |id, group| {
-            if let (Some(window), Some(id)) = (handle.window.upgrade(), parse_id(&id)) {
-                handle.set_group(&window, id, &group);
+            if let Some(id) = parse_id(&id) {
+                handle.set_group(id, &group);
             }
         });
         let handle = self.handle.clone();
