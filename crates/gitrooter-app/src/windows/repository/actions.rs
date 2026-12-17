@@ -7,7 +7,7 @@ use slint::platform::WindowEvent;
 use crate::windows::repository::sidebar::{
     SidebarTarget, VIEW_CHANGES, VIEW_HISTORY, VIEW_WORKTREES, parse_target,
 };
-use crate::windows::repository::sync_target::push_target;
+use crate::windows::repository::sync_target::{pull_remote, push_target};
 use crate::windows::repository::system_open::{open_folder, open_terminal};
 use crate::windows::repository::title::{head_label, operation_label};
 use crate::windows::repository::{Confirmation, RepositoryController, ToastAction};
@@ -24,6 +24,7 @@ impl RepositoryController {
         self.run_git_action_then(
             "Fetch",
             |action| {
+                let _guard = action.network_guard();
                 action
                     .repository()
                     .fetch(None, false, action.credential(), action.reporter())
@@ -44,13 +45,25 @@ impl RepositoryController {
             return;
         }
         let branch = self.window.get_branch_label().to_string();
+        let remote = {
+            let snapshot = self.snapshot();
+            pull_remote(
+                snapshot.upstream(),
+                snapshot.remotes.as_deref().unwrap_or_default(),
+            )
+        };
         self.window.set_pull_running(true);
         self.run_git_action_then(
             "Pull",
-            |action| {
+            move |action| {
+                let _guard = action.network_guard();
+                let credential = match &remote {
+                    Some(remote) => action.credential_for_remote(remote),
+                    None => action.credential().cloned(),
+                };
                 action
                     .repository()
-                    .pull(false, action.credential(), action.reporter())
+                    .pull(false, credential.as_ref(), action.reporter())
             },
             move |controller, result| {
                 controller.window.set_pull_running(false);
@@ -88,12 +101,14 @@ impl RepositoryController {
         self.run_git_action_then(
             "Push",
             move |action| {
+                let _guard = action.network_guard();
+                let credential = action.credential_for_remote(&target.remote);
                 action.repository().push(
                     &target.remote,
                     &target.branch,
                     target.set_upstream,
                     false,
-                    action.credential(),
+                    credential.as_ref(),
                     action.reporter(),
                 )
             },
@@ -208,7 +223,14 @@ impl RepositoryController {
     }
 
     pub fn open_settings(self: &Rc<Self>) {
-        self.show_launcher();
+        let opened = match self.context() {
+            Some(context) => context.open_settings(),
+            None => return,
+        };
+        if let Err(error) = opened {
+            self.toasts
+                .error("Could not open the settings", &error.to_string(), "");
+        }
     }
 
     pub fn close_window(&self) {

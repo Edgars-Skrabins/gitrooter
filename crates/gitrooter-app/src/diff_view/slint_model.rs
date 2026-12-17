@@ -4,9 +4,10 @@ use std::ops::Range;
 use gitrooter_git::{ChangeKind, Diff, DiffLine, DiffLineKind};
 use slint::{Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 
+use crate::diff_view::line_limit::{MAX_SEGMENTS, displayed_part, is_long_line, truncation_marker};
 use crate::diff_view::{
-    DiffModel, DiffRow, FileEntry, HunkDecorations, HunkRef, LineDecoration, LineRef,
-    LineSelection, TokenKind,
+    DiffModel, DiffRow, FileEntry, HighlightSpan, HunkDecorations, HunkRef, LineDecoration,
+    LineRef, LineSelection, TokenKind,
 };
 use crate::{
     DiffViewCell, DiffViewFile, DiffViewFileStatus, DiffViewLineKind, DiffViewRow, DiffViewRowKind,
@@ -169,7 +170,9 @@ pub fn view_cell(
     };
     let segments = model
         .decoration(line_ref)
+        .filter(|_| !is_long_line(&line.text))
         .map(|decoration| view_segments(&line.text, decoration))
+        .filter(|segments| segments.len() <= MAX_SEGMENTS)
         .unwrap_or_default();
     DiffViewCell {
         kind: view_line_kind(line.kind),
@@ -197,19 +200,34 @@ pub fn view_segments(text: &str, decoration: &LineDecoration) -> Vec<DiffViewSeg
         .collect();
     bounds.sort_unstable();
     bounds.dedup();
+    let mut syntax: Vec<&HighlightSpan> = decoration.syntax.iter().collect();
+    syntax.sort_by_key(|span| span.range.start);
+    let mut changes: Vec<&Range<usize>> = decoration.changes.iter().collect();
+    changes.sort_by_key(|range| range.start);
+    let (mut next_span, mut next_change) = (0, 0);
     let mut pieces: Vec<(String, TokenKind, bool)> = Vec::new();
     let mut column = 0;
     for window in bounds.windows(2) {
         let (start, end) = (window[0], window[1]);
-        let kind = decoration
-            .syntax
-            .iter()
-            .find(|span| span.range.contains(&start))
+        while syntax
+            .get(next_span)
+            .is_some_and(|span| span.range.end <= start)
+        {
+            next_span += 1;
+        }
+        while changes
+            .get(next_change)
+            .is_some_and(|range| range.end <= start)
+        {
+            next_change += 1;
+        }
+        let kind = syntax
+            .get(next_span)
+            .filter(|span| span.range.contains(&start))
             .map_or(TokenKind::Plain, |span| span.kind);
-        let changed = decoration
-            .changes
-            .iter()
-            .any(|range| range.contains(&start));
+        let changed = changes
+            .get(next_change)
+            .is_some_and(|range| range.contains(&start));
         let piece = expand_tabs(&text[start..end], &mut column);
         match pieces.last_mut() {
             Some((text, last_kind, last_changed))
@@ -288,7 +306,12 @@ pub fn view_line_kind(kind: DiffLineKind) -> DiffViewLineKind {
 }
 
 pub fn display_text(line: &DiffLine) -> String {
-    expand_tabs(&line.text, &mut 0)
+    let (shown, total) = displayed_part(&line.text);
+    let mut text = expand_tabs(shown, &mut 0);
+    if let Some(total) = total {
+        text.push_str(&truncation_marker(total));
+    }
+    text
 }
 
 pub fn max_columns(diff: &Diff) -> usize {
@@ -296,9 +319,16 @@ pub fn max_columns(diff: &Diff) -> usize {
         .iter()
         .flat_map(|file| &file.hunks)
         .flat_map(|hunk| &hunk.lines)
-        .map(|line| display_width(&line.text))
+        .map(|line| line_columns(&line.text))
         .max()
         .unwrap_or(0)
+}
+
+fn line_columns(text: &str) -> usize {
+    match displayed_part(text) {
+        (shown, Some(total)) => display_width(shown) + truncation_marker(total).chars().count(),
+        (shown, None) => display_width(shown),
+    }
 }
 
 pub fn gutter_digits(diff: &Diff) -> usize {
@@ -599,6 +629,44 @@ mod tests {
         };
         assert_eq!(gutter_digits(&wide), 5);
         assert_eq!(gutter_digits(&Diff::default()), 3);
+    }
+
+    #[test]
+    fn truncates_long_lines_and_their_columns() {
+        let long = format!("+{}", "\tx".repeat(3_000));
+        let diff = Diff {
+            files: vec![file("a.txt", ChangeKind::Added, vec![hunk(0, 1, &[&long])])],
+        };
+        let line = &diff.files[0].hunks[0].lines[0];
+        let text = display_text(line);
+        assert!(text.ends_with(" … line truncated (6000 chars)"));
+        assert!(text.starts_with("    x   x"));
+        assert_eq!(max_columns(&diff), text.chars().count());
+        let decoration = LineDecoration {
+            syntax: vec![HighlightSpan {
+                range: 0..line.text.len(),
+                kind: TokenKind::String,
+            }],
+            changes: Vec::new(),
+        };
+        let mut model = DiffModel::new(diff.clone(), DiffLayout::Unified);
+        model.apply_decorations(
+            HunkRef { file: 0, hunk: 0 },
+            HunkDecorations {
+                lines: vec![decoration],
+            },
+        );
+        let cell = view_cell(
+            &model,
+            Some(LineRef {
+                file: 0,
+                hunk: 0,
+                line: 0,
+            }),
+            None,
+        );
+        assert_eq!(cell.segments.row_count(), 0);
+        assert_eq!(cell.text.as_str(), text);
     }
 
     #[test]

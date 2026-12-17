@@ -48,6 +48,12 @@ pub fn push_target(
     })
 }
 
+pub fn pull_remote(upstream: Option<&str>, remotes: &[Remote]) -> Option<String> {
+    upstream
+        .and_then(|upstream| remote_of(upstream, remotes))
+        .map(|remote| remote.name.clone())
+}
+
 fn remote_of<'a>(upstream: &str, remotes: &'a [Remote]) -> Option<&'a Remote> {
     remotes
         .iter()
@@ -126,6 +132,21 @@ mod tests {
                 .remote,
             "backup"
         );
+    }
+
+    #[test]
+    fn pulls_from_the_upstream_remote() {
+        let remotes = [remote("origin"), remote("fork"), remote("fork/team")];
+        assert_eq!(
+            pull_remote(Some("fork/team/main"), &remotes).as_deref(),
+            Some("fork/team")
+        );
+        assert_eq!(
+            pull_remote(Some("origin/main"), &remotes).as_deref(),
+            Some("origin")
+        );
+        assert_eq!(pull_remote(Some("gone/main"), &remotes), None);
+        assert_eq!(pull_remote(None, &remotes), None);
     }
 
     #[test]

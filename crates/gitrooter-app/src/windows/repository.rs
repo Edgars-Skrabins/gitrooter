@@ -24,7 +24,7 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use gitrooter_git::{Head, Operation, Progress, Repository};
+use gitrooter_git::{Head, Operation, Progress, Repository, RepositoryPaths};
 use gitrooter_github::GitHubAuth;
 use gitrooter_store::{RepositoryEntry, RepositoryTab, Settings, WindowState};
 use gitrooter_watch::ChangeSet;
@@ -32,16 +32,17 @@ use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::unbounded_channel;
+use tokio::task::JoinError;
 use uuid::Uuid;
 
-use crate::app_context::AppContext;
+use crate::app_context::{AppContext, OpenedRepository};
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
 use crate::{
     RepositoryDialog, RepositoryWindow, SidebarRow, SidebarRowKind, ThemeMode, WorkspaceTab,
 };
 
-use auto_fetch::{FetchFailures, fetch_interval};
+use auto_fetch::{FetchFailures, NetworkLock, fetch_interval, rescheduled};
 use change_routing::reloads_for;
 use reload::ReloadScheduler;
 use sidebar::{
@@ -49,9 +50,9 @@ use sidebar::{
 };
 use snapshot::load;
 use title::{head_label, operation_label, window_title};
-use watching::{Watching, canonical, watched_worktrees};
+use watching::{WatchGenerations, Watching, canonical, watched_worktrees};
 
-pub use background::{receive_on_ui, spawn_then};
+pub use background::{receive_on_ui, spawn_result, spawn_then, task_failure};
 pub use changes::ChangesView;
 pub use git_action::{FailureNotice, GitActionContext, failure_notice};
 pub use history::HistoryView;
@@ -63,6 +64,7 @@ pub use view::RepositoryView;
 pub use worktrees::WorktreesView;
 
 const FOCUS_POLL_INTERVAL: Duration = Duration::from_millis(400);
+const WATCH_RETRY_INTERVAL: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Confirmation {
@@ -97,12 +99,17 @@ pub struct RepositoryController {
     tasks: RefCell<Vec<BackgroundTask>>,
     next_task: Cell<u64>,
     confirmed: RefCell<Option<Confirmed>>,
+    paths: RepositoryPaths,
     watching: Arc<Mutex<Option<Watching>>>,
-    watch_started: Cell<bool>,
+    watch_generations: WatchGenerations,
+    watch_failures: Cell<u32>,
+    watch_retry: Timer,
     work_dir: RefCell<Option<PathBuf>>,
     fetch_failures: RefCell<FetchFailures>,
     auto_fetch_timer: Timer,
     auto_fetch_interval: Cell<Option<Duration>>,
+    auto_fetch_running: Cell<bool>,
+    network: NetworkLock,
     focus_timer: Timer,
     focused: Cell<bool>,
     opened_at: Instant,
@@ -112,9 +119,13 @@ pub struct RepositoryController {
 }
 
 impl RepositoryController {
-    pub fn new(context: &Rc<AppContext>, entry: RepositoryEntry) -> anyhow::Result<Rc<Self>> {
+    pub fn new(context: &Rc<AppContext>, opened: OpenedRepository) -> anyhow::Result<Rc<Self>> {
         let opened_at = Instant::now();
-        let repository = Repository::open_with_cli(&entry.path, context.git().clone())?;
+        let OpenedRepository {
+            entry,
+            repository,
+            paths,
+        } = opened;
         let window = RepositoryWindow::new()?;
         apply_theme(&window, context.theme_mode());
         window.set_repository_name(entry.display_name.clone().into());
@@ -141,12 +152,17 @@ impl RepositoryController {
             tasks: RefCell::new(Vec::new()),
             next_task: Cell::new(0),
             confirmed: RefCell::new(None),
+            paths,
             watching: Arc::new(Mutex::new(None)),
-            watch_started: Cell::new(false),
+            watch_generations: WatchGenerations::default(),
+            watch_failures: Cell::new(0),
+            watch_retry: Timer::default(),
             work_dir: RefCell::new(None),
             fetch_failures: RefCell::new(FetchFailures::default()),
             auto_fetch_timer: Timer::default(),
             auto_fetch_interval: Cell::new(None),
+            auto_fetch_running: Cell::new(false),
+            network: NetworkLock::default(),
             focus_timer: Timer::default(),
             focused: Cell::new(true),
             opened_at,
@@ -162,6 +178,7 @@ impl RepositoryController {
         controller.show_tab(workspace_tab(state.selected_tab));
         controller.refresh();
         controller.reload_all();
+        controller.start_watching();
         controller.schedule_auto_fetch();
         controller.track_focus();
         for view in controller.views() {
@@ -234,6 +251,15 @@ impl RepositoryController {
         spawn_then(&self.runtime, work, apply);
     }
 
+    pub fn spawn_result<T, W, F>(&self, work: W, finish: F)
+    where
+        T: Send + 'static,
+        W: FnOnce() -> T + Send + 'static,
+        F: FnOnce(Result<T, JoinError>) + 'static,
+    {
+        spawn_result(&self.runtime, work, finish);
+    }
+
     pub fn select_tab(self: &Rc<Self>, tab: WorkspaceTab) {
         if self.window.get_selected_tab() == tab {
             return;
@@ -301,7 +327,8 @@ impl RepositoryController {
         let action = GitActionContext::new(
             Arc::clone(&self.repository),
             Arc::clone(&self.github),
-            self.snapshot().remote_urls(),
+            self.snapshot().remotes.clone().unwrap_or_default(),
+            self.network.clone(),
             sender,
         );
         let weak = Rc::downgrade(self);
@@ -313,12 +340,13 @@ impl RepositoryController {
                 }
             }
         });
-        self.spawn(
+        self.spawn_result(
             move || work(&action),
             move |result| {
                 let Some(controller) = weak.upgrade() else {
                     return;
                 };
+                let result = result.unwrap_or_else(|error| Err(task_failure(&error)));
                 controller.end_task(task);
                 if let Err(error) = &result {
                     controller.report_failure(&label, error);
@@ -349,10 +377,19 @@ impl RepositoryController {
     fn start_reload(self: &Rc<Self>, kind: ReloadKind) {
         let repository = Arc::clone(&self.repository);
         let weak = Rc::downgrade(self);
-        self.spawn(
+        self.spawn_result(
             move || load(&repository, kind),
             move |result| {
                 if let Some(controller) = weak.upgrade() {
+                    let result = result.unwrap_or_else(|error| {
+                        let error = task_failure(&error);
+                        controller.toasts.error(
+                            "Could not load repository data",
+                            &failure_notice("Reload", &error).message,
+                            "",
+                        );
+                        Err(error)
+                    });
                     controller.reload_finished(kind, result);
                 }
             },
@@ -369,9 +406,6 @@ impl RepositoryController {
             Err(error) => tracing::warn!(%error, ?kind, "could not reload repository data"),
         }
         self.note_first_load(kind);
-        if kind == ReloadKind::Info {
-            self.info_reloaded();
-        }
         if kind == ReloadKind::Worktrees {
             self.sync_watches();
         }
@@ -395,17 +429,6 @@ impl RepositoryController {
         tracing::info!(?kind, elapsed_ms = elapsed, "repository data arrived");
         if loaded == ReloadSet::all() {
             tracing::info!(elapsed_ms = elapsed, "repository window fully loaded");
-        }
-    }
-
-    fn info_reloaded(self: &Rc<Self>) {
-        let info = self.snapshot().info.clone();
-        let Some(info) = info else {
-            return;
-        };
-        *self.work_dir.borrow_mut() = info.work_dir.as_deref().map(canonical);
-        if !self.watch_started.replace(true) {
-            self.start_watching(info.common_dir, info.work_dir.zip(Some(info.git_dir)));
         }
     }
 
@@ -464,7 +487,7 @@ impl RepositoryController {
         self.sidebar_rows.set_vec(rows);
     }
 
-    fn start_watching(self: &Rc<Self>, common_dir: PathBuf, current: Option<(PathBuf, PathBuf)>) {
+    fn start_watching(self: &Rc<Self>) {
         let (sender, receiver) = unbounded_channel::<ChangeSet>();
         let weak = Rc::downgrade(self);
         receive_on_ui(receiver, move |changes| {
@@ -472,15 +495,23 @@ impl RepositoryController {
                 controller.handle_changes(&changes);
             }
         });
+        let common_dir = self.paths.common_dir.clone();
+        let current = self
+            .paths
+            .work_dir
+            .clone()
+            .zip(Some(self.paths.git_dir.clone()));
         let watching = Arc::clone(&self.watching);
         let weak = Rc::downgrade(self);
         self.spawn(
             move || {
-                let current = current.map(|(work_dir, git_dir)| (canonical(&work_dir), canonical(&git_dir)));
+                let current =
+                    current.map(|(work_dir, git_dir)| (canonical(&work_dir), canonical(&git_dir)));
+                let work_dir = current.as_ref().map(|(work_dir, _)| work_dir.clone());
                 let started = Watching::start(&common_dir, current, move |changes| {
                     let _ = sender.send(changes);
                 });
-                match started {
+                let started = match started {
                     Ok(started) => {
                         *watching.lock().unwrap_or_else(PoisonError::into_inner) = Some(started);
                         true
@@ -489,42 +520,59 @@ impl RepositoryController {
                         tracing::warn!(%error, "could not watch the repository");
                         false
                     }
-                }
+                };
+                (work_dir, started)
             },
-            move |started| {
+            move |(work_dir, started)| {
                 if let Some(controller) = weak.upgrade() {
-                    if started {
-                        controller.sync_watches();
-                    } else {
-                        controller.toasts.error(
-                            "Live refresh is off",
-                            "The repository folder could not be watched. Changes made outside GitRooter appear when the window is focused.",
-                            "",
-                        );
-                    }
+                    controller.watching_started(work_dir, started);
                 }
             },
         );
     }
 
+    fn watching_started(self: &Rc<Self>, work_dir: Option<PathBuf>, started: bool) {
+        *self.work_dir.borrow_mut() = work_dir;
+        if started {
+            self.watch_failures.set(0);
+            self.sync_watches();
+            return;
+        }
+        let failures = self.watch_failures.get() + 1;
+        self.watch_failures.set(failures);
+        if failures == 1 {
+            self.toasts.error(
+                "Live refresh is off",
+                "The repository folder could not be watched. Changes made outside GitRooter appear when the window is focused. GitRooter keeps trying to watch it.",
+                "",
+            );
+        }
+        let weak = Rc::downgrade(self);
+        self.watch_retry
+            .start(TimerMode::SingleShot, WATCH_RETRY_INTERVAL, move || {
+                if let Some(controller) = weak.upgrade() {
+                    controller.start_watching();
+                }
+            });
+    }
+
     fn sync_watches(self: &Rc<Self>) {
-        let snapshot = self.snapshot();
-        let (Some(info), Some(worktrees)) = (snapshot.info.as_ref(), snapshot.worktrees.clone())
-        else {
+        let Some(worktrees) = self.snapshot().worktrees.clone() else {
             return;
         };
-        let common_dir = info.common_dir.clone();
-        drop(snapshot);
+        let common_dir = self.paths.common_dir.clone();
+        let generation = self.watch_generations.next();
+        let generations = self.watch_generations.clone();
         let watching = Arc::clone(&self.watching);
         let weak = Rc::downgrade(self);
         self.spawn(
             move || {
                 let wanted = watched_worktrees(&worktrees, &common_dir);
-                watching
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .as_mut()
-                    .map(|watching| watching.sync(&wanted))
+                let mut watching = watching.lock().unwrap_or_else(PoisonError::into_inner);
+                if !generations.is_current(generation) {
+                    return None;
+                }
+                watching.as_mut().map(|watching| watching.sync(&wanted))
             },
             move |watched| {
                 if let (Some(controller), Some(watched)) = (weak.upgrade(), watched) {
@@ -617,8 +665,18 @@ impl RepositoryController {
         }
     }
 
+    pub fn settings_changed(self: &Rc<Self>) {
+        let minutes = self.settings().fetch_interval_minutes;
+        if let Some(interval) = rescheduled(self.auto_fetch_interval.get(), minutes) {
+            self.start_auto_fetch_timer(interval);
+        }
+    }
+
     fn schedule_auto_fetch(self: &Rc<Self>) {
-        let interval = fetch_interval(self.settings().fetch_interval_minutes);
+        self.start_auto_fetch_timer(fetch_interval(self.settings().fetch_interval_minutes));
+    }
+
+    fn start_auto_fetch_timer(self: &Rc<Self>, interval: Option<Duration>) {
         self.auto_fetch_interval.set(interval);
         let Some(interval) = interval else {
             self.auto_fetch_timer.stop();
@@ -633,39 +691,50 @@ impl RepositoryController {
             });
     }
 
+    fn network_action_running(&self) -> bool {
+        self.auto_fetch_running.get()
+            || self.window.get_fetch_running()
+            || self.window.get_pull_running()
+            || self.window.get_push_running()
+    }
+
     fn auto_fetch(self: &Rc<Self>) {
-        let interval = fetch_interval(self.settings().fetch_interval_minutes);
-        if interval != self.auto_fetch_interval.get() {
-            self.schedule_auto_fetch();
-            if interval.is_none() {
-                return;
-            }
-        }
         let has_remotes = self
             .snapshot()
             .remotes
             .as_ref()
             .is_some_and(|remotes| !remotes.is_empty());
-        if self.window.get_fetch_running() || !has_remotes {
+        if self.network_action_running() || !has_remotes {
             return;
         }
+        self.auto_fetch_running.set(true);
         let (sender, _) = unbounded_channel();
         let action = GitActionContext::new(
             Arc::clone(&self.repository),
             Arc::clone(&self.github),
-            self.snapshot().remote_urls(),
+            self.snapshot().remotes.clone().unwrap_or_default(),
+            self.network.clone(),
             sender,
         );
         let weak = Rc::downgrade(self);
-        self.spawn(
+        self.spawn_result(
             move || {
-                action
-                    .repository()
-                    .fetch(None, false, action.credential(), |_| {})
+                let _guard = action.try_network_guard()?;
+                Some(
+                    action
+                        .repository()
+                        .fetch(None, false, action.credential(), |_| {}),
+                )
             },
             move |result| {
                 let Some(controller) = weak.upgrade() else {
                     return;
+                };
+                controller.auto_fetch_running.set(false);
+                let result = match result {
+                    Ok(Some(result)) => result,
+                    Ok(None) => return,
+                    Err(error) => Err(task_failure(&error)),
                 };
                 if let Err(error) = &result {
                     tracing::warn!(%error, "automatic fetch failed");

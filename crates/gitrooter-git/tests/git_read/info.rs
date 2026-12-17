@@ -41,6 +41,19 @@ fn describes_a_linked_worktree() {
 }
 
 #[test]
+fn lists_paths_even_when_head_cannot_be_read() {
+    let repo = TestRepo::new();
+    repo.commit_file("dir/a.txt", "a\n", "first");
+    let open = Repository::open(&repo.path.join("dir")).unwrap();
+    std::fs::write(repo.path.join(".git").join("HEAD"), "garbage\n").unwrap();
+    assert!(open.info().is_err());
+    let paths = open.paths();
+    assert!(same_path(paths.work_dir.as_deref().unwrap(), &repo.path));
+    assert!(same_path(&paths.git_dir, &repo.path.join(".git")));
+    assert!(same_path(&paths.common_dir, &repo.path.join(".git")));
+}
+
+#[test]
 fn reports_an_unborn_branch() {
     let repo = TestRepo::new();
     let info = repo.open().info().unwrap();

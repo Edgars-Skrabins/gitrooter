@@ -5,6 +5,7 @@ mod decorations;
 mod fixtures;
 mod highlight;
 mod inline_changes;
+mod line_limit;
 mod location;
 mod model;
 mod pairing;

@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, PoisonError};
 
 use chrono::Utc;
-use gitrooter_store::AddedRepository;
+use gitrooter_store::{AddedRepository, RepositoryRegistry};
 use slint::{Model, ModelRc, SharedString, VecModel};
 use uuid::Uuid;
 
@@ -113,59 +114,81 @@ impl LauncherHandle {
             .is_some_and(|details| details.missing)
     }
 
-    pub fn toggle_pin(&self, window: &LauncherWindow, id: Uuid) {
-        let result = {
-            let mut registry = self.registry();
-            let pinned = registry.get(id).is_some_and(|entry| entry.pinned);
-            registry.set_pinned(id, !pinned)
-        };
-        match result {
-            Ok(()) => self.reload_repositories(window),
-            Err(error) => notify(
-                window,
-                Tone::Danger,
-                "Could not update the repository",
-                &error.to_string(),
-            ),
-        }
-    }
-
-    pub fn set_group(&self, window: &LauncherWindow, id: Uuid, group: &str) {
-        let result = self.registry().set_group(id, Some(group));
-        match result {
-            Ok(()) => {
-                self.reload_repositories(window);
-                self.reveal(window, id);
-            }
-            Err(error) => notify(
-                window,
-                Tone::Danger,
-                "Could not set the group",
-                &error.to_string(),
-            ),
-        }
-    }
-
-    pub fn remove(&self, window: &LauncherWindow, id: Uuid) {
-        let result = self.registry().remove(id);
-        match result {
-            Ok(entry) => {
-                self.state().details.remove(&id);
-                self.reload_repositories(window);
-                notify(
+    pub fn toggle_pin(&self, id: Uuid) {
+        self.update_registry(
+            move |registry| {
+                let pinned = registry.get(id).is_some_and(|entry| entry.pinned);
+                registry.set_pinned(id, !pinned)
+            },
+            move |launcher, window, result| match result {
+                Ok(()) => launcher.reload_repositories(window),
+                Err(error) => notify(
                     window,
-                    Tone::Success,
-                    &format!("Removed {} from the list", entry.display_name),
-                    "The folder on disk was not changed.",
-                );
-            }
-            Err(error) => notify(
-                window,
-                Tone::Danger,
-                "Could not remove the repository",
-                &error.to_string(),
-            ),
-        }
+                    Tone::Danger,
+                    "Could not update the repository",
+                    &error,
+                ),
+            },
+        );
+    }
+
+    pub fn set_group(&self, id: Uuid, group: &str) {
+        let group = group.to_owned();
+        self.update_registry(
+            move |registry| registry.set_group(id, Some(&group)),
+            move |launcher, window, result| match result {
+                Ok(()) => {
+                    launcher.reload_repositories(window);
+                    launcher.reveal(window, id);
+                }
+                Err(error) => notify(window, Tone::Danger, "Could not set the group", &error),
+            },
+        );
+    }
+
+    pub fn remove(&self, id: Uuid) {
+        self.update_registry(
+            move |registry| registry.remove(id),
+            move |launcher, window, result| match result {
+                Ok(entry) => {
+                    launcher.state().details.remove(&id);
+                    launcher.reload_repositories(window);
+                    notify(
+                        window,
+                        Tone::Success,
+                        &format!("Removed {} from the list", entry.display_name),
+                        "The folder on disk was not changed.",
+                    );
+                }
+                Err(error) => notify(
+                    window,
+                    Tone::Danger,
+                    "Could not remove the repository",
+                    &error,
+                ),
+            },
+        );
+    }
+
+    fn update_registry<T, E>(
+        &self,
+        change: impl FnOnce(&mut RepositoryRegistry) -> Result<T, E> + Send + 'static,
+        apply: impl FnOnce(&LauncherHandle, &LauncherWindow, Result<T, String>) + Send + 'static,
+    ) where
+        T: Send + 'static,
+        E: std::fmt::Display,
+    {
+        let registry = Arc::clone(&self.registry);
+        let launcher = self.clone();
+        spawn_ui_task(
+            &self.runtime,
+            self.window.clone(),
+            move || {
+                let mut registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
+                change(&mut registry).map_err(|error| error.to_string())
+            },
+            move |window, result| apply(&launcher, &window, result),
+        );
     }
 
     pub fn open_folder(&self, window: &LauncherWindow, id: Uuid) {
@@ -327,7 +350,10 @@ impl LauncherHandle {
                 move || {
                     batch
                         .into_iter()
-                        .map(|(id, path)| (id, load_details(&path, &git)))
+                        .map(|(id, path)| {
+                            let details = load_details(&path, &git);
+                            (id, path, details)
+                        })
                         .collect::<Vec<_>>()
                 },
                 move |window, loaded| launcher.apply_details(&window, loaded),
@@ -335,8 +361,17 @@ impl LauncherHandle {
         }
     }
 
-    fn apply_details(&self, window: &LauncherWindow, loaded: Vec<(Uuid, RepositoryDetails)>) {
-        self.state().details.extend(loaded.iter().cloned());
+    fn apply_details(
+        &self,
+        window: &LauncherWindow,
+        loaded: Vec<(Uuid, PathBuf, RepositoryDetails)>,
+    ) {
+        let loaded = {
+            let mut state = self.state();
+            let loaded = current_details(&state.repositories, loaded);
+            state.details.extend(loaded.iter().cloned());
+            loaded
+        };
         let rows = window.get_repository_rows();
         for index in 0..rows.row_count() {
             let Some(mut row) = rows.row_data(index) else {
@@ -352,6 +387,21 @@ impl LauncherHandle {
             rows.set_row_data(index, row);
         }
     }
+}
+
+fn current_details(
+    repositories: &[RepositorySummary],
+    loaded: Vec<(Uuid, PathBuf, RepositoryDetails)>,
+) -> Vec<(Uuid, RepositoryDetails)> {
+    loaded
+        .into_iter()
+        .filter(|(id, path, _)| {
+            repositories
+                .iter()
+                .any(|repository| repository.id == *id && repository.path == *path)
+        })
+        .map(|(id, _, details)| (id, details))
+        .collect()
 }
 
 fn view_row(row: &RepositoryRow) -> LauncherRepositoryRow {
@@ -408,4 +458,44 @@ fn find_row(window: &LauncherWindow, id: &SharedString) -> Option<usize> {
 
 fn to_index(value: usize) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn summary(id: Uuid, path: &str) -> RepositorySummary {
+        RepositorySummary {
+            id,
+            name: "repo".to_owned(),
+            path: PathBuf::from(path),
+            group: None,
+            pinned: false,
+            last_opened: None,
+        }
+    }
+
+    fn details(missing: bool) -> RepositoryDetails {
+        RepositoryDetails {
+            branch: None,
+            worktrees: 0,
+            missing,
+        }
+    }
+
+    #[test]
+    fn details_for_a_relocated_repository_are_dropped() {
+        let moved = Uuid::new_v4();
+        let kept = Uuid::new_v4();
+        let repositories = [summary(moved, "new"), summary(kept, "same")];
+        let loaded = vec![
+            (moved, PathBuf::from("old"), details(true)),
+            (kept, PathBuf::from("same"), details(false)),
+            (Uuid::new_v4(), PathBuf::from("removed"), details(false)),
+        ];
+        assert_eq!(
+            current_details(&repositories, loaded),
+            vec![(kept, details(false))]
+        );
+    }
 }

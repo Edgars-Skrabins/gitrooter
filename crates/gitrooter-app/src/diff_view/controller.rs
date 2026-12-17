@@ -80,7 +80,7 @@ impl DiffViewController {
         if !collapsed.is_empty() {
             model.restore_collapsed(&collapsed);
         }
-        let hunks = model.undecorated_hunks(0..model.rows().len());
+        let hunks = model.undecorated_hunks_everywhere(0..model.rows().len());
         self.summary.set(DiffSummary {
             files: diff.files.len(),
             additions: diff.files.iter().map(|file| file.additions).sum(),
@@ -116,12 +116,22 @@ impl DiffViewController {
     pub fn toggle_file(&self, file: usize) {
         self.anchor.set(None);
         self.rows.update(|model| model.toggle_collapsed(file));
+        self.drop_hidden_selection();
         self.refresh_files();
+        let rows = self
+            .rows
+            .model()
+            .as_ref()
+            .map(|model| model.file_rows(file));
+        if let Some(rows) = rows {
+            self.show_rows(rows);
+        }
     }
 
     pub fn set_all_collapsed(&self, collapsed: bool) {
         self.anchor.set(None);
         self.rows.update(|model| model.set_all_collapsed(collapsed));
+        self.drop_hidden_selection();
         self.refresh_files();
     }
 
@@ -137,6 +147,9 @@ impl DiffViewController {
         };
         if !hunks.is_empty() {
             self.worker.prioritize(&hunks);
+            if !self.timer.running() {
+                self.start_polling();
+            }
         }
     }
 
@@ -238,6 +251,23 @@ impl DiffViewController {
                     controller.poll();
                 }
             });
+    }
+
+    fn drop_hidden_selection(&self) {
+        let hidden = {
+            let model = self.rows.model();
+            let selection = self.rows.selection();
+            match (model.as_ref(), selection.as_ref()) {
+                (Some(model), Some(selection)) => model
+                    .files()
+                    .get(selection.file())
+                    .is_none_or(|entry| entry.collapsed),
+                _ => false,
+            }
+        };
+        if hidden {
+            self.rows.set_selection(None);
+        }
     }
 
     fn refresh_files(&self) {
@@ -445,6 +475,78 @@ mod tests {
         assert_eq!(controller.rows().row_count(), 2);
         assert_eq!(controller.file_path(1).as_deref(), Some("src/b.py"));
         assert!(controller.file_path(5).is_none());
+    }
+
+    #[test]
+    fn expanding_a_file_collapsed_before_a_reload_gets_colours() {
+        let controller = DiffViewController::new();
+        controller.set_diff(sample());
+        controller.set_all_collapsed(true);
+        controller.set_diff(sample());
+        wait_for_decorations(&controller);
+        controller.toggle_file(0);
+        let rows = controller.rows();
+        controller.show_rows(0..rows.row_count());
+        wait_for_decorations(&controller);
+        assert!(rows.row_data(3).unwrap().left.segments.row_count() > 0);
+        controller.toggle_file(1);
+        wait_for_decorations(&controller);
+        assert!(rows.row_data(8).unwrap().left.segments.row_count() > 0);
+    }
+
+    #[test]
+    fn a_minified_line_stays_cheap_to_show() {
+        let mut line = String::from("+");
+        while line.len() < 1_000_000 {
+            line.push_str("var a=function(b,c){return b+c*2};");
+        }
+        let total = line.chars().count() - 1;
+        let controller = DiffViewController::new();
+        let started = Instant::now();
+        controller.set_diff(Diff {
+            files: vec![file(
+                "dist/app.min.js",
+                ChangeKind::Added,
+                vec![hunk(0, 1, &[line.as_str(), "+let x = 1;"])],
+            )],
+        });
+        let rows = controller.rows();
+        controller.show_rows(0..rows.row_count());
+        wait_for_decorations(&controller);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        for index in 0..rows.row_count() {
+            let started = Instant::now();
+            rows.row_data(index).unwrap();
+            assert!(
+                started.elapsed() < Duration::from_millis(200),
+                "row {index}"
+            );
+        }
+        let cell = rows.row_data(2).unwrap().left;
+        assert_eq!(cell.segments.row_count(), 0);
+        assert!(
+            cell.text
+                .ends_with(&format!("line truncated ({total} chars)"))
+        );
+        assert!(cell.text.chars().count() < 2_100);
+        assert!(controller.summary().max_columns < 2_100);
+        assert!(rows.row_data(3).unwrap().left.segments.row_count() > 0);
+    }
+
+    #[test]
+    fn collapsing_a_file_clears_its_selection() {
+        let controller = DiffViewController::new();
+        controller.set_diff(sample());
+        controller.press(3, DiffViewSide::Both, false);
+        controller.toggle_file(1);
+        assert_eq!(controller.selected_line_count(), 1);
+        controller.toggle_file(1);
+        controller.toggle_file(0);
+        assert_eq!(controller.selected_line_count(), 0);
+        controller.toggle_file(0);
+        controller.press(3, DiffViewSide::Both, false);
+        controller.set_all_collapsed(true);
+        assert_eq!(controller.selected_line_count(), 0);
     }
 
     #[test]

@@ -2,7 +2,8 @@ use std::path::Path;
 
 use gitrooter_git::{CancelFlag, Progress};
 use gitrooter_store::RepositoryEntry;
-use slint::SharedString;
+use slint::platform::WindowEvent;
+use slint::{ComponentHandle, SharedString};
 
 use super::launcher_handle::{LauncherHandle, notify};
 use super::path_display::notice_path;
@@ -122,6 +123,10 @@ impl LauncherHandle {
     fn clone_finished(&self, window: &LauncherWindow, result: Result<RepositoryEntry, CloneError>) {
         self.state().clone_cancel = None;
         window.set_clone_running(false);
+        if self.state().closing {
+            window.window().dispatch_event(WindowEvent::CloseRequested);
+            return;
+        }
         match result {
             Ok(entry) => {
                 window.set_clone_open(false);

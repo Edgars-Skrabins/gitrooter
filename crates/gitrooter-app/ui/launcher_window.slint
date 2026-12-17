@@ -8,6 +8,7 @@ import { CloneDialog } from "launcher/clone_dialog.slint";
 import { SignInDialog } from "launcher/sign_in_dialog.slint";
 import { SettingsDialog } from "launcher/settings_dialog.slint";
 import { GroupDialog } from "launcher/group_dialog.slint";
+import { ConfirmDialog } from "components/confirm_dialog.slint";
 
 export component LauncherWindow inherits Window {
     in-out property <LauncherSection> section: LauncherSection.repositories;
@@ -56,6 +57,9 @@ export component LauncherWindow inherits Window {
     in-out property <string> group-id;
     in-out property <string> group-text;
 
+    in-out property <bool> close-confirm-open;
+    in property <string> close-confirm-message;
+
     in-out property <bool> toast-open;
     in property <Tone> toast-tone: Tone.info;
     in property <string> toast-title;
@@ -93,8 +97,9 @@ export component LauncherWindow inherits Window {
     callback browse-settings-clone-root();
     callback browse-git-executable();
     callback save-settings(settings: LauncherSettings);
+    callback close-confirmed();
 
-    property <bool> dialog-open: root.clone-open || root.sign-in-open || root.settings-open || root.group-open;
+    property <bool> dialog-open: root.clone-open || root.sign-in-open || root.settings-open || root.group-open || root.close-confirm-open;
 
     public function reveal-repository(index: int) {
         root.section = LauncherSection.repositories;
@@ -340,6 +345,20 @@ export component LauncherWindow inherits Window {
         }
         cancel => {
             root.group-open = false;
+            root.focus-content();
+        }
+    }
+
+    if root.close-confirm-open: ConfirmDialog {
+        title: "Close the launcher?";
+        message: root.close-confirm-message;
+        confirm-text: "Cancel and close";
+        danger: true;
+        confirmed => {
+            root.close-confirmed();
+        }
+        cancelled => {
+            root.close-confirm-open = false;
             root.focus-content();
         }
     }

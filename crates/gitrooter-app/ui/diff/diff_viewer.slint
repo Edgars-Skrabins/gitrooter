@@ -36,7 +36,7 @@ export component DiffViewer inherits Rectangle {
     in-out property <bool> ignore-whitespace;
     in-out property <length> scroll-x <=> list.content-x;
     in-out property <length> scroll-y <=> list.content-y;
-    out property <int> first-visible-row: root.wrap ? 0 : max(0, floor(-list.content-y / Theme.diff-row-height));
+    out property <int> first-visible-row: root.wrap ? root.wrapped-first-row : max(0, floor(-list.content-y / Theme.diff-row-height));
     out property <int> current-file: root.rows.length > 0 ? root.rows[min(root.first-visible-row, root.rows.length - 1)].file : -1;
     callback layout-toggled(side-by-side: bool);
     callback wrap-toggled(wrap: bool);
@@ -58,9 +58,10 @@ export component DiffViewer inherits Rectangle {
     property <length> text-area: root.side-by-side ? (list.visible-width - Theme.border-width) / 2 - root.number-width - Theme.space-16 - Theme.space-4 : list.visible-width - 2 * root.number-width - Theme.space-16 - Theme.space-4;
     property <length> overflow: root.wrap ? 0px : max(0px, root.max-columns * root.char-width + Theme.space-16 - root.text-area);
     property <int> visible-count: ceil(list.visible-height / Theme.diff-row-height) + 1;
+    property <int> wrapped-first-row: list.content-height > 0px ? max(0, min(root.rows.length - 1, floor(-list.content-y / list.content-height * root.rows.length))) : 0;
 
     public function scroll-to-row(row: int) {
-        list.content-y = -min(max(0, row) * Theme.diff-row-height, max(0px, list.content-height - list.visible-height));
+        list.content-y = -min(root.wrap && root.rows.length > 0 ? max(0, row) / root.rows.length * list.content-height : max(0, row) * Theme.diff-row-height, max(0px, list.content-height - list.visible-height));
     }
 
     public function scroll-to-file(file: int) {

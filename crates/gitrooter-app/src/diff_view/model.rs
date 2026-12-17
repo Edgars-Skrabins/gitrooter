@@ -244,6 +244,30 @@ impl DiffModel {
         hunks
     }
 
+    pub fn undecorated_hunks_everywhere(&self, first: Range<usize>) -> Vec<HunkRef> {
+        let mut hunks = self.undecorated_hunks(first);
+        let mut queued: HashSet<HunkRef> = hunks.iter().copied().collect();
+        for (file, diff) in self.diff.files.iter().enumerate() {
+            for hunk in (0..diff.hunks.len()).map(|hunk| HunkRef { file, hunk }) {
+                if !self.is_decorated(hunk) && queued.insert(hunk) {
+                    hunks.push(hunk);
+                }
+            }
+        }
+        hunks
+    }
+
+    pub fn file_rows(&self, file: usize) -> Range<usize> {
+        let Some(entry) = self.files.get(file) else {
+            return 0..0;
+        };
+        let end = self
+            .files
+            .get(file + 1)
+            .map_or(self.rows.len(), |next| next.row_offset);
+        entry.row_offset..end
+    }
+
     pub fn line_refs(&self, rows: Range<usize>) -> Vec<LineRef> {
         let mut lines = Vec::new();
         for row in self.rows_in(rows) {
@@ -533,6 +557,20 @@ mod tests {
         assert_eq!(model.undecorated_hunks(0..100), vec![hunk_ref(3, 0)]);
         let decoration = model.decoration(line(0, 0, 1)).unwrap();
         assert_eq!(decoration.changes, vec![0..3]);
+    }
+
+    #[test]
+    fn lists_hunks_of_collapsed_files_after_the_visible_ones() {
+        let mut model = DiffModel::new(sample(), DiffLayout::Unified);
+        model.set_collapsed(0, true);
+        assert_eq!(model.undecorated_hunks(0..100), vec![hunk_ref(3, 0)]);
+        assert_eq!(
+            model.undecorated_hunks_everywhere(0..100),
+            vec![hunk_ref(3, 0), hunk_ref(0, 0), hunk_ref(0, 1)]
+        );
+        assert_eq!(model.file_rows(0), 0..1);
+        assert_eq!(model.file_rows(3), 5..8);
+        assert_eq!(model.file_rows(9), 0..0);
     }
 
     #[test]

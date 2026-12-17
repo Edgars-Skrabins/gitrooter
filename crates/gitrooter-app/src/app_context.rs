@@ -1,36 +1,54 @@
-use std::cell::RefCell;
-use std::path::Path;
+use std::cell::{Cell, RefCell};
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use gitrooter_git::GitCli;
+use gitrooter_git::{GitCli, Repository, RepositoryPaths};
 use gitrooter_github::{GitHubAuth, GitHubConfig, KeyringTokenStore};
 use gitrooter_store::{
     CorruptFile, RepositoryEntry, RepositoryRegistry, Settings, StorePaths, WindowStates,
 };
-use slint::{CloseRequestResponse, Timer};
+use slint::{CloseRequestResponse, ComponentHandle, Timer};
 use tokio::runtime::Handle;
 use uuid::Uuid;
 
-use crate::ThemeMode;
+use crate::tasks::spawn_ui_task;
 use crate::theme::theme_mode;
 use crate::window_geometry::{
-    record_geometry, restore_geometry, restore_maximized, track_geometry,
+    keep_on_screen, record_geometry, restore_geometry, restore_maximized, track_geometry,
 };
 use crate::window_registry::WindowRegistry;
 use crate::window_state_store::WindowStateStore;
-use crate::windows::launcher::LauncherController;
-use crate::windows::repository::RepositoryController;
+use crate::windows::launcher::{LauncherController, notify};
+use crate::windows::repository::{RepositoryController, spawn_then};
 use crate::windows::{WindowController, focus_window};
+use crate::{ThemeMode, Tone};
+
+const GIT_DIR_NAME: &str = ".git";
 
 type Windows = WindowRegistry<Rc<LauncherController>, Rc<RepositoryController>>;
+
+pub struct OpenedRepository {
+    pub entry: RepositoryEntry,
+    pub repository: Repository,
+    pub paths: RepositoryPaths,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{} no longer exists", path.display())]
+pub struct FolderMissing {
+    path: PathBuf,
+}
 
 pub struct AppContext {
     runtime: Handle,
     git: GitCli,
     paths: StorePaths,
     settings: RefCell<Settings>,
+    settings_generation: Cell<u64>,
+    settings_written: Arc<Mutex<u64>>,
     registry: Arc<Mutex<RepositoryRegistry>>,
     window_states: WindowStateStore,
     github: Arc<GitHubAuth>,
@@ -70,6 +88,8 @@ impl AppContext {
             git,
             paths,
             settings: RefCell::new(settings.value),
+            settings_generation: Cell::new(0),
+            settings_written: Arc::new(Mutex::new(0)),
             registry: Arc::new(Mutex::new(registry.value)),
             github: Arc::new(github),
             recoveries,
@@ -96,9 +116,12 @@ impl AppContext {
     pub fn update_settings(&self, change: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
         let mut settings = self.settings();
         change(&mut settings);
-        settings.save(&self.paths)?;
-        *self.settings.borrow_mut() = settings;
+        *self.settings.borrow_mut() = settings.clone();
+        self.save_settings(settings);
         self.apply_theme();
+        for repository in self.repository_windows() {
+            repository.settings_changed();
+        }
         Ok(())
     }
 
@@ -129,7 +152,14 @@ impl AppContext {
         }
         let launcher = LauncherController::new(self)?;
         let context = Rc::downgrade(self);
+        let closing = Rc::downgrade(&launcher);
         launcher.window().on_close_requested(move || {
+            if closing
+                .upgrade()
+                .is_some_and(|launcher| !launcher.close_requested())
+            {
+                return CloseRequestResponse::KeepWindowShown;
+            }
             after_close(&context, |context| context.launcher_closed());
             CloseRequestResponse::HideWindow
         });
@@ -138,18 +168,81 @@ impl AppContext {
         Ok(())
     }
 
+    pub fn open_settings(self: &Rc<Self>) -> anyhow::Result<()> {
+        self.open_launcher()?;
+        if let Some(launcher) = self.launcher() {
+            launcher.open_settings();
+        }
+        Ok(())
+    }
+
     pub fn open_repository(self: &Rc<Self>, path: &Path) -> anyhow::Result<()> {
-        let entry = self.register_opened(path)?;
-        self.open_repository_entry(entry)
+        let registry = Arc::clone(&self.registry);
+        let git = self.git.clone();
+        let path = path.to_path_buf();
+        let context = Rc::downgrade(self);
+        spawn_then(
+            &self.runtime,
+            move || open_and_register(&registry, &git, &path).map_err(|error| (path, error)),
+            move |opened| {
+                let Some(context) = context.upgrade() else {
+                    return;
+                };
+                let shown = opened.and_then(|opened| {
+                    let path = opened.entry.path.clone();
+                    context
+                        .show_repository(opened)
+                        .map_err(|error| (path, error))
+                });
+                if let Err((path, error)) = shown {
+                    context.report_open_failure(&path, &error);
+                }
+            },
+        );
+        Ok(())
     }
 
     pub fn open_repository_entry(self: &Rc<Self>, entry: RepositoryEntry) -> anyhow::Result<()> {
-        let id = entry.id;
+        let existing = self.windows.borrow().repository(entry.id).cloned();
+        if let Some(repository) = existing {
+            return focus_window(repository.window());
+        }
+        let git = self.git.clone();
+        let context = Rc::downgrade(self);
+        spawn_then(
+            &self.runtime,
+            move || {
+                let opened = open_entry(&git, entry.clone());
+                opened.map_err(|error| (entry.path, error))
+            },
+            move |opened| {
+                let Some(context) = context.upgrade() else {
+                    return;
+                };
+                let shown = opened.and_then(|opened| {
+                    let path = opened.entry.path.clone();
+                    context
+                        .show_repository(opened)
+                        .map_err(|error| (path, error))
+                });
+                if let Err((path, error)) = shown {
+                    context.report_open_failure(&path, &error);
+                }
+            },
+        );
+        Ok(())
+    }
+
+    fn show_repository(self: &Rc<Self>, opened: OpenedRepository) -> anyhow::Result<()> {
+        if let Some(launcher) = self.launcher() {
+            launcher.repositories_changed();
+        }
+        let id = opened.entry.id;
         let existing = self.windows.borrow().repository(id).cloned();
         if let Some(repository) = existing {
             return focus_window(repository.window());
         }
-        let repository = RepositoryController::new(self, entry)?;
+        let repository = RepositoryController::new(self, opened)?;
         let state = self.window_states.get(id);
         restore_geometry(repository.window(), &state);
         let context = Rc::downgrade(self);
@@ -158,6 +251,9 @@ impl AppContext {
             CloseRequestResponse::HideWindow
         });
         repository.window().show()?;
+        if state.position.is_some() {
+            keep_on_screen(repository.window());
+        }
         restore_maximized(repository.window(), &state);
         let context = Rc::downgrade(self);
         track_geometry(repository.component(), move |geometry| {
@@ -177,33 +273,71 @@ impl AppContext {
         drop(windows);
     }
 
-    fn register_opened(&self, path: &Path) -> anyhow::Result<RepositoryEntry> {
-        let mut registry = self.registry.lock().unwrap_or_else(PoisonError::into_inner);
-        let added = registry.add(path, None)?;
-        let id = added.entry().id;
-        registry.touch_opened(id)?;
-        Ok(registry
-            .get(id)
-            .cloned()
-            .unwrap_or_else(|| added.entry().clone()))
+    fn launcher(&self) -> Option<Rc<LauncherController>> {
+        self.windows.borrow().launcher().cloned()
+    }
+
+    fn report_open_failure(self: &Rc<Self>, path: &Path, error: &anyhow::Error) {
+        tracing::error!(%error, path = %path.display(), "could not open the repository");
+        if let Err(error) = self.open_launcher() {
+            tracing::error!(%error, "could not open the launcher");
+            return;
+        }
+        let Some(launcher) = self.launcher() else {
+            return;
+        };
+        if error.downcast_ref::<FolderMissing>().is_some() {
+            launcher.notify(
+                Tone::Warning,
+                "Folder not found",
+                &format!("{error}. Use Locate… to find it."),
+            );
+        } else {
+            launcher.notify(
+                Tone::Danger,
+                "Could not open the repository",
+                &error.to_string(),
+            );
+        }
+    }
+
+    fn save_settings(&self, settings: Settings) {
+        let generation = self.settings_generation.get() + 1;
+        self.settings_generation.set(generation);
+        let paths = self.paths.clone();
+        let written = Arc::clone(&self.settings_written);
+        let work = move || write_settings(&paths, &written, generation, &settings);
+        match self.launcher() {
+            Some(launcher) => spawn_ui_task(
+                &self.runtime,
+                launcher.component().as_weak(),
+                work,
+                |window, saved| {
+                    if let Err(error) = saved {
+                        notify(&window, Tone::Danger, "Could not save the settings", &error);
+                    }
+                },
+            ),
+            None => drop(self.runtime.spawn_blocking(work)),
+        }
     }
 
     fn apply_theme(&self) {
         let mode = self.theme_mode();
-        let (launcher, repositories) = {
-            let windows = self.windows.borrow();
-            let repositories: Vec<_> = windows
-                .repositories()
-                .map(|(_, repository)| Rc::clone(repository))
-                .collect();
-            (windows.launcher().cloned(), repositories)
-        };
-        if let Some(launcher) = launcher {
+        if let Some(launcher) = self.launcher() {
             launcher.apply_theme(mode);
         }
-        for repository in repositories {
+        for repository in self.repository_windows() {
             repository.apply_theme(mode);
         }
+    }
+
+    fn repository_windows(&self) -> Vec<Rc<RepositoryController>> {
+        self.windows
+            .borrow()
+            .repositories()
+            .map(|(_, repository)| Rc::clone(repository))
+            .collect()
     }
 
     fn launcher_closed(&self) {
@@ -235,6 +369,86 @@ fn after_close(context: &Weak<AppContext>, closed: impl FnOnce(&AppContext) + 's
             closed(&context);
         }
     });
+}
+
+fn open_and_register(
+    registry: &Mutex<RepositoryRegistry>,
+    git: &GitCli,
+    path: &Path,
+) -> anyhow::Result<OpenedRepository> {
+    if !path.exists() {
+        return Err(FolderMissing {
+            path: path.to_path_buf(),
+        }
+        .into());
+    }
+    let mut repository = Repository::open_with_cli(path, git.clone())?;
+    let mut paths = repository.paths();
+    let root = repository_root(&paths);
+    if paths.work_dir.as_ref() != Some(&root) && paths.common_dir != root {
+        repository = Repository::open_with_cli(&root, git.clone())?;
+        paths = repository.paths();
+    }
+    let entry = register_opened(registry, &root)?;
+    Ok(OpenedRepository {
+        entry,
+        repository,
+        paths,
+    })
+}
+
+fn repository_root(paths: &RepositoryPaths) -> PathBuf {
+    let common_dir = dunce::canonicalize(&paths.common_dir).unwrap_or(paths.common_dir.clone());
+    let linked = dunce::canonicalize(&paths.git_dir).unwrap_or(paths.git_dir.clone()) != common_dir;
+    match (&paths.work_dir, linked) {
+        (Some(work_dir), false) => work_dir.clone(),
+        _ if common_dir.file_name() == Some(OsStr::new(GIT_DIR_NAME)) => common_dir
+            .parent()
+            .map_or_else(|| common_dir.clone(), Path::to_path_buf),
+        _ => common_dir,
+    }
+}
+
+fn open_entry(git: &GitCli, entry: RepositoryEntry) -> anyhow::Result<OpenedRepository> {
+    if !entry.path.exists() {
+        return Err(FolderMissing { path: entry.path }.into());
+    }
+    let repository = Repository::open_with_cli(&entry.path, git.clone())?;
+    let paths = repository.paths();
+    Ok(OpenedRepository {
+        entry,
+        repository,
+        paths,
+    })
+}
+
+fn register_opened(
+    registry: &Mutex<RepositoryRegistry>,
+    path: &Path,
+) -> anyhow::Result<RepositoryEntry> {
+    let mut registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
+    let added = registry.add(path, None)?;
+    let id = added.entry().id;
+    registry.touch_opened(id)?;
+    Ok(registry
+        .get(id)
+        .cloned()
+        .unwrap_or_else(|| added.entry().clone()))
+}
+
+fn write_settings(
+    paths: &StorePaths,
+    written: &Mutex<u64>,
+    generation: u64,
+    settings: &Settings,
+) -> Result<(), String> {
+    let mut latest = written.lock().unwrap_or_else(PoisonError::into_inner);
+    if generation <= *latest {
+        return Ok(());
+    }
+    settings.save(paths).map_err(|error| error.to_string())?;
+    *latest = generation;
+    Ok(())
 }
 
 fn locate_git(settings: &Settings) -> anyhow::Result<GitCli> {
@@ -306,7 +520,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_updates_are_saved() {
+    fn settings_updates_are_saved_in_the_background() {
         let dir = TempDir::new().unwrap();
         let paths = paths(&dir);
         let runtime = runtime();
@@ -315,21 +529,81 @@ mod tests {
             .update_settings(|settings| settings.theme = gitrooter_store::ThemePreference::Dark)
             .unwrap();
         assert_eq!(context.theme_mode(), ThemeMode::Dark);
-        let saved = Settings::load(&paths).unwrap().value;
-        assert_eq!(saved.theme, gitrooter_store::ThemePreference::Dark);
+        let started = std::time::Instant::now();
+        while Settings::load(&paths).unwrap().value.theme != gitrooter_store::ThemePreference::Dark
+        {
+            assert!(started.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     #[test]
-    fn opening_registers_the_repository_and_marks_it_opened() {
+    fn stale_settings_writes_are_skipped() {
+        let dir = TempDir::new().unwrap();
+        let paths = paths(&dir);
+        let written = Mutex::new(0);
+        let mut dark = Settings::default();
+        dark.theme = gitrooter_store::ThemePreference::Dark;
+        write_settings(&paths, &written, 2, &dark).unwrap();
+        write_settings(&paths, &written, 1, &Settings::default()).unwrap();
+        assert_eq!(
+            Settings::load(&paths).unwrap().value.theme,
+            gitrooter_store::ThemePreference::Dark
+        );
+    }
+
+    #[test]
+    fn opening_a_subfolder_registers_the_repository_root() {
         let dir = TempDir::new().unwrap();
         let repository = dir.path().join("repo");
-        fs::create_dir_all(repository.join(".git")).unwrap();
-        let runtime = runtime();
-        let context = AppContext::load(paths(&dir), runtime.handle().clone()).unwrap();
-        let first = context.register_opened(&repository).unwrap();
-        let second = context.register_opened(&repository).unwrap();
-        assert_eq!(first.id, second.id);
-        assert!(second.last_opened.is_some());
-        assert_eq!(context.registry().lock().unwrap().list().len(), 1);
+        let nested = repository.join("src").join("deep");
+        fs::create_dir_all(&nested).unwrap();
+        let status = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&repository)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let registry = Mutex::new(RepositoryRegistry::load(&paths(&dir)).unwrap().value);
+        let git = GitCli::locate().unwrap();
+        let from_subfolder = open_and_register(&registry, &git, &nested).unwrap();
+        let from_root = open_and_register(&registry, &git, &repository).unwrap();
+        assert_eq!(from_subfolder.entry.id, from_root.entry.id);
+        assert!(from_root.entry.last_opened.is_some());
+        assert_eq!(registry.lock().unwrap().list().len(), 1);
+        for args in [
+            &[
+                "-c",
+                "user.name=T",
+                "-c",
+                "user.email=t@example.com",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "first",
+            ][..],
+            &["worktree", "add", "-q", "-b", "feature", "../linked"][..],
+        ] {
+            let status = std::process::Command::new("git")
+                .args(args)
+                .current_dir(&repository)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+        let linked = open_and_register(&registry, &git, &dir.path().join("linked")).unwrap();
+        assert_eq!(linked.entry.id, from_root.entry.id);
+        assert_eq!(
+            dunce::canonicalize(linked.paths.work_dir.unwrap()).unwrap(),
+            dunce::canonicalize(&repository).unwrap()
+        );
+        let missing = open_and_register(&registry, &git, &dir.path().join("gone"));
+        assert!(
+            missing
+                .err()
+                .is_some_and(|error| error.downcast_ref::<FolderMissing>().is_some())
+        );
+        assert_eq!(registry.lock().unwrap().list().len(), 1);
     }
 }

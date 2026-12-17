@@ -67,7 +67,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 - The History badge shows unpushed commits (`↑2`), Changes the number of changed files, Worktrees the number of worktrees. Alternatives: incoming commits for History, or no History badge.
 - Window focus is detected by polling winit's `has_focus` every 400 ms, because `track_geometry` already owns the window's single winit event hook. Alternative: let `track_geometry` forward focus events.
-- Menu → Settings opens the launcher, which owns the settings dialog (spec 09). Wire it straight to the dialog once the launcher exposes it.
+- Menu → Settings opens the launcher's settings dialog through `AppContext::open_settings`.
 - Views are created with `if` on the selected tab, so a view's Slint elements are rebuilt on every switch; view state belongs in the view's global and its Rust struct. Keeping all three alive with `visible` made the split view's height-for-width layout recurse through wrapped text.
 - Background results reach the controller with `slint::spawn_local` (awaiting the Tokio join handle) so they can use `Rc` state; watcher events and git progress travel over Tokio unbounded channels, which needs Tokio's `sync` feature.
 - Fetch, Pull and Push use defaults until spec 15: fetch all remotes without prune, pull with merge, push the current branch to its upstream remote (or `origin`, setting the upstream).
@@ -135,3 +135,18 @@ Questions and choices collected while building, for the owner to settle. Each en
 - No test opens a window or touches the keychain, so the Linux job runs without `xvfb-run`. The Linux package list also covers Slint's linuxkms backend (udev, libinput, gbm, drm, libseat), which is in Slint's default features.
 - The workflow has not run yet: the repository has no GitHub remote.
 - The release binary is about 40 MB with thin LTO and stripped symbols (gnullvm toolchain). `opt-level = "s"` or `panic = "abort"` would shrink it further; not done.
+
+## Review fixes
+
+- With wrapping on, the diff viewer estimates the first visible row (for the current file and colouring priority) and the scroll target of a file from the scroll fraction times the row count, because Slint's ListView does not expose per-row positions. Files with many wrapped lines make the estimate drift; exact tracking needs measured row heights.
+- Lines longer than 2,000 characters are cut at 2,000 with a " … line truncated (N chars)" marker and shown without syntax colours or changed-range marks; lines whose colouring would need more than 512 segments are also shown plain. Copying a selection still copies the full line.
+- Collapsed files are queued for colouring after the visible ones, and expanding a file moves its hunks to the front of the queue.
+- Opening a folder resolves it to its work tree root before registering; a linked worktree resolves to its main repository (matching the launcher's Add and spec 08). Discovery, registry writes and settings writes run on background tasks; a failed settings write shows a toast in the launcher instead of an error in the settings dialog.
+- When opening fails (for example a deleted folder), the launcher is shown with a toast, whichever window asked.
+- A GitHub token now only overrides credential helpers for `https://github.com` (`-c credential.https://github.com.helper=`), so other remotes keep the user's helpers. Push uses the credential of the target remote, Pull the upstream's remote (any GitHub remote when there is no upstream), Fetch all remotes any GitHub remote.
+- Fetch, Pull, Push and automatic fetch share one lock per window: manual actions wait for each other, automatic fetch is skipped while any of them runs. Changing the fetch interval reschedules every open window at once.
+- Live refresh starts from the repository paths found when the window opens, independent of the first Info load; if watching fails it is retried every 30 s and the toast is shown once.
+- A saved window position that is less than half visible on the connected monitors is dropped: the window is centred on the primary monitor and shrunk to fit it.
+- Closing the launcher during a clone or GitHub sign-in asks first; after confirming, a clone is cancelled and the launcher stays open (showing "Cancelling…") until the partial folder is removed. Quitting waits up to 8 s for background tasks (was 2 s) so partial-folder cleanup can finish.
+- A background task that panics finishes its reload or action with "The background task stopped unexpectedly." so buttons and reloads are released; a panicking reload also shows an error toast.
+- Startup failures (Git missing or too old, store not readable) show a native message box and exit with a failure code.

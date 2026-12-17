@@ -3,6 +3,8 @@ use std::ops::Range;
 use gitrooter_git::{DiffLineKind, Hunk};
 use syntect::parsing::{ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet};
 
+use crate::diff_view::line_limit::is_long_line;
+
 const SCOPE_RULES: &[(&str, TokenKind)] = &[
     ("punctuation.definition.comment", TokenKind::Comment),
     ("punctuation.definition.string", TokenKind::String),
@@ -135,6 +137,9 @@ impl Highlighter {
         let mut line = String::new();
         texts
             .map(|text| {
+                if is_long_line(text) {
+                    return Vec::new();
+                }
                 line.clear();
                 line.push_str(text);
                 line.push('\n');
@@ -177,7 +182,7 @@ impl Highlighter {
 }
 
 fn plain_spans(text: &str) -> Vec<HighlightSpan> {
-    if text.is_empty() {
+    if text.is_empty() || is_long_line(text) {
         return Vec::new();
     }
     vec![HighlightSpan {
@@ -324,6 +329,16 @@ mod tests {
         }
         assert_eq!(kind_at(lines[0], &spans[0], "東京"), TokenKind::String);
         assert_eq!(kind_at(lines[0], &spans[0], "café"), TokenKind::Comment);
+    }
+
+    #[test]
+    fn skips_lines_too_long_to_show() {
+        let long = "let x = 1;".repeat(1_000);
+        let spans = HIGHLIGHTER.highlight_lines("a.rs", &[long.as_str(), "let y = 2;"]);
+        assert!(spans[0].is_empty());
+        assert_eq!(kind_at("let y = 2;", &spans[1], "let"), TokenKind::Keyword);
+        let plain = HIGHLIGHTER.highlight_lines("a.unknownext", &[long.as_str()]);
+        assert!(plain[0].is_empty());
     }
 
     #[test]

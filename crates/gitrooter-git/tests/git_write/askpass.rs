@@ -10,6 +10,8 @@ use gitrooter_git::{Error, HttpsCredential, Repository};
 use crate::support::{TestRepo, no_progress};
 
 const EXPECTED_AUTHORIZATION: &str = "Basic b2N0b2NhdDpzZWNyZXQtdG9rZW4=";
+const HELPER_AUTHORIZATION: &str = "Basic aGVscGVyLXVzZXI6aGVscGVyLXBhc3M=";
+const HELPER_SCRIPT: &str = "!f() { echo username=helper-user; echo password=helper-pass; }; f";
 
 pub fn helper() -> PathBuf {
     let name = format!("askpass{}", std::env::consts::EXE_SUFFIX);
@@ -156,6 +158,40 @@ fn withholds_the_credential_from_other_hosts_and_plain_http() {
     let error = fetch_with(&credential, &server);
     assert!(matches!(error, Error::AuthenticationFailed), "{error:?}");
     assert!(server.authorizations().iter().all(Option::is_none));
+}
+
+fn fetch_with_helper(credential: &HttpsCredential, server: &Server) -> Error {
+    let repo = TestRepo::new();
+    repo.git(&["config", "credential.helper", HELPER_SCRIPT]);
+    let cli = repo.cli().with_askpass(helper());
+    let open = Repository::open_with_cli(&repo.path, cli).unwrap();
+    open.fetch(Some(&server.url), false, Some(credential), no_progress)
+        .unwrap_err()
+}
+
+#[test]
+fn other_hosts_keep_the_configured_credential_helper() {
+    let server = serve_unauthorized();
+    let credential = HttpsCredential::new("octocat", "secret-token", "github.com");
+    let error = fetch_with_helper(&credential, &server);
+    assert!(matches!(error, Error::AuthenticationFailed), "{error:?}");
+    assert_eq!(
+        server.authorizations().last().cloned().flatten().as_deref(),
+        Some(HELPER_AUTHORIZATION)
+    );
+}
+
+#[test]
+fn the_credential_host_bypasses_the_configured_credential_helper() {
+    let server = serve_unauthorized();
+    let credential =
+        HttpsCredential::for_plain_http_test_server("octocat", "secret-token", &server.host);
+    let error = fetch_with_helper(&credential, &server);
+    assert!(matches!(error, Error::AuthenticationFailed), "{error:?}");
+    assert_eq!(
+        server.authorizations().last().cloned().flatten().as_deref(),
+        Some(EXPECTED_AUTHORIZATION)
+    );
 }
 
 #[test]

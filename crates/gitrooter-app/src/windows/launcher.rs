@@ -18,11 +18,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gitrooter_store::CorruptFile;
+use slint::platform::WindowEvent;
 use slint::{ComponentHandle, SharedString, Timer, TimerMode};
 use uuid::Uuid;
 
 use self::file_picker::{pick_file, pick_folder};
-use self::launcher_handle::{LauncherHandle, LauncherState, notify, parse_id};
+pub use self::launcher_handle::notify;
+use self::launcher_handle::{LauncherHandle, LauncherState, parse_id};
 use self::path_display::notice_path;
 use self::settings_form::{SettingsInput, apply_input, settings_input};
 use self::system_open::open_with_system;
@@ -64,6 +66,7 @@ impl LauncherController {
         controller.wire_repositories(Rc::downgrade(context));
         controller.wire_github(Rc::downgrade(context));
         controller.wire_settings(Rc::downgrade(context));
+        controller.wire_closing();
         controller.start_clock();
         controller.handle.reload_repositories(&controller.window);
         controller.handle.check_account(&controller.window);
@@ -76,6 +79,56 @@ impl LauncherController {
             );
         }
         Ok(controller)
+    }
+
+    pub fn notify(&self, tone: Tone, title: &str, message: &str) {
+        notify(&self.window, tone, title, message);
+    }
+
+    pub fn repositories_changed(&self) {
+        self.handle.reload_repositories(&self.window);
+    }
+
+    pub fn open_settings(&self) {
+        if !self.window.get_settings_open() {
+            self.window.invoke_open_settings();
+        }
+    }
+
+    pub fn close_requested(&self) -> bool {
+        let (closing, signing_in) = {
+            let state = self.handle.state();
+            (state.closing, state.sign_in_cancel.is_some())
+        };
+        let decision = close_decision(closing, self.window.get_clone_running(), signing_in);
+        match decision {
+            CloseDecision::Close => true,
+            CloseDecision::Wait => false,
+            CloseDecision::Confirm(message) => {
+                self.window
+                    .set_close_confirm_message(SharedString::from(message));
+                self.window.set_close_confirm_open(true);
+                false
+            }
+        }
+    }
+
+    fn wire_closing(&self) {
+        let handle = self.handle.clone();
+        self.window.on_close_confirmed(move || {
+            let Some(window) = handle.window.upgrade() else {
+                return;
+            };
+            handle.state().closing = true;
+            handle.cancel_all();
+            window.set_close_confirm_open(false);
+            if window.get_clone_running() {
+                window.set_clone_open(true);
+                window.set_clone_phase(SharedString::from("Cancelling…"));
+                window.set_clone_progress_known(false);
+            }
+            window.window().dispatch_event(WindowEvent::CloseRequested);
+        });
     }
 
     fn wire_repositories(&self, context: Weak<AppContext>) {
@@ -123,17 +176,13 @@ impl LauncherController {
             },
         ));
         let handle = self.handle.clone();
-        window.on_toggle_pin(with_id(&handle, |handle, window, id| {
-            handle.toggle_pin(window, id)
-        }));
+        window.on_toggle_pin(with_id(&handle, |handle, _, id| handle.toggle_pin(id)));
         let handle = self.handle.clone();
         window.on_open_folder(with_id(&handle, |handle, window, id| {
             handle.open_folder(window, id)
         }));
         let handle = self.handle.clone();
-        window.on_remove_repository(with_id(&handle, |handle, window, id| {
-            handle.remove(window, id)
-        }));
+        window.on_remove_repository(with_id(&handle, |handle, _, id| handle.remove(id)));
         let handle = self.handle.clone();
         window.on_locate_repository(with_id(&handle, |handle, _, id| {
             let start = handle
@@ -146,8 +195,8 @@ impl LauncherController {
         }));
         let handle = self.handle.clone();
         window.on_save_group(move |id, group| {
-            if let (Some(window), Some(id)) = (handle.window.upgrade(), parse_id(&id)) {
-                handle.set_group(&window, id, &group);
+            if let Some(id) = parse_id(&id) {
+                handle.set_group(id, &group);
             }
         });
         let handle = self.handle.clone();
@@ -377,7 +426,7 @@ fn open_repository(
     let Some(path) = handle.path_of(id) else {
         return;
     };
-    if handle.is_missing(id) || !path.exists() {
+    if handle.is_missing(id) {
         notify(
             window,
             Tone::Warning,
@@ -397,9 +446,7 @@ fn open_repository(
             "Could not open the repository",
             &error.to_string(),
         );
-        return;
     }
-    handle.reload_repositories(window);
 }
 
 fn save_settings(window: &LauncherWindow, context: &AppContext, form: &LauncherSettings) {
@@ -449,6 +496,26 @@ fn input_from_view(form: &LauncherSettings) -> SettingsInput {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CloseDecision {
+    Close,
+    Wait,
+    Confirm(&'static str),
+}
+
+fn close_decision(closing: bool, cloning: bool, signing_in: bool) -> CloseDecision {
+    match (closing, cloning, signing_in) {
+        (true, true, _) => CloseDecision::Wait,
+        (true, false, _) | (false, false, false) => CloseDecision::Close,
+        (false, true, _) => CloseDecision::Confirm(
+            "A clone is still running. Closing the launcher cancels it and removes the partly cloned folder first.",
+        ),
+        (false, false, true) => CloseDecision::Confirm(
+            "Signing in to GitHub is still in progress. Closing the launcher cancels it.",
+        ),
+    }
+}
+
 fn recovery_notice(recoveries: &[CorruptFile]) -> Option<String> {
     if recoveries.is_empty() {
         return None;
@@ -490,6 +557,21 @@ mod tests {
         .unwrap();
         assert!(notice.contains("settings.json (backup: "));
         assert!(notice.contains("settings.json.corrupt-1"));
+    }
+
+    #[test]
+    fn closing_during_a_clone_asks_then_waits_for_the_cleanup() {
+        assert_eq!(close_decision(false, false, false), CloseDecision::Close);
+        assert!(matches!(
+            close_decision(false, true, false),
+            CloseDecision::Confirm(message) if message.contains("clone")
+        ));
+        assert!(matches!(
+            close_decision(false, false, true),
+            CloseDecision::Confirm(message) if message.contains("Signing in")
+        ));
+        assert_eq!(close_decision(true, true, false), CloseDecision::Wait);
+        assert_eq!(close_decision(true, false, true), CloseDecision::Close);
     }
 
     #[test]
