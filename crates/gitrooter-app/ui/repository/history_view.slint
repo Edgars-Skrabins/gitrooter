@@ -1,21 +1,173 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { EmptyState } from "../components/empty_state.slint";
+import { Menu } from "../components/menu.slint";
+import { SplitView } from "../components/split_view.slint";
+import { PillKind } from "../components/pill.slint";
+import { HistoryViewState } from "history/history_state.slint";
+import { HistoryDialog } from "history/history_types.slint";
+import { HistoryFilterBar } from "history/history_filter_bar.slint";
+import { HistoryList } from "history/history_list.slint";
+import { HistoryDetails } from "history/history_details.slint";
+import { HistoryNameDialog } from "history/history_name_dialog.slint";
 
-export global HistoryViewState {
-    in property <string> summary;
-}
+export { HistoryViewState }
 
 export component HistoryView inherits Rectangle {
+    property <bool> ref-current: HistoryViewState.menu-ref.current;
+    property <bool> ref-remote: HistoryViewState.menu-ref.kind == PillKind.remote;
+    property <bool> ref-tag: HistoryViewState.menu-ref.kind == PillKind.tag;
+
+    function copy-text(text: string) {
+        if text != "" {
+            clipboard.text = text;
+            clipboard.select-all();
+            clipboard.copy();
+        }
+    }
+
+    function open-commit-menu(x: length, y: length) {
+        commit-menu.open(x - root.absolute-position.x, y - root.absolute-position.y);
+    }
+
+    function open-ref-menu(x: length, y: length) {
+        if HistoryViewState.menu-ref.kind != PillKind.head {
+            ref-menu.open(x - root.absolute-position.x, y - root.absolute-position.y);
+        }
+    }
+
     background: Theme.surface;
     accessible-role: groupbox;
     accessible-label: "History";
 
+    clipboard := TextInput {
+        visible: false;
+        width: 0px;
+        height: 0px;
+    }
+
     VerticalLayout {
-        EmptyState {
-            icon: Icons.history;
-            title: "History";
-            message: HistoryViewState.summary;
+        HistoryFilterBar { }
+
+        if !HistoryViewState.details-visible: HistoryList {
+            vertical-stretch: 1;
+            context-requested(x, y) => {
+                root.open-commit-menu(x, y);
+            }
+            ref-context-requested(x, y) => {
+                root.open-ref-menu(x, y);
+            }
+        }
+
+        if HistoryViewState.details-visible && !HistoryViewState.details-right: split-bottom := SplitView {
+            vertical: true;
+            vertical-stretch: 1;
+            first-size <=> HistoryViewState.list-size-bottom;
+            min-first-size: Theme.pane-min-size;
+            min-second-size: Theme.pane-min-size;
+            resized(size) => {
+                HistoryViewState.pane-resized("list-bottom", size);
+            }
+
+            HistoryList {
+                height: split-bottom.pane-size;
+                context-requested(x, y) => {
+                    root.open-commit-menu(x, y);
+                }
+                ref-context-requested(x, y) => {
+                    root.open-ref-menu(x, y);
+                }
+            }
+
+            HistoryDetails {
+                vertical-stretch: 1;
+                copy(text) => {
+                    root.copy-text(text);
+                }
+            }
+        }
+
+        if HistoryViewState.details-visible && HistoryViewState.details-right: split-right := SplitView {
+            vertical-stretch: 1;
+            first-size <=> HistoryViewState.list-size-right;
+            min-first-size: Theme.pane-min-size * 2;
+            min-second-size: Theme.pane-min-size * 2;
+            resized(size) => {
+                HistoryViewState.pane-resized("list-right", size);
+            }
+
+            HistoryList {
+                width: split-right.pane-size;
+                context-requested(x, y) => {
+                    root.open-commit-menu(x, y);
+                }
+                ref-context-requested(x, y) => {
+                    root.open-ref-menu(x, y);
+                }
+            }
+
+            HistoryDetails {
+                horizontal-stretch: 1;
+                copy(text) => {
+                    root.copy-text(text);
+                }
+            }
+        }
+    }
+
+    commit-menu := Menu {
+        x: 0px;
+        y: 0px;
+        entries: [
+            { id: "checkout", text: "Check out (detached)", icon: Icons.git-commit },
+            { id: "branch", text: "Create branch here…", icon: Icons.git-branch },
+            { id: "tag", text: "Create tag here…", icon: Icons.tag },
+            { separator: true },
+            { id: "cherry-pick", text: "Cherry-pick", icon: Icons.git-merge, disabled: HistoryViewState.menu-row.head },
+            { id: "revert", text: "Revert", icon: Icons.refresh },
+            { separator: true },
+            { id: "reset-soft", text: "Reset branch here: Soft", disabled: !HistoryViewState.can-reset },
+            { id: "reset-mixed", text: "Reset branch here: Mixed", disabled: !HistoryViewState.can-reset },
+            { id: "reset-hard", text: "Reset branch here: Hard", icon: Icons.warning, danger: true, disabled: !HistoryViewState.can-reset },
+            { separator: true },
+            { id: "copy-sha", text: "Copy SHA", icon: Icons.copy },
+            { id: "copy-subject", text: "Copy subject" },
+        ];
+        activated(index, id) => {
+            if id == "copy-sha" {
+                root.copy-text(HistoryViewState.menu-row.id);
+            } else if id == "copy-subject" {
+                root.copy-text(HistoryViewState.menu-row.subject);
+            } else {
+                HistoryViewState.commit-action(id);
+            }
+        }
+    }
+
+    ref-menu := Menu {
+        x: 0px;
+        y: 0px;
+        entries: [
+            { id: "checkout", text: root.ref-tag ? "Check out (detached)" : "Check out", icon: Icons.git-branch, disabled: root.ref-current },
+            { id: "merge", text: "Merge into current", icon: Icons.git-merge, disabled: root.ref-current },
+            { id: "rebase", text: "Rebase current onto", icon: Icons.git-commit, disabled: root.ref-current || !HistoryViewState.has-branch },
+            { id: "push", text: "Push", icon: Icons.arrow-up, disabled: root.ref-remote },
+            { separator: true },
+            { id: "delete", text: "Delete…", icon: Icons.trash, danger: true, disabled: root.ref-current },
+        ];
+        activated(index, id) => {
+            HistoryViewState.ref-action(id);
+        }
+    }
+
+    if HistoryViewState.dialog != HistoryDialog.none: HistoryNameDialog {
+        tag: HistoryViewState.dialog == HistoryDialog.create-tag;
+        target: HistoryViewState.dialog-target;
+        busy: HistoryViewState.dialog-busy;
+        accepted(name, checkout, message) => {
+            HistoryViewState.dialog-accepted(name, checkout, message);
+        }
+        cancelled => {
+            HistoryViewState.dialog-cancelled();
         }
     }
 }

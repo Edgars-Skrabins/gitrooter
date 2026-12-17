@@ -1,0 +1,56 @@
+import { PillKind } from "../../components/pill.slint";
+
+export enum HistoryDialog { none, create-branch, create-tag }
+
+export struct HistoryRef {
+    name: string,
+    kind: PillKind,
+    current: bool,
+}
+
+export struct HistoryLanePath {
+    colour: int,
+    commands: string,
+}
+
+export struct HistoryRow {
+    uncommitted: bool,
+    id: string,
+    short-id: string,
+    subject: string,
+    author: string,
+    initials: string,
+    date: string,
+    date-tooltip: string,
+    refs: [HistoryRef],
+    more-refs: int,
+    paths: [HistoryLanePath],
+    lanes: int,
+    column: int,
+    colour: int,
+    merge: bool,
+    head: bool,
+}
+
+export struct HistoryParent {
+    id: string,
+    short-id: string,
+}
+
+export struct HistoryCommit {
+    id: string,
+    short-id: string,
+    subject: string,
+    body: string,
+    author: string,
+    author-email: string,
+    author-date: string,
+    initials: string,
+    committer: string,
+    committer-email: string,
+    committer-date: string,
+    show-committer: bool,
+    parents: [HistoryParent],
+    refs: [HistoryRef],
+    colour: int,
+}

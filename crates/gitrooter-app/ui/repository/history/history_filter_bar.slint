@@ -1,0 +1,87 @@
+import { Theme, ControlSize } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Toolbar } from "../../components/toolbar.slint";
+import { Select } from "../../components/select.slint";
+import { SearchField } from "../../components/search_field.slint";
+import { Toggle } from "../../components/toggle.slint";
+import { IconButton } from "../../components/icon_button.slint";
+import { Spinner } from "../../components/spinner.slint";
+import { HistoryViewState } from "history_state.slint";
+
+export component HistoryFilterBar inherits Toolbar {
+    public function focus-search() {
+        search.focus();
+    }
+
+    Select {
+        icon: Icons.git-branch;
+        label: "Show";
+        items: HistoryViewState.scope-items;
+        current-index <=> HistoryViewState.scope-index;
+        min-width: Theme.pane-min-size + Theme.space-32;
+        selected(index, value) => {
+            HistoryViewState.scope-selected(index);
+        }
+    }
+
+    search := SearchField {
+        placeholder: "Search message, author or SHA";
+        text <=> HistoryViewState.search;
+        min-width: Theme.field-width;
+        horizontal-stretch: 1;
+        max-width: Theme.field-width * 1.5;
+        edited(text) => {
+            HistoryViewState.search-edited(text);
+        }
+        cleared => {
+            HistoryViewState.search-edited("");
+        }
+    }
+
+    Toggle {
+        text: "Remote branches";
+        checked <=> HistoryViewState.show-remotes;
+        toggled(checked) => {
+            HistoryViewState.remotes-toggled(checked);
+        }
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+
+    if HistoryViewState.loading-more: Spinner {
+        size: Theme.icon-size-sm;
+    }
+
+    Text {
+        text: HistoryViewState.status-text;
+        color: Theme.text-faint;
+        font-family: Theme.font-ui;
+        font-size: Theme.font-size-sm;
+        vertical-alignment: center;
+        horizontal-stretch: 0;
+    }
+
+    IconButton {
+        icon: HistoryViewState.details-right ? Icons.sidebar : Icons.list;
+        tooltip: HistoryViewState.details-right ? "Show details below" : "Show details on the right";
+        size: ControlSize.small;
+        enabled: HistoryViewState.details-visible;
+        clicked => {
+            HistoryViewState.details-right = !HistoryViewState.details-right;
+            HistoryViewState.details-moved(HistoryViewState.details-right);
+        }
+    }
+
+    IconButton {
+        icon: Icons.info;
+        tooltip: HistoryViewState.details-visible ? "Hide details" : "Show details";
+        size: ControlSize.small;
+        checked: HistoryViewState.details-visible;
+        clicked => {
+            HistoryViewState.details-visible = !HistoryViewState.details-visible;
+            HistoryViewState.details-toggled(HistoryViewState.details-visible);
+        }
+    }
+}

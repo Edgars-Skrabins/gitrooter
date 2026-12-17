@@ -1,0 +1,61 @@
+import { Theme } from "../../theme.slint";
+import { HistoryRow } from "history_types.slint";
+import { HistoryViewState } from "history_state.slint";
+
+export component HistoryGraph inherits Rectangle {
+    in property <HistoryRow> entry;
+    in property <color> surface: Theme.surface;
+
+    property <length> lane-width: HistoryViewState.lane-width;
+    property <length> dot-size: root.entry.head ? Theme.dot-size + Theme.space-2 : Theme.dot-size;
+    property <color> dot-color: root.entry.uncommitted ? Theme.text-faint : Theme.graph-lanes[Math.mod(root.entry.colour, Theme.graph-lanes.length)];
+    property <bool> hollow: root.entry.merge || root.entry.uncommitted;
+
+    clip: true;
+    accessible-role: none;
+
+    for path in root.entry.paths: Path {
+        x: 0px;
+        y: 0px;
+        width: root.entry.lanes * root.lane-width;
+        height: HistoryViewState.row-height;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: root.entry.lanes * root.lane-width / 1px;
+        viewbox-height: HistoryViewState.row-height / 1px;
+        commands: path.commands;
+        stroke: Theme.graph-lanes[Math.mod(path.colour, Theme.graph-lanes.length)];
+        stroke-width: Theme.space-2;
+        stroke-line-cap: round;
+    }
+
+    if root.entry.head: Path {
+        x: (root.entry.column + 0.5) * root.lane-width - self.width / 2;
+        y: (root.height - self.height) / 2;
+        width: root.dot-size + Theme.space-8;
+        height: self.width;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 2;
+        viewbox-height: 2;
+        commands: "M 0.15 1 A 0.85 0.85 0 0 1 1.85 1 A 0.85 0.85 0 0 1 0.15 1 Z";
+        fill: root.surface;
+        stroke: root.dot-color;
+        stroke-width: Theme.border-width * 1.5;
+    }
+
+    Path {
+        x: (root.entry.column + 0.5) * root.lane-width - self.width / 2;
+        y: (root.height - self.height) / 2;
+        width: root.dot-size;
+        height: self.width;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 2;
+        viewbox-height: 2;
+        commands: "M 0.2 1 A 0.8 0.8 0 0 1 1.8 1 A 0.8 0.8 0 0 1 0.2 1 Z";
+        fill: root.hollow ? root.surface : root.dot-color;
+        stroke: root.dot-color;
+        stroke-width: Theme.space-2;
+    }
+}

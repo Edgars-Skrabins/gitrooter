@@ -1,0 +1,185 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, ControlSize } from "../../theme.slint";
+import { Pill } from "../../components/pill.slint";
+import { Avatar } from "../../components/avatar.slint";
+import { HistoryCommit } from "history_types.slint";
+
+component HistoryInfoLabel inherits Text {
+    width: Theme.space-16 * 5;
+    color: Theme.text-faint;
+    font-family: Theme.font-ui;
+    font-size: Theme.font-size-sm;
+    vertical-alignment: center;
+    accessible-role: none;
+}
+
+component HistoryInfoValue inherits Text {
+    color: Theme.text-secondary;
+    font-family: Theme.font-ui;
+    font-size: Theme.font-size-sm;
+    vertical-alignment: center;
+    horizontal-stretch: 1;
+    overflow: elide;
+}
+
+export component HistoryCommitInfo inherits Rectangle {
+    in property <HistoryCommit> commit;
+    out property <length> content-height: info.preferred-height;
+    callback parent-clicked(id: string);
+    callback copy(text: string);
+
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: "Commit details";
+
+    ScrollView {
+        content-width: root.width;
+        content-height: info.preferred-height;
+
+        info := VerticalLayout {
+            width: root.width;
+            padding: Theme.space-12;
+            spacing: Theme.space-8;
+
+            Text {
+                text: root.commit.subject;
+                color: Theme.text-strong;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-md;
+                font-weight: Theme.font-weight-semibold;
+                wrap: word-wrap;
+            }
+
+            if root.commit.body != "": Text {
+                text: root.commit.body;
+                color: Theme.text-secondary;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+            }
+
+            if root.commit.refs.length > 0: HorizontalLayout {
+                spacing: Theme.space-4;
+                alignment: start;
+
+                for label in root.commit.refs: Pill {
+                    text: label.name;
+                    kind: label.kind;
+                    current: label.current;
+                    lane: root.commit.colour;
+                    max-width: Theme.pane-min-size;
+                }
+            }
+
+            Rectangle {
+                height: Theme.border-width;
+                background: Theme.border-subtle;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-8;
+
+                HistoryInfoLabel {
+                    text: "Author";
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Avatar {
+                        initials: root.commit.initials;
+                        name: root.commit.author;
+                        size: ControlSize.small;
+                    }
+                }
+
+                HistoryInfoValue {
+                    text: root.commit.author + " <" + root.commit.author-email + ">";
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-8;
+
+                HistoryInfoLabel {
+                    text: "Date";
+                }
+
+                HistoryInfoValue {
+                    text: root.commit.author-date;
+                }
+            }
+
+            if root.commit.show-committer: HorizontalLayout {
+                spacing: Theme.space-8;
+
+                HistoryInfoLabel {
+                    text: "Committer";
+                }
+
+                HistoryInfoValue {
+                    text: root.commit.committer + " <" + root.commit.committer-email + ">, " + root.commit.committer-date;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-8;
+
+                HistoryInfoLabel {
+                    text: "Commit";
+                }
+
+                Text {
+                    text: root.commit.id;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+
+                    TouchArea {
+                        mouse-cursor: MouseCursor.copy;
+                        clicked => {
+                            root.copy(root.commit.id);
+                        }
+                    }
+                }
+            }
+
+            if root.commit.parents.length > 0: HorizontalLayout {
+                spacing: Theme.space-8;
+
+                HistoryInfoLabel {
+                    text: root.commit.parents.length == 1 ? "Parent" : "Parents";
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.space-8;
+                    alignment: start;
+                    horizontal-stretch: 1;
+
+                    for link in root.commit.parents: Text {
+                        text: link.short-id;
+                        color: Theme.accent;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.font-size-sm;
+                        vertical-alignment: center;
+                        accessible-role: button;
+                        accessible-label: "Go to parent " + link.short-id;
+                        accessible-action-default => {
+                            root.parent-clicked(link.id);
+                        }
+
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => {
+                                root.parent-clicked(link.id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
