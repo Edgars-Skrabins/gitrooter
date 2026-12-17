@@ -1,0 +1,21 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { EmptyState } from "../components/empty_state.slint";
+
+export global WorktreesViewState {
+    in property <string> summary;
+}
+
+export component WorktreesView inherits Rectangle {
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: "Worktrees";
+
+    VerticalLayout {
+        EmptyState {
+            icon: Icons.worktree;
+            title: "Worktrees";
+            message: WorktreesViewState.summary;
+        }
+    }
+}

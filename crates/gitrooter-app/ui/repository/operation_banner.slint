@@ -1,0 +1,73 @@
+import { Theme, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+
+export component OperationBanner inherits Rectangle {
+    in property <string> operation;
+    in property <int> conflicts;
+    in property <bool> busy;
+    in property <bool> can-continue: true;
+    callback continue-operation();
+    callback abort-operation();
+
+    background: Theme.warning-bg;
+    accessible-role: groupbox;
+    accessible-label: root.operation + " in progress";
+
+    Rectangle {
+        y: 0px;
+        height: Theme.border-width;
+        background: Theme.border;
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-16;
+        padding-right: Theme.space-16;
+        padding-top: Theme.space-6;
+        padding-bottom: Theme.space-6;
+        spacing: Theme.space-8;
+
+        VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: Icons.git-merge;
+                colorize: Theme.warning;
+                width: Theme.icon-size-md;
+                height: Theme.icon-size-md;
+                accessible-role: none;
+            }
+        }
+
+        Text {
+            text: root.operation + " in progress" + (root.conflicts > 0 ? " · " + root.conflicts + (root.conflicts == 1 ? " conflicted file" : " conflicted files") + ". Resolve them, then continue." : ". Continue when you are ready, or abort.");
+            color: Theme.warning;
+            font-size: Theme.font-size-sm;
+            font-weight: Theme.font-weight-medium;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+
+        Button {
+            text: "Abort";
+            size: ControlSize.small;
+            enabled: !root.busy;
+            clicked => {
+                root.abort-operation();
+            }
+        }
+
+        Button {
+            text: "Continue";
+            variant: ButtonVariant.primary;
+            size: ControlSize.small;
+            enabled: root.can-continue && root.conflicts == 0;
+            loading: root.busy;
+            clicked => {
+                root.continue-operation();
+            }
+        }
+    }
+}

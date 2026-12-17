@@ -1,0 +1,189 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Toolbar } from "../components/toolbar.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Menu, MenuEntry } from "../components/menu.slint";
+
+export component RepositoryToolbar inherits Rectangle {
+    in property <string> repository-name;
+    in property <string> branch-label;
+    in property <int> ahead;
+    in property <int> behind;
+    in property <bool> has-branch;
+    in property <bool> fetch-running;
+    in property <bool> pull-running;
+    in property <bool> push-running;
+    in property <bool> branch-busy;
+    in property <bool> stash-busy;
+    in property <string> modifier-key;
+    callback fetch();
+    callback pull();
+    callback push();
+    callback create-branch();
+    callback stash();
+    callback open-terminal();
+    callback open-folder();
+    callback menu-activated(id: string);
+
+    VerticalLayout {
+        Toolbar {
+            Image {
+                source: Icons.logo;
+                colorize: Theme.accent;
+                width: Theme.icon-size-lg;
+                height: Theme.icon-size-lg;
+                accessible-role: none;
+            }
+
+            Text {
+                text: root.repository-name;
+                color: Theme.text;
+                font-size: Theme.font-size-lg;
+                font-weight: Theme.font-weight-semibold;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            if root.branch-label != "": Text {
+                text: "/";
+                color: Theme.text-faint;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            if root.branch-label != "": Rectangle {
+                background: Theme.neutral-bg;
+                border-radius: Theme.radius-md;
+                horizontal-stretch: 0;
+                accessible-role: AccessibleRole.text;
+                accessible-label: "Current branch " + root.branch-label;
+
+                HorizontalLayout {
+                    padding-left: Theme.space-8;
+                    padding-right: Theme.space-8;
+                    padding-top: Theme.space-4;
+                    padding-bottom: Theme.space-4;
+                    spacing: Theme.space-6;
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        Image {
+                            source: Icons.git-branch;
+                            colorize: Theme.text-muted;
+                            width: Theme.icon-size-xs;
+                            height: Theme.icon-size-xs;
+                            accessible-role: none;
+                        }
+                    }
+
+                    Text {
+                        text: root.branch-label;
+                        color: Theme.text-secondary;
+                        font-size: Theme.font-size-sm;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                min-width: Theme.space-8;
+            }
+
+            Button {
+                text: "Fetch";
+                icon: Icons.refresh;
+                loading: root.fetch-running;
+                tooltip: "Fetch from all remotes";
+                clicked => {
+                    root.fetch();
+                }
+            }
+
+            Button {
+                text: "Pull";
+                icon: Icons.arrow-down;
+                trailing-text: root.behind > 0 ? "↓" + root.behind : "";
+                loading: root.pull-running;
+                enabled: root.has-branch;
+                tooltip: "Pull the current branch";
+                clicked => {
+                    root.pull();
+                }
+            }
+
+            Button {
+                text: "Push";
+                icon: Icons.arrow-up;
+                trailing-text: root.ahead > 0 ? "↑" + root.ahead : "";
+                variant: root.ahead > 0 ? ButtonVariant.primary : ButtonVariant.secondary;
+                loading: root.push-running;
+                enabled: root.has-branch;
+                tooltip: "Push the current branch";
+                clicked => {
+                    root.push();
+                }
+            }
+
+            Button {
+                text: "Branch";
+                icon: Icons.git-branch;
+                loading: root.branch-busy;
+                tooltip: "Create a branch";
+                clicked => {
+                    root.create-branch();
+                }
+            }
+
+            Button {
+                text: "Stash";
+                icon: Icons.stash;
+                loading: root.stash-busy;
+                tooltip: "Stash local changes";
+                clicked => {
+                    root.stash();
+                }
+            }
+
+            IconButton {
+                icon: Icons.terminal;
+                tooltip: "Open in terminal";
+                clicked => {
+                    root.open-terminal();
+                }
+            }
+
+            IconButton {
+                icon: Icons.folder-open;
+                tooltip: "Open folder";
+                clicked => {
+                    root.open-folder();
+                }
+            }
+
+            more := IconButton {
+                icon: Icons.more;
+                tooltip: "More";
+                clicked => {
+                    menu.open(self.absolute-position.x - root.absolute-position.x + self.width - Theme.menu-min-width, self.absolute-position.y - root.absolute-position.y + self.height + Theme.space-4);
+                }
+            }
+        }
+    }
+
+    menu := Menu {
+        entries: [
+            { id: "launcher", text: "Show launcher", icon: Icons.logo },
+            { id: "settings", text: "Settings", icon: Icons.settings },
+            { separator: true },
+            { id: "close", text: "Close window", icon: Icons.close, shortcut: [root.modifier-key, "W"] },
+        ];
+        activated(index, id) => {
+            root.menu-activated(id);
+        }
+    }
+}

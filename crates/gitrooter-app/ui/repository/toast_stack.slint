@@ -1,0 +1,34 @@
+import { Theme, Tone } from "../theme.slint";
+import { Toast } from "../components/toast.slint";
+
+export struct ToastItem {
+    id: int,
+    tone: Tone,
+    title: string,
+    message: string,
+    details: string,
+    action-text: string,
+}
+
+export component ToastStack inherits VerticalLayout {
+    in property <[ToastItem]> toasts;
+    callback dismissed(id: int);
+    callback action(id: int);
+
+    spacing: Theme.space-8;
+    alignment: end;
+
+    for toast in root.toasts: Toast {
+        tone: toast.tone;
+        title: toast.title;
+        message: toast.message;
+        details: toast.details;
+        action-text: toast.action-text;
+        dismissed => {
+            root.dismissed(toast.id);
+        }
+        action => {
+            root.action(toast.id);
+        }
+    }
+}

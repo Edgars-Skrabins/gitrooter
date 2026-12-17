@@ -1,0 +1,72 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, ControlSize } from "../theme.slint";
+import { SearchField } from "../components/search_field.slint";
+import { SidebarRow, SidebarRowItem } from "sidebar_row.slint";
+
+export component RepositorySidebar inherits Rectangle {
+    in property <[SidebarRow]> rows;
+    in property <string> selected-id;
+    in-out property <string> filter;
+    callback filter-edited(text: string);
+    callback row-clicked(row: SidebarRow);
+    callback row-double-clicked(row: SidebarRow);
+    callback row-toggled(row: SidebarRow);
+    callback row-context-requested(row: SidebarRow, x: length, y: length);
+
+    public function focus-filter() {
+        search.focus();
+    }
+
+    background: Theme.surface-sidebar;
+    accessible-role: groupbox;
+    accessible-label: "Repository";
+
+    VerticalLayout {
+        padding-top: Theme.space-12;
+        spacing: Theme.space-8;
+
+        HorizontalLayout {
+            padding-left: Theme.space-8;
+            padding-right: Theme.space-8;
+
+            search := SearchField {
+                text <=> root.filter;
+                placeholder: "Filter";
+                size: ControlSize.medium;
+                horizontal-stretch: 1;
+                edited(text) => {
+                    root.filter-edited(text);
+                }
+                cleared => {
+                    root.filter-edited("");
+                }
+            }
+        }
+
+        list := ListView {
+            vertical-stretch: 1;
+
+            for row in root.rows: HorizontalLayout {
+                padding-left: Theme.space-8;
+                padding-right: Theme.space-8;
+
+                SidebarRowItem {
+                    entry: row;
+                    selected: row.id == root.selected-id;
+                    clicked => {
+                        root.row-clicked(row);
+                    }
+                    double-clicked => {
+                        root.row-double-clicked(row);
+                    }
+                    toggled => {
+                        root.row-toggled(row);
+                    }
+                    context-requested(x, y) => {
+                        root.row-context-requested(row, self.absolute-position.x - root.absolute-position.x + x, self.absolute-position.y - root.absolute-position.y + y);
+                    }
+                }
+            }
+        }
+    }
+}

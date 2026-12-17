@@ -1,0 +1,181 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Motion } from "../motion.slint";
+
+export enum SidebarRowKind { section, view, folder, branch, remote, remote-branch, tag, stash, placeholder }
+
+export struct SidebarRow {
+    kind: SidebarRowKind,
+    id: string,
+    text: string,
+    detail: string,
+    badge: string,
+    depth: int,
+    expandable: bool,
+    expanded: bool,
+    current: bool,
+    elsewhere: bool,
+}
+
+export component SidebarRowItem inherits Rectangle {
+    in property <SidebarRow> entry;
+    in property <bool> selected;
+    callback clicked();
+    callback double-clicked();
+    callback toggled();
+    callback context-requested(x: length, y: length);
+
+    property <bool> is-section: root.entry.kind == SidebarRowKind.section;
+    property <bool> is-placeholder: root.entry.kind == SidebarRowKind.placeholder;
+    property <image> icon: root.entry.kind == SidebarRowKind.view ? (root.entry.id == "view:history" ? Icons.history : root.entry.id == "view:changes" ? Icons.changes : Icons.worktree) : root.entry.kind == SidebarRowKind.folder ? (root.entry.expanded ? Icons.folder-open : Icons.folder) : root.entry.kind == SidebarRowKind.branch ? (root.entry.elsewhere ? Icons.worktree : Icons.git-branch) : root.entry.kind == SidebarRowKind.remote ? Icons.cloud : root.entry.kind == SidebarRowKind.remote-branch ? Icons.git-branch : root.entry.kind == SidebarRowKind.tag ? Icons.tag : root.entry.kind == SidebarRowKind.stash ? Icons.stash : Icons.info;
+    property <color> foreground: root.selected ? Theme.text-strong : root.entry.current ? Theme.text : Theme.text-secondary;
+
+    height: root.is-section ? Theme.control-height-sm + Theme.space-6 : Theme.control-height-sm;
+    background: root.selected ? Theme.selection : touch.has-hover && !root.is-placeholder ? Theme.hover : transparent;
+    border-radius: Theme.radius-md;
+    accessible-role: list-item;
+    accessible-label: root.entry.text;
+    accessible-description: root.entry.badge;
+    accessible-item-selectable: !root.is-section && !root.is-placeholder;
+    accessible-item-selected: root.selected;
+    accessible-expandable: root.entry.expandable;
+    accessible-expanded: root.entry.expanded;
+    accessible-action-default => {
+        root.clicked();
+    }
+    accessible-action-expand => {
+        root.toggled();
+    }
+
+    animate background {
+        duration: Motion.duration-fast;
+        easing: Motion.easing;
+    }
+
+    touch := TouchArea {
+        enabled: !root.is-placeholder;
+        clicked => {
+            if root.is-section {
+                root.toggled();
+            } else {
+                root.clicked();
+            }
+        }
+        double-clicked => {
+            if !root.is-section {
+                root.double-clicked();
+            }
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.context-requested(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+
+    if root.is-section: HorizontalLayout {
+        padding-left: Theme.space-8;
+        padding-right: Theme.space-8;
+        padding-top: Theme.space-6;
+        spacing: Theme.space-4;
+
+        VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.entry.expanded ? Icons.chevron-down : Icons.chevron-right;
+                colorize: Theme.text-faint;
+                width: Theme.icon-size-xs;
+                height: Theme.icon-size-xs;
+                accessible-role: none;
+            }
+        }
+
+        Text {
+            text: root.entry.text;
+            color: Theme.text-faint;
+            font-size: Theme.font-size-xs;
+            font-weight: Theme.font-weight-semibold;
+            letter-spacing: 0.06 * Theme.font-size-xs;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        Text {
+            text: root.entry.badge;
+            color: Theme.text-faint;
+            font-size: Theme.font-size-xs;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    if !root.is-section: HorizontalLayout {
+        padding-left: Theme.space-8 + max(0, root.entry.depth - 1) * Theme.space-12;
+        padding-right: Theme.space-8;
+        spacing: Theme.space-6;
+
+        Rectangle {
+            width: Theme.icon-size-xs;
+
+            if root.entry.expandable: Image {
+                source: root.entry.expanded ? Icons.chevron-down : Icons.chevron-right;
+                colorize: Theme.text-faint;
+                width: Theme.icon-size-xs;
+                height: Theme.icon-size-xs;
+                accessible-role: none;
+            }
+
+            if root.entry.expandable: TouchArea {
+                clicked => {
+                    root.toggled();
+                }
+            }
+        }
+
+        if !root.is-placeholder: VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.icon;
+                colorize: root.entry.current ? Theme.accent : root.selected ? Theme.text : Theme.text-muted;
+                width: Theme.icon-size-sm;
+                height: Theme.icon-size-sm;
+                accessible-role: none;
+            }
+        }
+
+        Text {
+            text: root.entry.text;
+            color: root.is-placeholder ? Theme.text-faint : root.foreground;
+            font-size: Theme.font-size-md;
+            font-italic: root.is-placeholder;
+            font-weight: root.entry.current || (root.selected && root.entry.kind == SidebarRowKind.view) ? Theme.font-weight-semibold : Theme.font-weight-regular;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        if root.entry.detail != "" && root.entry.kind != SidebarRowKind.remote: Text {
+            text: root.entry.detail;
+            color: Theme.text-faint;
+            font-family: root.entry.kind == SidebarRowKind.branch ? Theme.font-ui : Theme.font-mono;
+            font-size: Theme.font-size-xs;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+            accessible-role: none;
+        }
+
+        if root.entry.badge != "": Text {
+            text: root.entry.badge;
+            color: root.selected && root.entry.kind == SidebarRowKind.view ? Theme.accent : Theme.text-faint;
+            font-size: Theme.font-size-xs;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+            accessible-role: none;
+        }
+    }
+}

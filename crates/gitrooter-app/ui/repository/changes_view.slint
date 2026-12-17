@@ -1,0 +1,21 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { EmptyState } from "../components/empty_state.slint";
+
+export global ChangesViewState {
+    in property <string> summary;
+}
+
+export component ChangesView inherits Rectangle {
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: "Changes";
+
+    VerticalLayout {
+        EmptyState {
+            icon: Icons.changes;
+            title: "Changes";
+            message: ChangesViewState.summary;
+        }
+    }
+}

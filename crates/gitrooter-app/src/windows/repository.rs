@@ -1,23 +1,727 @@
-use std::rc::Rc;
+mod actions;
+mod auto_fetch;
+mod background;
+mod bindings;
+mod branch_tree;
+mod change_routing;
+mod changes;
+mod git_action;
+mod history;
+mod reload;
+mod sidebar;
+mod snapshot;
+mod sync_target;
+mod system_open;
+mod title;
+mod toasts;
+mod view;
+mod watching;
+mod worktrees;
 
-use gitrooter_store::RepositoryEntry;
+use std::cell::{Cell, Ref, RefCell};
+use std::path::PathBuf;
+use std::rc::{Rc, Weak};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use gitrooter_git::{Head, Operation, Progress, Repository};
+use gitrooter_github::GitHubAuth;
+use gitrooter_store::{RepositoryEntry, RepositoryTab, Settings, WindowState};
+use gitrooter_watch::ChangeSet;
+use slint::winit_030::WinitWindowAccessor;
+use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
+use tokio::runtime::Handle;
+use tokio::sync::mpsc::unbounded_channel;
+use uuid::Uuid;
 
 use crate::app_context::AppContext;
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
-use crate::{RepositoryWindow, ThemeMode};
+use crate::{
+    RepositoryDialog, RepositoryWindow, SidebarRow, SidebarRowKind, ThemeMode, WorkspaceTab,
+};
+
+use auto_fetch::{FetchFailures, fetch_interval};
+use change_routing::reloads_for;
+use reload::ReloadScheduler;
+use sidebar::{
+    EntryKind, SidebarData, SidebarEntry, SidebarState, sidebar_entries, workspace_badges,
+};
+use snapshot::load;
+use title::{head_label, operation_label, window_title};
+use watching::{Watching, canonical, watched_worktrees};
+
+pub use background::{receive_on_ui, spawn_then};
+pub use changes::ChangesView;
+pub use git_action::{FailureNotice, GitActionContext, failure_notice};
+pub use history::HistoryView;
+pub use reload::{ReloadKind, ReloadSet};
+pub use sidebar::SidebarTarget;
+pub use snapshot::RepositorySnapshot;
+pub use toasts::{ToastAction, Toasts};
+pub use view::RepositoryView;
+pub use worktrees::WorktreesView;
+
+const FOCUS_POLL_INTERVAL: Duration = Duration::from_millis(400);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Confirmation {
+    pub title: String,
+    pub message: String,
+    pub confirm_text: String,
+    pub danger: bool,
+}
+
+struct BackgroundTask {
+    id: u64,
+    label: String,
+    progress: Option<Progress>,
+}
+
+type Confirmed = Box<dyn FnOnce(&Rc<RepositoryController>)>;
 
 pub struct RepositoryController {
+    context: Weak<AppContext>,
+    runtime: Handle,
+    github: Arc<GitHubAuth>,
+    entry: RepositoryEntry,
     window: RepositoryWindow,
+    repository: Arc<Repository>,
+    snapshot: RefCell<RepositorySnapshot>,
+    reloads: RefCell<ReloadScheduler>,
+    loaded_once: Cell<ReloadSet>,
+    sidebar: RefCell<SidebarState>,
+    sidebar_entries: RefCell<Vec<SidebarEntry>>,
+    sidebar_rows: Rc<VecModel<SidebarRow>>,
+    toasts: Rc<Toasts>,
+    tasks: RefCell<Vec<BackgroundTask>>,
+    next_task: Cell<u64>,
+    confirmed: RefCell<Option<Confirmed>>,
+    watching: Arc<Mutex<Option<Watching>>>,
+    watch_started: Cell<bool>,
+    work_dir: RefCell<Option<PathBuf>>,
+    fetch_failures: RefCell<FetchFailures>,
+    auto_fetch_timer: Timer,
+    auto_fetch_interval: Cell<Option<Duration>>,
+    focus_timer: Timer,
+    focused: Cell<bool>,
+    opened_at: Instant,
+    history: HistoryView,
+    changes: ChangesView,
+    worktrees: WorktreesView,
 }
 
 impl RepositoryController {
     pub fn new(context: &Rc<AppContext>, entry: RepositoryEntry) -> anyhow::Result<Rc<Self>> {
+        let opened_at = Instant::now();
+        let repository = Repository::open_with_cli(&entry.path, context.git().clone())?;
         let window = RepositoryWindow::new()?;
         apply_theme(&window, context.theme_mode());
-        window.set_repository_name(entry.display_name.into());
+        window.set_repository_name(entry.display_name.clone().into());
         window.set_repository_path(entry.path.display().to_string().into());
-        Ok(Rc::new(Self { window }))
+        window.set_window_title(entry.display_name.clone().into());
+        let state = context.window_states().get(entry.id);
+        if let Some(width) = state.sidebar_width {
+            window.set_sidebar_width(width);
+        }
+        let controller = Rc::new_cyclic(|weak: &Weak<Self>| Self {
+            context: Rc::downgrade(context),
+            runtime: context.runtime().clone(),
+            github: Arc::clone(context.github()),
+            entry,
+            window,
+            repository: Arc::new(repository),
+            snapshot: RefCell::new(RepositorySnapshot::default()),
+            reloads: RefCell::new(ReloadScheduler::default()),
+            loaded_once: Cell::new(ReloadSet::default()),
+            sidebar: RefCell::new(SidebarState::default()),
+            sidebar_entries: RefCell::new(Vec::new()),
+            sidebar_rows: Rc::new(VecModel::default()),
+            toasts: Toasts::new(),
+            tasks: RefCell::new(Vec::new()),
+            next_task: Cell::new(0),
+            confirmed: RefCell::new(None),
+            watching: Arc::new(Mutex::new(None)),
+            watch_started: Cell::new(false),
+            work_dir: RefCell::new(None),
+            fetch_failures: RefCell::new(FetchFailures::default()),
+            auto_fetch_timer: Timer::default(),
+            auto_fetch_interval: Cell::new(None),
+            focus_timer: Timer::default(),
+            focused: Cell::new(true),
+            opened_at,
+            history: HistoryView::new(weak.clone()),
+            changes: ChangesView::new(weak.clone()),
+            worktrees: WorktreesView::new(weak.clone()),
+        });
+        controller
+            .window
+            .set_sidebar_rows(ModelRc::from(Rc::clone(&controller.sidebar_rows)));
+        controller.window.set_toasts(controller.toasts.model());
+        controller.bind();
+        controller.show_tab(workspace_tab(state.selected_tab));
+        controller.refresh();
+        controller.reload_all();
+        controller.schedule_auto_fetch();
+        controller.track_focus();
+        for view in controller.views() {
+            view.start();
+        }
+        controller.log_first_frame();
+        Ok(controller)
+    }
+
+    pub fn id(&self) -> Uuid {
+        self.entry.id
+    }
+
+    pub fn entry(&self) -> &RepositoryEntry {
+        &self.entry
+    }
+
+    pub fn repository(&self) -> &Arc<Repository> {
+        &self.repository
+    }
+
+    pub fn runtime(&self) -> &Handle {
+        &self.runtime
+    }
+
+    pub fn snapshot(&self) -> Ref<'_, RepositorySnapshot> {
+        self.snapshot.borrow()
+    }
+
+    pub fn toasts(&self) -> &Toasts {
+        &self.toasts
+    }
+
+    pub fn context(&self) -> Option<Rc<AppContext>> {
+        self.context.upgrade()
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.context()
+            .map(|context| context.settings())
+            .unwrap_or_default()
+    }
+
+    pub fn window_state(&self) -> WindowState {
+        self.context()
+            .map(|context| context.window_states().get(self.entry.id))
+            .unwrap_or_default()
+    }
+
+    pub fn update_window_state(&self, change: impl FnOnce(&mut WindowState)) {
+        if let Some(context) = self.context() {
+            context.window_states().update(self.entry.id, change);
+        }
+    }
+
+    pub fn work_dir(&self) -> PathBuf {
+        self.snapshot()
+            .info
+            .as_ref()
+            .and_then(|info| info.work_dir.clone())
+            .unwrap_or_else(|| self.entry.path.clone())
+    }
+
+    pub fn spawn<T, W, A>(&self, work: W, apply: A)
+    where
+        T: Send + 'static,
+        W: FnOnce() -> T + Send + 'static,
+        A: FnOnce(T) + 'static,
+    {
+        spawn_then(&self.runtime, work, apply);
+    }
+
+    pub fn select_tab(self: &Rc<Self>, tab: WorkspaceTab) {
+        if self.window.get_selected_tab() == tab {
+            return;
+        }
+        self.show_tab(tab);
+        self.update_window_state(|state| state.selected_tab = repository_tab(tab));
+        self.view(tab).on_shown();
+    }
+
+    pub fn reload(self: &Rc<Self>, kind: ReloadKind) {
+        if self.reloads.borrow_mut().request(kind) {
+            self.start_reload(kind);
+        }
+    }
+
+    pub fn reload_set(self: &Rc<Self>, kinds: ReloadSet) {
+        for kind in kinds.iter() {
+            self.reload(kind);
+        }
+    }
+
+    pub fn reload_all(self: &Rc<Self>) {
+        self.reload_set(ReloadSet::all());
+    }
+
+    pub fn confirm(
+        self: &Rc<Self>,
+        confirmation: Confirmation,
+        confirmed: impl FnOnce(&Rc<Self>) + 'static,
+    ) {
+        if !self.settings().confirm_destructive {
+            confirmed(self);
+            return;
+        }
+        self.window.set_confirm_title(confirmation.title.into());
+        self.window.set_confirm_message(confirmation.message.into());
+        self.window
+            .set_confirm_text(confirmation.confirm_text.into());
+        self.window.set_confirm_danger(confirmation.danger);
+        *self.confirmed.borrow_mut() = Some(Box::new(confirmed));
+        self.window.set_dialog(RepositoryDialog::Confirm);
+    }
+
+    pub fn run_git_action<T, W>(self: &Rc<Self>, label: impl Into<String>, work: W)
+    where
+        T: Send + 'static,
+        W: FnOnce(&GitActionContext) -> gitrooter_git::Result<T> + Send + 'static,
+    {
+        self.run_git_action_then(label, work, |_, _| {});
+    }
+
+    pub fn run_git_action_then<T, W, F>(
+        self: &Rc<Self>,
+        label: impl Into<String>,
+        work: W,
+        finished: F,
+    ) where
+        T: Send + 'static,
+        W: FnOnce(&GitActionContext) -> gitrooter_git::Result<T> + Send + 'static,
+        F: FnOnce(&Rc<Self>, gitrooter_git::Result<T>) + 'static,
+    {
+        let label = label.into();
+        let task = self.begin_task(&label);
+        let (sender, receiver) = unbounded_channel();
+        let action = GitActionContext::new(
+            Arc::clone(&self.repository),
+            Arc::clone(&self.github),
+            self.snapshot().remote_urls(),
+            sender,
+        );
+        let weak = Rc::downgrade(self);
+        receive_on_ui(receiver, {
+            let weak = weak.clone();
+            move |progress| {
+                if let Some(controller) = weak.upgrade() {
+                    controller.task_progress(task, progress);
+                }
+            }
+        });
+        self.spawn(
+            move || work(&action),
+            move |result| {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+                controller.end_task(task);
+                if let Err(error) = &result {
+                    controller.report_failure(&label, error);
+                }
+                controller.reload_all();
+                finished(&controller, result);
+            },
+        );
+    }
+
+    fn views(&self) -> [&dyn RepositoryView; 3] {
+        [&self.history, &self.changes, &self.worktrees]
+    }
+
+    fn view(&self, tab: WorkspaceTab) -> &dyn RepositoryView {
+        match tab {
+            WorkspaceTab::History => &self.history,
+            WorkspaceTab::Changes => &self.changes,
+            WorkspaceTab::Worktrees => &self.worktrees,
+        }
+    }
+
+    fn show_tab(&self, tab: WorkspaceTab) {
+        self.window.set_selected_tab(tab);
+        self.window.set_sidebar_selected_id(view_id(tab).into());
+    }
+
+    fn start_reload(self: &Rc<Self>, kind: ReloadKind) {
+        let repository = Arc::clone(&self.repository);
+        let weak = Rc::downgrade(self);
+        self.spawn(
+            move || load(&repository, kind),
+            move |result| {
+                if let Some(controller) = weak.upgrade() {
+                    controller.reload_finished(kind, result);
+                }
+            },
+        );
+    }
+
+    fn reload_finished(
+        self: &Rc<Self>,
+        kind: ReloadKind,
+        result: gitrooter_git::Result<snapshot::Loaded>,
+    ) {
+        match result {
+            Ok(loaded) => self.snapshot.borrow_mut().apply(loaded),
+            Err(error) => tracing::warn!(%error, ?kind, "could not reload repository data"),
+        }
+        self.note_first_load(kind);
+        if kind == ReloadKind::Info {
+            self.info_reloaded();
+        }
+        if kind == ReloadKind::Worktrees {
+            self.sync_watches();
+        }
+        self.refresh();
+        for view in self.views() {
+            view.on_reloaded(kind);
+        }
+        if self.reloads.borrow_mut().finish(kind) {
+            self.start_reload(kind);
+        }
+    }
+
+    fn note_first_load(&self, kind: ReloadKind) {
+        let mut loaded = self.loaded_once.get();
+        if loaded.contains(kind) {
+            return;
+        }
+        loaded.insert(kind);
+        self.loaded_once.set(loaded);
+        let elapsed = self.opened_at.elapsed().as_millis();
+        tracing::info!(?kind, elapsed_ms = elapsed, "repository data arrived");
+        if loaded == ReloadSet::all() {
+            tracing::info!(elapsed_ms = elapsed, "repository window fully loaded");
+        }
+    }
+
+    fn info_reloaded(self: &Rc<Self>) {
+        let info = self.snapshot().info.clone();
+        let Some(info) = info else {
+            return;
+        };
+        *self.work_dir.borrow_mut() = info.work_dir.as_deref().map(canonical);
+        if !self.watch_started.replace(true) {
+            self.start_watching(info.common_dir, info.work_dir.zip(Some(info.git_dir)));
+        }
+    }
+
+    fn refresh(&self) {
+        let snapshot = self.snapshot();
+        let head = snapshot.info.as_ref().map(|info| &info.head);
+        self.window
+            .set_window_title(window_title(&self.entry.display_name, head).into());
+        self.window
+            .set_branch_label(head.map(head_label).unwrap_or_default().into());
+        self.window
+            .set_has_branch(matches!(head, Some(Head::Branch(_))));
+        let operation = snapshot
+            .info
+            .as_ref()
+            .map_or(Operation::None, |info| info.operation);
+        self.window.set_operation(operation_label(operation).into());
+        self.window
+            .set_operation_can_continue(operation != Operation::Bisect);
+        self.window
+            .set_operation_conflicts(count(snapshot.conflict_count()));
+        let (ahead, behind) = snapshot.ahead_behind();
+        self.window.set_ahead(count(ahead));
+        self.window.set_behind(count(behind));
+        self.window
+            .set_upstream(snapshot.upstream().unwrap_or_default().into());
+        self.window.set_changed_files(count(
+            snapshot
+                .status
+                .as_ref()
+                .map_or(0, |status| status.files.len()),
+        ));
+        let badges = workspace_badges(
+            ahead,
+            snapshot.status.as_ref(),
+            snapshot.worktrees.as_deref(),
+        );
+        let data = SidebarData {
+            badges: &badges,
+            branches: snapshot.branches.as_deref(),
+            remotes: snapshot.remotes.as_deref(),
+            tags: snapshot.tags.as_deref(),
+            stashes: snapshot.stashes.as_deref(),
+        };
+        let entries = sidebar_entries(&data, &self.sidebar.borrow());
+        drop(snapshot);
+        self.show_sidebar(entries);
+    }
+
+    fn show_sidebar(&self, entries: Vec<SidebarEntry>) {
+        if *self.sidebar_entries.borrow() == entries {
+            return;
+        }
+        let rows: Vec<SidebarRow> = entries.iter().map(sidebar_row).collect();
+        *self.sidebar_entries.borrow_mut() = entries;
+        self.sidebar_rows.set_vec(rows);
+    }
+
+    fn start_watching(self: &Rc<Self>, common_dir: PathBuf, current: Option<(PathBuf, PathBuf)>) {
+        let (sender, receiver) = unbounded_channel::<ChangeSet>();
+        let weak = Rc::downgrade(self);
+        receive_on_ui(receiver, move |changes| {
+            if let Some(controller) = weak.upgrade() {
+                controller.handle_changes(&changes);
+            }
+        });
+        let watching = Arc::clone(&self.watching);
+        let weak = Rc::downgrade(self);
+        self.spawn(
+            move || {
+                let current = current.map(|(work_dir, git_dir)| (canonical(&work_dir), canonical(&git_dir)));
+                let started = Watching::start(&common_dir, current, move |changes| {
+                    let _ = sender.send(changes);
+                });
+                match started {
+                    Ok(started) => {
+                        *watching.lock().unwrap_or_else(PoisonError::into_inner) = Some(started);
+                        true
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "could not watch the repository");
+                        false
+                    }
+                }
+            },
+            move |started| {
+                if let Some(controller) = weak.upgrade() {
+                    if started {
+                        controller.sync_watches();
+                    } else {
+                        controller.toasts.error(
+                            "Live refresh is off",
+                            "The repository folder could not be watched. Changes made outside GitRooter appear when the window is focused.",
+                            "",
+                        );
+                    }
+                }
+            },
+        );
+    }
+
+    fn sync_watches(self: &Rc<Self>) {
+        let snapshot = self.snapshot();
+        let (Some(info), Some(worktrees)) = (snapshot.info.as_ref(), snapshot.worktrees.clone())
+        else {
+            return;
+        };
+        let common_dir = info.common_dir.clone();
+        drop(snapshot);
+        let watching = Arc::clone(&self.watching);
+        let weak = Rc::downgrade(self);
+        self.spawn(
+            move || {
+                let wanted = watched_worktrees(&worktrees, &common_dir);
+                watching
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .as_mut()
+                    .map(|watching| watching.sync(&wanted))
+            },
+            move |watched| {
+                if let (Some(controller), Some(watched)) = (weak.upgrade(), watched) {
+                    let text = match watched {
+                        1 => "Watching 1 worktree".to_owned(),
+                        count => format!("Watching {count} worktrees"),
+                    };
+                    controller.window.set_watching_text(text.into());
+                }
+            },
+        );
+    }
+
+    fn handle_changes(self: &Rc<Self>, changes: &ChangeSet) {
+        let reloads = reloads_for(changes, self.work_dir.borrow().as_deref());
+        self.reload_set(reloads);
+        for view in self.views() {
+            view.on_change(changes);
+        }
+    }
+
+    fn begin_task(&self, label: &str) -> u64 {
+        let id = self.next_task.get();
+        self.next_task.set(id + 1);
+        self.tasks.borrow_mut().push(BackgroundTask {
+            id,
+            label: label.to_owned(),
+            progress: None,
+        });
+        self.show_tasks();
+        id
+    }
+
+    fn task_progress(&self, id: u64, progress: Progress) {
+        if let Some(task) = self
+            .tasks
+            .borrow_mut()
+            .iter_mut()
+            .find(|task| task.id == id)
+        {
+            task.progress = Some(progress);
+        }
+        self.show_tasks();
+    }
+
+    fn end_task(&self, id: u64) {
+        self.tasks.borrow_mut().retain(|task| task.id != id);
+        self.show_tasks();
+    }
+
+    fn show_tasks(&self) {
+        let tasks = self.tasks.borrow();
+        self.window.set_task_count(count(tasks.len()));
+        let Some(task) = tasks.last() else {
+            return;
+        };
+        self.window.set_task_label(task.label.clone().into());
+        match &task.progress {
+            Some(progress) => {
+                self.window
+                    .set_task_message(format!("{} {}%", progress.phase, progress.percent).into());
+                self.window
+                    .set_task_progress(f32::from(progress.percent) / 100.0);
+            }
+            None => {
+                self.window.set_task_message("".into());
+                self.window.set_task_progress(-1.0);
+            }
+        }
+    }
+
+    fn report_failure(self: &Rc<Self>, label: &str, error: &gitrooter_git::Error) {
+        tracing::warn!(%error, label, "git action failed");
+        let notice = failure_notice(label, error);
+        match error {
+            gitrooter_git::Error::Conflict { .. } => {
+                self.select_tab(WorkspaceTab::Changes);
+                self.toasts
+                    .error(&notice.title, &notice.message, &notice.details);
+            }
+            gitrooter_git::Error::AuthenticationFailed => self.toasts.error_with_action(
+                &notice.title,
+                &notice.message,
+                &notice.details,
+                ToastAction::SignIn,
+            ),
+            _ => self
+                .toasts
+                .error(&notice.title, &notice.message, &notice.details),
+        }
+    }
+
+    fn schedule_auto_fetch(self: &Rc<Self>) {
+        let interval = fetch_interval(self.settings().fetch_interval_minutes);
+        self.auto_fetch_interval.set(interval);
+        let Some(interval) = interval else {
+            self.auto_fetch_timer.stop();
+            return;
+        };
+        let weak = Rc::downgrade(self);
+        self.auto_fetch_timer
+            .start(TimerMode::Repeated, interval, move || {
+                if let Some(controller) = weak.upgrade() {
+                    controller.auto_fetch();
+                }
+            });
+    }
+
+    fn auto_fetch(self: &Rc<Self>) {
+        let interval = fetch_interval(self.settings().fetch_interval_minutes);
+        if interval != self.auto_fetch_interval.get() {
+            self.schedule_auto_fetch();
+            if interval.is_none() {
+                return;
+            }
+        }
+        let has_remotes = self
+            .snapshot()
+            .remotes
+            .as_ref()
+            .is_some_and(|remotes| !remotes.is_empty());
+        if self.window.get_fetch_running() || !has_remotes {
+            return;
+        }
+        let (sender, _) = unbounded_channel();
+        let action = GitActionContext::new(
+            Arc::clone(&self.repository),
+            Arc::clone(&self.github),
+            self.snapshot().remote_urls(),
+            sender,
+        );
+        let weak = Rc::downgrade(self);
+        self.spawn(
+            move || {
+                action
+                    .repository()
+                    .fetch(None, false, action.credential(), |_| {})
+            },
+            move |result| {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+                if let Err(error) = &result {
+                    tracing::warn!(%error, "automatic fetch failed");
+                }
+                let notify = controller
+                    .fetch_failures
+                    .borrow_mut()
+                    .record(result.is_ok());
+                if let (true, Err(error)) = (notify, &result) {
+                    let notice = failure_notice("Automatic fetch", error);
+                    controller.toasts.error(
+                        "Automatic fetch failed twice",
+                        &notice.message,
+                        &notice.details,
+                    );
+                }
+                controller.reload(ReloadKind::Branches);
+            },
+        );
+    }
+
+    fn track_focus(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.focus_timer
+            .start(TimerMode::Repeated, FOCUS_POLL_INTERVAL, move || {
+                if let Some(controller) = weak.upgrade() {
+                    controller.poll_focus();
+                }
+            });
+    }
+
+    fn poll_focus(self: &Rc<Self>) {
+        let focused = self
+            .window
+            .window()
+            .with_winit_window(|window| window.has_focus())
+            .unwrap_or(false);
+        if focused && !self.focused.get() {
+            self.reload(ReloadKind::Status);
+            for view in self.views() {
+                view.on_focus();
+            }
+        }
+        self.focused.set(focused);
+    }
+
+    fn log_first_frame(&self) {
+        let opened_at = self.opened_at;
+        let repository = self.entry.display_name.clone();
+        Timer::single_shot(Duration::ZERO, move || {
+            tracing::info!(
+                repository,
+                elapsed_ms = opened_at.elapsed().as_millis(),
+                "repository window shown"
+            );
+        });
     }
 }
 
@@ -30,5 +734,75 @@ impl WindowController for RepositoryController {
 
     fn apply_theme(&self, mode: ThemeMode) {
         apply_theme(&self.window, mode);
+    }
+}
+
+fn count(value: usize) -> i32 {
+    i32::try_from(value).unwrap_or(i32::MAX)
+}
+
+fn view_id(tab: WorkspaceTab) -> &'static str {
+    match tab {
+        WorkspaceTab::History => sidebar::VIEW_HISTORY,
+        WorkspaceTab::Changes => sidebar::VIEW_CHANGES,
+        WorkspaceTab::Worktrees => sidebar::VIEW_WORKTREES,
+    }
+}
+
+fn workspace_tab(tab: RepositoryTab) -> WorkspaceTab {
+    match tab {
+        RepositoryTab::History => WorkspaceTab::History,
+        RepositoryTab::Changes => WorkspaceTab::Changes,
+        RepositoryTab::Worktrees => WorkspaceTab::Worktrees,
+    }
+}
+
+fn repository_tab(tab: WorkspaceTab) -> RepositoryTab {
+    match tab {
+        WorkspaceTab::History => RepositoryTab::History,
+        WorkspaceTab::Changes => RepositoryTab::Changes,
+        WorkspaceTab::Worktrees => RepositoryTab::Worktrees,
+    }
+}
+
+fn sidebar_row(entry: &SidebarEntry) -> SidebarRow {
+    SidebarRow {
+        kind: match entry.kind {
+            EntryKind::Section => SidebarRowKind::Section,
+            EntryKind::View => SidebarRowKind::View,
+            EntryKind::Folder => SidebarRowKind::Folder,
+            EntryKind::Branch => SidebarRowKind::Branch,
+            EntryKind::Remote => SidebarRowKind::Remote,
+            EntryKind::RemoteBranch => SidebarRowKind::RemoteBranch,
+            EntryKind::Tag => SidebarRowKind::Tag,
+            EntryKind::Stash => SidebarRowKind::Stash,
+            EntryKind::Placeholder => SidebarRowKind::Placeholder,
+        },
+        id: entry.id.clone().into(),
+        text: entry.text.clone().into(),
+        detail: entry.detail.clone().into(),
+        badge: entry.badge.clone().into(),
+        depth: count(entry.depth),
+        expandable: entry.expandable,
+        expanded: entry.expanded,
+        current: entry.current,
+        elsewhere: entry.elsewhere,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tabs_map_to_stored_tabs_and_back() {
+        for tab in [
+            WorkspaceTab::History,
+            WorkspaceTab::Changes,
+            WorkspaceTab::Worktrees,
+        ] {
+            assert_eq!(workspace_tab(repository_tab(tab)), tab);
+        }
+        assert_eq!(view_id(WorkspaceTab::Changes), sidebar::VIEW_CHANGES);
     }
 }

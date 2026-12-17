@@ -62,3 +62,18 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Copying uses a hidden `TextInput` (`select-all()` and `copy()`) instead of adding a clipboard crate.
 - The unified/split and wrap choices are emitted as callbacks; saving them in window state is left to the views that host the viewer.
 - Highlighting a whole 20k-line diff takes about 2 s on a background thread (release build). Visible hunks go first, but colours further down can take that long to appear.
+
+## Repository window
+
+- The History badge shows unpushed commits (`↑2`), Changes the number of changed files, Worktrees the number of worktrees. Alternatives: incoming commits for History, or no History badge.
+- Window focus is detected by polling winit's `has_focus` every 400 ms, because `track_geometry` already owns the window's single winit event hook. Alternative: let `track_geometry` forward focus events.
+- Menu → Settings opens the launcher, which owns the settings dialog (spec 09). Wire it straight to the dialog once the launcher exposes it.
+- Views are created with `if` on the selected tab, so a view's Slint elements are rebuilt on every switch; view state belongs in the view's global and its Rust struct. Keeping all three alive with `visible` made the split view's height-for-width layout recurse through wrapped text.
+- Background results reach the controller with `slint::spawn_local` (awaiting the Tokio join handle) so they can use `Rc` state; watcher events and git progress travel over Tokio unbounded channels, which needs Tokio's `sync` feature.
+- Fetch, Pull and Push use defaults until spec 15: fetch all remotes without prune, pull with merge, push the current branch to its upstream remote (or `origin`, setting the upstream).
+- The Branch and Stash buttons open minimal dialogs (name and checkout; message and include untracked) until specs 15 and 16 replace them. A failed action keeps the dialog open and shows the error toast.
+- Success and info toasts close after 5 s; error toasts stay until dismissed; at most 4 are shown.
+- Automatic fetch reports only the second failure in a row, once per streak.
+- Tags are listed by name until spec 16 sorts them newest first.
+- Remote nodes start collapsed, every other section and folder starts expanded; the collapsed state is not saved.
+- Opening a 70-branch, 21-worktree repository (debug build): window shown 20 ms after the controller starts, all sections filled after about 230 ms. Process start to a visible window is about 3 s in a debug build with the software renderer, which is outside the controller.
