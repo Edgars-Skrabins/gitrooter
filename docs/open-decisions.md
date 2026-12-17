@@ -125,3 +125,20 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Paths are middle-truncated in Rust using a character budget computed from the list width and an average character width, so the cut is approximate with proportional fonts.
 - A summary that fails (for example a worktree with a broken `.git` file) shows "Status unavailable"; an unknown base branch falls back to a summary without base counts.
 - The commit list under "Diff against" shows at most 200 commits; the header shows the full ahead count.
+
+## History view
+
+- The first page holds 500 commits; later pages hold 500 or a quarter of what is already loaded, whichever is larger. `Repository::log` walks from the tips again for every page, so fixed 500-commit pages make each page slower the deeper the list goes (about 20 ms more per 1,000 loaded commits in a debug build). Alternative: keep the walk and lane layout alive between pages in `gitrooter-git`.
+- A refresh after a ref change reloads as many commits as are loaded, in one walk, and keeps the selected commit by id; it is skipped when branches, tags and HEAD are unchanged.
+- Lane geometry is computed in Rust in pixels from the view's lane width and row height, because Slint keeps a path's aspect ratio when it maps the viewbox. Each row draws the lower half of its own edges and the upper half of the previous row's edges, grouped into one `Path` per lane colour.
+- "Show remote branches" off walks only local branches, tags and a detached HEAD, and hides remote pills. A row shows at most three pills plus a "+N" count; the details pane lists every ref.
+- The "Uncommitted changes" row is shown for All branches and Current branch without a search, joined to the HEAD lane when HEAD is the newest commit shown.
+- Search waits 250 ms after typing; while searching the graph is a single lane, as `log` lays out filtered results linearly.
+- The details pane opens below the list by default and can move to the right; its splitter sizes and the column widths are saved in window state (`history-*` keys in `splitter_positions`). Whether it is shown and where is not saved, since window state has no field for it.
+- The diff in the details pane shows one file at a time (selected in the changed-files list), starts from the `default_diff_context` and `diff_ignore_whitespace` settings, and keeps unified/split and wrap only for the window's lifetime. Line selection stays on so lines can be copied; there are no hunk actions. A renamed file's diff is requested by its new path, so it can show as added.
+- Clicking a parent outside the loaded pages keeps loading pages until it is found.
+- Context menus use short labels ("Reset branch here: Soft") because the shared menu does not grow with its text. Push on a tag pushes to `origin` (or the first remote); deleting a tag deletes only the local tag; Push is disabled on remote branch pills.
+- Double-clicking a remote branch pill checks out the local branch of the same name, or creates one tracking it.
+- Create branch/tag here use a small dialog inside the History view rather than the window's create-branch dialog, which has no start point.
+- Copying the SHA or subject uses a hidden `TextInput`, like the diff viewer.
+- Input during verification was sent as posted window messages (clicks, arrow keys, End, right-click), since computer use was not available for the app.
