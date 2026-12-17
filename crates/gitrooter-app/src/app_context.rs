@@ -140,6 +140,10 @@ impl AppContext {
 
     pub fn open_repository(self: &Rc<Self>, path: &Path) -> anyhow::Result<()> {
         let entry = self.register_opened(path)?;
+        self.open_repository_entry(entry)
+    }
+
+    pub fn open_repository_entry(self: &Rc<Self>, entry: RepositoryEntry) -> anyhow::Result<()> {
         let id = entry.id;
         let existing = self.windows.borrow().repository(id).cloned();
         if let Some(repository) = existing {
