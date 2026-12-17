@@ -80,7 +80,7 @@ impl CloneService {
     }
 }
 
-fn credential_for(url: &str, token: Option<&SecretToken>) -> Option<HttpsCredential> {
+pub(crate) fn credential_for(url: &str, token: Option<&SecretToken>) -> Option<HttpsCredential> {
     let token = token?;
     is_github_https(url).then(|| HttpsCredential::new(TOKEN_USERNAME, token.expose(), GITHUB_HOST))
 }
