@@ -65,3 +65,25 @@ fn rejects_option_like_and_malformed_tag_names() {
     assert!(open.delete_tag("-l").is_err());
     assert_eq!(repo.refs("refs/tags"), ["refs/tags/v1"]);
 }
+
+#[test]
+fn resolves_revisions_to_commits() {
+    let repo = TestRepo::new();
+    let first = repo.commit_file("a.txt", "a\n", "first");
+    let second = repo.commit_file("a.txt", "b\n", "second");
+    repo.git(&["tag", "-a", "v1", "-m", "one", &first]);
+    let open = repo.open();
+    assert_eq!(open.resolve_commit("HEAD").unwrap().as_str(), second);
+    assert_eq!(open.resolve_commit("HEAD~1").unwrap().as_str(), first);
+    assert_eq!(open.resolve_commit("v1").unwrap().as_str(), first);
+    assert_eq!(open.resolve_commit(&first[..8]).unwrap().as_str(), first);
+    for revision in ["", "-x", "missing", "HEAD~9"] {
+        assert!(
+            matches!(
+                open.resolve_commit(revision),
+                Err(gitrooter_git::Error::InvalidRevision { .. })
+            ),
+            "{revision}"
+        );
+    }
+}
