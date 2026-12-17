@@ -25,6 +25,7 @@ use crate::windows::repository::{
 };
 use crate::{DiffViewFile, HistoryDialog, HistoryRow, HistoryViewState, WorkspaceTab};
 
+use actions::RefClick;
 use details::{commit_view, file_view};
 use graph_paths::GraphScale;
 use query::{
@@ -33,6 +34,7 @@ use query::{
 use rows::HistoryRows;
 
 const PAGE_SIZE: usize = 500;
+const PAGE_GROWTH: usize = 4;
 const PREFETCH_ROWS: usize = 200;
 const SEARCH_DELAY: Duration = Duration::from_millis(250);
 const RELOAD_DELAY: Duration = Duration::from_millis(100);
@@ -63,6 +65,7 @@ struct HistoryState {
     menu_commit: Option<GraphRow>,
     menu_ref: Option<(RefLabel, GraphRow)>,
     dialog: Option<(HistoryDialog, CommitId)>,
+    ref_click: Option<RefClick>,
 }
 
 pub struct HistoryView {
@@ -179,9 +182,9 @@ impl HistoryView {
             });
         });
         let weak = self.controller.clone();
-        ui.on_ref_double_clicked(move |row, label| {
+        ui.on_ref_clicked(move |row, label| {
             with_view(&weak, |view, controller| {
-                view.ref_double_clicked(controller, row, label);
+                view.ref_clicked(controller, row, label);
             });
         });
         let weak = self.controller.clone();
@@ -403,10 +406,10 @@ impl HistoryView {
                 return;
             }
             state.loading = true;
-            let query =
-                state
-                    .filter
-                    .query(state.start.clone(), self.rows.commit_count(), PAGE_SIZE);
+            let loaded = self.rows.commit_count();
+            let query = state
+                .filter
+                .query(state.start.clone(), loaded, page_size(loaded));
             (state.generation, query)
         };
         state_of(controller).set_loading_more(true);
@@ -962,6 +965,10 @@ fn refs_signature(snapshot: &RepositorySnapshot) -> Option<u64> {
     Some(hasher.finish())
 }
 
+fn page_size(loaded: usize) -> usize {
+    PAGE_SIZE.max(loaded / PAGE_GROWTH)
+}
+
 fn grouped(value: usize) -> String {
     let digits = value.to_string();
     let mut text = String::with_capacity(digits.len() + digits.len() / 3);
@@ -987,6 +994,14 @@ mod tests {
     use gitrooter_git::{Branch, Operation, RepositoryInfo};
 
     use super::*;
+
+    #[test]
+    fn pages_grow_with_the_loaded_history() {
+        assert_eq!(page_size(0), PAGE_SIZE);
+        assert_eq!(page_size(1_500), PAGE_SIZE);
+        assert_eq!(page_size(2_000), PAGE_SIZE);
+        assert_eq!(page_size(40_000), 10_000);
+    }
 
     #[test]
     fn counts_are_grouped_in_thousands() {

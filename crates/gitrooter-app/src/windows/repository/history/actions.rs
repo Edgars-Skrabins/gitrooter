@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gitrooter_git::{CommitId, GraphRow, Head, RefKind, RefLabel, Remote, ResetMode};
 use slint::Model;
@@ -10,6 +11,14 @@ use crate::windows::repository::sync_target::push_target;
 use crate::windows::repository::{Confirmation, RepositoryController};
 
 const DEFAULT_REMOTE: &str = "origin";
+const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct RefClick {
+    commit: CommitId,
+    name: String,
+    at: Instant,
+}
 
 impl HistoryView {
     pub(super) fn commit_context(&self, controller: &Rc<RepositoryController>, row: i32) {
@@ -33,22 +42,32 @@ impl HistoryView {
         self.state.borrow_mut().menu_ref = target;
     }
 
-    pub(super) fn ref_double_clicked(
-        &self,
-        controller: &Rc<RepositoryController>,
-        row: i32,
-        label: i32,
-    ) {
+    pub(super) fn ref_clicked(&self, controller: &Rc<RepositoryController>, row: i32, label: i32) {
         let position = index(row);
-        let Some(label) = self.rows.visible_ref(position, index(label)) else {
+        let (Some(label), Some(row)) = (
+            self.rows.visible_ref(position, index(label)),
+            self.rows.commit(position),
+        ) else {
             return;
         };
-        if label.is_head || !matches!(label.kind, RefKind::LocalBranch | RefKind::RemoteBranch) {
+        let click = RefClick {
+            commit: row.commit.id.clone(),
+            name: label.name.clone(),
+            at: Instant::now(),
+        };
+        let repeated = {
+            let mut state = self.state.borrow_mut();
+            let repeated = is_double_click(state.ref_click.as_ref(), &click);
+            state.ref_click = (!repeated).then_some(click);
+            repeated
+        };
+        if !repeated
+            || label.is_head
+            || !matches!(label.kind, RefKind::LocalBranch | RefKind::RemoteBranch)
+        {
             return;
         }
-        if let Some(row) = self.rows.commit(position) {
-            self.checkout_ref(controller, &label, &row);
-        }
+        self.checkout_ref(controller, &label, &row);
     }
 
     pub(super) fn commit_action(&self, controller: &Rc<RepositoryController>, action: &str) {
@@ -476,6 +495,14 @@ fn delete_ref(controller: &Rc<RepositoryController>, label: &RefLabel) {
     });
 }
 
+fn is_double_click(previous: Option<&RefClick>, click: &RefClick) -> bool {
+    previous.is_some_and(|previous| {
+        previous.commit == click.commit
+            && previous.name == click.name
+            && click.at.saturating_duration_since(previous.at) <= DOUBLE_CLICK
+    })
+}
+
 fn current_name(controller: &RepositoryController) -> String {
     match controller.snapshot().info.as_ref().map(|info| &info.head) {
         Some(Head::Branch(name)) => name.clone(),
@@ -527,6 +554,32 @@ mod tests {
         assert_eq!(split_remote("team/main", &remotes), Some(("team", "main")));
         assert_eq!(split_remote("other/main", &remotes), None);
         assert_eq!(split_remote("originx/main", &remotes), None);
+    }
+
+    #[test]
+    fn a_second_click_on_the_same_pill_soon_after_is_a_double_click() {
+        let commit: CommitId = "1".repeat(40).parse().unwrap();
+        let first = RefClick {
+            commit: commit.clone(),
+            name: "main".to_owned(),
+            at: Instant::now(),
+        };
+        let soon = RefClick {
+            at: first.at + Duration::from_millis(200),
+            ..first.clone()
+        };
+        assert!(!is_double_click(None, &first));
+        assert!(is_double_click(Some(&first), &soon));
+        let late = RefClick {
+            at: first.at + Duration::from_millis(900),
+            ..first.clone()
+        };
+        assert!(!is_double_click(Some(&first), &late));
+        let other = RefClick {
+            name: "develop".to_owned(),
+            ..soon.clone()
+        };
+        assert!(!is_double_click(Some(&first), &other));
     }
 
     #[test]
