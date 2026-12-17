@@ -2,6 +2,7 @@ use crate::{Error, Repository, Result};
 
 pub(crate) const BRANCH_PREFIX: &str = "refs/heads/";
 pub(crate) const TAG_PREFIX: &str = "refs/tags/";
+pub(crate) const REMOTE_PREFIX: &str = "refs/remotes/";
 
 pub(crate) fn check_revision(name: &str) -> Result<&str> {
     if name.is_empty() || name.starts_with('-') {
