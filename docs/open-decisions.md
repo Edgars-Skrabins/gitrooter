@@ -95,3 +95,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Toasts are used for results and errors; success and info toasts close after 6 s, warnings and errors stay until dismissed. Long paths in toasts are middle-truncated because the toast component cannot wrap them.
 - Removing a repository from the list does not ask for confirmation, since nothing on disk changes.
 - The GitHub list (signed in) could not be checked visually: this build has no OAuth client ID.
+
+## Review fixes
+
+- With wrapping on, the diff viewer estimates the first visible row (for the current file and colouring priority) and the scroll target of a file from the scroll fraction times the row count, because Slint's ListView does not expose per-row positions. Files with many wrapped lines make the estimate drift; exact tracking needs measured row heights.
