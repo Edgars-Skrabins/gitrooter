@@ -4,10 +4,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gitrooter_app::{AppContext, gallery, launch_arguments, logging};
-use gitrooter_git::Repository;
 use gitrooter_store::StorePaths;
 
-const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
+const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(8);
 
 fn main() -> anyhow::Result<ExitCode> {
     if gitrooter_git::is_askpass_invocation() {
@@ -38,10 +37,7 @@ fn open_initial_window(context: &Rc<AppContext>, repository: Option<&Path>) -> a
     let Some(path) = repository else {
         return context.open_launcher();
     };
-    let opened = Repository::open_with_cli(path, context.git().clone())
-        .map_err(anyhow::Error::from)
-        .and_then(|_| context.open_repository(path));
-    if let Err(error) = opened {
+    if let Err(error) = context.open_repository(path) {
         tracing::error!(%error, path = %path.display(), "could not open the repository");
         return context.open_launcher();
     }
