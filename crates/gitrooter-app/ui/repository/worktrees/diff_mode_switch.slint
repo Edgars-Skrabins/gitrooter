@@ -1,0 +1,282 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, ControlSize } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Motion } from "../../motion.slint";
+import { SearchField } from "../../components/search_field.slint";
+
+export component DiffModeSwitch inherits Rectangle {
+    in property <int> mode;
+    in property <string> base-branch;
+    in property <[string]> branches;
+    in-out property <string> branch-filter;
+    callback mode-selected(mode: int);
+    callback base-selected(branch: string);
+    callback branch-filter-edited(text: string);
+
+    property <length> picker-width: Theme.field-width + Theme.space-32;
+    property <length> picker-height: min(Theme.menu-item-height * max(1, root.branches.length), Theme.menu-item-height * 10);
+
+    function open-picker() {
+        root.branch-filter = "";
+        root.branch-filter-edited("");
+        picker.show();
+    }
+
+    horizontal-stretch: 0;
+    background: Theme.segment-track;
+    border-radius: Theme.radius-lg;
+    border-width: Theme.border-width;
+    border-color: Theme.field-border;
+    accessible-role: tab-list;
+    accessible-label: "Diff mode";
+
+    HorizontalLayout {
+        padding: Theme.space-2;
+        spacing: Theme.space-2;
+
+        uncommitted := Rectangle {
+            property <bool> active: root.mode == 0;
+
+            height: Theme.control-height-xs;
+            border-radius: Theme.radius-md;
+            background: self.active ? Theme.segment-selected : uncommitted-touch.has-hover ? Theme.ghost-hover : transparent;
+            border-width: self.active && !Theme.dark ? Theme.border-width : 0px;
+            border-color: Theme.field-border;
+            accessible-role: tab;
+            accessible-label: "Uncommitted";
+            accessible-item-selectable: true;
+            accessible-item-selected: self.active;
+            accessible-action-default => {
+                root.mode-selected(0);
+            }
+
+            animate background {
+                duration: Motion.duration-fast;
+                easing: Motion.easing;
+            }
+
+            uncommitted-touch := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    root.mode-selected(0);
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: Theme.space-12;
+                padding-right: Theme.space-12;
+
+                Text {
+                    text: "Uncommitted";
+                    color: uncommitted.active ? Theme.text-strong : Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    font-weight: uncommitted.active ? Theme.font-weight-medium : Theme.font-weight-regular;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+        }
+
+        against := Rectangle {
+            property <bool> active: root.mode == 1;
+
+            height: Theme.control-height-xs;
+            border-radius: Theme.radius-md;
+            background: self.active ? Theme.segment-selected : against-touch.has-hover ? Theme.ghost-hover : transparent;
+            border-width: self.active && !Theme.dark ? Theme.border-width : 0px;
+            border-color: Theme.field-border;
+            accessible-role: tab;
+            accessible-label: "Diff against " + root.base-branch;
+            accessible-item-selectable: true;
+            accessible-item-selected: self.active;
+            accessible-action-default => {
+                root.mode-selected(1);
+            }
+
+            animate background {
+                duration: Motion.duration-fast;
+                easing: Motion.easing;
+            }
+
+            against-touch := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    if against.active {
+                        root.open-picker();
+                    } else {
+                        root.mode-selected(1);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: Theme.space-12;
+                padding-right: Theme.space-4;
+                spacing: Theme.space-4;
+
+                Text {
+                    text: "Diff against";
+                    color: against.active ? Theme.text-strong : Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    font-weight: against.active ? Theme.font-weight-medium : Theme.font-weight-regular;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+
+                branch-button := Rectangle {
+                    border-radius: Theme.radius-sm;
+                    background: branch-touch.has-hover ? Theme.ghost-hover : transparent;
+                    accessible-role: button;
+                    accessible-label: "Choose base branch";
+                    accessible-action-default => {
+                        root.open-picker();
+                    }
+
+                    branch-touch := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.open-picker();
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-4;
+                        padding-right: Theme.space-4;
+                        spacing: Theme.space-2;
+
+                        Text {
+                            text: root.base-branch;
+                            color: Theme.pill-text;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.font-size-sm;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+
+                            Image {
+                                source: Icons.chevron-down;
+                                colorize: Theme.pill-text;
+                                width: Theme.icon-size-xs;
+                                height: Theme.icon-size-xs;
+                                accessible-role: none;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    picker := PopupWindow {
+        x: against.x;
+        y: root.height + Theme.space-4;
+        width: root.picker-width;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        Rectangle {
+            background: Theme.surface-overlay;
+            border-radius: Theme.radius-lg;
+            border-width: Theme.border-width;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-offset;
+            drop-shadow-color: Theme.shadow;
+            accessible-role: list;
+            accessible-label: "Base branch";
+
+            VerticalLayout {
+                padding: Theme.space-4;
+                spacing: Theme.space-4;
+
+                search := SearchField {
+                    text <=> root.branch-filter;
+                    placeholder: "Filter branches";
+                    size: ControlSize.small;
+                    init => {
+                        self.focus();
+                    }
+                    edited(text) => {
+                        root.branch-filter-edited(text);
+                    }
+                    cleared => {
+                        root.branch-filter-edited("");
+                    }
+                    accepted => {
+                        if root.branches.length > 0 {
+                            root.base-selected(root.branches[0]);
+                            picker.close();
+                        }
+                    }
+                }
+
+                if root.branches.length == 0: Text {
+                    height: Theme.menu-item-height;
+                    text: "No matching branches";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-size-sm;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                if root.branches.length > 0: ListView {
+                    height: root.picker-height;
+
+                    for branch in root.branches: option := Rectangle {
+                        height: Theme.menu-item-height;
+                        border-radius: Theme.radius-sm;
+                        background: option-touch.has-hover ? Theme.selection : transparent;
+                        accessible-role: list-item;
+                        accessible-label: branch;
+                        accessible-item-selectable: true;
+                        accessible-item-selected: branch == root.base-branch;
+                        accessible-action-default => {
+                            root.base-selected(branch);
+                            picker.close();
+                        }
+
+                        option-touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => {
+                                root.base-selected(branch);
+                                picker.close();
+                            }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: Theme.space-8;
+                            padding-right: Theme.space-8;
+                            spacing: Theme.space-8;
+
+                            Text {
+                                text: branch;
+                                color: branch == root.base-branch ? Theme.text-strong : Theme.text;
+                                font-family: Theme.font-mono;
+                                font-size: Theme.font-size-sm;
+                                font-weight: branch == root.base-branch ? Theme.font-weight-medium : Theme.font-weight-regular;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+
+                            Rectangle {
+                                width: Theme.icon-size-sm;
+
+                                if branch == root.base-branch: Image {
+                                    source: Icons.check;
+                                    colorize: Theme.accent;
+                                    width: Theme.icon-size-sm;
+                                    height: Theme.icon-size-sm;
+                                    accessible-role: none;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

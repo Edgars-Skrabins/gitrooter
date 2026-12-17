@@ -1,0 +1,13 @@
+import { Theme } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { ChangesFileStatus } from "changes_types.slint";
+
+export component ChangeStatusIcon inherits Image {
+    in property <ChangesFileStatus> status;
+
+    source: root.status == ChangesFileStatus.added ? Icons.file-added : root.status == ChangesFileStatus.deleted ? Icons.file-removed : root.status == ChangesFileStatus.renamed ? Icons.file-renamed : root.status == ChangesFileStatus.untracked ? Icons.file-untracked : root.status == ChangesFileStatus.conflicted ? Icons.file-conflict : Icons.file-modified;
+    colorize: root.status == ChangesFileStatus.added || root.status == ChangesFileStatus.untracked ? Theme.success : root.status == ChangesFileStatus.deleted || root.status == ChangesFileStatus.conflicted ? Theme.danger : root.status == ChangesFileStatus.renamed ? Theme.info : Theme.warning;
+    width: Theme.icon-size-sm;
+    height: Theme.icon-size-sm;
+    accessible-role: none;
+}

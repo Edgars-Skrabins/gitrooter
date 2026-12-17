@@ -1,0 +1,42 @@
+export enum WorktreeActivity { clean, changed, conflicted }
+
+export struct WorktreeListItem {
+    id: string,
+    name: string,
+    branch: string,
+    detached: bool,
+    path: string,
+    full-path: string,
+    staged: string,
+    unstaged: string,
+    untracked: string,
+    conflicts: string,
+    ahead-behind: string,
+    activity: string,
+    activity-label: string,
+    state: WorktreeActivity,
+    is-main: bool,
+    is-current: bool,
+    locked: bool,
+    lock-reason: string,
+    operation: string,
+    loaded: bool,
+    failed: bool,
+    pulsing: bool,
+}
+
+export struct MissingWorktreeItem {
+    id: string,
+    name: string,
+    path: string,
+    full-path: string,
+    locked: bool,
+    can-prune: bool,
+}
+
+export struct WorktreeCommitItem {
+    short-id: string,
+    subject: string,
+    author: string,
+    when: string,
+}

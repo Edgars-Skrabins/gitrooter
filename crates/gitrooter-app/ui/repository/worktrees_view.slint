@@ -1,10 +1,10 @@
 import { Theme } from "../theme.slint";
-import { Icons } from "../icons.slint";
-import { EmptyState } from "../components/empty_state.slint";
+import { SplitView } from "../components/split_view.slint";
+import { WorktreeListPane } from "worktrees/worktree_list_pane.slint";
+import { WorktreeDetailPane } from "worktrees/worktree_detail_pane.slint";
+import { WorktreesViewState } from "worktrees/worktrees_view_state.slint";
 
-export global WorktreesViewState {
-    in property <string> summary;
-}
+export { WorktreesViewState }
 
 export component WorktreesView inherits Rectangle {
     background: Theme.surface;
@@ -12,10 +12,22 @@ export component WorktreesView inherits Rectangle {
     accessible-label: "Worktrees";
 
     VerticalLayout {
-        EmptyState {
-            icon: Icons.worktree;
-            title: "Worktrees";
-            message: WorktreesViewState.summary;
+        split := SplitView {
+            vertical-stretch: 1;
+            first-size <=> WorktreesViewState.list-width;
+            min-first-size: Theme.pane-min-size + Theme.space-32 * 3;
+            min-second-size: Theme.pane-min-size * 2;
+            resized(size) => {
+                WorktreesViewState.list-resized(size);
+            }
+
+            WorktreeListPane {
+                width: split.pane-size;
+            }
+
+            WorktreeDetailPane {
+                horizontal-stretch: 1;
+            }
         }
     }
 }

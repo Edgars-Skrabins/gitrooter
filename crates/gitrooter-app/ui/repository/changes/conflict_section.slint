@@ -1,0 +1,133 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, ControlSize, Tone } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Badge } from "../../components/badge.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { IconButton } from "../../components/icon_button.slint";
+import { ChangesRow } from "changes_types.slint";
+import { ChangeRowItem } from "change_row_item.slint";
+
+export component ConflictSection inherits Rectangle {
+    in property <[ChangesRow]> rows;
+    in property <bool> active;
+    in property <bool> focused;
+    in property <string> selected-key;
+    callback row-clicked(row: ChangesRow);
+    callback row-context-requested(row: ChangesRow, x: length, y: length);
+    callback conflict-action(row: ChangesRow, id: string);
+
+    property <length> row-height: Theme.control-height-sm + Theme.control-height-xs + Theme.space-8;
+
+    height: Theme.control-height-md + min(root.rows.length, 3) * root.row-height + Theme.space-4;
+    background: Theme.danger-bg;
+    accessible-role: groupbox;
+    accessible-label: "Conflicts";
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: Theme.space-12;
+            padding-right: Theme.space-8;
+            spacing: Theme.space-6;
+            height: Theme.control-height-md;
+
+            VerticalLayout {
+                alignment: center;
+
+                Image {
+                    source: Icons.warning;
+                    colorize: Theme.danger;
+                    width: Theme.icon-size-sm;
+                    height: Theme.icon-size-sm;
+                    accessible-role: none;
+                }
+            }
+
+            Text {
+                text: "Conflicts";
+                color: Theme.danger;
+                font-family: Theme.font-ui;
+                font-size: Theme.font-size-sm;
+                font-weight: Theme.font-weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: 0;
+                accessible-role: none;
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                Badge {
+                    text: root.rows.length;
+                    tone: Tone.danger;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+
+        ListView {
+            vertical-stretch: 1;
+
+            for row in root.rows: VerticalLayout {
+                padding-left: Theme.space-4;
+                padding-right: Theme.space-4;
+                padding-bottom: Theme.space-4;
+                spacing: Theme.space-2;
+
+                ChangeRowItem {
+                    entry: row;
+                    selected: root.active && row.key == root.selected-key;
+                    focused: root.focused;
+                    clicked => {
+                        root.row-clicked(row);
+                    }
+                    context-requested(x, y) => {
+                        root.row-context-requested(row, self.absolute-position.x + x, self.absolute-position.y + y);
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: Theme.space-8 + Theme.icon-size-sm + Theme.space-6;
+                    spacing: Theme.space-4;
+                    alignment: start;
+
+                    Button {
+                        text: "Use ours";
+                        size: ControlSize.small;
+                        clicked => {
+                            root.conflict-action(row, "use-ours");
+                        }
+                    }
+
+                    Button {
+                        text: "Use theirs";
+                        size: ControlSize.small;
+                        clicked => {
+                            root.conflict-action(row, "use-theirs");
+                        }
+                    }
+
+                    Button {
+                        text: "Mark resolved";
+                        icon: Icons.check;
+                        size: ControlSize.small;
+                        clicked => {
+                            root.conflict-action(row, "mark-resolved");
+                        }
+                    }
+
+                    IconButton {
+                        icon: Icons.external-link;
+                        tooltip: "Open in merge tool";
+                        size: ControlSize.small;
+                        clicked => {
+                            root.conflict-action(row, "merge-tool");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

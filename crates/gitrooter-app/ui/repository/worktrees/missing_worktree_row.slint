@@ -1,0 +1,106 @@
+import { Theme, ControlSize } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Button } from "../../components/button.slint";
+import { MissingWorktreeItem } from "worktree_types.slint";
+
+export component MissingWorktreeRow inherits Rectangle {
+    in property <MissingWorktreeItem> item;
+    in property <bool> busy;
+    callback locate();
+    callback prune();
+
+    background: transparent;
+    border-radius: Theme.radius-lg;
+    border-width: Theme.border-width;
+    border-color: Theme.warning.with-alpha(0.35);
+    accessible-role: list-item;
+    accessible-label: "Missing worktree " + root.item.name;
+    accessible-description: root.item.full-path;
+
+    HorizontalLayout {
+        padding: Theme.space-8;
+        padding-left: Theme.space-12;
+        spacing: Theme.space-8;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            spacing: Theme.space-2;
+
+            HorizontalLayout {
+                spacing: Theme.space-8;
+
+                Text {
+                    text: "Missing";
+                    color: Theme.warning;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    accessible-role: none;
+                }
+
+                Text {
+                    text: root.item.name;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-size-sm;
+                    font-weight: Theme.font-weight-medium;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+
+                if root.item.locked: VerticalLayout {
+                    alignment: center;
+
+                    Image {
+                        source: Icons.lock;
+                        colorize: Theme.text-muted;
+                        width: Theme.icon-size-xs;
+                        height: Theme.icon-size-xs;
+                        accessible-role: AccessibleRole.image;
+                        accessible-label: "Locked";
+                    }
+                }
+            }
+
+            Text {
+                text: root.item.path;
+                color: Theme.text-faint;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-size-xs;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: "Locate…";
+                size: ControlSize.small;
+                enabled: !root.busy;
+                tooltip: "Pick the folder this worktree moved to";
+                clicked => {
+                    root.locate();
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: "Prune";
+                size: ControlSize.small;
+                enabled: root.item.can-prune && !root.busy;
+                tooltip: root.item.locked ? "Unlock the worktree to prune it" : "Remove this worktree's registration";
+                clicked => {
+                    root.prune();
+                }
+            }
+        }
+    }
+}

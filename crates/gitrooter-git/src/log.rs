@@ -306,7 +306,7 @@ fn ref_labels(repo: &gix::Repository) -> Result<HashMap<gix::ObjectId, Vec<RefLa
     Ok(labels)
 }
 
-fn summarize(commit: &gix::Commit<'_>) -> Result<CommitSummary> {
+pub(crate) fn summarize(commit: &gix::Commit<'_>) -> Result<CommitSummary> {
     let id = CommitId::from_object_id(commit.id);
     let author = commit.author()?;
     let message = commit.message()?;

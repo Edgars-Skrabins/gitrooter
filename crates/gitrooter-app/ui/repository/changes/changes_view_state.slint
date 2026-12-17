@@ -1,0 +1,90 @@
+import { Tone } from "../../theme.slint";
+import { MenuEntry } from "../../components/menu.slint";
+import { DiffViewRow, DiffViewFile, DiffViewSide, DiffViewAction } from "../../diff/diff_types.slint";
+import { ChangesArea, ChangesFileStatus, ChangesRow } from "changes_types.slint";
+
+export global ChangesViewState {
+    in property <bool> loaded;
+    in property <[ChangesRow]> conflicted-rows;
+    in property <[ChangesRow]> unstaged-rows;
+    in property <[ChangesRow]> staged-rows;
+    in property <int> unstaged-count;
+    in property <int> staged-count;
+    in-out property <bool> unstaged-tree;
+    in-out property <bool> staged-tree;
+    in property <ChangesArea> selected-area;
+    in property <string> selected-key;
+    in property <[MenuEntry]> menu-entries;
+    in-out property <length> list-width: 340px;
+
+    in property <bool> has-file;
+    in property <string> file-name;
+    in property <string> file-directory;
+    in property <ChangesFileStatus> file-status;
+    in property <string> file-mode;
+    in property <Tone> file-mode-tone;
+    in property <[DiffViewAction]> file-actions;
+    in property <[DiffViewAction]> line-actions;
+    in property <string> patch-notice;
+    in property <[DiffViewRow]> diff-rows;
+    in property <[DiffViewFile]> diff-files;
+    in property <int> diff-additions;
+    in property <int> diff-deletions;
+    in property <int> diff-max-columns;
+    in property <int> diff-gutter-digits: 3;
+    in property <int> diff-selected-lines;
+    in property <bool> diff-loading;
+    in property <string> diff-empty-title: "No changes";
+    in property <string> diff-empty-message;
+    in property <bool> show-hunk-actions;
+    in property <[DiffViewAction]> hunk-actions;
+    in-out property <bool> diff-side-by-side;
+    in-out property <bool> diff-wrap;
+    in-out property <int> diff-context-lines: 3;
+    in-out property <bool> diff-ignore-whitespace;
+    in-out property <length> diff-scroll-x;
+    in-out property <length> diff-scroll-y;
+
+    in-out property <string> summary;
+    in-out property <string> description;
+    in-out property <bool> amend;
+    in-out property <bool> sign-off;
+    in property <string> counter-text: "0/72";
+    in property <bool> summary-too-long;
+    in property <bool> can-commit;
+    in property <bool> can-push;
+    in property <bool> can-amend;
+    in property <bool> committing;
+    in property <string> commit-label: "Commit";
+    in property <string> commit-hint;
+
+    callback row-clicked(area: ChangesArea, row: ChangesRow);
+    callback row-activated(area: ChangesArea, row: ChangesRow);
+    callback row-context-requested(area: ChangesArea, row: ChangesRow);
+    callback menu-activated(id: string) -> string;
+    callback conflict-action(row: ChangesRow, id: string);
+    callback tree-toggled(area: ChangesArea, tree: bool);
+    callback stage-all();
+    callback unstage-all();
+    callback toggle-selected();
+    callback discard-selected();
+    callback move-selection(delta: int);
+    callback list-resized(width: length);
+
+    callback file-action(id: string);
+    callback line-action(id: string);
+    callback hunk-action(id: string, file: int, hunk: int);
+    callback diff-layout-toggled(side-by-side: bool);
+    callback diff-gutter-pressed(row: int, side: DiffViewSide, extend: bool);
+    callback diff-gutter-dragged(row: int, side: DiffViewSide);
+    callback diff-selection-cleared();
+    callback diff-copy-selection() -> string;
+    callback diff-rows-shown(first: int, count: int);
+    callback diff-context-lines-changed(lines: int);
+    callback diff-ignore-whitespace-changed(ignore: bool);
+    callback diff-open-file();
+
+    callback summary-edited(text: string);
+    callback amend-toggled(amend: bool);
+    callback commit(push: bool);
+}

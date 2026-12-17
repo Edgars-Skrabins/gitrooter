@@ -1,0 +1,183 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, ControlSize } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { SearchField } from "../../components/search_field.slint";
+import { Select } from "../../components/select.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { EmptyState } from "../../components/empty_state.slint";
+import { SkeletonBar } from "skeleton_bar.slint";
+import { WorktreeRowItem } from "worktree_row.slint";
+import { MissingWorktreeRow } from "missing_worktree_row.slint";
+import { WorktreesViewState } from "worktrees_view_state.slint";
+
+export component WorktreeListPane inherits Rectangle {
+    property <int> path-chars: max(8, floor((root.width - Theme.space-12 * 2 - Theme.space-8 * 2 - Theme.dot-size - Theme.space-8) / (Theme.font-size-xs * 0.55)));
+
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: "Worktree list";
+
+    init => {
+        WorktreesViewState.path-chars-changed(root.path-chars);
+    }
+    changed path-chars => {
+        WorktreesViewState.path-chars-changed(root.path-chars);
+    }
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding: Theme.space-12;
+            spacing: Theme.space-8;
+
+            SearchField {
+                text <=> WorktreesViewState.filter;
+                placeholder: "Filter worktrees";
+                horizontal-stretch: 1;
+                min-width: Theme.control-height-md * 2;
+                edited(text) => {
+                    WorktreesViewState.filter-edited(text);
+                }
+                cleared => {
+                    WorktreesViewState.filter-edited("");
+                }
+            }
+
+            Select {
+                items: ["Recent", "Name", "Branch"];
+                current-index <=> WorktreesViewState.sort-index;
+                label: "Sort";
+                min-width: Theme.space-32 * 3 + Theme.space-24;
+                selected(index) => {
+                    WorktreesViewState.sort-selected(index);
+                }
+            }
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.border-subtle;
+        }
+
+        if WorktreesViewState.loading: VerticalLayout {
+            vertical-stretch: 1;
+            padding: Theme.space-12;
+            spacing: Theme.space-12;
+            alignment: start;
+
+            for index in 3: VerticalLayout {
+                spacing: Theme.space-8;
+                padding: Theme.space-8;
+
+                SkeletonBar {
+                    width: Theme.space-32 * 4;
+                    height: Theme.space-12;
+                }
+
+                SkeletonBar {
+                    width: Theme.space-32 * 3;
+                    height: Theme.space-12;
+                }
+
+                SkeletonBar {
+                    width: Theme.space-32 * 5;
+                    height: Theme.space-8;
+                }
+            }
+        }
+
+        if !WorktreesViewState.loading && WorktreesViewState.rows.length == 0 && WorktreesViewState.missing.length == 0: EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.worktree;
+            title: WorktreesViewState.total == 0 ? "No worktrees" : "No matching worktrees";
+            message: WorktreesViewState.total == 0 ? "This repository has no working trees." : "Nothing matches “" + WorktreesViewState.filter + "”.";
+        }
+
+        if !WorktreesViewState.loading && WorktreesViewState.rows.length > 0: ListView {
+            vertical-stretch: 1;
+
+            for row in WorktreesViewState.rows: HorizontalLayout {
+                padding-left: Theme.space-6;
+                padding-right: Theme.space-6;
+                padding-top: Theme.space-2;
+                padding-bottom: Theme.space-2;
+
+                WorktreeRowItem {
+                    item: row;
+                    selected: row.id == WorktreesViewState.selected-id;
+                    clicked => {
+                        WorktreesViewState.row-clicked(row.id);
+                    }
+                }
+            }
+        }
+
+        if !WorktreesViewState.loading && WorktreesViewState.rows.length == 0 && WorktreesViewState.missing.length > 0: Rectangle {
+            vertical-stretch: 1;
+        }
+
+        if WorktreesViewState.missing.length > 0: VerticalLayout {
+            padding-left: Theme.space-6;
+            padding-right: Theme.space-6;
+            padding-bottom: Theme.space-6;
+            spacing: Theme.space-4;
+
+            HorizontalLayout {
+                padding-left: Theme.space-12;
+                padding-top: Theme.space-8;
+
+                Text {
+                    text: "MISSING";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-size-xs;
+                    font-weight: Theme.font-weight-semibold;
+                    letter-spacing: 0.06 * Theme.font-size-xs;
+                    accessible-role: none;
+                }
+            }
+
+            for item in WorktreesViewState.missing: MissingWorktreeRow {
+                item: item;
+                busy: WorktreesViewState.pruning;
+                locate => {
+                    WorktreesViewState.locate(item.id);
+                }
+                prune => {
+                    WorktreesViewState.prune(item.id);
+                }
+            }
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.border-subtle;
+        }
+
+        HorizontalLayout {
+            padding: Theme.space-8;
+            padding-left: Theme.space-12;
+            padding-right: Theme.space-12;
+            spacing: Theme.space-8;
+
+            Text {
+                text: WorktreesViewState.loading ? "" : WorktreesViewState.total == 1 ? "1 worktree" : WorktreesViewState.total + " worktrees";
+                color: Theme.text-muted;
+                font-size: Theme.font-size-xs;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                accessible-role: none;
+            }
+
+            Button {
+                text: "Prune stale worktrees";
+                icon: Icons.trash;
+                variant: ButtonVariant.ghost;
+                size: ControlSize.small;
+                loading: WorktreesViewState.pruning;
+                enabled: !WorktreesViewState.loading;
+                clicked => {
+                    WorktreesViewState.prune-stale();
+                }
+            }
+        }
+    }
+}
