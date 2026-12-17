@@ -1,0 +1,107 @@
+import { Theme } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Motion } from "../../motion.slint";
+import { ChangesRow, ChangesFileStatus } from "changes_types.slint";
+import { ChangeStatusIcon } from "change_status_icon.slint";
+
+export component ChangeRowItem inherits Rectangle {
+    in property <ChangesRow> entry;
+    in property <bool> selected;
+    in property <bool> focused;
+    callback clicked();
+    callback double-clicked();
+    callback context-requested(x: length, y: length);
+
+    property <string> status-text: root.entry.status == ChangesFileStatus.added ? "added" : root.entry.status == ChangesFileStatus.deleted ? "deleted" : root.entry.status == ChangesFileStatus.renamed ? "renamed" : root.entry.status == ChangesFileStatus.untracked ? "untracked" : root.entry.status == ChangesFileStatus.conflicted ? "conflicted" : "modified";
+
+    height: Theme.control-height-sm;
+    background: root.selected ? (root.focused ? Theme.selection : Theme.selection-subtle) : touch.has-hover ? Theme.hover : transparent;
+    border-radius: Theme.radius-md;
+    accessible-role: list-item;
+    accessible-label: root.entry.name;
+    accessible-description: root.entry.folder ? "folder" : root.status-text + (root.entry.detail != "" ? ", " + root.entry.detail : "");
+    accessible-item-selectable: !root.entry.folder;
+    accessible-item-selected: root.selected;
+    accessible-expandable: root.entry.folder;
+    accessible-expanded: root.entry.expanded;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    animate background {
+        duration: Motion.duration-fast;
+        easing: Motion.easing;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+        double-clicked => {
+            root.double-clicked();
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.context-requested(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-8 + root.entry.depth * Theme.space-16;
+        padding-right: Theme.space-8;
+        spacing: Theme.space-6;
+
+        if root.entry.folder: VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.entry.expanded ? Icons.chevron-down : Icons.chevron-right;
+                colorize: Theme.text-muted;
+                width: Theme.icon-size-xs;
+                height: Theme.icon-size-xs;
+                accessible-role: none;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            if root.entry.folder: Image {
+                source: root.entry.expanded ? Icons.folder-open : Icons.folder;
+                colorize: Theme.text-muted;
+                width: Theme.icon-size-sm;
+                height: Theme.icon-size-sm;
+                accessible-role: none;
+            }
+
+            if !root.entry.folder: ChangeStatusIcon {
+                status: root.entry.status;
+            }
+        }
+
+        Text {
+            text: root.entry.name;
+            color: root.selected ? Theme.text-strong : Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-md;
+            font-weight: root.selected ? Theme.font-weight-medium : Theme.font-weight-regular;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 0;
+            accessible-role: none;
+        }
+
+        Text {
+            text: root.entry.detail;
+            color: Theme.text-faint;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            accessible-role: none;
+        }
+    }
+}
