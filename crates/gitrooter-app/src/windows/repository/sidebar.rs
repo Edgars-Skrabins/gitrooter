@@ -505,6 +505,7 @@ mod tests {
             target: commit(),
             is_annotated: false,
             message: None,
+            time: None,
         }
     }
 

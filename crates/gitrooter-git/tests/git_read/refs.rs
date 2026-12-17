@@ -152,6 +152,27 @@ fn lists_lightweight_and_annotated_tags() {
 }
 
 #[test]
+fn dates_tags_by_tagger_or_commit() {
+    let repo = TestRepo::new();
+    repo.write("a.txt", "a\n");
+    repo.git(&["add", "a.txt"]);
+    repo.set_clock(1_800_000_000);
+    repo.git(&["commit", "-q", "-m", "first"]);
+    repo.git(&["tag", "light"]);
+    repo.set_clock(1_900_000_000);
+    repo.git(&["tag", "-a", "annotated", "-m", "later"]);
+    let tags = repo.open().tags().unwrap();
+    let seconds = |name: &str| {
+        tags.iter()
+            .find(|tag| tag.name == name)
+            .and_then(|tag| tag.time)
+            .map(|time| time.seconds)
+    };
+    assert_eq!(seconds("light"), Some(1_800_000_000));
+    assert_eq!(seconds("annotated"), Some(1_900_000_000));
+}
+
+#[test]
 fn lists_stashes_newest_first() {
     let repo = TestRepo::new();
     repo.commit_file("a.txt", "a\n", "first");
