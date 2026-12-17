@@ -1,0 +1,149 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Spinner } from "../../components/spinner.slint";
+import { WorktreeCommitItem } from "worktree_types.slint";
+
+export component WorktreeCommits inherits Rectangle {
+    in property <[WorktreeCommitItem]> commits;
+    in property <int> total;
+    in property <string> base-branch;
+    in property <bool> loading;
+    in-out property <bool> expanded;
+
+    property <length> list-height: min(root.commits.length, 6) * Theme.row-height;
+
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: "Commits since the merge base";
+
+    VerticalLayout {
+        header := Rectangle {
+            height: Theme.control-height-sm + Theme.space-4;
+            background: header-touch.has-hover ? Theme.hover : transparent;
+            accessible-role: button;
+            accessible-label: root.expanded ? "Hide commits" : "Show commits";
+            accessible-expandable: true;
+            accessible-expanded: root.expanded;
+            accessible-action-default => {
+                root.expanded = !root.expanded;
+            }
+
+            header-touch := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    root.expanded = !root.expanded;
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: Theme.space-20;
+                padding-right: Theme.space-20;
+                spacing: Theme.space-6;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Image {
+                        source: root.expanded ? Icons.chevron-down : Icons.chevron-right;
+                        colorize: Theme.text-faint;
+                        width: Theme.icon-size-xs;
+                        height: Theme.icon-size-xs;
+                        accessible-role: none;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Image {
+                        source: Icons.git-commit;
+                        colorize: Theme.text-muted;
+                        width: Theme.icon-size-sm;
+                        height: Theme.icon-size-sm;
+                        accessible-role: none;
+                    }
+                }
+
+                Text {
+                    text: (root.total == 1 ? "1 commit" : root.total + " commits") + " since the merge base with " + root.base-branch;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+
+                if root.loading: VerticalLayout {
+                    alignment: center;
+
+                    Spinner {
+                        size: Theme.icon-size-sm;
+                    }
+                }
+            }
+        }
+
+        if root.expanded && root.commits.length > 0: ListView {
+            height: root.list-height;
+
+            for commit in root.commits: HorizontalLayout {
+                height: Theme.row-height;
+                padding-left: Theme.space-20 + Theme.icon-size-xs + Theme.space-6;
+                padding-right: Theme.space-20;
+                spacing: Theme.space-12;
+                accessible-role: list-item;
+                accessible-label: commit.subject;
+                accessible-description: commit.short-id + ", " + commit.author + ", " + commit.when;
+
+                Text {
+                    text: commit.short-id;
+                    color: Theme.accent;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    accessible-role: none;
+                }
+
+                Text {
+                    text: commit.subject;
+                    color: Theme.text;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+
+                Text {
+                    text: commit.author;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    max-width: Theme.pane-min-size;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+
+                Text {
+                    text: commit.when;
+                    color: Theme.text-faint;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    horizontal-alignment: right;
+                    min-width: Theme.space-32;
+                    horizontal-stretch: 0;
+                    accessible-role: none;
+                }
+            }
+        }
+
+        Rectangle {
+            height: Theme.border-width;
+            background: Theme.border-subtle;
+        }
+    }
+}
