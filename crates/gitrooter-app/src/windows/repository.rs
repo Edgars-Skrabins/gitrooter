@@ -32,6 +32,7 @@ use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::unbounded_channel;
+use tokio::task::JoinError;
 use uuid::Uuid;
 
 use crate::app_context::AppContext;
@@ -51,7 +52,7 @@ use snapshot::load;
 use title::{head_label, operation_label, window_title};
 use watching::{Watching, canonical, watched_worktrees};
 
-pub use background::{receive_on_ui, spawn_then};
+pub use background::{receive_on_ui, spawn_result, spawn_then, task_failure};
 pub use changes::ChangesView;
 pub use git_action::{FailureNotice, GitActionContext, failure_notice};
 pub use history::HistoryView;
@@ -234,6 +235,15 @@ impl RepositoryController {
         spawn_then(&self.runtime, work, apply);
     }
 
+    pub fn spawn_result<T, W, F>(&self, work: W, finish: F)
+    where
+        T: Send + 'static,
+        W: FnOnce() -> T + Send + 'static,
+        F: FnOnce(Result<T, JoinError>) + 'static,
+    {
+        spawn_result(&self.runtime, work, finish);
+    }
+
     pub fn select_tab(self: &Rc<Self>, tab: WorkspaceTab) {
         if self.window.get_selected_tab() == tab {
             return;
@@ -313,12 +323,13 @@ impl RepositoryController {
                 }
             }
         });
-        self.spawn(
+        self.spawn_result(
             move || work(&action),
             move |result| {
                 let Some(controller) = weak.upgrade() else {
                     return;
                 };
+                let result = result.unwrap_or_else(|error| Err(task_failure(&error)));
                 controller.end_task(task);
                 if let Err(error) = &result {
                     controller.report_failure(&label, error);
@@ -349,10 +360,19 @@ impl RepositoryController {
     fn start_reload(self: &Rc<Self>, kind: ReloadKind) {
         let repository = Arc::clone(&self.repository);
         let weak = Rc::downgrade(self);
-        self.spawn(
+        self.spawn_result(
             move || load(&repository, kind),
             move |result| {
                 if let Some(controller) = weak.upgrade() {
+                    let result = result.unwrap_or_else(|error| {
+                        let error = task_failure(&error);
+                        controller.toasts.error(
+                            "Could not load repository data",
+                            &failure_notice("Reload", &error).message,
+                            "",
+                        );
+                        Err(error)
+                    });
                     controller.reload_finished(kind, result);
                 }
             },
