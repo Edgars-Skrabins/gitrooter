@@ -448,6 +448,45 @@ mod tests {
     }
 
     #[test]
+    fn a_minified_line_stays_cheap_to_show() {
+        let mut line = String::from("+");
+        while line.len() < 1_000_000 {
+            line.push_str("var a=function(b,c){return b+c*2};");
+        }
+        let total = line.chars().count() - 1;
+        let controller = DiffViewController::new();
+        let started = Instant::now();
+        controller.set_diff(Diff {
+            files: vec![file(
+                "dist/app.min.js",
+                ChangeKind::Added,
+                vec![hunk(0, 1, &[line.as_str(), "+let x = 1;"])],
+            )],
+        });
+        let rows = controller.rows();
+        controller.show_rows(0..rows.row_count());
+        wait_for_decorations(&controller);
+        assert!(started.elapsed() < Duration::from_secs(5));
+        for index in 0..rows.row_count() {
+            let started = Instant::now();
+            rows.row_data(index).unwrap();
+            assert!(
+                started.elapsed() < Duration::from_millis(200),
+                "row {index}"
+            );
+        }
+        let cell = rows.row_data(2).unwrap().left;
+        assert_eq!(cell.segments.row_count(), 0);
+        assert!(
+            cell.text
+                .ends_with(&format!("line truncated ({total} chars)"))
+        );
+        assert!(cell.text.chars().count() < 2_100);
+        assert!(controller.summary().max_columns < 2_100);
+        assert!(rows.row_data(3).unwrap().left.segments.row_count() > 0);
+    }
+
+    #[test]
     fn switches_layout_and_builds_hunk_patches() {
         let controller = DiffViewController::new();
         controller.set_diff(sample());

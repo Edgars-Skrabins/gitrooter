@@ -2,6 +2,7 @@ use std::ops::Range;
 
 use gitrooter_git::{DiffLineKind, Hunk};
 
+use crate::diff_view::line_limit::is_long_line;
 use crate::diff_view::pairing::{HunkBlock, change_rows, hunk_blocks};
 
 const MAX_COMPARISONS: usize = 250_000;
@@ -59,7 +60,11 @@ pub fn hunk_inline_changes(hunk: &Hunk) -> Vec<Vec<Range<usize>>> {
                 continue;
             };
             let (old, new) = (&hunk.lines[left], &hunk.lines[right]);
-            if old.kind != DiffLineKind::Removed || new.kind != DiffLineKind::Added {
+            if old.kind != DiffLineKind::Removed
+                || new.kind != DiffLineKind::Added
+                || is_long_line(&old.text)
+                || is_long_line(&new.text)
+            {
                 continue;
             }
             let pair = inline_changes(&old.text, &new.text);
@@ -251,5 +256,13 @@ mod tests {
         assert_eq!(changes[3], vec![0..3]);
         assert!(changes[4].is_empty());
         assert!(changes[5].is_empty());
+    }
+
+    #[test]
+    fn skips_pairs_with_a_line_too_long_to_show() {
+        let old = format!("-{}", "a ".repeat(2_000));
+        let new = format!("+{}", "b ".repeat(2_000));
+        let changes = hunk_inline_changes(&hunk(1, 1, &[old.as_str(), new.as_str()]));
+        assert!(changes.iter().all(Vec::is_empty));
     }
 }
