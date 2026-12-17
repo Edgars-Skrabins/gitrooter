@@ -1,0 +1,160 @@
+use std::cell::OnceCell;
+use std::sync::Arc;
+
+use gitrooter_git::{Error, HttpsCredential, Progress, Repository};
+use gitrooter_github::GitHubAuth;
+use tokio::sync::mpsc::UnboundedSender;
+
+use crate::clone_service::credential_for;
+
+pub struct GitActionContext {
+    repository: Arc<Repository>,
+    github: Arc<GitHubAuth>,
+    remote_urls: Vec<String>,
+    credential: OnceCell<Option<HttpsCredential>>,
+    progress: UnboundedSender<Progress>,
+}
+
+impl GitActionContext {
+    pub(super) fn new(
+        repository: Arc<Repository>,
+        github: Arc<GitHubAuth>,
+        remote_urls: Vec<String>,
+        progress: UnboundedSender<Progress>,
+    ) -> GitActionContext {
+        GitActionContext {
+            repository,
+            github,
+            remote_urls,
+            credential: OnceCell::new(),
+            progress,
+        }
+    }
+
+    pub fn repository(&self) -> &Repository {
+        &self.repository
+    }
+
+    pub fn credential(&self) -> Option<&HttpsCredential> {
+        self.credential
+            .get_or_init(|| {
+                let token = match self.github.token() {
+                    Ok(token) => token,
+                    Err(error) => {
+                        tracing::warn!(%error, "could not read the GitHub token");
+                        None
+                    }
+                };
+                self.remote_urls
+                    .iter()
+                    .find_map(|url| credential_for(url, token.as_ref()))
+            })
+            .as_ref()
+    }
+
+    pub fn report(&self, progress: Progress) {
+        let _ = self.progress.send(progress);
+    }
+
+    pub fn reporter(&self) -> impl FnMut(Progress) + '_ {
+        |progress| self.report(progress)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FailureNotice {
+    pub title: String,
+    pub message: String,
+    pub details: String,
+}
+
+pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
+    let (message, details) = match error {
+        Error::GitFailed { stderr, .. } => {
+            let summary = stderr
+                .lines()
+                .map(str::trim)
+                .find(|line| !line.is_empty())
+                .map(|line| {
+                    line.trim_start_matches("fatal:")
+                        .trim_start_matches("error:")
+                        .trim()
+                        .to_owned()
+                })
+                .unwrap_or_else(|| error.to_string());
+            (summary, stderr.trim().to_owned())
+        }
+        Error::Conflict { paths } => (
+            "Resolve the conflicts, then continue or abort.".to_owned(),
+            paths.join("\n"),
+        ),
+        Error::AuthenticationFailed => (
+            "Authentication with the remote failed. Sign in to GitHub from the launcher for HTTPS remotes on github.com.".to_owned(),
+            String::new(),
+        ),
+        other => (sentence(&other.to_string()), String::new()),
+    };
+    FailureNotice {
+        title: format!("{label} failed"),
+        message,
+        details,
+    }
+}
+
+fn sentence(text: &str) -> String {
+    let mut characters = text.chars();
+    let Some(first) = characters.next() else {
+        return String::new();
+    };
+    let mut sentence: String = first.to_uppercase().chain(characters).collect();
+    if !sentence.ends_with('.') {
+        sentence.push('.');
+    }
+    sentence
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn git_failures_show_the_first_stderr_line_and_keep_the_rest_as_details() {
+        let error = Error::GitFailed {
+            args: vec!["pull".to_owned()],
+            code: Some(1),
+            stderr: "\nfatal: no upstream configured\nhint: set one\n".to_owned(),
+        };
+        assert_eq!(
+            failure_notice("Pull", &error),
+            FailureNotice {
+                title: "Pull failed".to_owned(),
+                message: "no upstream configured".to_owned(),
+                details: "fatal: no upstream configured\nhint: set one".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn conflicts_list_their_paths() {
+        let error = Error::Conflict {
+            paths: vec!["a.txt".to_owned(), "b.txt".to_owned()],
+        };
+        let notice = failure_notice("Merge", &error);
+        assert_eq!(notice.details, "a.txt\nb.txt");
+        assert!(notice.message.contains("Resolve"));
+    }
+
+    #[test]
+    fn other_errors_become_sentences() {
+        let notice = failure_notice("Stash", &Error::NothingToCommit);
+        assert_eq!(notice.message, "There is nothing to commit.");
+        assert!(notice.details.is_empty());
+        assert_eq!(sentence(""), "");
+    }
+
+    #[test]
+    fn authentication_failures_point_to_github_sign_in() {
+        let notice = failure_notice("Push", &Error::AuthenticationFailed);
+        assert!(notice.message.contains("Sign in to GitHub"));
+    }
+}
