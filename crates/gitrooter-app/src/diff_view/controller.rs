@@ -116,6 +116,7 @@ impl DiffViewController {
     pub fn toggle_file(&self, file: usize) {
         self.anchor.set(None);
         self.rows.update(|model| model.toggle_collapsed(file));
+        self.drop_hidden_selection();
         self.refresh_files();
         let rows = self
             .rows
@@ -130,6 +131,7 @@ impl DiffViewController {
     pub fn set_all_collapsed(&self, collapsed: bool) {
         self.anchor.set(None);
         self.rows.update(|model| model.set_all_collapsed(collapsed));
+        self.drop_hidden_selection();
         self.refresh_files();
     }
 
@@ -249,6 +251,23 @@ impl DiffViewController {
                     controller.poll();
                 }
             });
+    }
+
+    fn drop_hidden_selection(&self) {
+        let hidden = {
+            let model = self.rows.model();
+            let selection = self.rows.selection();
+            match (model.as_ref(), selection.as_ref()) {
+                (Some(model), Some(selection)) => model
+                    .files()
+                    .get(selection.file())
+                    .is_none_or(|entry| entry.collapsed),
+                _ => false,
+            }
+        };
+        if hidden {
+            self.rows.set_selection(None);
+        }
     }
 
     fn refresh_files(&self) {
@@ -512,6 +531,22 @@ mod tests {
         assert!(cell.text.chars().count() < 2_100);
         assert!(controller.summary().max_columns < 2_100);
         assert!(rows.row_data(3).unwrap().left.segments.row_count() > 0);
+    }
+
+    #[test]
+    fn collapsing_a_file_clears_its_selection() {
+        let controller = DiffViewController::new();
+        controller.set_diff(sample());
+        controller.press(3, DiffViewSide::Both, false);
+        controller.toggle_file(1);
+        assert_eq!(controller.selected_line_count(), 1);
+        controller.toggle_file(1);
+        controller.toggle_file(0);
+        assert_eq!(controller.selected_line_count(), 0);
+        controller.toggle_file(0);
+        controller.press(3, DiffViewSide::Both, false);
+        controller.set_all_collapsed(true);
+        assert_eq!(controller.selected_line_count(), 0);
     }
 
     #[test]
