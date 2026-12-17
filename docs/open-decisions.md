@@ -95,3 +95,16 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Toasts are used for results and errors; success and info toasts close after 6 s, warnings and errors stay until dismissed. Long paths in toasts are middle-truncated because the toast component cannot wrap them.
 - Removing a repository from the list does not ask for confirmation, since nothing on disk changes.
 - The GitHub list (signed in) could not be checked visually: this build has no OAuth client ID.
+
+## Worktrees tab
+
+- The main worktree is pinned to the top of the list in every sort order; the others sort by last activity (newest change, falling back to the HEAD commit time), name or branch, with detached worktrees last when sorting by branch.
+- Ahead/behind on each row is measured against the base branch chosen in the detail pane, so changing the base reloads every summary. Alternative: always compare rows with the default branch.
+- "Open in new window" for a linked worktree opens a window rooted at that worktree under a window id derived from the repository's id and the worktree path; the registry keeps one entry for the repository (spec 08 resolves worktrees to the main repository). `AppContext::open_repository_entry` was split out of `open_repository` for this.
+- Summaries and the selected diff only load while the Worktrees tab is shown; changes that arrive meanwhile are queued and loaded when the tab is shown again.
+- The Missing group sits below the scrolling list instead of inside it, because a Slint `ListView` accepts a single repeater.
+- Prune is enabled only for missing, unlocked, prunable worktrees, matching what `prune_worktrees_matching` will remove; a missing worktree that is locked shows a lock and a disabled Prune.
+- The diff viewer's context lines and ignore-whitespace options are hidden in this tab because `worktree_diff` takes no options; unified/split and wrap last for the window's lifetime but are not saved (window state has no field for them).
+- Paths are middle-truncated in Rust using a character budget computed from the list width and an average character width, so the cut is approximate with proportional fonts.
+- A summary that fails (for example a worktree with a broken `.git` file) shows "Status unavailable"; an unknown base branch falls back to a summary without base counts.
+- The commit list under "Diff against" shows at most 200 commits; the header shows the full ahead count.
