@@ -1,0 +1,89 @@
+import { Theme } from "../theme.slint";
+import { Motion } from "../motion.slint";
+
+export component RailItem inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> active;
+    in property <string> trailing;
+    out property <bool> has-focus: focus-scope.has-focus;
+    callback clicked();
+
+    min-height: Theme.control-height-md;
+    border-radius: Theme.radius-md;
+    background: root.active ? Theme.selection : touch.pressed ? Theme.ghost-pressed : touch.has-hover ? Theme.ghost-hover : transparent;
+    forward-focus: focus-scope;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.active;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    animate background {
+        duration: Motion.duration-fast;
+        easing: Motion.easing;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    focus-scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-12;
+        padding-right: Theme.space-12;
+        spacing: Theme.space-8;
+
+        VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.icon;
+                colorize: root.active ? Theme.accent : Theme.text-muted;
+                width: Theme.icon-size-md;
+                height: Theme.icon-size-md;
+                accessible-role: none;
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: root.active ? Theme.text-strong : Theme.text-secondary;
+            font-size: Theme.font-size-md;
+            font-weight: root.active ? Theme.font-weight-medium : Theme.font-weight-regular;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        if root.trailing != "": Text {
+            text: root.trailing;
+            color: Theme.text-faint;
+            font-size: Theme.font-size-xs;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    if root.has-focus: Rectangle {
+        border-radius: Theme.radius-md;
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
+    }
+}

@@ -77,3 +77,21 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Tags are listed by name until spec 16 sorts them newest first.
 - Remote nodes start collapsed, every other section and folder starts expanded; the collapsed state is not saved.
 - Opening a 70-branch, 21-worktree repository (debug build): window shown 20 ms after the controller starts, all sections filled after about 230 ms. Process start to a visible window is about 3 s in a debug build with the software renderer, which is outside the controller.
+
+## Launcher
+
+- The store reads `GITROOTER_CONFIG_DIR` and, when set, keeps every store file (settings, registry, window state, logs) in that one folder. It exists for testing with a throwaway store; there is no command-line flag for it.
+- "Locate…" uses a new `RepositoryRegistry::relocate`, which keeps the entry's id, pin, group and last-opened time. Locating onto a folder that is already listed shows that entry instead and leaves the missing one in place.
+- Groups can be set from the row's context menu ("Set group…"); spec 09 lists grouping but no way to set a group. Pinned repositories form their own "Pinned" section regardless of group; ungrouped ones go under "Other", and headers are hidden when nothing is pinned or grouped.
+- The worktree badge counts the folders in `<common dir>/worktrees` plus the main worktree instead of running `git worktree list`, so 500 rows do not start 500 Git processes. Prunable worktrees are still counted.
+- Branch and worktree count load in batches of 32 on blocking tasks and refresh every minute together with the relative times.
+- The launcher's background work uses `spawn_ui_task` and `spawn_ui_future`; its state sits in an `Arc<Mutex<_>>` so the apply closures stay `Send`. Opening a repository from background results goes through the window's `open-repository` callback, which holds the `AppContext`.
+- File and folder pickers use `rfd::AsyncFileDialog` driven by `slint::spawn_local`, without a parent window (Slint's `raw-window-handle-06` feature is not enabled), so the dialog is not modal to the launcher.
+- Paths are middle-truncated in Rust to a character budget the list computes from its width and an estimated monospace character width (0.56 em); Slint has no middle elision.
+- "Copy code" copies through a hidden read-only `TextInput` (`select-all` + `copy`), so no clipboard crate was added.
+- The "not configured" sign-in message names the README section and the build variable; there is no link because the repository has no public URL yet.
+- The About tab uses Slint's `AboutSlint` widget on a card with Slint's own palette background, because its logo follows the OS colour scheme rather than the app theme.
+- Launcher-specific sizes (rail width, row heights, column widths) live in `ui/launcher/launcher_metrics.slint` instead of `theme.slint`, to avoid editing the shared theme while the repository window was built in parallel. They could move into `Theme`.
+- Toasts are used for results and errors; success and info toasts close after 6 s, warnings and errors stay until dismissed. Long paths in toasts are middle-truncated because the toast component cannot wrap them.
+- Removing a repository from the list does not ask for confirmation, since nothing on disk changes.
+- The GitHub list (signed in) could not be checked visually: this build has no OAuth client ID.

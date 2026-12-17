@@ -1,0 +1,40 @@
+export enum LauncherSection { repositories, github }
+
+export enum LauncherSignInStage { idle, starting, waiting, not-configured, failed }
+
+export enum LauncherRemoteStatus { idle, loading, loaded, failed }
+
+export struct LauncherRepositoryRow {
+    header: bool,
+    title: string,
+    id: string,
+    path: string,
+    short-path: string,
+    group: string,
+    branch: string,
+    worktrees: int,
+    opened: string,
+    pinned: bool,
+    missing: bool,
+    loaded: bool,
+}
+
+export struct LauncherRemoteRow {
+    index: int,
+    full-name: string,
+    description: string,
+    language: string,
+    updated: string,
+    private: bool,
+    fork: bool,
+}
+
+export struct LauncherSettings {
+    theme-index: int,
+    clone-root: string,
+    fetch-interval: string,
+    diff-context: string,
+    ignore-whitespace: bool,
+    git-executable: string,
+    confirm-destructive: bool,
+}
