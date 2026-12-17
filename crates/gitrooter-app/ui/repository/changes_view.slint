@@ -1,21 +1,290 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
+import { SplitView } from "../components/split_view.slint";
+import { Menu } from "../components/menu.slint";
 import { EmptyState } from "../components/empty_state.slint";
+import { DiffViewer } from "../diff/diff_viewer.slint";
+import { ChangesArea, ChangesRow } from "changes/changes_types.slint";
+import { ChangesViewState } from "changes/changes_view_state.slint";
+import { ChangeListSection } from "changes/change_list_section.slint";
+import { ConflictSection } from "changes/conflict_section.slint";
+import { CommitBox } from "changes/commit_box.slint";
+import { DiffHeader } from "changes/diff_header.slint";
 
-export global ChangesViewState {
-    in property <string> summary;
-}
+export { ChangesViewState }
 
 export component ChangesView inherits Rectangle {
+    property <string> modifier-key: Platform.os == OperatingSystemType.macos ? "⌘" : "Ctrl";
+
+    function open-menu(area: ChangesArea, row: ChangesRow, x: length, y: length) {
+        keys.focus();
+        ChangesViewState.row-context-requested(area, row);
+        menu.open(x - root.absolute-position.x, y - root.absolute-position.y);
+    }
+
+    function copy-text(text: string) {
+        if text != "" {
+            clipboard.text = text;
+            clipboard.select-all();
+            clipboard.copy();
+        }
+    }
+
     background: Theme.surface;
     accessible-role: groupbox;
     accessible-label: "Changes";
 
-    VerticalLayout {
-        EmptyState {
-            icon: Icons.changes;
-            title: "Changes";
-            message: ChangesViewState.summary;
+    clipboard := TextInput {
+        visible: false;
+        width: 0px;
+        height: 0px;
+    }
+
+    split := SplitView {
+        first-size <=> ChangesViewState.list-width;
+        min-first-size: Theme.pane-min-size + Theme.space-32 * 3;
+        min-second-size: Theme.pane-min-size * 2;
+        resized(size) => {
+            ChangesViewState.list-resized(size);
+        }
+
+        keys := FocusScope {
+            width: split.pane-size;
+            key-pressed(event) => {
+                if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                    if (event.modifiers.control || event.modifiers.meta) && event.text == Key.Return {
+                        if ChangesViewState.can-commit {
+                            ChangesViewState.commit(false);
+                        }
+                        return accept;
+                    }
+                    return reject;
+                }
+                if event.text == " " {
+                    ChangesViewState.toggle-selected();
+                    return accept;
+                }
+                if event.text == Key.Delete || event.text == Key.Backspace {
+                    ChangesViewState.discard-selected();
+                    return accept;
+                }
+                if event.text == Key.DownArrow {
+                    ChangesViewState.move-selection(1);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    ChangesViewState.move-selection(-1);
+                    return accept;
+                }
+                reject
+            }
+
+            Rectangle {
+                background: Theme.surface-sidebar;
+
+                VerticalLayout {
+                    if ChangesViewState.conflicted-rows.length > 0: ConflictSection {
+                        rows: ChangesViewState.conflicted-rows;
+                        active: ChangesViewState.selected-area == ChangesArea.conflicted;
+                        focused: keys.has-focus;
+                        selected-key: ChangesViewState.selected-key;
+                        row-clicked(row) => {
+                            keys.focus();
+                            ChangesViewState.row-clicked(ChangesArea.conflicted, row);
+                        }
+                        row-context-requested(row, x, y) => {
+                            root.open-menu(ChangesArea.conflicted, row, x, y);
+                        }
+                        conflict-action(row, id) => {
+                            ChangesViewState.conflict-action(row, id);
+                        }
+                    }
+
+                    ChangeListSection {
+                        vertical-stretch: 1;
+                        title: "Unstaged";
+                        count: ChangesViewState.unstaged-count;
+                        rows: ChangesViewState.unstaged-rows;
+                        tree: ChangesViewState.unstaged-tree;
+                        active: ChangesViewState.selected-area == ChangesArea.unstaged;
+                        focused: keys.has-focus;
+                        selected-key: ChangesViewState.selected-key;
+                        action-text: "Stage all";
+                        action-icon: Icons.plus;
+                        empty-text: ChangesViewState.loaded ? "No unstaged changes" : "Loading…";
+                        action => {
+                            ChangesViewState.stage-all();
+                        }
+                        tree-toggled(tree) => {
+                            ChangesViewState.unstaged-tree = tree;
+                            ChangesViewState.tree-toggled(ChangesArea.unstaged, tree);
+                        }
+                        row-clicked(row) => {
+                            keys.focus();
+                            ChangesViewState.row-clicked(ChangesArea.unstaged, row);
+                        }
+                        row-double-clicked(row) => {
+                            ChangesViewState.row-activated(ChangesArea.unstaged, row);
+                        }
+                        row-context-requested(row, x, y) => {
+                            root.open-menu(ChangesArea.unstaged, row, x, y);
+                        }
+                    }
+
+                    Rectangle {
+                        height: Theme.border-width;
+                        background: Theme.border;
+                    }
+
+                    ChangeListSection {
+                        vertical-stretch: 1;
+                        title: "Staged";
+                        count: ChangesViewState.staged-count;
+                        rows: ChangesViewState.staged-rows;
+                        tree: ChangesViewState.staged-tree;
+                        active: ChangesViewState.selected-area == ChangesArea.staged;
+                        focused: keys.has-focus;
+                        selected-key: ChangesViewState.selected-key;
+                        action-text: "Unstage all";
+                        action-icon: Icons.minus;
+                        empty-text: ChangesViewState.loaded ? "Nothing staged yet" : "Loading…";
+                        action => {
+                            ChangesViewState.unstage-all();
+                        }
+                        tree-toggled(tree) => {
+                            ChangesViewState.staged-tree = tree;
+                            ChangesViewState.tree-toggled(ChangesArea.staged, tree);
+                        }
+                        row-clicked(row) => {
+                            keys.focus();
+                            ChangesViewState.row-clicked(ChangesArea.staged, row);
+                        }
+                        row-double-clicked(row) => {
+                            ChangesViewState.row-activated(ChangesArea.staged, row);
+                        }
+                        row-context-requested(row, x, y) => {
+                            root.open-menu(ChangesArea.staged, row, x, y);
+                        }
+                    }
+
+                    CommitBox {
+                        summary <=> ChangesViewState.summary;
+                        description <=> ChangesViewState.description;
+                        amend <=> ChangesViewState.amend;
+                        sign-off <=> ChangesViewState.sign-off;
+                        counter-text: ChangesViewState.counter-text;
+                        summary-too-long: ChangesViewState.summary-too-long;
+                        can-commit: ChangesViewState.can-commit;
+                        can-push: ChangesViewState.can-push;
+                        can-amend: ChangesViewState.can-amend;
+                        committing: ChangesViewState.committing;
+                        commit-label: ChangesViewState.commit-label;
+                        hint: ChangesViewState.commit-hint;
+                        modifier-key: root.modifier-key;
+                        summary-edited(text) => {
+                            ChangesViewState.summary-edited(text);
+                        }
+                        amend-toggled(amend) => {
+                            ChangesViewState.amend-toggled(amend);
+                        }
+                        commit(push) => {
+                            ChangesViewState.commit(push);
+                        }
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+
+            if ChangesViewState.has-file: DiffHeader {
+                name: ChangesViewState.file-name;
+                directory: ChangesViewState.file-directory;
+                status: ChangesViewState.file-status;
+                mode: ChangesViewState.file-mode;
+                mode-tone: ChangesViewState.file-mode-tone;
+                file-actions: ChangesViewState.file-actions;
+                line-actions: ChangesViewState.line-actions;
+                notice: ChangesViewState.patch-notice;
+                file-action(id) => {
+                    ChangesViewState.file-action(id);
+                }
+                line-action(id) => {
+                    ChangesViewState.line-action(id);
+                }
+            }
+
+            if ChangesViewState.has-file: DiffViewer {
+                vertical-stretch: 1;
+                rows: ChangesViewState.diff-rows;
+                files: ChangesViewState.diff-files;
+                additions: ChangesViewState.diff-additions;
+                deletions: ChangesViewState.diff-deletions;
+                max-columns: ChangesViewState.diff-max-columns;
+                gutter-digits: ChangesViewState.diff-gutter-digits;
+                selected-lines: ChangesViewState.diff-selected-lines;
+                loading: ChangesViewState.diff-loading;
+                empty-title: ChangesViewState.diff-empty-title;
+                empty-message: ChangesViewState.diff-empty-message;
+                show-file-list: false;
+                show-hunk-actions: ChangesViewState.show-hunk-actions;
+                hunk-actions: ChangesViewState.hunk-actions;
+                side-by-side <=> ChangesViewState.diff-side-by-side;
+                wrap <=> ChangesViewState.diff-wrap;
+                context-lines <=> ChangesViewState.diff-context-lines;
+                ignore-whitespace <=> ChangesViewState.diff-ignore-whitespace;
+                scroll-x <=> ChangesViewState.diff-scroll-x;
+                scroll-y <=> ChangesViewState.diff-scroll-y;
+                layout-toggled(side-by-side) => {
+                    ChangesViewState.diff-layout-toggled(side-by-side);
+                }
+                gutter-pressed(row, side, extend) => {
+                    ChangesViewState.diff-gutter-pressed(row, side, extend);
+                }
+                gutter-dragged(row, side) => {
+                    ChangesViewState.diff-gutter-dragged(row, side);
+                }
+                selection-cleared => {
+                    ChangesViewState.diff-selection-cleared();
+                }
+                copy-selection => {
+                    ChangesViewState.diff-copy-selection()
+                }
+                hunk-action(id, file, hunk) => {
+                    ChangesViewState.hunk-action(id, file, hunk);
+                }
+                open-file(file) => {
+                    ChangesViewState.diff-open-file();
+                }
+                context-lines-changed(lines) => {
+                    ChangesViewState.diff-context-lines-changed(lines);
+                }
+                ignore-whitespace-changed(ignore) => {
+                    ChangesViewState.diff-ignore-whitespace-changed(ignore);
+                }
+                rows-shown(first, count) => {
+                    ChangesViewState.diff-rows-shown(first, count);
+                }
+            }
+
+            if !ChangesViewState.has-file: EmptyState {
+                vertical-stretch: 1;
+                icon: Icons.changes;
+                title: ChangesViewState.diff-empty-title;
+                message: ChangesViewState.diff-empty-message;
+            }
+        }
+    }
+
+    menu := Menu {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        entries: ChangesViewState.menu-entries;
+        activated(index, id) => {
+            root.copy-text(ChangesViewState.menu-activated(id));
         }
     }
 }
