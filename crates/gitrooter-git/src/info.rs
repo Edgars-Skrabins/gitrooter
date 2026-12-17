@@ -16,6 +16,13 @@ pub struct RepositoryInfo {
     pub operation: Operation,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepositoryPaths {
+    pub work_dir: Option<PathBuf>,
+    pub git_dir: PathBuf,
+    pub common_dir: PathBuf,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Head {
     Branch(String),
@@ -34,6 +41,15 @@ pub enum Operation {
 }
 
 impl Repository {
+    pub fn paths(&self) -> RepositoryPaths {
+        let repo = self.gix();
+        RepositoryPaths {
+            work_dir: repo.workdir().map(PathBuf::from),
+            git_dir: repo.git_dir().to_path_buf(),
+            common_dir: repo.common_dir().to_path_buf(),
+        }
+    }
+
     pub fn info(&self) -> Result<RepositoryInfo> {
         let repo = self.gix();
         Ok(RepositoryInfo {

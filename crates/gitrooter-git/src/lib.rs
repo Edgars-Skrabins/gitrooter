@@ -47,7 +47,7 @@ pub use conflicts::ConflictSide;
 pub use diff::{Diff, DiffLine, DiffLineKind, DiffRequest, DiffTarget, FileDiff, Hunk};
 pub use error::{Error, Result};
 pub use graph::{EdgeKind, GraphEdge};
-pub use info::{Head, Operation, RepositoryInfo};
+pub use info::{Head, Operation, RepositoryInfo, RepositoryPaths};
 pub use log::{CommitSummary, GraphRow, LogPage, LogQuery, RefKind, RefLabel};
 pub use progress::Progress;
 pub use remotes::Remote;
