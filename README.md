@@ -7,9 +7,60 @@ A fast, cross-platform desktop Git client built for working with many parallel a
 - Rust via [rustup](https://rustup.rs) (the pinned version in `rust-toolchain.toml` installs automatically)
 - Git 2.40 or newer on `PATH`
 - Platform build tools:
-  - Windows: Visual Studio Build Tools with the "Desktop development with C++" workload
+  - Windows: Visual Studio Build Tools with the "Desktop development with C++" workload (includes the Windows SDK and its `rc.exe`, used to embed the application icon)
   - macOS: Xcode Command Line Tools
-  - Linux: a C toolchain, `pkg-config`, and the development packages for fontconfig, libxkbcommon, Wayland/X11 and D-Bus
+  - Linux: a C toolchain, `pkg-config`, and the development packages for fontconfig, libxkbcommon, Wayland/X11, udev, libinput, gbm, libseat and D-Bus
+
+On Debian or Ubuntu:
+
+```
+sudo apt-get install pkg-config libfontconfig1-dev libfreetype-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libx11-xcb-dev libxcb1-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev libegl1-mesa-dev libudev-dev libinput-dev libgbm-dev libdrm-dev libseat-dev libdbus-1-dev
+```
+
+## Build
+
+```
+cargo build --release -p gitrooter-app
+```
+
+The binary is `target/release/gitrooter` (`gitrooter.exe` on Windows). Release builds on Windows use the GUI subsystem, so no console window opens, and carry the application icon.
+
+### Windows
+
+The normal toolchain is the default MSVC host (`x86_64-pc-windows-msvc`) with Visual Studio Build Tools; nothing else is needed.
+
+Temporary alternative while MSVC Build Tools are not installed: the `x86_64-pc-windows-gnullvm` toolchain with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw). Put llvm-mingw's `bin` folder on `PATH` and select the toolchain for the shell:
+
+```
+$env:RUSTUP_TOOLCHAIN = "1.100.1-x86_64-pc-windows-gnullvm"
+$env:Path = "$env:LOCALAPPDATA\Programs\llvm-mingw\bin;" + $env:Path
+cargo build --release -p gitrooter-app
+```
+
+The icon is compiled by `winresource` with `windres` and `ar` from llvm-mingw. To use other tools, set the `WINDRES` and `AR` environment variables to their paths.
+
+### macOS and Linux
+
+```
+cargo build --release -p gitrooter-app
+```
+
+## GitHub sign-in
+
+Sign-in uses the GitHub OAuth device flow. Set the environment variable `GITROOTER_GITHUB_CLIENT_ID` to the client ID of a GitHub OAuth App that has device flow enabled when building; it is compiled into the binary:
+
+```
+GITROOTER_GITHUB_CLIENT_ID=Iv1.0123456789abcdef cargo build --release -p gitrooter-app
+```
+
+In PowerShell:
+
+```
+$env:GITROOTER_GITHUB_CLIENT_ID = "Iv1.0123456789abcdef"
+cargo build --release -p gitrooter-app
+```
+
+Without it, sign-in shows a "not configured" message. The CI workflow reads it from the repository variable `GITROOTER_GITHUB_CLIENT_ID`.
 
 ## Run
 
@@ -17,9 +68,27 @@ A fast, cross-platform desktop Git client built for working with many parallel a
 cargo run -p gitrooter-app
 ```
 
-## GitHub sign-in
+- `gitrooter` opens the launcher.
+- `gitrooter <path>` opens the repository at `<path>` in its own window, falling back to the launcher if it is not a repository.
+- `gitrooter --gallery` opens the design-system gallery.
 
-Sign-in uses the GitHub OAuth device flow. Build with the environment variable `GITROOTER_GITHUB_CLIENT_ID` set to the client ID of a GitHub OAuth App that has device flow enabled.
+Set `GITROOTER_CONFIG_DIR` to a folder to keep settings, the repository list, window state and logs there instead of the platform's config and data directories, which is useful for testing with a clean state.
+
+## Development
+
+```
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+`.github/workflows/build.yml` runs these on Windows, Linux and macOS for pushes to `main` and `develop` and for pull requests, then uploads the release binary for each platform as a build artifact.
+
+The application icon is drawn in `crates/gitrooter-app/assets/icon.svg`. After changing it, regenerate `icon.ico` and `icon.png`:
+
+```
+cargo run --manifest-path tools/icon-gen/Cargo.toml -- crates/gitrooter-app/assets
+```
 
 ## License
 
