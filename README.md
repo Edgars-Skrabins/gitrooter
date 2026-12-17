@@ -82,7 +82,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`.github/workflows/build.yml` runs these on Windows, Linux and macOS for pushes to `main` and `develop` and for pull requests, then uploads the release binary for each platform as a build artifact.
+`.github/workflows/build.yml` runs these on Windows, Linux and macOS for pushes to `main` and for pull requests, then uploads the release binary for each platform as a build artifact.
 
 The application icon is drawn in `crates/gitrooter-app/assets/icon.svg`. After changing it, regenerate `icon.ico` and `icon.png`:
 
