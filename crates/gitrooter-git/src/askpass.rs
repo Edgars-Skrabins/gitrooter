@@ -129,8 +129,10 @@ pub(crate) fn configure_credential(
         return Ok(());
     };
     let program = cli.askpass().ok_or(Error::AskpassNotConfigured)?;
+    if let Some(helper) = helper_override(credential) {
+        command.arg("-c").arg(helper);
+    }
     command
-        .args(["-c", "credential.helper="])
         .env("GIT_ASKPASS", program)
         .env(MARKER_VARIABLE, "1")
         .env(USERNAME_VARIABLE, &credential.username)
@@ -142,6 +144,18 @@ pub(crate) fn configure_credential(
         command.env_remove(ALLOW_HTTP_VARIABLE);
     }
     Ok(())
+}
+
+fn helper_override(credential: &HttpsCredential) -> Option<String> {
+    if credential.host.is_empty() {
+        return None;
+    }
+    let scheme = if credential.allows_http {
+        HTTP_SCHEME
+    } else {
+        HTTPS_SCHEME
+    };
+    Some(format!("credential.{scheme}://{}.helper=", credential.host))
 }
 
 fn answer<'a>(
@@ -283,6 +297,24 @@ mod tests {
             answer("Password for 'http://a@127.0.0.1:9090': ", "a", "b", &local),
             None
         );
+    }
+
+    #[test]
+    fn overrides_credential_helpers_only_for_the_credential_host() {
+        assert_eq!(
+            helper_override(&HttpsCredential::new("a", "b", "github.com")).as_deref(),
+            Some("credential.https://github.com.helper=")
+        );
+        assert_eq!(
+            helper_override(&HttpsCredential::for_plain_http_test_server(
+                "a",
+                "b",
+                "127.0.0.1:8080"
+            ))
+            .as_deref(),
+            Some("credential.http://127.0.0.1:8080.helper=")
+        );
+        assert_eq!(helper_override(&HttpsCredential::new("a", "b", "")), None);
     }
 
     #[test]
