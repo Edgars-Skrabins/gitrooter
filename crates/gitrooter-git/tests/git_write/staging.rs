@@ -254,6 +254,29 @@ fn stages_and_unstages_glob_like_paths_literally() {
 }
 
 #[test]
+fn waits_for_another_process_to_release_the_index() {
+    let repo = two_changes();
+    let open = repo.open();
+    let lock = repo.path.join(".git/index.lock");
+    std::fs::write(&lock, "").unwrap();
+    let release = {
+        let lock = lock.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            std::fs::remove_file(lock).unwrap();
+        })
+    };
+    open.stage_paths(&["a.txt"]).unwrap();
+    release.join().unwrap();
+    assert_eq!(
+        state(&open, "a.txt"),
+        Some((FileState::Modified, FileState::Unmodified))
+    );
+    std::fs::write(&lock, "").unwrap();
+    assert!(open.unstage_paths(&["a.txt"]).is_err());
+}
+
+#[test]
 fn discards_intent_to_add_files_like_untracked_ones() {
     let repo = TestRepo::new();
     repo.commit_file(".gitignore", "*.log\n", "ignore");
