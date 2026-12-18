@@ -13,7 +13,7 @@ import { WorktreesViewState } from "worktrees_view_state.slint";
 export component WorktreeListPane inherits Rectangle {
     property <int> path-chars: max(8, floor((root.width - Theme.space-12 * 2 - Theme.space-8 * 2 - Theme.dot-size - Theme.space-8) / (Theme.font-size-xs * 0.55)));
     property <length> missing-row-height: Theme.row-height-lg + Theme.space-8;
-    property <length> missing-height: min(WorktreesViewState.missing.length * root.missing-row-height, max(root.missing-row-height, root.height * 0.4));
+    property <length> missing-height: min(WorktreesViewState.missing.length, 5) * root.missing-row-height;
 
     background: Theme.surface;
     accessible-role: groupbox;
@@ -96,6 +96,7 @@ export component WorktreeListPane inherits Rectangle {
 
         if !WorktreesViewState.loading && WorktreesViewState.rows.length > 0: ListView {
             vertical-stretch: 1;
+            min-height: Theme.row-height-lg * 2;
 
             for row in WorktreesViewState.rows: HorizontalLayout {
                 padding-left: Theme.space-6;
@@ -175,7 +176,9 @@ export component WorktreeListPane inherits Rectangle {
 
         if WorktreesViewState.missing.length > 0 && WorktreesViewState.missing-expanded: ListView {
             vertical-stretch: 0;
-            height: root.missing-height;
+            min-height: root.missing-row-height;
+            preferred-height: root.missing-height;
+            max-height: root.missing-height;
 
             for item in WorktreesViewState.missing: HorizontalLayout {
                 height: root.missing-row-height;
