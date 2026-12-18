@@ -38,6 +38,7 @@ mod worktree_summary;
 mod write;
 
 pub use askpass::{ASKPASS_ARGUMENT, HttpsCredential, is_askpass_invocation, run_askpass};
+pub use branch_ops::LocalChanges;
 pub use branches::Branch;
 pub use cancel::CancelFlag;
 pub use change_kind::ChangeKind;
@@ -51,6 +52,7 @@ pub use graph::{EdgeKind, GraphEdge};
 pub use info::{Head, Operation, RepositoryInfo, RepositoryPaths};
 pub use log::{CommitSummary, GraphRow, LogPage, LogQuery, RefKind, RefLabel};
 pub use progress::Progress;
+pub use ref_names::{RefNameProblem, branch_name_problem};
 pub use remotes::Remote;
 pub use repository::Repository;
 pub use reset::ResetMode;

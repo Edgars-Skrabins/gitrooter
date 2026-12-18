@@ -1,5 +1,24 @@
 use crate::ref_names::{BRANCH_PREFIX, check_revision};
-use crate::{CommitId, HttpsCredential, Repository, Result};
+use crate::text::lossy;
+use crate::{CommitId, Error, HttpsCredential, Repository, Result};
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LocalChanges {
+    #[default]
+    Keep,
+    Merge,
+    Discard,
+}
+
+impl LocalChanges {
+    fn option(self) -> Option<&'static str> {
+        match self {
+            LocalChanges::Keep => None,
+            LocalChanges::Merge => Some("--merge"),
+            LocalChanges::Discard => Some("--discard-changes"),
+        }
+    }
+}
 
 impl Repository {
     pub fn create_branch(
@@ -8,38 +27,93 @@ impl Repository {
         start_point: Option<&str>,
         checkout: bool,
     ) -> Result<()> {
-        let name = self.check_ref_name(BRANCH_PREFIX, name)?;
+        if checkout {
+            return self.switch_new_branch(name, start_point, false, LocalChanges::Keep);
+        }
+        let name = self.check_new_branch_name(name)?;
         let start_point = start_point.map(check_revision).transpose()?;
-        let mut args = if checkout {
-            vec!["switch", "-q", "-c", name, "--end-of-options"]
-        } else {
-            vec!["branch", "--end-of-options", name]
-        };
+        let mut args = vec!["branch", "--end-of-options", name];
         args.extend(start_point);
         self.write_git(args)?;
         Ok(())
     }
 
     pub fn checkout_branch(&self, name: &str) -> Result<()> {
-        let name = check_revision(name)?;
-        self.write_git(["switch", "-q", "--end-of-options", name])?;
-        Ok(())
+        self.switch_branch(name, LocalChanges::Keep)
     }
 
     pub fn checkout_commit(&self, commit: &CommitId) -> Result<()> {
-        self.write_git([
-            "switch",
-            "-q",
-            "--detach",
-            "--end-of-options",
-            commit.as_str(),
-        ])?;
+        self.switch_detached(commit, LocalChanges::Keep)
+    }
+
+    pub fn checkout_remote_branch(&self, remote_branch: &str, local_name: &str) -> Result<()> {
+        self.switch_new_branch(local_name, Some(remote_branch), true, LocalChanges::Keep)
+    }
+
+    pub fn switch_branch(&self, name: &str, changes: LocalChanges) -> Result<()> {
+        let name = check_revision(name)?;
+        let mut args = vec!["switch", "-q"];
+        args.extend(changes.option());
+        args.extend(["--end-of-options", name]);
+        self.write_git(args)?;
         Ok(())
+    }
+
+    pub fn switch_detached(&self, commit: &CommitId, changes: LocalChanges) -> Result<()> {
+        let mut args = vec!["switch", "-q", "--detach"];
+        args.extend(changes.option());
+        args.extend(["--end-of-options", commit.as_str()]);
+        self.write_git(args)?;
+        Ok(())
+    }
+
+    pub fn switch_new_branch(
+        &self,
+        name: &str,
+        start_point: Option<&str>,
+        track: bool,
+        changes: LocalChanges,
+    ) -> Result<()> {
+        let name = self.check_new_branch_name(name)?;
+        let start_point = start_point.map(check_revision).transpose()?;
+        let mut args = vec!["switch", "-q", "-c", name];
+        if track {
+            args.push("--track");
+        }
+        args.extend(changes.option());
+        args.push("--end-of-options");
+        args.extend(start_point);
+        self.write_git(args)?;
+        Ok(())
+    }
+
+    pub fn is_merged(&self, branch: &str, into: &str) -> Result<bool> {
+        let branch = check_revision(branch)?;
+        let into = check_revision(into)?;
+        let output = self.cli().output(
+            &self.command_dir(),
+            [
+                "merge-base",
+                "--is-ancestor",
+                "--end-of-options",
+                branch,
+                into,
+            ],
+        )?;
+        match output.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            code => Err(Error::GitFailed {
+                args: vec!["merge-base".to_owned(), "--is-ancestor".to_owned()],
+                code,
+                stderr: lossy(&output.stderr).trim().to_owned(),
+            }),
+        }
     }
 
     pub fn rename_branch(&self, name: &str, new_name: &str) -> Result<()> {
         let name = check_revision(name)?;
-        let new_name = self.check_ref_name(BRANCH_PREFIX, new_name)?;
+        let new_name = self.check_new_branch_name(new_name)?;
         self.write_git(["branch", "-m", "--end-of-options", name, new_name])?;
         Ok(())
     }
@@ -62,21 +136,6 @@ impl Repository {
             None => "--unset-upstream".to_owned(),
         };
         self.write_git(["branch", &option, "--end-of-options", branch])?;
-        Ok(())
-    }
-
-    pub fn checkout_remote_branch(&self, remote_branch: &str, local_name: &str) -> Result<()> {
-        let remote_branch = check_revision(remote_branch)?;
-        let local_name = self.check_ref_name(BRANCH_PREFIX, local_name)?;
-        self.write_git([
-            "switch",
-            "-q",
-            "-c",
-            local_name,
-            "--track",
-            "--end-of-options",
-            remote_branch,
-        ])?;
         Ok(())
     }
 
