@@ -49,6 +49,12 @@ pub enum Error {
     NestedRepository { path: String },
     #[error("{path} changed since its diff was loaded, review the diff again")]
     DiffChanged { path: String },
+    #[error("{} is not the missing worktree {}, pick the folder it was moved to", found.display(), missing.display())]
+    NotTheMissingWorktree { missing: PathBuf, found: PathBuf },
+    #[error("{} is not missing anymore, refresh the worktree list", path.display())]
+    WorktreeNotMissing { path: PathBuf },
+    #[error("{} is still missing after the repair", path.display())]
+    WorktreeStillMissing { path: PathBuf },
     #[error("no merge, rebase, cherry-pick or revert is in progress")]
     NoOperationInProgress,
     #[error("the operation was cancelled")]

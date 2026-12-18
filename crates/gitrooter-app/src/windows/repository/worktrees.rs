@@ -853,21 +853,21 @@ impl WorktreesState {
             let (Some(state), path) = (weak.upgrade(), folder.path().to_path_buf()) else {
                 return;
             };
-            state.repair(path);
+            state.relocate(entry.worktree.path, path);
         });
         if let Err(error) = picked {
             tracing::error!(%error, "could not show the folder picker");
         }
     }
 
-    fn repair(&self, path: PathBuf) {
+    fn relocate(&self, missing: PathBuf, path: PathBuf) {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
         let name = path_display::folder_name(&path);
         controller.run_git_action_then(
             "Locate worktree",
-            move |action| action.repository().repair_worktree(&path),
+            move |action| action.repository().relocate_worktree(&missing, &path),
             move |controller, result| {
                 if result.is_ok() {
                     controller
