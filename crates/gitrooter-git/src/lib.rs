@@ -32,6 +32,7 @@ mod tag_ops;
 mod tags;
 mod temporary_index;
 mod text;
+mod untracked_diff;
 mod worktree;
 mod worktree_commits;
 mod worktree_diff;

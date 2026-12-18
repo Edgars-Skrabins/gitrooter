@@ -45,6 +45,10 @@ pub enum Error {
         expected: CommitId,
         actual: CommitId,
     },
+    #[error("{path} is a folder with its own Git repository")]
+    NestedRepository { path: String },
+    #[error("{path} changed since its diff was loaded, review the diff again")]
+    DiffChanged { path: String },
     #[error("no merge, rebase, cherry-pick or revert is in progress")]
     NoOperationInProgress,
     #[error("the operation was cancelled")]
