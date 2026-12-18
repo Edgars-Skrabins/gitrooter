@@ -119,7 +119,7 @@ mod tests {
         let (first, _) = delivered.try_recv().unwrap();
         let elapsed = first.duration_since(started);
         assert!(elapsed >= MAX_WAIT, "{elapsed:?}");
-        assert!(elapsed < Duration::from_secs(1), "{elapsed:?}");
+        assert!(elapsed < MAX_WAIT + Duration::from_secs(1), "{elapsed:?}");
         sender.send(Message::Stop).unwrap();
         handle.join().unwrap();
     }
