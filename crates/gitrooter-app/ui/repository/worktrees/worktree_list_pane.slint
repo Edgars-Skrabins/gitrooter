@@ -12,6 +12,8 @@ import { WorktreesViewState } from "worktrees_view_state.slint";
 
 export component WorktreeListPane inherits Rectangle {
     property <int> path-chars: max(8, floor((root.width - Theme.space-12 * 2 - Theme.space-8 * 2 - Theme.dot-size - Theme.space-8) / (Theme.font-size-xs * 0.55)));
+    property <length> missing-row-height: Theme.row-height-lg + Theme.space-8;
+    property <length> missing-height: min(WorktreesViewState.missing.length, 5) * root.missing-row-height;
 
     background: Theme.surface;
     accessible-role: groupbox;
@@ -94,6 +96,7 @@ export component WorktreeListPane inherits Rectangle {
 
         if !WorktreesViewState.loading && WorktreesViewState.rows.length > 0: ListView {
             vertical-stretch: 1;
+            min-height: Theme.row-height-lg * 2;
 
             for row in WorktreesViewState.rows: HorizontalLayout {
                 padding-left: Theme.space-6;
@@ -115,34 +118,83 @@ export component WorktreeListPane inherits Rectangle {
             vertical-stretch: 1;
         }
 
-        if WorktreesViewState.missing.length > 0: VerticalLayout {
-            padding-left: Theme.space-6;
-            padding-right: Theme.space-6;
-            padding-bottom: Theme.space-6;
-            spacing: Theme.space-4;
+        if WorktreesViewState.missing.length > 0: Rectangle {
+            vertical-stretch: 0;
+            height: Theme.control-height-sm + Theme.space-4;
+            background: missing-touch.has-hover ? Theme.hover : transparent;
+            accessible-role: button;
+            accessible-label: "Missing worktrees";
+            accessible-description: WorktreesViewState.missing.length;
+            accessible-expandable: true;
+            accessible-expanded: WorktreesViewState.missing-expanded;
+            accessible-action-default => {
+                WorktreesViewState.missing-expanded = !WorktreesViewState.missing-expanded;
+            }
+
+            Rectangle {
+                y: 0px;
+                height: Theme.border-width;
+                background: Theme.border-subtle;
+            }
+
+            missing-touch := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => {
+                    WorktreesViewState.missing-expanded = !WorktreesViewState.missing-expanded;
+                }
+            }
 
             HorizontalLayout {
                 padding-left: Theme.space-12;
-                padding-top: Theme.space-8;
+                padding-right: Theme.space-12;
+                spacing: Theme.space-6;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Image {
+                        source: WorktreesViewState.missing-expanded ? Icons.chevron-down : Icons.chevron-right;
+                        colorize: Theme.text-faint;
+                        width: Theme.icon-size-xs;
+                        height: Theme.icon-size-xs;
+                        accessible-role: none;
+                    }
+                }
 
                 Text {
-                    text: "MISSING";
+                    text: "MISSING · " + WorktreesViewState.missing.length;
                     color: Theme.text-faint;
                     font-size: Theme.font-size-xs;
                     font-weight: Theme.font-weight-semibold;
                     letter-spacing: 0.06 * Theme.font-size-xs;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
                     accessible-role: none;
                 }
             }
+        }
 
-            for item in WorktreesViewState.missing: MissingWorktreeRow {
-                item: item;
-                busy: WorktreesViewState.pruning;
-                locate => {
-                    WorktreesViewState.locate(item.id);
-                }
-                prune => {
-                    WorktreesViewState.prune(item.id);
+        if WorktreesViewState.missing.length > 0 && WorktreesViewState.missing-expanded: ListView {
+            vertical-stretch: 0;
+            min-height: root.missing-row-height;
+            preferred-height: root.missing-height;
+            max-height: root.missing-height;
+
+            for item in WorktreesViewState.missing: HorizontalLayout {
+                height: root.missing-row-height;
+                padding-left: Theme.space-6;
+                padding-right: Theme.space-6;
+                padding-bottom: Theme.space-4;
+
+                MissingWorktreeRow {
+                    item: item;
+                    busy: WorktreesViewState.pruning;
+                    locate => {
+                        WorktreesViewState.locate(item.id);
+                    }
+                    prune => {
+                        WorktreesViewState.prune(item.id);
+                    }
                 }
             }
         }

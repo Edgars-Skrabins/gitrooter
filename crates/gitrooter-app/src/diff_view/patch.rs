@@ -5,6 +5,7 @@ use gitrooter_git::{ChangeKind, DiffLineKind, FileDiff, Hunk};
 use crate::diff_view::{HunkRef, LineRef, LineSelection};
 
 const DEFAULT_MODE: &str = "100644";
+const NO_NEWLINE_MARKER: &[u8] = b"\\ No newline at end of file\n";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum PatchError {
@@ -14,6 +15,8 @@ pub enum PatchError {
     Unsupported,
     #[error("a diff that ignores whitespace cannot be staged by line")]
     IgnoresWhitespace,
+    #[error("the final newline can only be removed together with the lines after it")]
+    FinalNewlineOnly,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +30,129 @@ struct HunkPatch {
     old_count: usize,
     new_count: usize,
     changes: usize,
+    selected: usize,
+}
+
+#[derive(Clone, Copy)]
+struct HunkLine<'a> {
+    kind: DiffLineKind,
+    raw: &'a [u8],
+    no_newline: bool,
+    selected: bool,
+}
+
+enum HunkEntry<'a> {
+    Line(HunkLine<'a>),
+    FinalNewline {
+        removed: HunkLine<'a>,
+        added: HunkLine<'a>,
+    },
+}
+
+struct PatchLine {
+    marker: u8,
+    raw: Vec<u8>,
+    no_newline: bool,
+}
+
+#[derive(Default)]
+struct PatchBody {
+    reversed: Vec<PatchLine>,
+    following: Option<Vec<u8>>,
+}
+
+impl PatchBody {
+    fn keep(&mut self, line: &HunkLine, direction: PatchDirection) {
+        if line.no_newline && self.following.is_some() {
+            self.replace(line, line, direction);
+            return;
+        }
+        self.push(b' ', line.raw, line.no_newline);
+        self.following = Some(line.raw.to_vec());
+    }
+
+    fn drop_line(&mut self, line: &HunkLine, direction: PatchDirection) {
+        self.push(base_marker(direction), line.raw, line.no_newline);
+    }
+
+    fn insert(&mut self, line: &HunkLine, direction: PatchDirection) {
+        let raw = self.terminated(line);
+        self.push(
+            result_marker(direction),
+            &raw,
+            line.no_newline && self.following.is_none(),
+        );
+        self.following = Some(raw);
+    }
+
+    fn replace(&mut self, base: &HunkLine, result: &HunkLine, direction: PatchDirection) {
+        match direction {
+            PatchDirection::Forward => {
+                self.insert(result, direction);
+                self.drop_line(base, direction);
+            }
+            PatchDirection::Reverse => {
+                self.drop_line(base, direction);
+                self.insert(result, direction);
+            }
+        }
+    }
+
+    fn terminated(&self, line: &HunkLine) -> Vec<u8> {
+        let mut raw = line.raw.to_vec();
+        let follows_crlf = self
+            .following
+            .as_ref()
+            .is_some_and(|following| following.ends_with(b"\r"));
+        if line.no_newline && follows_crlf && !raw.ends_with(b"\r") {
+            raw.push(b'\r');
+        }
+        raw
+    }
+
+    fn push(&mut self, marker: u8, raw: &[u8], no_newline: bool) {
+        self.reversed.push(PatchLine {
+            marker,
+            raw: raw.to_vec(),
+            no_newline,
+        });
+    }
+
+    fn finish(self, selected: usize) -> HunkPatch {
+        let mut patch = HunkPatch {
+            body: Vec::new(),
+            old_count: 0,
+            new_count: 0,
+            changes: 0,
+            selected,
+        };
+        for line in self.reversed.iter().rev() {
+            patch.old_count += usize::from(line.marker != b'+');
+            patch.new_count += usize::from(line.marker != b'-');
+            patch.changes += usize::from(line.marker != b' ');
+            patch.body.push(line.marker);
+            patch.body.extend_from_slice(&line.raw);
+            patch.body.push(b'\n');
+            if line.no_newline {
+                patch.body.extend_from_slice(NO_NEWLINE_MARKER);
+            }
+        }
+        patch
+    }
+}
+
+fn base_marker(direction: PatchDirection) -> u8 {
+    match direction {
+        PatchDirection::Forward => b'-',
+        PatchDirection::Reverse => b'+',
+    }
+}
+
+fn result_marker(direction: PatchDirection) -> u8 {
+    match direction {
+        PatchDirection::Forward => b'+',
+        PatchDirection::Reverse => b'-',
+    }
 }
 
 pub fn hunk_patch(
@@ -69,10 +195,10 @@ pub fn build_patch(
                 line,
             })
         });
+        selected += patch.selected;
         if patch.changes == 0 {
             continue;
         }
-        selected += patch.changes;
         let (old_first, new_first) = match direction {
             PatchDirection::Forward => {
                 let old_first = first_line(hunk.old_start, hunk.old_lines);
@@ -94,7 +220,11 @@ pub fn build_patch(
         body.extend_from_slice(&patch.body);
     }
     if body.is_empty() {
-        return Err(PatchError::NothingSelected);
+        return Err(if selected == 0 {
+            PatchError::NothingSelected
+        } else {
+            PatchError::FinalNewlineOnly
+        });
     }
     let mut patch = file_header(file, selected == total).into_bytes();
     patch.extend_from_slice(&body);
@@ -106,55 +236,116 @@ fn hunk_body(
     direction: PatchDirection,
     selected: impl Fn(usize) -> bool,
 ) -> HunkPatch {
-    let mut patch = HunkPatch {
-        body: Vec::new(),
-        old_count: 0,
-        new_count: 0,
-        changes: 0,
-    };
-    let mut kept = false;
-    for (index, line) in hunk.lines.iter().enumerate() {
-        let is_selected = selected(index);
-        let marker = match (line.kind, is_selected, direction) {
-            (DiffLineKind::NoNewline, _, _) => {
-                if kept {
-                    patch.body.extend_from_slice(b"\\ ");
-                    patch.body.extend_from_slice(&line.raw);
-                    patch.body.push(b'\n');
+    let lines = hunk_lines(hunk, selected);
+    let mut body = PatchBody::default();
+    for entry in hunk_entries(&lines).iter().rev() {
+        match entry {
+            HunkEntry::Line(line) => {
+                let in_base = match direction {
+                    PatchDirection::Forward => line.kind == DiffLineKind::Removed,
+                    PatchDirection::Reverse => line.kind == DiffLineKind::Added,
+                };
+                if line.kind == DiffLineKind::Context || (in_base && !line.selected) {
+                    body.keep(line, direction);
+                } else if in_base {
+                    body.drop_line(line, direction);
+                } else if line.selected {
+                    body.insert(line, direction);
                 }
-                continue;
             }
-            (DiffLineKind::Context, _, _) => Some(b' '),
-            (DiffLineKind::Added, true, _) => Some(b'+'),
-            (DiffLineKind::Removed, true, _) => Some(b'-'),
-            (DiffLineKind::Added, false, PatchDirection::Forward)
-            | (DiffLineKind::Removed, false, PatchDirection::Reverse) => None,
-            (DiffLineKind::Added, false, PatchDirection::Reverse)
-            | (DiffLineKind::Removed, false, PatchDirection::Forward) => Some(b' '),
-        };
-        kept = marker.is_some();
-        let Some(marker) = marker else {
-            continue;
-        };
-        match marker {
-            b'+' => {
-                patch.new_count += 1;
-                patch.changes += 1;
-            }
-            b'-' => {
-                patch.old_count += 1;
-                patch.changes += 1;
-            }
-            _ => {
-                patch.old_count += 1;
-                patch.new_count += 1;
+            HunkEntry::FinalNewline { removed, added } => {
+                let (base, result) = match direction {
+                    PatchDirection::Forward => (removed, added),
+                    PatchDirection::Reverse => (added, removed),
+                };
+                let changes = if body.following.is_some() {
+                    base.no_newline
+                } else {
+                    removed.selected || added.selected
+                };
+                if changes {
+                    body.replace(base, result, direction);
+                } else {
+                    body.keep(base, direction);
+                }
             }
         }
-        patch.body.push(marker);
-        patch.body.extend_from_slice(&line.raw);
-        patch.body.push(b'\n');
     }
-    patch
+    let chosen = lines
+        .iter()
+        .filter(|line| line.selected && line.kind != DiffLineKind::Context)
+        .count();
+    body.finish(chosen)
+}
+
+fn hunk_lines(hunk: &Hunk, selected: impl Fn(usize) -> bool) -> Vec<HunkLine<'_>> {
+    let mut lines: Vec<HunkLine> = Vec::with_capacity(hunk.lines.len());
+    for (index, line) in hunk.lines.iter().enumerate() {
+        if line.kind == DiffLineKind::NoNewline {
+            if let Some(last) = lines.last_mut() {
+                last.no_newline = true;
+            }
+            continue;
+        }
+        lines.push(HunkLine {
+            kind: line.kind,
+            raw: &line.raw,
+            no_newline: false,
+            selected: selected(index),
+        });
+    }
+    lines
+}
+
+fn hunk_entries<'a>(lines: &[HunkLine<'a>]) -> Vec<HunkEntry<'a>> {
+    let mut entries = Vec::with_capacity(lines.len());
+    for block in lines.chunk_by(|left, right| {
+        (left.kind == DiffLineKind::Context) == (right.kind == DiffLineKind::Context)
+    }) {
+        let removed = lines_of(block, DiffLineKind::Removed);
+        let added = lines_of(block, DiffLineKind::Added);
+        match final_newline_change(&removed, &added) {
+            Some((old, new)) => {
+                entries.extend(removed[..old].iter().copied().map(HunkEntry::Line));
+                entries.extend(added[..new].iter().copied().map(HunkEntry::Line));
+                entries.push(HunkEntry::FinalNewline {
+                    removed: removed[old],
+                    added: added[new],
+                });
+                entries.extend(removed[old + 1..].iter().copied().map(HunkEntry::Line));
+                entries.extend(added[new + 1..].iter().copied().map(HunkEntry::Line));
+            }
+            None => entries.extend(block.iter().copied().map(HunkEntry::Line)),
+        }
+    }
+    entries
+}
+
+fn lines_of<'a>(block: &[HunkLine<'a>], kind: DiffLineKind) -> Vec<HunkLine<'a>> {
+    block
+        .iter()
+        .filter(|line| line.kind == kind)
+        .copied()
+        .collect()
+}
+
+fn final_newline_change(removed: &[HunkLine], added: &[HunkLine]) -> Option<(usize, usize)> {
+    let (last_removed, last_added) = (removed.last()?, added.last()?);
+    let matching = |unterminated: &HunkLine, lines: &[HunkLine]| {
+        unterminated
+            .no_newline
+            .then(|| {
+                lines.iter().position(|line| {
+                    !line.no_newline
+                        && (line.raw == unterminated.raw
+                            || line.raw.strip_suffix(b"\r") == Some(unterminated.raw))
+                })
+            })
+            .flatten()
+    };
+    matching(last_removed, added)
+        .map(|new| (removed.len() - 1, new))
+        .or_else(|| matching(last_added, removed).map(|old| (old, added.len() - 1)))
 }
 
 fn file_header(file: &FileDiff, whole: bool) -> String {
@@ -457,6 +648,30 @@ mod tests {
         let removed_only =
             build_text(&file, &select(0, &[(0, 1)]), PatchDirection::Forward).unwrap();
         assert!(removed_only.ends_with("@@ -1,2 +1,1 @@\n a\n-b\n\\ No newline at end of file\n"));
+    }
+
+    #[test]
+    fn refuses_to_remove_the_final_newline_before_kept_lines() {
+        let file = file(
+            "a.txt",
+            ChangeKind::Modified,
+            vec![hunk(
+                1,
+                1,
+                &["-a", "-b", "+a", "\\ No newline at end of file"],
+            )],
+        );
+        let newline_only = build_text(&file, &select(0, &[(0, 2)]), PatchDirection::Forward);
+        assert_eq!(newline_only, Err(PatchError::FinalNewlineOnly));
+        let with_removal = build_text(
+            &file,
+            &select(0, &[(0, 1), (0, 2)]),
+            PatchDirection::Forward,
+        )
+        .unwrap();
+        assert!(
+            with_removal.ends_with("@@ -1,2 +1,1 @@\n-a\n+a\n\\ No newline at end of file\n-b\n")
+        );
     }
 
     #[test]

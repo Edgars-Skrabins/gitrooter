@@ -1,3 +1,4 @@
+mod action_queue;
 mod actions;
 mod auto_fetch;
 mod background;
@@ -46,6 +47,7 @@ use crate::{
     RepositoryDialog, RepositoryWindow, SidebarRow, SidebarRowKind, ThemeMode, WorkspaceTab,
 };
 
+use action_queue::ActionQueue;
 use auto_fetch::{FetchFailures, NetworkLock, fetch_interval, rescheduled};
 use change_routing::reloads_for;
 use reload::ReloadScheduler;
@@ -117,6 +119,7 @@ pub struct RepositoryController {
     auto_fetch_interval: Cell<Option<Duration>>,
     auto_fetch_running: Cell<bool>,
     network: NetworkLock,
+    actions: ActionQueue,
     focus_timer: Timer,
     focused: Cell<bool>,
     opened_at: Instant,
@@ -173,6 +176,7 @@ impl RepositoryController {
             auto_fetch_interval: Cell::new(None),
             auto_fetch_running: Cell::new(false),
             network: NetworkLock::default(),
+            actions: ActionQueue::default(),
             focus_timer: Timer::default(),
             focused: Cell::new(true),
             opened_at,
@@ -355,8 +359,12 @@ impl RepositoryController {
                 }
             }
         });
+        let turn = self.actions.reserve();
         self.spawn_result(
-            move || work(&action),
+            move || {
+                action.wait_for_turn(turn);
+                work(&action)
+            },
             move |result| {
                 let Some(controller) = weak.upgrade() else {
                     return;

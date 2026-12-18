@@ -63,6 +63,7 @@ export global HistoryViewState {
     callback search-edited(text: string);
     callback remotes-toggled(show: bool);
     callback row-selected(index: int);
+    callback uncommitted-opened();
     callback rows-shown(first: int, count: int);
     callback commit-context-requested(index: int);
     callback ref-context-requested(index: int, ref-index: int);

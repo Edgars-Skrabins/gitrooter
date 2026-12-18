@@ -71,6 +71,14 @@ impl HistoryRows {
         self.commits.borrow().len()
     }
 
+    pub fn ids(&self) -> Vec<CommitId> {
+        self.commits
+            .borrow()
+            .iter()
+            .map(|row| row.commit.id.clone())
+            .collect()
+    }
+
     pub fn is_uncommitted(&self, index: usize) -> bool {
         self.offset() == 1 && index == 0
     }

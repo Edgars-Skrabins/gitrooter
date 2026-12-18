@@ -2,6 +2,7 @@ use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
+use std::time::Duration;
 
 use crate::text::lossy;
 use crate::{Error, Repository, Result};
@@ -34,6 +35,12 @@ const NOTHING_TO_COMMIT: &[&str] = &[
 ];
 const REJECTED_MARKERS: &[&str] = &["[rejected]", "[remote rejected]"];
 const PUSH_FAILED: &str = "failed to push some refs";
+const INDEX_LOCKED: &str = "index.lock': File exists";
+const INDEX_COMMANDS: &[&str] = &[
+    "add", "apply", "checkout", "commit", "reset", "rm", "switch",
+];
+const INDEX_LOCK_RETRIES: usize = 10;
+const INDEX_LOCK_DELAY: Duration = Duration::from_millis(60);
 
 pub(crate) struct Failure {
     pub(crate) dir: PathBuf,
@@ -116,9 +123,17 @@ impl Repository {
             .into_iter()
             .map(|arg| arg.as_ref().to_os_string())
             .collect();
-        let mut command = self.cli().command(&dir);
-        command.env("GIT_EDITOR", "true").args(&args);
-        let output = run_with_input(command, input)?;
+        let mut retries = 0;
+        let output = loop {
+            let mut command = self.cli().command(&dir);
+            command.env("GIT_EDITOR", "true").args(&args);
+            let output = run_with_input(command, input)?;
+            if retries == INDEX_LOCK_RETRIES || !index_was_locked(&args, &output) {
+                break output;
+            }
+            retries += 1;
+            std::thread::sleep(INDEX_LOCK_DELAY);
+        };
         if output.status.success() {
             Ok(output.stdout)
         } else {
@@ -156,7 +171,7 @@ pub(crate) fn split_nul(output: &[u8]) -> Vec<String> {
         .collect()
 }
 
-fn run_with_input(mut command: Command, input: Option<&[u8]>) -> Result<Output> {
+pub(crate) fn run_with_input(mut command: Command, input: Option<&[u8]>) -> Result<Output> {
     let Some(input) = input else {
         return Ok(command.output()?);
     };
@@ -174,6 +189,15 @@ fn run_with_input(mut command: Command, input: Option<&[u8]>) -> Result<Output> 
         });
         Ok(child.wait_with_output()?)
     })
+}
+
+fn index_was_locked(args: &[OsString], output: &Output) -> bool {
+    !output.status.success()
+        && args
+            .first()
+            .and_then(|arg| arg.to_str())
+            .is_some_and(|name| INDEX_COMMANDS.contains(&name))
+        && lossy(&output.stderr).contains(INDEX_LOCKED)
 }
 
 fn contains_any(text: &str, needles: &[&str]) -> bool {

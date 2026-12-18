@@ -44,6 +44,21 @@ impl Repository {
         if paths.is_empty() {
             return Ok(());
         }
+        let intended = split_nul(&self.write_git(path_args(
+            &[
+                "diff",
+                "--name-only",
+                "--no-ext-diff",
+                "--no-renames",
+                "--diff-filter=A",
+                "-z",
+            ],
+            paths,
+        ))?);
+        if !intended.is_empty() {
+            self.write_git(path_args(&["reset", "-q"], &intended))?;
+            self.write_git(path_args(&["clean", "-f", "-x", "-q"], &intended))?;
+        }
         let tracked = split_nul(&self.write_git(path_args(&["ls-files", "-z"], paths))?);
         if !tracked.is_empty() {
             self.write_git(path_args(&["checkout", "-q"], &tracked))?;

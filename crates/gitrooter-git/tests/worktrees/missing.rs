@@ -1,6 +1,6 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use gitrooter_git::{Head, Repository, WorktreeState};
+use gitrooter_git::{Error, Head, Repository, WorktreeState};
 
 use crate::fixtures::{find, text};
 use crate::support::{TestRepo, same_path};
@@ -153,4 +153,106 @@ fn prunes_only_the_confirmed_worktrees() {
             .unwrap()
             .is_empty()
     );
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+struct Relocation {
+    repo: TestRepo,
+    missing: PathBuf,
+    moved: PathBuf,
+    live: PathBuf,
+}
+
+fn moved_worktree(args: &[&str]) -> Relocation {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    let mut full = vec!["-b", "moved"];
+    full.extend_from_slice(args);
+    let before = repo.add_worktree("before", &full);
+    let live = repo.add_worktree("live", &["-b", "live"]);
+    let moved = repo.sibling("after");
+    std::fs::rename(&before, &moved).unwrap();
+    let missing = find(&repo.open().worktrees().unwrap(), "before")
+        .path
+        .clone();
+    Relocation {
+        repo,
+        missing,
+        moved,
+        live,
+    }
+}
+
+#[test]
+fn relocates_the_moved_folder_of_a_missing_worktree() {
+    for args in [&[] as &[&str], &["--lock"]] {
+        let relocation = moved_worktree(args);
+        let opened = relocation.repo.open();
+        opened
+            .relocate_worktree(&relocation.missing, &relocation.moved)
+            .unwrap();
+        let worktrees = opened.worktrees().unwrap();
+        assert_eq!(worktrees.len(), 3);
+        assert_eq!(find(&worktrees, "after").state, WorktreeState::Ok);
+        assert_eq!(find(&worktrees, "live").state, WorktreeState::Ok);
+        assert!(matches!(
+            opened.relocate_worktree(&relocation.missing, &relocation.moved),
+            Err(Error::WorktreeNotMissing { .. })
+        ));
+    }
+}
+
+#[test]
+fn refuses_folders_that_are_not_the_missing_worktree() {
+    let relocation = moved_worktree(&[]);
+    let repo = &relocation.repo;
+    let copy = repo.sibling("live-copy");
+    copy_dir(&relocation.live, &copy);
+    let plain = repo.sibling("plain");
+    std::fs::create_dir_all(&plain).unwrap();
+    let opened = repo.open();
+    let before = opened.worktrees().unwrap();
+    for wrong in [
+        &copy,
+        &plain,
+        &relocation.live,
+        &repo.path,
+        &repo.sibling("nowhere"),
+    ] {
+        let result = opened.relocate_worktree(&relocation.missing, wrong);
+        assert!(
+            matches!(result, Err(Error::NotTheMissingWorktree { .. })),
+            "{}: {result:?}",
+            wrong.display()
+        );
+        assert_eq!(opened.worktrees().unwrap(), before);
+    }
+}
+
+#[test]
+fn never_repoints_a_live_worktree() {
+    let relocation = moved_worktree(&[]);
+    let repo = &relocation.repo;
+    let copy = repo.sibling("live-copy");
+    copy_dir(&relocation.live, &copy);
+    let opened = repo.open();
+    let before = opened.worktrees().unwrap();
+    let live = find(&before, "live").path.clone();
+    assert!(matches!(
+        opened.relocate_worktree(&live, &copy),
+        Err(Error::WorktreeNotMissing { .. })
+    ));
+    assert_eq!(opened.worktrees().unwrap(), before);
 }

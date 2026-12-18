@@ -83,6 +83,10 @@ export component HistoryList inherits Rectangle {
                 return accept;
             }
             if event.text == Key.Return {
+                if HistoryViewState.selected-index >= 0 && HistoryViewState.rows[HistoryViewState.selected-index].uncommitted {
+                    HistoryViewState.uncommitted-opened();
+                    return accept;
+                }
                 if !HistoryViewState.details-visible {
                     HistoryViewState.details-visible = true;
                     HistoryViewState.details-toggled(true);
@@ -125,6 +129,9 @@ export component HistoryList inherits Rectangle {
                         clicked(index) => {
                             keys.focus();
                             HistoryViewState.row-selected(index);
+                            if row.uncommitted {
+                                HistoryViewState.uncommitted-opened();
+                            }
                         }
                         double-clicked(index) => {
                             if !HistoryViewState.details-visible {
