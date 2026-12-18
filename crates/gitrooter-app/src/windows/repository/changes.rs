@@ -1,11 +1,11 @@
 mod commit_message;
+mod diff_load;
 mod external_tool;
 mod file_action;
 mod file_list;
 mod ignore;
 mod patch_action;
 mod rows;
-mod untracked;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
-use gitrooter_git::{ConflictSide, Diff, DiffRequest, DiffTarget};
+use gitrooter_git::{ConflictSide, Diff};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::diff_view::{DiffLayout, DiffViewController, HunkRef, LineSelection};
@@ -28,6 +28,7 @@ use commit_message::{
     CommitInput, blocked_reason, commit_label, commit_message, counter_text, split_message,
     summary_too_long,
 };
+use diff_load::DiffLoad;
 use external_tool::{diff_tool_args, merge_tool_args, run_tool};
 use file_action::{FileAction, MenuItem, menu_items, toggle_action};
 use file_list::{
@@ -35,9 +36,8 @@ use file_list::{
     replacement, tree_entries,
 };
 use ignore::{append_pattern, extension_pattern, file_pattern};
-use patch_action::{PatchOperation, build, hunk_selection, operations};
+use patch_action::{PatchOperation, PreparedPatch, hunk_selection, operations};
 use rows::{change_area, sync_model, view_area, view_row, view_status};
-use untracked::untracked_diff;
 
 const LIST_SPLITTER: &str = "changes.files";
 const AREAS: [ChangeArea; 3] = [
@@ -54,6 +54,7 @@ struct Selected {
 
 struct Shown {
     selected: Selected,
+    load: DiffLoad,
     diff: Arc<Diff>,
 }
 
@@ -487,24 +488,22 @@ impl ChangesView {
         }
         let request = DiffLoad {
             area,
-            file: file.clone(),
+            file,
             context_lines: usize::try_from(ui.get_diff_context_lines()).unwrap_or(3),
             ignore_whitespace: ui.get_diff_ignore_whitespace(),
-            work_dir: controller.work_dir(),
         };
         let repository = Arc::clone(controller.repository());
         let weak = Rc::downgrade(controller);
         controller.spawn(
-            move || request.load(&repository),
-            move |result| {
+            move || {
+                let result = request.load(&repository);
+                (request, result)
+            },
+            move |(request, result)| {
                 if let Some(controller) = weak.upgrade() {
-                    let selected = Selected {
-                        area,
-                        path: file.path,
-                    };
                     controller
                         .changes
-                        .diff_loaded(&controller, generation, selected, result, keep);
+                        .diff_loaded(&controller, generation, request, result, keep);
                 }
             },
         );
@@ -514,13 +513,17 @@ impl ChangesView {
         &self,
         controller: &Rc<RepositoryController>,
         generation: u64,
-        selected: Selected,
-        result: Result<Diff, String>,
+        load: DiffLoad,
+        result: gitrooter_git::Result<Diff>,
         keep: bool,
     ) {
         if generation != self.generation.get() {
             return;
         }
+        let selected = Selected {
+            area: load.area,
+            path: load.file.path.clone(),
+        };
         let ui = global(controller);
         ui.set_diff_loading(false);
         let diff = match result {
@@ -529,7 +532,7 @@ impl ChangesView {
                 self.diff.clear();
                 self.state.borrow_mut().shown = None;
                 ui.set_diff_empty_title("Could not load the diff".into());
-                ui.set_diff_empty_message(error.into());
+                ui.set_diff_empty_message(error.to_string().into());
                 self.refresh_patch_actions(controller);
                 return;
             }
@@ -548,6 +551,9 @@ impl ChangesView {
             (unchanged, same_file)
         };
         if unchanged {
+            if let Some(shown) = self.state.borrow_mut().shown.as_mut() {
+                shown.load = load;
+            }
             return;
         }
         let scroll = (keep && same_file).then(|| (ui.get_diff_scroll_x(), ui.get_diff_scroll_y()));
@@ -560,7 +566,11 @@ impl ChangesView {
         ui.set_diff_gutter_digits(count(summary.gutter_digits));
         ui.set_diff_selected_lines(0);
         let empty = diff.files.is_empty();
-        self.state.borrow_mut().shown = Some(Shown { selected, diff });
+        self.state.borrow_mut().shown = Some(Shown {
+            selected,
+            load,
+            diff,
+        });
         if empty {
             ui.set_diff_empty_title("No content changes".into());
             ui.set_diff_empty_message(
@@ -660,19 +670,21 @@ impl ChangesView {
         selection: &LineSelection,
         what: &str,
     ) {
-        let built = {
+        let prepared = {
             let state = self.state.borrow();
             let Some(shown) = state.shown.as_ref() else {
                 return;
             };
-            let Some(file) = shown.diff.files.get(selection.file()) else {
-                return;
-            };
-            build(shown.selected.area, file, selection, operation)
-                .map(|patch| (patch, shown.selected.path.clone()))
+            PreparedPatch::new(
+                shown.load.clone(),
+                Arc::clone(&shown.diff),
+                selection.clone(),
+                operation,
+            )
+            .map(|patch| (patch, shown.selected.path.clone()))
         };
-        let (patch, path) = match built {
-            Ok(built) => built,
+        let (patch, path) = match prepared {
+            Ok(prepared) => prepared,
             Err(error) => {
                 controller.toasts().error(
                     &format!("Cannot {} {what}", operation.label().to_lowercase()),
@@ -684,9 +696,7 @@ impl ChangesView {
         };
         let label = format!("{} {what}", operation.label());
         let run = move |controller: &Rc<RepositoryController>| {
-            controller.run_git_action(label, move |action| {
-                operation.apply(action.repository(), &patch)
-            });
+            controller.run_git_action(label, move |action| patch.apply(action.repository()));
         };
         if operation.is_destructive() {
             controller.confirm(
@@ -1043,39 +1053,6 @@ impl RepositoryView for ChangesView {
             ReloadKind::Remotes | ReloadKind::Info => self.refresh_commit(&controller),
             _ => {}
         }
-    }
-}
-
-struct DiffLoad {
-    area: ChangeArea,
-    file: FileChange,
-    context_lines: usize,
-    ignore_whitespace: bool,
-    work_dir: PathBuf,
-}
-
-impl DiffLoad {
-    fn load(&self, repository: &gitrooter_git::Repository) -> Result<Diff, String> {
-        if self.area == ChangeArea::Unstaged && self.file.status == ChangeStatus::Untracked {
-            let contents = std::fs::read(absolute(&self.work_dir, &self.file.path))
-                .map_err(|error| error.to_string())?;
-            return Ok(untracked_diff(&self.file.path, &contents));
-        }
-        let renamed = self.file.original_path.is_some();
-        let mut request = DiffRequest::new(DiffTarget::WorkingTree {
-            staged: self.area == ChangeArea::Staged,
-        });
-        request.path = (!renamed).then(|| self.file.path.clone());
-        request.context_lines = self.context_lines;
-        request.ignore_whitespace = self.ignore_whitespace;
-        let mut diff = repository
-            .diff(&request)
-            .map_err(|error| error.to_string())?;
-        if renamed {
-            diff.files
-                .retain(|file| file.new_path.as_deref() == Some(self.file.path.as_str()));
-        }
-        Ok(diff)
     }
 }
 
