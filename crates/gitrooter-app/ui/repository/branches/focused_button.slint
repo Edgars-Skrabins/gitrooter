@@ -1,0 +1,11 @@
+import { Button } from "../../components/button.slint";
+
+export component FocusedButton inherits Button {
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            root.focus();
+        }
+    }
+}

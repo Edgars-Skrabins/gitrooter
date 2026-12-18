@@ -1,0 +1,55 @@
+import { Theme } from "../../theme.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+
+export component CheckoutChoice inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in property <string> action;
+    in property <ButtonVariant> variant: ButtonVariant.secondary;
+    in property <bool> enabled: true;
+    in property <bool> loading;
+    callback clicked();
+
+    border-radius: Theme.radius-md;
+    border-width: Theme.border-width;
+    border-color: Theme.border;
+
+    HorizontalLayout {
+        padding: Theme.space-12;
+        spacing: Theme.space-12;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: Theme.space-2;
+            horizontal-stretch: 1;
+
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.font-size-md;
+                font-weight: Theme.font-weight-medium;
+            }
+
+            Text {
+                text: root.description;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: root.action;
+                variant: root.variant;
+                enabled: root.enabled;
+                loading: root.loading;
+                clicked => {
+                    root.clicked();
+                }
+            }
+        }
+    }
+}

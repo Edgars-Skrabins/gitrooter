@@ -1,0 +1,48 @@
+import { Theme } from "../../theme.slint";
+import { TextField } from "../../components/text_field.slint";
+import { BranchesState } from "branches_state.slint";
+import { DialogLabel } from "dialog_label.slint";
+
+export component BranchNameField inherits VerticalLayout {
+    in property <string> label: "Name";
+    in property <string> placeholder: "feature/my-change";
+    callback accepted();
+
+    spacing: Theme.space-6;
+
+    DialogLabel {
+        text: root.label;
+    }
+
+    field := TextField {
+        text <=> BranchesState.name;
+        placeholder: root.placeholder;
+        mono: true;
+        enabled: !BranchesState.busy;
+        invalid: BranchesState.name-error != "";
+        edited(text) => {
+            BranchesState.name-edited(text);
+        }
+        accepted => {
+            if BranchesState.name-valid && !BranchesState.busy {
+                root.accepted();
+            }
+        }
+    }
+
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            field.focus();
+            field.select-all();
+        }
+    }
+
+    if BranchesState.name-error != "": Text {
+        text: BranchesState.name-error;
+        color: Theme.danger;
+        font-size: Theme.font-size-xs;
+        wrap: word-wrap;
+    }
+}

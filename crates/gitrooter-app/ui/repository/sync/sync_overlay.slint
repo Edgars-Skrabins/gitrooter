@@ -1,0 +1,32 @@
+import { SyncDialog } from "sync_types.slint";
+import { SyncState } from "sync_state.slint";
+import { FetchDialog } from "fetch_dialog.slint";
+import { PullDialog } from "pull_dialog.slint";
+import { PushDialog } from "push_dialog.slint";
+
+export component SyncOverlay inherits Rectangle {
+    callback dismissed();
+
+    function cancel() {
+        SyncState.cancelled();
+        root.dismissed();
+    }
+
+    if SyncState.dialog == SyncDialog.fetch: FetchDialog {
+        cancelled => {
+            root.cancel();
+        }
+    }
+
+    if SyncState.dialog == SyncDialog.pull: PullDialog {
+        cancelled => {
+            root.cancel();
+        }
+    }
+
+    if SyncState.dialog == SyncDialog.push: PushDialog {
+        cancelled => {
+            root.cancel();
+        }
+    }
+}

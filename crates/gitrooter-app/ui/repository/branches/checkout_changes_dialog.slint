@@ -1,0 +1,72 @@
+import { Theme } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { BranchesState } from "branches_state.slint";
+import { CheckoutChoice } from "checkout_choice.slint";
+import { FocusedButton } from "focused_button.slint";
+
+export component CheckoutChangesDialog inherits Dialog {
+    callback cancelled();
+
+    title: "Uncommitted changes";
+    dialog-width: Theme.dialog-width-lg;
+    closable: !BranchesState.busy;
+    close-requested => {
+        root.cancelled();
+    }
+
+    Text {
+        text: "Checking out " + BranchesState.subject + " would overwrite local changes" + (BranchesState.changed-files == 1 ? " (1 changed file)." : BranchesState.changed-files > 1 ? " (" + BranchesState.changed-files + " changed files)." : ".") + " What should happen to them?";
+        color: Theme.text-secondary;
+        font-size: Theme.font-size-md;
+        wrap: word-wrap;
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-8;
+
+        CheckoutChoice {
+            title: "Stash and check out";
+            description: "Save the changes as a new stash, then switch. Apply the stash later to get them back.";
+            action: "Stash and check out";
+            variant: ButtonVariant.primary;
+            enabled: !BranchesState.busy;
+            clicked => {
+                BranchesState.checkout-chosen("stash");
+            }
+        }
+
+        CheckoutChoice {
+            title: "Bring changes along";
+            description: "Switch and merge the changes into the checked out files. Overlapping edits become conflicts to resolve.";
+            action: "Bring along";
+            enabled: !BranchesState.busy;
+            clicked => {
+                BranchesState.checkout-chosen("merge");
+            }
+        }
+
+        CheckoutChoice {
+            title: "Discard changes";
+            description: "Throw the changes away and switch. This cannot be undone.";
+            action: "Discard and check out";
+            variant: ButtonVariant.danger;
+            enabled: !BranchesState.busy;
+            clicked => {
+                BranchesState.checkout-chosen("discard");
+            }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+
+        FocusedButton {
+            text: "Cancel";
+            enabled: !BranchesState.busy;
+            clicked => {
+                root.cancelled();
+            }
+        }
+    }
+}

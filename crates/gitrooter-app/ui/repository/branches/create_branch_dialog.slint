@@ -1,0 +1,68 @@
+import { Theme } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { Select } from "../../components/select.slint";
+import { Checkbox } from "../../components/checkbox.slint";
+import { BranchesState } from "branches_state.slint";
+import { BranchNameField } from "branch_name_field.slint";
+import { DialogLabel } from "dialog_label.slint";
+
+export component CreateBranchDialog inherits Dialog {
+    callback cancelled();
+
+    title: "Create branch";
+    closable: !BranchesState.busy;
+    close-requested => {
+        root.cancelled();
+    }
+
+    BranchNameField {
+        accepted => {
+            BranchesState.accepted();
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-6;
+
+        DialogLabel {
+            text: "Start point";
+        }
+
+        Select {
+            items: BranchesState.start-points;
+            current-index <=> BranchesState.start-index;
+            placeholder: "Start point";
+            enabled: !BranchesState.busy && BranchesState.start-points.length > 1;
+        }
+    }
+
+    Checkbox {
+        text: "Check out after creating";
+        checked <=> BranchesState.checkout;
+        enabled: !BranchesState.busy;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            enabled: !BranchesState.busy;
+            clicked => {
+                root.cancelled();
+            }
+        }
+
+        Button {
+            text: "Create branch";
+            variant: ButtonVariant.primary;
+            enabled: BranchesState.name-valid;
+            loading: BranchesState.busy;
+            clicked => {
+                BranchesState.accepted();
+            }
+        }
+    }
+}

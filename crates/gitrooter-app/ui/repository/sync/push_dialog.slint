@@ -1,0 +1,110 @@
+import { Theme, Tone } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { Select } from "../../components/select.slint";
+import { Checkbox } from "../../components/checkbox.slint";
+import { DialogLabel } from "../branches/dialog_label.slint";
+import { DialogNotice } from "../branches/dialog_notice.slint";
+import { SyncState } from "sync_state.slint";
+import { FocusedButton } from "../branches/focused_button.slint";
+
+export component PushDialog inherits Dialog {
+    callback cancelled();
+
+    title: "Push";
+    close-requested => {
+        root.cancelled();
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-12;
+
+        VerticalLayout {
+            spacing: Theme.space-6;
+            horizontal-stretch: 2;
+
+            DialogLabel {
+                text: "Branch";
+            }
+
+            Select {
+                items: SyncState.branches;
+                current-index <=> SyncState.branch-index;
+                placeholder: "Branch";
+                selected(index) => {
+                    SyncState.branch-selected(index);
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: Theme.space-6;
+            horizontal-stretch: 1;
+
+            DialogLabel {
+                text: "To remote";
+            }
+
+            Select {
+                items: SyncState.remotes;
+                current-index <=> SyncState.remote-index;
+                placeholder: "Remote";
+                selected(index) => {
+                    SyncState.remote-selected(index);
+                }
+            }
+        }
+    }
+
+    if SyncState.branch-note != "": Text {
+        text: SyncState.branch-note;
+        color: Theme.text-faint;
+        font-size: Theme.font-size-xs;
+        wrap: word-wrap;
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-6;
+
+        Checkbox {
+            text: "Set upstream";
+            checked <=> SyncState.set-upstream;
+        }
+
+        Checkbox {
+            text: "Push all tags";
+            checked <=> SyncState.tags;
+        }
+
+        Checkbox {
+            text: "Force with lease";
+            checked <=> SyncState.force;
+        }
+    }
+
+    if SyncState.force: DialogNotice {
+        text: "Force pushing replaces the branch on the remote. It is refused if the remote has commits that were not fetched yet.";
+        tone: Tone.danger;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            clicked => {
+                root.cancelled();
+            }
+        }
+
+        FocusedButton {
+            text: SyncState.force ? "Force push" : "Push";
+            variant: SyncState.force ? ButtonVariant.danger : ButtonVariant.primary;
+            enabled: SyncState.branches.length > 0 && SyncState.remotes.length > 0;
+            clicked => {
+                SyncState.accepted();
+            }
+        }
+    }
+}

@@ -1,0 +1,83 @@
+import { Theme, Tone } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { Checkbox } from "../../components/checkbox.slint";
+import { Spinner } from "../../components/spinner.slint";
+import { BranchesState } from "branches_state.slint";
+import { DialogNotice } from "dialog_notice.slint";
+import { FocusedButton } from "focused_button.slint";
+
+export component DeleteBranchDialog inherits Dialog {
+    callback cancelled();
+
+    property <bool> at-risk: BranchesState.unmerged || (BranchesState.only-upstream && BranchesState.include-remote);
+    property <bool> allowed: !BranchesState.checking && (!root.at-risk || BranchesState.force);
+
+    title: "Delete branch";
+    closable: !BranchesState.busy;
+    close-requested => {
+        root.cancelled();
+    }
+
+    Text {
+        text: "The local branch " + BranchesState.subject + " is deleted.";
+        color: Theme.text-secondary;
+        font-size: Theme.font-size-md;
+        wrap: word-wrap;
+    }
+
+    if BranchesState.checking: HorizontalLayout {
+        spacing: Theme.space-8;
+
+        Spinner {
+            size: Theme.icon-size-sm;
+        }
+
+        Text {
+            text: "Checking whether it is merged…";
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+        }
+    }
+
+    if root.at-risk: DialogNotice {
+        text: BranchesState.subject + " has commits that are not merged into " + BranchesState.merged-into + ". They are lost when the branch is deleted.";
+        tone: Tone.danger;
+    }
+
+    if root.at-risk: Checkbox {
+        text: "Delete it anyway";
+        checked <=> BranchesState.force;
+        enabled: !BranchesState.busy;
+    }
+
+    if BranchesState.remote-branch != "": Checkbox {
+        text: "Also delete " + BranchesState.remote-branch + " on the remote";
+        checked <=> BranchesState.include-remote;
+        enabled: !BranchesState.busy;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        FocusedButton {
+            text: "Cancel";
+            enabled: !BranchesState.busy;
+            clicked => {
+                root.cancelled();
+            }
+        }
+
+        Button {
+            text: "Delete";
+            variant: ButtonVariant.danger;
+            enabled: root.allowed;
+            loading: BranchesState.busy;
+            clicked => {
+                BranchesState.accepted();
+            }
+        }
+    }
+}

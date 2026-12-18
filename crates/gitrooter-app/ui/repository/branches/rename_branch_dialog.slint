@@ -1,0 +1,63 @@
+import { Theme } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { Checkbox } from "../../components/checkbox.slint";
+import { BranchesState } from "branches_state.slint";
+import { BranchNameField } from "branch_name_field.slint";
+
+export component RenameBranchDialog inherits Dialog {
+    callback cancelled();
+
+    title: "Rename " + BranchesState.subject;
+    closable: !BranchesState.busy;
+    close-requested => {
+        root.cancelled();
+    }
+
+    BranchNameField {
+        label: "New name";
+        accepted => {
+            BranchesState.accepted();
+        }
+    }
+
+    if BranchesState.remote-branch != "": VerticalLayout {
+        spacing: Theme.space-4;
+
+        Checkbox {
+            text: "Also rename " + BranchesState.remote-branch + " on the remote";
+            checked <=> BranchesState.include-remote;
+            enabled: !BranchesState.busy;
+        }
+
+        Text {
+            text: "Pushes the new name, tracks it and deletes the old name on the remote.";
+            color: Theme.text-faint;
+            font-size: Theme.font-size-xs;
+            wrap: word-wrap;
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            enabled: !BranchesState.busy;
+            clicked => {
+                root.cancelled();
+            }
+        }
+
+        Button {
+            text: "Rename";
+            variant: ButtonVariant.primary;
+            enabled: BranchesState.name-valid;
+            loading: BranchesState.busy;
+            clicked => {
+                BranchesState.accepted();
+            }
+        }
+    }
+}

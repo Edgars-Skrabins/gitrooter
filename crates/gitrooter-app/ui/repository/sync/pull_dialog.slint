@@ -1,0 +1,81 @@
+import { Theme } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { Select } from "../../components/select.slint";
+import { Checkbox } from "../../components/checkbox.slint";
+import { DialogLabel } from "../branches/dialog_label.slint";
+import { SyncState } from "sync_state.slint";
+import { FocusedButton } from "../branches/focused_button.slint";
+
+export component PullDialog inherits Dialog {
+    callback cancelled();
+
+    title: "Pull into " + SyncState.current-branch;
+    close-requested => {
+        root.cancelled();
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-12;
+
+        VerticalLayout {
+            spacing: Theme.space-6;
+            horizontal-stretch: 1;
+
+            DialogLabel {
+                text: "Remote";
+            }
+
+            Select {
+                items: SyncState.remotes;
+                current-index <=> SyncState.remote-index;
+                placeholder: "Remote";
+                selected(index) => {
+                    SyncState.remote-selected(index);
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: Theme.space-6;
+            horizontal-stretch: 2;
+
+            DialogLabel {
+                text: "Branch";
+            }
+
+            Select {
+                items: SyncState.branches;
+                current-index <=> SyncState.branch-index;
+                placeholder: "No branches on this remote";
+                enabled: SyncState.branches.length > 0;
+            }
+        }
+    }
+
+    Checkbox {
+        text: "Rebase instead of merge";
+        checked <=> SyncState.rebase;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            clicked => {
+                root.cancelled();
+            }
+        }
+
+        FocusedButton {
+            text: "Pull";
+            variant: ButtonVariant.primary;
+            enabled: SyncState.branches.length > 0;
+            clicked => {
+                SyncState.accepted();
+            }
+        }
+    }
+}

@@ -1,0 +1,59 @@
+import { Theme } from "../../theme.slint";
+
+export component BranchNames inherits HorizontalLayout {
+    in property <string> first-label;
+    in property <string> first;
+    in property <string> second-label;
+    in property <string> second;
+
+    spacing: Theme.space-8;
+
+    VerticalLayout {
+        spacing: Theme.space-2;
+        horizontal-stretch: 1;
+
+        Text {
+            text: root.first-label;
+            color: Theme.text-faint;
+            font-size: Theme.font-size-xs;
+        }
+
+        Text {
+            text: root.first;
+            color: Theme.text;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-size-md;
+            overflow: elide;
+        }
+    }
+
+    VerticalLayout {
+        alignment: center;
+
+        Text {
+            text: "→";
+            color: Theme.text-faint;
+            font-size: Theme.font-size-lg;
+            accessible-role: none;
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-2;
+        horizontal-stretch: 1;
+
+        Text {
+            text: root.second-label;
+            color: Theme.text-faint;
+            font-size: Theme.font-size-xs;
+        }
+
+        Text {
+            text: root.second;
+            color: Theme.text;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-size-md;
+            overflow: elide;
+        }
+    }
+}
