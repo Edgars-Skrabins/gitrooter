@@ -8,7 +8,11 @@ import { SidebarRow, SidebarRowKind } from "repository/sidebar_row.slint";
 import { RepositoryStatusBar } from "repository/repository_status_bar.slint";
 import { OperationBanner } from "repository/operation_banner.slint";
 import { ToastItem, ToastStack } from "repository/toast_stack.slint";
-import { CreateBranchDialog } from "repository/create_branch_dialog.slint";
+import { BranchOverlay } from "repository/branches/branch_overlay.slint";
+import { BranchesState } from "repository/branches/branches_state.slint";
+import { BranchDialog } from "repository/branches/branch_types.slint";
+import { DialogFocus } from "repository/branches/dialog_focus.slint";
+import { SyncOverlay } from "repository/sync/sync_overlay.slint";
 import { StashDialog } from "repository/stashes/stash_dialog.slint";
 import { StashBranchDialog } from "repository/stashes/stash_branch_dialog.slint";
 import { StashView } from "repository/stashes/stash_view.slint";
@@ -24,10 +28,12 @@ export { WorktreesViewState } from "repository/worktrees_view.slint";
 export { StashViewState } from "repository/stashes/stash_view_state.slint";
 export { TagDialogState } from "repository/tags/tag_dialog_state.slint";
 export { RemoteDialogState } from "repository/remotes/remote_dialog_state.slint";
+export { BranchesState }
+export { SyncState } from "repository/sync/sync_state.slint";
 
 export enum WorkspaceTab { history, changes, worktrees }
 
-export enum RepositoryDialog { none, confirm, create-branch, stash, stash-branch, create-tag, remote }
+export enum RepositoryDialog { none, confirm, stash, stash-branch, create-tag, remote }
 
 export component RepositoryWindow inherits Window {
     in property <string> repository-name;
@@ -64,7 +70,6 @@ export component RepositoryWindow inherits Window {
     in property <string> confirm-message;
     in property <string> confirm-text;
     in property <bool> confirm-danger;
-    in property <string> branch-start-point;
     in property <int> changed-files;
     callback fetch();
     callback pull();
@@ -80,6 +85,7 @@ export component RepositoryWindow inherits Window {
     callback sidebar-row-double-clicked(row: SidebarRow);
     callback sidebar-row-toggled(row: SidebarRow);
     callback sidebar-row-context-requested(row: SidebarRow, x: length, y: length);
+    callback sidebar-add-requested(row: SidebarRow);
     callback sidebar-menu-activated(id: string) -> string;
     callback sidebar-resized(width: length);
     callback continue-operation();
@@ -88,7 +94,6 @@ export component RepositoryWindow inherits Window {
     callback toast-action(id: int);
     callback confirm-accepted();
     callback dialog-cancelled();
-    callback create-branch(name: string, checkout: bool);
     callback stash(message: string, include-untracked: bool, keep-index: bool);
 
     property <string> modifier-key: Platform.os == OperatingSystemType.macos ? "⌘" : "Ctrl";
@@ -151,7 +156,7 @@ export component RepositoryWindow inherits Window {
                 fetch-running: root.fetch-running;
                 pull-running: root.pull-running;
                 push-running: root.push-running;
-                branch-busy: root.dialog == RepositoryDialog.create-branch && root.dialog-busy;
+                branch-busy: BranchesState.dialog == BranchDialog.create && BranchesState.busy;
                 stash-busy: root.dialog == RepositoryDialog.stash && root.dialog-busy;
                 modifier-key: root.modifier-key;
                 fetch => {
@@ -205,6 +210,9 @@ export component RepositoryWindow inherits Window {
                     }
                     row-toggled(row) => {
                         root.sidebar-row-toggled(row);
+                    }
+                    row-add-requested(row) => {
+                        root.sidebar-add-requested(row);
                     }
                     row-context-requested(row, x, y) => {
                         root.sidebar-row-context-requested(row, x, y);
@@ -261,6 +269,18 @@ export component RepositoryWindow inherits Window {
         }
     }
 
+    BranchOverlay {
+        dismissed => {
+            keys.focus();
+        }
+    }
+
+    SyncOverlay {
+        dismissed => {
+            keys.focus();
+        }
+    }
+
     clipboard := TextInput {
         visible: false;
         width: 0px;
@@ -304,18 +324,7 @@ export component RepositoryWindow inherits Window {
         cancelled => {
             root.dialog-cancelled();
             keys.focus();
-        }
-    }
-
-    if root.dialog == RepositoryDialog.create-branch: CreateBranchDialog {
-        start-point: root.branch-start-point;
-        busy: root.dialog-busy;
-        create(name, checkout) => {
-            root.create-branch(name, checkout);
-        }
-        cancelled => {
-            root.dialog-cancelled();
-            keys.focus();
+            DialogFocus.restore-serial += 1;
         }
     }
 

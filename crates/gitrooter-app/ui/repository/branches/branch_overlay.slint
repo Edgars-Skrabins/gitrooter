@@ -1,0 +1,54 @@
+import { BranchDialog } from "branch_types.slint";
+import { BranchesState } from "branches_state.slint";
+import { CreateBranchDialog } from "create_branch_dialog.slint";
+import { CheckoutChangesDialog } from "checkout_changes_dialog.slint";
+import { IntegrateDialog } from "integrate_dialog.slint";
+import { DeleteBranchDialog } from "delete_branch_dialog.slint";
+import { RenameBranchDialog } from "rename_branch_dialog.slint";
+import { UpstreamDialog } from "upstream_dialog.slint";
+
+export component BranchOverlay inherits Rectangle {
+    callback dismissed();
+
+    function cancel() {
+        BranchesState.cancelled();
+        root.dismissed();
+    }
+
+    if BranchesState.dialog == BranchDialog.create: CreateBranchDialog {
+        cancelled => {
+            root.cancel();
+        }
+    }
+
+    if BranchesState.dialog == BranchDialog.checkout-changes: CheckoutChangesDialog {
+        cancelled => {
+            root.cancel();
+        }
+    }
+
+    if BranchesState.dialog == BranchDialog.merge || BranchesState.dialog == BranchDialog.rebase: IntegrateDialog {
+        rebase: BranchesState.dialog == BranchDialog.rebase;
+        cancelled => {
+            root.cancel();
+        }
+    }
+
+    if BranchesState.dialog == BranchDialog.delete: DeleteBranchDialog {
+        cancelled => {
+            root.cancel();
+        }
+    }
+
+    if BranchesState.dialog == BranchDialog.rename: RenameBranchDialog {
+        cancelled => {
+            root.cancel();
+        }
+    }
+
+    if BranchesState.dialog == BranchDialog.upstream: UpstreamDialog {
+        cancelled => {
+            root.cancel();
+        }
+    }
+}

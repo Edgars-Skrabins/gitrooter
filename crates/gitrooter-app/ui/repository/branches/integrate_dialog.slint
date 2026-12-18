@@ -1,0 +1,66 @@
+import { Theme, Tone } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { Checkbox } from "../../components/checkbox.slint";
+import { BranchesState } from "branches_state.slint";
+import { BranchNames } from "branch_names.slint";
+import { DialogNotice } from "dialog_notice.slint";
+import { FocusedButton } from "focused_button.slint";
+
+export component IntegrateDialog inherits Dialog {
+    in property <bool> rebase;
+    callback cancelled();
+
+    title: root.rebase ? "Rebase" : "Merge";
+    closable: !BranchesState.busy;
+    close-requested => {
+        root.cancelled();
+    }
+
+    BranchNames {
+        first-label: root.rebase ? "Rebase" : "Merge";
+        first: root.rebase ? BranchesState.target : BranchesState.subject;
+        second-label: root.rebase ? "Onto" : "Into";
+        second: root.rebase ? BranchesState.subject : BranchesState.target;
+    }
+
+    if !root.rebase: Checkbox {
+        text: "Fast-forward when possible";
+        checked <=> BranchesState.fast-forward;
+        enabled: !BranchesState.busy;
+    }
+
+    if root.rebase: DialogNotice {
+        text: "The commits of " + BranchesState.target + " are rewritten on top of " + BranchesState.subject + ". Avoid rebasing commits that others already have.";
+        tone: Tone.warning;
+    }
+
+    Text {
+        text: "If there are conflicts, the Changes view opens so they can be resolved, then continued or aborted.";
+        color: Theme.text-faint;
+        font-size: Theme.font-size-xs;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            enabled: !BranchesState.busy;
+            clicked => {
+                root.cancelled();
+            }
+        }
+
+        FocusedButton {
+            text: root.rebase ? "Rebase" : "Merge";
+            variant: ButtonVariant.primary;
+            loading: BranchesState.busy;
+            clicked => {
+                BranchesState.accepted();
+            }
+        }
+    }
+}

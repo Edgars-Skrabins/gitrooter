@@ -24,7 +24,7 @@ use crate::windows::repository::system_open::open_folder;
 use crate::windows::repository::{
     ReloadKind, RepositoryController, RepositorySnapshot, RepositoryView,
 };
-use crate::{DiffViewFile, HistoryDialog, HistoryRow, HistoryViewState, WorkspaceTab};
+use crate::{DiffViewFile, HistoryRow, HistoryViewState, WorkspaceTab};
 
 use actions::RefClick;
 use anchor::{anchor_shift, first_visible, shifted_scroll};
@@ -66,7 +66,6 @@ struct HistoryState {
     diff_generation: u64,
     menu_commit: Option<GraphRow>,
     menu_ref: Option<(RefLabel, GraphRow)>,
-    dialog: Option<(HistoryDialog, CommitId)>,
     ref_click: Option<RefClick>,
 }
 
@@ -94,6 +93,13 @@ impl HistoryView {
             search_timer: Timer::default(),
             reload_timer: Timer::default(),
             details_timer: Timer::default(),
+        }
+    }
+
+    pub fn selected_commit(&self) -> Option<CommitId> {
+        match &self.state.borrow().selection {
+            Some(Selection::Commit(id)) => Some(id.clone()),
+            _ => None,
         }
     }
 
@@ -148,10 +154,6 @@ impl HistoryView {
         ui.on_details_toggled(handler(weak, |view, controller, visible: bool| {
             view.details_toggled(controller, visible);
         }));
-        let cancelled = self.controller.clone();
-        ui.on_dialog_cancelled(move || {
-            with_view(&cancelled, |view, controller| view.close_dialog(controller));
-        });
         ui.on_diff_layout_toggled(handler(weak, |view, _, side_by_side: bool| {
             view.diff.set_layout(if side_by_side {
                 DiffLayout::SideBySide
@@ -206,12 +208,6 @@ impl HistoryView {
                         .insert(format!("{SPLITTER_PREFIX}{key}"), size);
                 });
             }
-        });
-        let weak = self.controller.clone();
-        ui.on_dialog_accepted(move |name, checkout, message| {
-            with_view(&weak, |view, controller| {
-                view.dialog_accepted(controller, name.trim(), checkout, message.trim());
-            });
         });
         let weak = self.controller.clone();
         ui.on_diff_gutter_pressed(move |row, side, extend| {

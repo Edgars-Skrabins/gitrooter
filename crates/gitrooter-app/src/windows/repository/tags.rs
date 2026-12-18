@@ -7,10 +7,10 @@ use slint::{ComponentHandle, ModelRc, SharedString, Timer, VecModel};
 
 use crate::windows::repository::sidebar::tag_id;
 use crate::windows::repository::sidebar_menu::MenuItem;
-use crate::windows::repository::{Confirmation, RepositoryController};
+use crate::windows::repository::sync_target::default_remote;
+use crate::windows::repository::{CheckoutTarget, Confirmation, RepositoryController};
 use crate::{RepositoryDialog, TagDialogState, WorkspaceTab};
 
-const DEFAULT_REMOTE: &str = "origin";
 const REVEAL_DELAY: Duration = Duration::from_millis(50);
 const CREATE: &str = "tag.create";
 const CHECKOUT: &str = "tag.checkout";
@@ -90,23 +90,6 @@ pub fn newest_first<'a>(tags: impl IntoIterator<Item = &'a Tag>) -> Vec<&'a Tag>
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
     tags
-}
-
-pub fn default_remote(remotes: &[Remote], upstream: Option<&str>) -> Option<usize> {
-    let upstream_remote = upstream.and_then(|upstream| {
-        remotes.iter().position(|remote| {
-            upstream
-                .strip_prefix(remote.name.as_str())
-                .is_some_and(|rest| rest.starts_with('/'))
-        })
-    });
-    upstream_remote
-        .or_else(|| {
-            remotes
-                .iter()
-                .position(|remote| remote.name == DEFAULT_REMOTE)
-        })
-        .or_else(|| (!remotes.is_empty()).then_some(0))
 }
 
 pub fn tag_error(error: &Error) -> Option<&'static str> {
@@ -256,35 +239,10 @@ impl RepositoryController {
         let Some(target) = target else {
             return;
         };
-        let dirty = self
-            .snapshot()
-            .status
-            .as_ref()
-            .is_some_and(|status| !status.files.is_empty());
-        let name = name.to_owned();
-        let checkout = move |controller: &Rc<Self>| {
-            let message = format!("HEAD is now detached at {name}.");
-            controller.run_git_action_then(
-                "Check out tag",
-                move |action| action.repository().checkout_commit(&target),
-                move |controller, result| {
-                    if result.is_ok() {
-                        controller.toasts.success("Tag checked out", &message);
-                    }
-                },
-            );
-        };
-        if !dirty {
-            checkout(self);
-            return;
-        }
-        let confirmation = Confirmation {
-            title: "Check out with local changes?".to_owned(),
-            message: "The working copy has uncommitted changes. They are carried over to the detached HEAD; Git stops if any of them would be overwritten.".to_owned(),
-            confirm_text: "Check out".to_owned(),
-            danger: false,
-        };
-        self.confirm(confirmation, checkout);
+        self.checkout(CheckoutTarget::Commit {
+            id: target,
+            label: name.to_owned(),
+        });
     }
 
     fn push_tag(self: &Rc<Self>, name: String, remote: String) {

@@ -1,0 +1,20 @@
+import { SyncDialog } from "sync_types.slint";
+
+export global SyncState {
+    in property <SyncDialog> dialog;
+    in property <[string]> remotes;
+    in-out property <int> remote-index;
+    in property <[string]> branches;
+    in-out property <int> branch-index;
+    in property <string> current-branch;
+    in property <string> branch-note;
+    in-out property <bool> prune;
+    in-out property <bool> rebase;
+    in-out property <bool> set-upstream;
+    in-out property <bool> force;
+    in-out property <bool> tags;
+    callback remote-selected(index: int);
+    callback branch-selected(index: int);
+    callback accepted();
+    callback cancelled();
+}

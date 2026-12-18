@@ -1,0 +1,38 @@
+import { Theme, Tone } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+
+export component DialogNotice inherits Rectangle {
+    in property <string> text;
+    in property <Tone> tone: Tone.warning;
+
+    background: root.tone == Tone.danger ? Theme.danger-bg : root.tone == Tone.info ? Theme.info-bg : Theme.warning-bg;
+    border-radius: Theme.radius-md;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+
+    HorizontalLayout {
+        padding: Theme.space-8;
+        spacing: Theme.space-8;
+
+        VerticalLayout {
+            alignment: start;
+
+            Image {
+                source: root.tone == Tone.info ? Icons.info : Icons.warning;
+                colorize: root.tone == Tone.danger ? Theme.danger : root.tone == Tone.info ? Theme.info : Theme.warning;
+                width: Theme.icon-size-sm;
+                height: Theme.icon-size-sm;
+                accessible-role: none;
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.font-size-sm;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+    }
+}

@@ -1,6 +1,7 @@
-import { Theme } from "../theme.slint";
+import { Theme, ControlSize } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Motion } from "../motion.slint";
+import { IconButton } from "../components/icon_button.slint";
 
 export enum SidebarRowKind { section, view, folder, branch, remote, remote-branch, tag, stash, placeholder }
 
@@ -24,9 +25,11 @@ export component SidebarRowItem inherits Rectangle {
     callback double-clicked();
     callback toggled();
     callback context-requested(x: length, y: length);
+    callback add-requested();
 
     property <bool> is-section: root.entry.kind == SidebarRowKind.section;
     property <bool> is-placeholder: root.entry.kind == SidebarRowKind.placeholder;
+    property <string> add-text: root.entry.id == "section:branches" ? "Create branch" : root.entry.id == "section:remotes" ? "Add remote" : root.entry.id == "section:tags" ? "Create tag" : root.entry.id == "section:stashes" ? "Stash changes" : "";
     property <image> icon: root.entry.kind == SidebarRowKind.view ? (root.entry.id == "view:history" ? Icons.history : root.entry.id == "view:changes" ? Icons.changes : Icons.worktree) : root.entry.kind == SidebarRowKind.folder ? (root.entry.expanded ? Icons.folder-open : Icons.folder) : root.entry.kind == SidebarRowKind.branch ? (root.entry.elsewhere ? Icons.worktree : Icons.git-branch) : root.entry.kind == SidebarRowKind.remote ? Icons.cloud : root.entry.kind == SidebarRowKind.remote-branch ? Icons.git-branch : root.entry.kind == SidebarRowKind.tag ? Icons.tag : root.entry.kind == SidebarRowKind.stash ? Icons.stash : Icons.info;
     property <color> foreground: root.selected ? Theme.text-strong : root.entry.current ? Theme.text : Theme.text-secondary;
 
@@ -101,6 +104,20 @@ export component SidebarRowItem inherits Rectangle {
             horizontal-stretch: 1;
             overflow: elide;
             accessible-role: none;
+        }
+
+        if root.add-text != "": VerticalLayout {
+            alignment: center;
+
+            add := IconButton {
+                icon: Icons.plus;
+                tooltip: root.add-text;
+                size: ControlSize.small;
+                opacity: touch.has-hover || self.has-hover || self.has-focus ? 1 : 0;
+                clicked => {
+                    root.add-requested();
+                }
+            }
         }
 
         Text {

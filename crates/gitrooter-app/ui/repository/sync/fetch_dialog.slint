@@ -1,0 +1,67 @@
+import { Theme } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { Select } from "../../components/select.slint";
+import { Checkbox } from "../../components/checkbox.slint";
+import { DialogLabel } from "../branches/dialog_label.slint";
+import { SyncState } from "sync_state.slint";
+import { FocusedButton } from "../branches/focused_button.slint";
+
+export component FetchDialog inherits Dialog {
+    callback cancelled();
+
+    title: "Fetch";
+    close-requested => {
+        root.cancelled();
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-6;
+
+        DialogLabel {
+            text: "From";
+        }
+
+        Select {
+            items: SyncState.remotes;
+            current-index <=> SyncState.remote-index;
+            placeholder: "Remote";
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-4;
+
+        Checkbox {
+            text: "Prune";
+            checked <=> SyncState.prune;
+        }
+
+        Text {
+            text: "Removes remote branches that were deleted on the remote.";
+            color: Theme.text-faint;
+            font-size: Theme.font-size-xs;
+            wrap: word-wrap;
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            clicked => {
+                root.cancelled();
+            }
+        }
+
+        FocusedButton {
+            text: "Fetch";
+            variant: ButtonVariant.primary;
+            clicked => {
+                SyncState.accepted();
+            }
+        }
+    }
+}

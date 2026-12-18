@@ -7,153 +7,12 @@ use slint::platform::WindowEvent;
 use crate::windows::repository::sidebar::{
     SidebarTarget, VIEW_CHANGES, VIEW_HISTORY, VIEW_WORKTREES, parse_target,
 };
-use crate::windows::repository::sync_target::{pull_remote, push_target};
 use crate::windows::repository::system_open::{open_folder, open_terminal};
-use crate::windows::repository::title::{head_label, operation_label};
+use crate::windows::repository::title::operation_label;
 use crate::windows::repository::{Confirmation, RepositoryController, ToastAction};
 use crate::{RepositoryDialog, WorkspaceTab};
 
 impl RepositoryController {
-    pub fn fetch(self: &Rc<Self>) {
-        if self.window.get_fetch_running() {
-            return;
-        }
-        self.window.set_fetch_running(true);
-        self.run_git_action_then(
-            "Fetch",
-            |action| {
-                let _guard = action.network_guard();
-                action
-                    .repository()
-                    .fetch(None, false, action.credential(), action.reporter())
-            },
-            |controller, result| {
-                controller.window.set_fetch_running(false);
-                if result.is_ok() {
-                    controller
-                        .toasts
-                        .success("Fetched", "Every remote is up to date.");
-                }
-            },
-        );
-    }
-
-    pub fn pull(self: &Rc<Self>) {
-        if self.window.get_pull_running() {
-            return;
-        }
-        let branch = self.window.get_branch_label().to_string();
-        let remote = {
-            let snapshot = self.snapshot();
-            pull_remote(
-                snapshot.upstream(),
-                snapshot.remotes.as_deref().unwrap_or_default(),
-            )
-        };
-        self.window.set_pull_running(true);
-        self.run_git_action_then(
-            "Pull",
-            move |action| {
-                let _guard = action.network_guard();
-                let credential = match &remote {
-                    Some(remote) => action.credential_for_remote(remote),
-                    None => action.credential().cloned(),
-                };
-                action
-                    .repository()
-                    .pull(false, credential.as_ref(), action.reporter())
-            },
-            move |controller, result| {
-                controller.window.set_pull_running(false);
-                if result.is_ok() {
-                    controller
-                        .toasts
-                        .success("Pulled", &format!("{branch} is up to date."));
-                }
-            },
-        );
-    }
-
-    pub fn push(self: &Rc<Self>) {
-        if self.window.get_push_running() {
-            return;
-        }
-        let target = {
-            let snapshot = self.snapshot();
-            push_target(
-                snapshot.info.as_ref().map(|info| &info.head),
-                snapshot.branches.as_deref().unwrap_or_default(),
-                snapshot.remotes.as_deref().unwrap_or_default(),
-            )
-        };
-        let target = match target {
-            Ok(target) => target,
-            Err(error) => {
-                self.toasts
-                    .error("Push failed", &format!("Cannot push: {error}."), "");
-                return;
-            }
-        };
-        self.window.set_push_running(true);
-        let message = format!("Pushed {} to {}.", target.branch, target.remote);
-        self.run_git_action_then(
-            "Push",
-            move |action| {
-                let _guard = action.network_guard();
-                let credential = action.credential_for_remote(&target.remote);
-                action.repository().push(
-                    &target.remote,
-                    &target.branch,
-                    target.set_upstream,
-                    false,
-                    credential.as_ref(),
-                    action.reporter(),
-                )
-            },
-            move |controller, result| {
-                controller.window.set_push_running(false);
-                if result.is_ok() {
-                    controller.toasts.success("Pushed", &message);
-                }
-            },
-        );
-    }
-
-    pub fn open_create_branch(self: &Rc<Self>) {
-        let start = self
-            .snapshot()
-            .info
-            .as_ref()
-            .map(|info| head_label(&info.head))
-            .unwrap_or_else(|| "HEAD".to_owned());
-        self.window.set_branch_start_point(start.into());
-        self.open_dialog(RepositoryDialog::CreateBranch);
-    }
-
-    pub fn create_branch(self: &Rc<Self>, name: String, checkout: bool) {
-        if name.is_empty() || self.window.get_dialog_busy() {
-            return;
-        }
-        self.window.set_dialog_busy(true);
-        let created = name.clone();
-        self.run_git_action_then(
-            "Create branch",
-            move |action| action.repository().create_branch(&name, None, checkout),
-            move |controller, result| {
-                controller.window.set_dialog_busy(false);
-                if result.is_ok() {
-                    controller.close_dialog();
-                    let message = if checkout {
-                        format!("{created} is now checked out.")
-                    } else {
-                        format!("{created} was created.")
-                    };
-                    controller.toasts.success("Branch created", &message);
-                }
-            },
-        );
-    }
-
     pub fn open_terminal(self: &Rc<Self>) {
         let path = self.work_dir();
         if let Err(error) = open_terminal(&path) {
@@ -270,8 +129,10 @@ impl RepositoryController {
     }
 
     pub(super) fn toast_action(self: &Rc<Self>, id: i32) {
-        if let Some(ToastAction::SignIn) = self.toasts.action(id) {
-            self.show_launcher();
+        match self.toasts.action(id) {
+            Some(ToastAction::SignIn) => self.show_launcher(),
+            Some(ToastAction::ShowWorktree(path)) => self.show_worktree(&path),
+            None => {}
         }
     }
 
@@ -309,7 +170,12 @@ impl RepositoryController {
     }
 
     pub(super) fn sidebar_row_double_clicked(self: &Rc<Self>, id: &str) {
-        tracing::debug!(id, "sidebar item double-clicked");
+        match parse_target(id) {
+            Some(SidebarTarget::Branch(full_ref) | SidebarTarget::RemoteBranch(full_ref)) => {
+                self.branch_double_clicked(full_ref);
+            }
+            _ => tracing::debug!(id, "sidebar item double-clicked"),
+        }
     }
 
     fn operation_name(&self) -> String {

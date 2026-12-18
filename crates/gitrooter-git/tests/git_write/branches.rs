@@ -1,4 +1,4 @@
-use gitrooter_git::{Error, Head};
+use gitrooter_git::{Error, Head, LocalChanges, branch_name_problem};
 
 use crate::support::{TestRepo, with_origin};
 
@@ -159,7 +159,16 @@ fn rejects_malformed_branch_names() {
     let repo = TestRepo::new();
     repo.commit_file("a.txt", "a\n", "first");
     let open = repo.open();
-    for name in ["bad..name", "with space", "x:y", "ends.lock", ""] {
+    for name in [
+        "bad..name",
+        "with space",
+        "x:y",
+        "ends.lock",
+        "",
+        "@",
+        "HEAD",
+        "ORIG_HEAD",
+    ] {
         let error = open.create_branch(name, None, false).unwrap_err();
         assert!(
             matches!(error, Error::InvalidRefName { .. }),
@@ -167,4 +176,123 @@ fn rejects_malformed_branch_names() {
         );
     }
     open.create_branch("feature/ok-1", None, false).unwrap();
+}
+
+#[test]
+fn live_branch_name_checks_agree_with_git() {
+    let repo = TestRepo::new();
+    let names = [
+        "main",
+        "feature/x",
+        "a.b",
+        "a@b",
+        "@",
+        "HEAD",
+        "-x",
+        "a b",
+        "a~1",
+        "a^",
+        "a:b",
+        "a?",
+        "a*",
+        "a[b",
+        "a\\b",
+        "a..b",
+        "a@{1}",
+        "/a",
+        "a/",
+        "a//b",
+        ".a",
+        "a/.b",
+        "a.lock",
+        "a.lock/b",
+        "a.",
+        "a/b.",
+        "x\u{7f}",
+        "ünïcode",
+    ];
+    for name in names {
+        let full = format!("refs/heads/{name}");
+        let accepted = repo.git_succeeds(&["check-ref-format", &full])
+            && !["HEAD", "@"].contains(&name)
+            && !name.starts_with('-');
+        assert_eq!(branch_name_problem(name).is_none(), accepted, "{name}");
+    }
+}
+
+#[test]
+fn brings_local_changes_along_with_a_merge() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "one\ntwo\nthree\n", "first");
+    repo.git(&["branch", "feature"]);
+    repo.commit_file("a.txt", "one\ntwo\nthree\nfour\n", "second");
+    repo.write("a.txt", "ONE\ntwo\nthree\nfour\n");
+    let open = repo.open();
+    let error = open
+        .switch_branch("feature", LocalChanges::Keep)
+        .unwrap_err();
+    assert!(matches!(error, Error::UncommittedChanges), "{error:?}");
+    open.switch_branch("feature", LocalChanges::Merge).unwrap();
+    assert_eq!(current_head(&repo), Head::Branch("feature".to_owned()));
+    assert_eq!(repo.read("a.txt"), "ONE\ntwo\nthree\n");
+}
+
+#[test]
+fn discards_local_changes_when_switching() {
+    let repo = TestRepo::new();
+    let first = repo.commit_file("a.txt", "a\n", "first");
+    repo.git(&["branch", "feature"]);
+    repo.commit_file("a.txt", "b\n", "second");
+    repo.write("a.txt", "local\n");
+    let open = repo.open();
+    open.switch_branch("feature", LocalChanges::Discard)
+        .unwrap();
+    assert_eq!(repo.read("a.txt"), "a\n");
+    open.switch_branch("main", LocalChanges::Keep).unwrap();
+    repo.write("a.txt", "local\n");
+    open.switch_new_branch("fresh", Some(&first), false, LocalChanges::Discard)
+        .unwrap();
+    assert_eq!(current_head(&repo), Head::Branch("fresh".to_owned()));
+    assert_eq!(repo.read("a.txt"), "a\n");
+    open.switch_branch("main", LocalChanges::Keep).unwrap();
+    repo.write("a.txt", "local\n");
+    let id = repo.id(&first);
+    open.switch_detached(&id, LocalChanges::Discard).unwrap();
+    assert_eq!(current_head(&repo), Head::Detached(id));
+    assert_eq!(repo.read("a.txt"), "a\n");
+}
+
+#[test]
+fn tells_whether_a_branch_is_merged() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.git(&["branch", "merged"]);
+    repo.git(&["checkout", "-q", "-b", "unmerged"]);
+    repo.commit_file("a.txt", "b\n", "second");
+    repo.git(&["checkout", "-q", "main"]);
+    let open = repo.open();
+    assert!(open.is_merged("merged", "HEAD").unwrap());
+    assert!(!open.is_merged("unmerged", "HEAD").unwrap());
+    assert!(open.is_merged("main", "unmerged").unwrap());
+    assert!(open.is_merged("missing", "HEAD").is_err());
+}
+
+#[test]
+fn upstream_and_remote_changes_show_up_without_reopening() {
+    let (repo, _origin) = with_origin();
+    repo.git(&["branch", "feature"]);
+    let open = repo.open();
+    let upstream = || {
+        let branches = open.branches().unwrap();
+        let feature = branches.iter().find(|branch| branch.name == "feature");
+        feature.and_then(|branch| branch.upstream.clone())
+    };
+    assert_eq!(upstream(), None);
+    open.set_upstream("feature", Some("origin/main")).unwrap();
+    assert_eq!(upstream().as_deref(), Some("origin/main"));
+    open.set_upstream("feature", None).unwrap();
+    assert_eq!(upstream(), None);
+    open.add_remote("backup", "https://example.com/r.git")
+        .unwrap();
+    assert_eq!(open.remotes().unwrap().len(), 2);
 }

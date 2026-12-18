@@ -1,0 +1,61 @@
+import { Theme } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { Select } from "../../components/select.slint";
+import { BranchesState } from "branches_state.slint";
+import { DialogLabel } from "dialog_label.slint";
+import { FocusedButton } from "focused_button.slint";
+
+export component UpstreamDialog inherits Dialog {
+    callback cancelled();
+
+    title: "Set upstream";
+    closable: !BranchesState.busy;
+    close-requested => {
+        root.cancelled();
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-6;
+
+        DialogLabel {
+            text: BranchesState.subject + " tracks";
+        }
+
+        Select {
+            items: BranchesState.upstreams;
+            current-index <=> BranchesState.upstream-index;
+            placeholder: "Upstream branch";
+            enabled: !BranchesState.busy;
+        }
+    }
+
+    Text {
+        text: "Pull, push and the ahead/behind counts use the upstream branch.";
+        color: Theme.text-faint;
+        font-size: Theme.font-size-xs;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            enabled: !BranchesState.busy;
+            clicked => {
+                root.cancelled();
+            }
+        }
+
+        FocusedButton {
+            text: "Save";
+            variant: ButtonVariant.primary;
+            loading: BranchesState.busy;
+            clicked => {
+                BranchesState.accepted();
+            }
+        }
+    }
+}
