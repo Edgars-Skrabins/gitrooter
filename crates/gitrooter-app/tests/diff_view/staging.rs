@@ -372,3 +372,104 @@ fn unstages_a_new_executable_file() {
     assert_eq!(repo.git(&["ls-files", "--", "run.sh"]), "");
     assert_eq!(repo.read("run.sh"), "echo one\n");
 }
+
+struct Ending {
+    old: &'static [u8],
+    new: &'static [u8],
+    wanted: &'static [(DiffLineKind, &'static [u8])],
+    forward: &'static [u8],
+    reverse: &'static [u8],
+}
+
+const ENDINGS: &[Ending] = &[
+    Ending {
+        old: b"a",
+        new: b"a\nb\n",
+        wanted: &[(DiffLineKind::Added, b"b")],
+        forward: b"a\nb\n",
+        reverse: b"a\n",
+    },
+    Ending {
+        old: b"a\nb\n",
+        new: b"a",
+        wanted: &[(DiffLineKind::Removed, b"b")],
+        forward: b"a\n",
+        reverse: b"a\nb\n",
+    },
+    Ending {
+        old: b"a\nb",
+        new: b"a\nc\nd\n",
+        wanted: &[(DiffLineKind::Added, b"d")],
+        forward: b"a\nb\nd\n",
+        reverse: b"a\nc\n",
+    },
+    Ending {
+        old: b"a\nb",
+        new: b"a\nc\n",
+        wanted: &[(DiffLineKind::Removed, b"b")],
+        forward: b"a\n",
+        reverse: b"a\nb\nc\n",
+    },
+    Ending {
+        old: b"a\nb\nc\n",
+        new: b"a\nx",
+        wanted: &[(DiffLineKind::Added, b"x")],
+        forward: b"a\nb\nc\nx",
+        reverse: b"a\n",
+    },
+    Ending {
+        old: b"a",
+        new: b"a\nb\nc",
+        wanted: &[(DiffLineKind::Added, b"b")],
+        forward: b"a\nb\n",
+        reverse: b"a\nc",
+    },
+    Ending {
+        old: b"x\r\na",
+        new: b"x\r\na\r\nb\r\n",
+        wanted: &[(DiffLineKind::Added, b"b\r")],
+        forward: b"x\r\na\r\nb\r\n",
+        reverse: b"x\r\na\r\n",
+    },
+    Ending {
+        old: b"x\r\na",
+        new: b"x\r\nb\r\nc\r\n",
+        wanted: &[(DiffLineKind::Added, b"c\r")],
+        forward: b"x\r\na\r\nc\r\n",
+        reverse: b"x\r\nb\r\n",
+    },
+];
+
+#[test]
+fn line_changes_never_join_lines_at_a_missing_final_newline() {
+    for ending in ENDINGS {
+        let name = format!(
+            "{} to {}",
+            String::from_utf8_lossy(ending.old),
+            String::from_utf8_lossy(ending.new)
+        );
+        let repo = TestRepo::new();
+        repo.commit_bytes("a.txt", ending.old);
+        repo.write_bytes("a.txt", ending.new);
+        let model = repo.model(false);
+        let selection = select_raw(&model, ending.wanted);
+        let patch = |direction| model.selection_patch(&selection, direction).unwrap();
+        repo.open()
+            .stage_patch(patch(PatchDirection::Forward))
+            .unwrap();
+        assert_eq!(repo.staged_bytes("a.txt"), ending.forward, "stage {name:?}");
+        repo.git(&["add", "a.txt"]);
+        repo.open()
+            .unstage_patch(patch(PatchDirection::Reverse))
+            .unwrap();
+        assert_eq!(
+            repo.staged_bytes("a.txt"),
+            ending.reverse,
+            "unstage {name:?}"
+        );
+        repo.open()
+            .discard_patch(patch(PatchDirection::Reverse))
+            .unwrap();
+        assert_eq!(repo.read_bytes("a.txt"), ending.reverse, "discard {name:?}");
+    }
+}

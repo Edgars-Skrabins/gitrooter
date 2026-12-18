@@ -35,7 +35,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Known gaps
 
-- Staging only added lines next to an unselected removed last line without a trailing newline is rejected by `git apply`.
+- Staging, unstaging or discarding single lines at the end of a file without a final newline never joins two lines: when a chosen line ends up after the unterminated one, the missing newline is added with it (a removed and an added line that differ only in the final newline count as one change). Removing only the final newline while keeping the lines after it is refused with a message, because no such file exists.
 
 ## Git credentials
 
