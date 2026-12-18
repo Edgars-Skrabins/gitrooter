@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
-use gitrooter_git::{ConflictSide, Diff};
+use gitrooter_git::{CommitDetails, CommitId, ConflictSide, Diff};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::diff_view::{DiffLayout, DiffViewController, HunkRef, LineSelection};
@@ -65,6 +65,11 @@ struct MenuTarget {
     folder: bool,
 }
 
+struct Amending {
+    head: CommitId,
+    loaded: Option<(String, String)>,
+}
+
 #[derive(Default)]
 struct State {
     lists: ChangeLists,
@@ -75,6 +80,7 @@ struct State {
     shown: Option<Shown>,
     menu_target: Option<MenuTarget>,
     draft: Option<(String, String)>,
+    amending: Option<Amending>,
     committing: bool,
 }
 
@@ -320,6 +326,7 @@ impl ChangesView {
         };
         self.refresh_lists(controller);
         self.refresh_selection(controller);
+        self.stop_outdated_amend(controller);
         self.refresh_commit(controller);
         self.load_diff(controller, keep);
     }
@@ -951,48 +958,112 @@ impl ChangesView {
     fn amend_toggled(&self, controller: &Rc<RepositoryController>, amend: bool) {
         let ui = global(controller);
         if !amend {
-            if let Some((summary, description)) = self.state.borrow_mut().draft.take() {
+            let draft = {
+                let mut state = self.state.borrow_mut();
+                state.amending = None;
+                state.draft.take()
+            };
+            if let Some((summary, description)) = draft {
                 ui.set_summary(summary.into());
                 ui.set_description(description.into());
             }
             self.refresh_commit(controller);
             return;
         }
-        self.state.borrow_mut().draft =
-            Some((ui.get_summary().into(), ui.get_description().into()));
-        self.refresh_commit(controller);
-        let head = controller
-            .snapshot()
-            .status
-            .as_ref()
-            .and_then(|status| status.head.clone());
-        let Some(head) = head else {
+        let Some(head) = head_commit(controller) else {
+            ui.set_amend(false);
+            self.refresh_commit(controller);
             return;
         };
+        {
+            let mut state = self.state.borrow_mut();
+            state.draft = Some((ui.get_summary().into(), ui.get_description().into()));
+            state.amending = Some(Amending {
+                head: head.clone(),
+                loaded: None,
+            });
+        }
+        self.refresh_commit(controller);
         let repository = Arc::clone(controller.repository());
         let weak = Rc::downgrade(controller);
         controller.spawn(
-            move || repository.commit_details(&head),
-            move |result| {
-                let Some(controller) = weak.upgrade() else {
-                    return;
-                };
-                let ui = global(&controller);
-                match result {
-                    Ok(details) if ui.get_amend() => {
-                        let (summary, description) = split_message(&details.message);
-                        ui.set_summary(summary.into());
-                        ui.set_description(description.into());
-                        controller.changes.refresh_commit(&controller);
-                    }
-                    Ok(_) => {}
-                    Err(error) => controller.toasts().error(
-                        "Could not read the last commit",
-                        &error.to_string(),
-                        "",
-                    ),
+            move || {
+                let details = repository.commit_details(&head);
+                (head, details)
+            },
+            move |(head, details)| {
+                if let Some(controller) = weak.upgrade() {
+                    controller
+                        .changes
+                        .amended_commit_loaded(&controller, &head, details);
                 }
             },
+        );
+    }
+
+    fn amended_commit_loaded(
+        &self,
+        controller: &Rc<RepositoryController>,
+        head: &CommitId,
+        details: gitrooter_git::Result<CommitDetails>,
+    ) {
+        let message = match details {
+            Ok(details) => split_message(&details.message),
+            Err(error) => {
+                controller
+                    .toasts()
+                    .error("Could not read the last commit", &error.to_string(), "");
+                return;
+            }
+        };
+        {
+            let mut state = self.state.borrow_mut();
+            let Some(amending) = state
+                .amending
+                .as_mut()
+                .filter(|amending| amending.head == *head)
+            else {
+                return;
+            };
+            amending.loaded = Some(message.clone());
+        }
+        let ui = global(controller);
+        ui.set_summary(message.0.into());
+        ui.set_description(message.1.into());
+        self.refresh_commit(controller);
+    }
+
+    fn stop_outdated_amend(&self, controller: &Rc<RepositoryController>) {
+        let head = head_commit(controller);
+        let (amending, draft) = {
+            let mut state = self.state.borrow_mut();
+            let outdated = !state.committing
+                && state
+                    .amending
+                    .as_ref()
+                    .is_some_and(|amending| head.as_ref() != Some(&amending.head));
+            if !outdated {
+                return;
+            }
+            (state.amending.take(), state.draft.take())
+        };
+        let ui = global(controller);
+        let (summary, description) = message_after_amend_stopped(
+            (ui.get_summary().into(), ui.get_description().into()),
+            amending.and_then(|amending| amending.loaded),
+            draft,
+        );
+        ui.set_summary(summary.into());
+        ui.set_description(description.into());
+        ui.set_amend(false);
+        let now = match &head {
+            Some(head) => format!("The last commit is now {}", head.short()),
+            None => "The last commit is gone".to_owned(),
+        };
+        controller.toasts().error(
+            "Amend was turned off",
+            &format!("{now}. Turn Amend on again to change it."),
+            "",
         );
     }
 
@@ -1005,14 +1076,28 @@ impl ChangesView {
         let Some(message) = commit_message(&ui.get_summary(), &ui.get_description()) else {
             return;
         };
-        let amend = ui.get_amend();
+        let amended = self
+            .state
+            .borrow()
+            .amending
+            .as_ref()
+            .map(|amending| amending.head.clone());
+        let amend = amended.is_some();
+        if amend != ui.get_amend() {
+            return;
+        }
         let sign_off = ui.get_sign_off();
         self.state.borrow_mut().committing = true;
         self.refresh_commit(controller);
         let label = if amend { "Amend commit" } else { "Commit" };
         controller.run_git_action_then(
             label,
-            move |git| git.repository().commit(&message, amend, sign_off),
+            move |git| match &amended {
+                Some(head) => git
+                    .repository()
+                    .commit_amend_expecting(head, &message, sign_off),
+                None => git.repository().commit(&message, false, sign_off),
+            },
             move |controller, result| {
                 let view = &controller.changes;
                 view.state.borrow_mut().committing = false;
@@ -1022,7 +1107,11 @@ impl ChangesView {
                     ui.set_summary(SharedString::new());
                     ui.set_description(SharedString::new());
                     ui.set_amend(false);
-                    view.state.borrow_mut().draft = None;
+                    {
+                        let mut state = view.state.borrow_mut();
+                        state.draft = None;
+                        state.amending = None;
+                    }
                     controller.toasts().success(
                         if amend { "Amended" } else { "Committed" },
                         &format!("{} {summary}", id.short()),
@@ -1053,6 +1142,26 @@ impl RepositoryView for ChangesView {
             ReloadKind::Remotes | ReloadKind::Info => self.refresh_commit(&controller),
             _ => {}
         }
+    }
+}
+
+fn head_commit(controller: &RepositoryController) -> Option<CommitId> {
+    controller
+        .snapshot()
+        .status
+        .as_ref()
+        .and_then(|status| status.head.clone())
+}
+
+fn message_after_amend_stopped(
+    current: (String, String),
+    loaded: Option<(String, String)>,
+    draft: Option<(String, String)>,
+) -> (String, String) {
+    if loaded.as_ref() == Some(&current) {
+        draft.unwrap_or_default()
+    } else {
+        current
     }
 }
 
@@ -1400,6 +1509,23 @@ mod tests {
         }
         assert!(message(ChangeArea::Unstaged, ChangeStatus::Modified).contains("unstaged changes"));
         assert!(message(ChangeArea::Staged, ChangeStatus::Added).contains("staged and unstaged"));
+    }
+
+    #[test]
+    fn stopping_an_amend_restores_the_draft_unless_the_message_was_edited() {
+        let text = |summary: &str| (summary.to_owned(), String::new());
+        assert_eq!(
+            message_after_amend_stopped(text("old"), Some(text("old")), Some(text("draft"))),
+            text("draft")
+        );
+        assert_eq!(
+            message_after_amend_stopped(text("edited"), Some(text("old")), Some(text("draft"))),
+            text("edited")
+        );
+        assert_eq!(
+            message_after_amend_stopped(text("draft"), None, Some(text("draft"))),
+            text("draft")
+        );
     }
 
     #[test]
