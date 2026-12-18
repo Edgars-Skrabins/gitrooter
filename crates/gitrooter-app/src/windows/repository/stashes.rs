@@ -371,6 +371,11 @@ impl RepositoryController {
             .map(StashRef::of)
     }
 
+    fn followed(&self, stash: StashRef) -> StashRef {
+        let snapshot = self.snapshot();
+        follow(&stash, snapshot.stashes.as_deref().unwrap_or_default()).unwrap_or(stash)
+    }
+
     pub(super) fn stash_command(self: &Rc<Self>, stash: Option<StashRef>, action: StashAction) {
         if action == StashAction::Push {
             self.open_stash();
@@ -437,6 +442,7 @@ impl RepositoryController {
         work: fn(&gitrooter_git::Repository, &StashRef) -> gitrooter_git::Result<()>,
         done: impl FnOnce(&Rc<Self>, &StashRef) + 'static,
     ) {
+        let stash = self.followed(stash);
         self.set_stash_busy(true);
         let target = stash.clone();
         self.run_git_action_then(
@@ -531,6 +537,7 @@ impl RepositoryController {
         let Some(stash) = self.stashes.branching.borrow().clone() else {
             return;
         };
+        let stash = self.followed(stash);
         self.window.set_dialog_busy(true);
         let created = name.clone();
         self.run_git_action_then(
