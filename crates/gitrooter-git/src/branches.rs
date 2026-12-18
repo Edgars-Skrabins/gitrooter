@@ -25,7 +25,7 @@ struct Upstream {
 
 impl Repository {
     pub fn branches(&self) -> Result<Vec<Branch>> {
-        let repo = self.gix();
+        let repo = self.fresh_gix()?;
         let head_ref = repo.head_name()?.map(|name| lossy(name.as_bstr()));
         let mut checked_out = checked_out_branches(&repo)?;
         let platform = repo.references()?;

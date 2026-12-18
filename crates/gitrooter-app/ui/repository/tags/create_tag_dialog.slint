@@ -1,0 +1,161 @@
+import { Theme } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { TextField } from "../../components/text_field.slint";
+import { Toggle } from "../../components/toggle.slint";
+import { Checkbox } from "../../components/checkbox.slint";
+import { Select } from "../../components/select.slint";
+import { TagDialogState } from "tag_dialog_state.slint";
+
+export component CreateTagDialog inherits Dialog {
+    in property <bool> busy;
+    in-out property <string> name;
+    in-out property <string> commit: TagDialogState.commit;
+    in-out property <bool> annotated;
+    in-out property <string> message;
+    in-out property <bool> push;
+    in-out property <int> remote-index: TagDialogState.remote-index;
+    callback cancelled();
+
+    property <bool> has-remotes: TagDialogState.remotes.length > 0;
+    property <bool> valid: root.name != "" && root.commit != "" && (!root.annotated || root.message != "");
+    property <string> remote: root.remote-index >= 0 && root.remote-index < TagDialogState.remotes.length ? TagDialogState.remotes[root.remote-index] : "";
+
+    function submit() {
+        if root.valid && !root.busy {
+            TagDialogState.create(root.name, root.commit, root.annotated, root.message, root.push && root.has-remotes, root.remote);
+        }
+    }
+
+    title: "Create tag";
+    closable: !root.busy;
+    close-requested => {
+        root.cancelled();
+    }
+
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            field.focus();
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-6;
+
+        Text {
+            text: "Name";
+            color: Theme.text-secondary;
+            font-size: Theme.font-size-sm;
+        }
+
+        field := TextField {
+            text <=> root.name;
+            placeholder: "v1.0.0";
+            mono: true;
+            enabled: !root.busy;
+            invalid: TagDialogState.error != "";
+            edited => {
+                TagDialogState.edited();
+            }
+            accepted => {
+                root.submit();
+            }
+        }
+
+        if TagDialogState.error != "": Text {
+            text: TagDialogState.error;
+            color: Theme.danger;
+            font-size: Theme.font-size-xs;
+            wrap: word-wrap;
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-6;
+
+        Text {
+            text: "Commit";
+            color: Theme.text-secondary;
+            font-size: Theme.font-size-sm;
+        }
+
+        TextField {
+            text <=> root.commit;
+            placeholder: "HEAD, a branch or a commit id";
+            mono: true;
+            enabled: !root.busy;
+            edited => {
+                TagDialogState.edited();
+            }
+            accepted => {
+                root.submit();
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-8;
+
+        Toggle {
+            text: "Annotated tag";
+            checked <=> root.annotated;
+            enabled: !root.busy;
+        }
+
+        if root.annotated: TextField {
+            text <=> root.message;
+            placeholder: "Tag message";
+            enabled: !root.busy;
+            accepted => {
+                root.submit();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-12;
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+
+            Checkbox {
+                text: root.has-remotes ? "Push after creating to" : "Push after creating (no remotes)";
+                checked <=> root.push;
+                enabled: !root.busy && root.has-remotes;
+            }
+        }
+
+        if root.has-remotes: Select {
+            items: TagDialogState.remotes;
+            current-index <=> root.remote-index;
+            enabled: !root.busy && root.push;
+            horizontal-stretch: 1;
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            enabled: !root.busy;
+            clicked => {
+                root.cancelled();
+            }
+        }
+
+        Button {
+            text: root.push && root.has-remotes ? "Create and push" : "Create tag";
+            variant: ButtonVariant.primary;
+            enabled: root.valid;
+            loading: root.busy;
+            clicked => {
+                root.submit();
+            }
+        }
+    }
+}

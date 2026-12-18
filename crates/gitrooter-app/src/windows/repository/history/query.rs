@@ -151,6 +151,7 @@ mod tests {
                 .unwrap(),
             is_annotated: false,
             message: None,
+            time: None,
         }
     }
 

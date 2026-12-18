@@ -1,7 +1,7 @@
 mod diff_mode;
 mod model_sync;
 mod path_display;
-mod relative_time;
+pub(super) mod relative_time;
 mod rows;
 mod summary_queue;
 

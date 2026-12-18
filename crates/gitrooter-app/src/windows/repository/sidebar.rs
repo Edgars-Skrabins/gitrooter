@@ -3,6 +3,8 @@ use std::collections::HashSet;
 use gitrooter_git::{Branch, Remote, Stash, Tag, WorkingStatus, Worktree};
 
 use crate::windows::repository::branch_tree::{TreeNode, build_tree};
+use crate::windows::repository::stashes::{stash_detail, stash_title};
+use crate::windows::repository::tags::newest_first;
 
 pub const VIEW_HISTORY: &str = "view:history";
 pub const VIEW_CHANGES: &str = "view:changes";
@@ -98,6 +100,14 @@ pub fn parse_target<'a>(id: &'a str) -> Option<SidebarTarget<'a>> {
         .map(SidebarTarget::Stash)
 }
 
+pub fn stash_id(index: usize) -> String {
+    format!("{STASH_PREFIX}{index}")
+}
+
+pub fn tag_id(name: &str) -> String {
+    format!("{TAG_PREFIX}{name}")
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WorkspaceBadges {
     pub history: String,
@@ -145,6 +155,7 @@ pub struct SidebarData<'a> {
     pub remotes: Option<&'a [Remote]>,
     pub tags: Option<&'a [Tag]>,
     pub stashes: Option<&'a [Stash]>,
+    pub now: i64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -302,7 +313,9 @@ pub fn sidebar_entries(data: &SidebarData<'_>, state: &SidebarState) -> Vec<Side
         tags,
         "No tags",
     );
-    let stashes = data.stashes.map(|stashes| stash_entries(&builder, stashes));
+    let stashes = data
+        .stashes
+        .map(|stashes| stash_entries(&builder, stashes, data.now));
     builder.section(
         "stashes",
         "Stashes",
@@ -421,37 +434,34 @@ fn remote_entries(
 }
 
 fn tag_entries(builder: &Builder<'_>, tags: &[Tag]) -> Vec<SidebarEntry> {
-    let mut tags: Vec<&Tag> = tags
-        .iter()
-        .filter(|tag| builder.matches(&tag.name))
-        .collect();
-    tags.sort_by_key(|tag| tag.name.to_lowercase());
-    tags.into_iter()
+    newest_first(tags.iter().filter(|tag| builder.matches(&tag.name)))
+        .into_iter()
         .map(|tag| {
-            let mut entry = SidebarEntry::new(
-                EntryKind::Tag,
-                format!("{TAG_PREFIX}{}", tag.name),
-                &tag.name,
-                1,
-            );
+            let mut entry = SidebarEntry::new(EntryKind::Tag, tag_id(&tag.name), &tag.name, 1);
             entry.detail = tag.target.short().to_owned();
             entry
         })
         .collect()
 }
 
-fn stash_entries(builder: &Builder<'_>, stashes: &[Stash]) -> Vec<SidebarEntry> {
+fn stash_entries(builder: &Builder<'_>, stashes: &[Stash], now: i64) -> Vec<SidebarEntry> {
     stashes
         .iter()
-        .filter(|stash| builder.matches(&stash.message))
+        .filter(|stash| {
+            builder.matches(&stash.message)
+                || stash
+                    .branch
+                    .as_deref()
+                    .is_some_and(|branch| builder.matches(branch))
+        })
         .map(|stash| {
             let mut entry = SidebarEntry::new(
                 EntryKind::Stash,
-                format!("{STASH_PREFIX}{}", stash.index),
-                &stash.message,
+                stash_id(stash.index),
+                stash_title(stash),
                 1,
             );
-            entry.detail = format!("stash@{{{}}}", stash.index);
+            entry.detail = stash_detail(stash, now);
             entry
         })
         .collect()
@@ -505,6 +515,7 @@ mod tests {
             target: commit(),
             is_annotated: false,
             message: None,
+            time: None,
         }
     }
 
@@ -562,6 +573,7 @@ mod tests {
                 remotes: Some(&self.remotes),
                 tags: Some(&self.tags),
                 stashes: Some(&self.stashes),
+                now: 3600,
             }
         }
     }
@@ -729,6 +741,7 @@ mod tests {
             remotes: Some(&[]),
             tags: None,
             stashes: Some(&[]),
+            now: 0,
         };
         let text = outline(&sidebar_entries(&data, &SidebarState::default()));
         assert_eq!(
@@ -749,6 +762,37 @@ mod tests {
             ..SidebarState::default()
         };
         assert!(sidebar_entries(&data, &state).is_empty());
+    }
+
+    #[test]
+    fn stashes_show_branch_and_age_and_tags_sort_newest_first() {
+        let mut fixture = Fixture::new();
+        fixture.tags[1].time = Some(Timestamp {
+            seconds: 50,
+            offset_seconds: 0,
+        });
+        fixture.tags.push(tag("v2.0"));
+        fixture.tags[2].time = Some(Timestamp {
+            seconds: 90,
+            offset_seconds: 0,
+        });
+        let entries = sidebar_entries(&fixture.data(), &SidebarState::default());
+        let text = outline(&entries);
+        let tags = text.iter().position(|line| line == "v Tags").unwrap();
+        assert_eq!(&text[tags + 1..tags + 4], ["  v2.0", "  v1.0", "  v1.1"]);
+        let stash = entries
+            .iter()
+            .find(|entry| entry.id == stash_id(1))
+            .unwrap();
+        assert_eq!(stash.text, "experiment");
+        assert_eq!(stash.detail, "main · 1h");
+        assert_eq!(tag_id("v2.0"), "tag:v2.0");
+        let state = SidebarState {
+            filter: "MAIN".to_owned(),
+            ..SidebarState::default()
+        };
+        let text = outline(&sidebar_entries(&fixture.data(), &state));
+        assert!(text.contains(&"  wip parser".to_owned()));
     }
 
     #[test]

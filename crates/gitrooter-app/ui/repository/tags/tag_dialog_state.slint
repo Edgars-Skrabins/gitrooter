@@ -1,0 +1,8 @@
+export global TagDialogState {
+    in property <string> commit;
+    in property <[string]> remotes;
+    in property <int> remote-index;
+    in property <string> error;
+    callback create(name: string, commit: string, annotated: bool, message: string, push: bool, remote: string);
+    callback edited();
+}

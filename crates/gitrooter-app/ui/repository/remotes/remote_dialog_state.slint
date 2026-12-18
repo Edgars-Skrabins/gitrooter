@@ -1,0 +1,11 @@
+export global RemoteDialogState {
+    in property <bool> editing;
+    in property <string> name;
+    in property <string> url;
+    in property <bool> separate-push;
+    in property <string> push-url;
+    in property <bool> focus-url;
+    in property <string> error;
+    callback save(name: string, url: string, separate-push: bool, push-url: string);
+    callback edited();
+}
