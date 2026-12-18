@@ -1,0 +1,91 @@
+import { Theme } from "../../theme.slint";
+import { DiffViewRow, DiffViewFile, DiffViewSide } from "../../diff/diff_types.slint";
+import { HistoryRow, HistoryCommit, HistoryRef, HistoryDialog } from "history_types.slint";
+
+export global HistoryViewState {
+    out property <length> lane-width: Theme.space-16;
+    out property <length> row-height: Theme.control-height-sm;
+    in property <[HistoryRow]> rows;
+    in property <bool> loading;
+    in property <bool> loading-more;
+    in property <string> status-text;
+    in property <string> empty-title: "No commits";
+    in property <string> empty-message;
+    in property <[string]> scope-items: ["All branches", "Current branch"];
+    in-out property <int> scope-index;
+    in-out property <string> search;
+    in-out property <bool> show-remotes: true;
+    in-out property <int> selected-index: -1;
+    in-out property <length> scroll-y;
+    in property <bool> has-branch;
+    in property <bool> can-reset;
+
+    in-out property <bool> details-visible: true;
+    in-out property <bool> details-right;
+    in-out property <length> list-size-bottom: Theme.pane-min-size * 2.5;
+    in-out property <length> list-size-right: Theme.pane-min-size * 3.5;
+    in-out property <length> files-size-bottom: Theme.pane-min-size * 2.5;
+    in-out property <length> files-size-right: Theme.pane-min-size * 1.5;
+    in-out property <length> graph-width: Theme.space-16 * 6;
+    in-out property <length> author-width: Theme.pane-min-size;
+    in-out property <length> date-width: Theme.space-16 * 7;
+    in-out property <length> commit-width: Theme.space-16 * 5;
+
+    in property <bool> details-loading;
+    in property <bool> has-details;
+    in property <HistoryCommit> details;
+    in property <[DiffViewFile]> files;
+    in-out property <int> selected-file: -1;
+
+    in property <[DiffViewRow]> diff-rows;
+    in property <[DiffViewFile]> diff-files;
+    in property <int> diff-additions;
+    in property <int> diff-deletions;
+    in property <int> diff-max-columns;
+    in property <int> diff-gutter-digits: 3;
+    in property <int> diff-selected-lines;
+    in property <bool> diff-loading;
+    in property <string> diff-empty-title: "No file selected";
+    in property <string> diff-empty-message;
+    in-out property <bool> diff-side-by-side;
+    in-out property <bool> diff-wrap;
+    in-out property <int> diff-context-lines: 3;
+    in-out property <bool> diff-ignore-whitespace;
+
+    in-out property <HistoryRow> menu-row;
+    in-out property <HistoryRef> menu-ref;
+    in property <HistoryDialog> dialog;
+    in property <bool> dialog-busy;
+    in property <string> dialog-target;
+    in property <int> reveal-serial;
+
+    callback scope-selected(index: int);
+    callback search-edited(text: string);
+    callback remotes-toggled(show: bool);
+    callback row-selected(index: int);
+    callback rows-shown(first: int, count: int);
+    callback commit-context-requested(index: int);
+    callback ref-context-requested(index: int, ref-index: int);
+    callback ref-clicked(index: int, ref-index: int);
+    callback commit-action(id: string);
+    callback ref-action(id: string);
+    callback parent-clicked(id: string);
+    callback file-selected(index: int);
+    callback details-toggled(visible: bool);
+    callback details-moved(right: bool);
+    callback pane-resized(key: string, size: length);
+    callback dialog-accepted(name: string, checkout: bool, message: string);
+    callback dialog-cancelled();
+
+    callback diff-layout-toggled(side-by-side: bool);
+    callback diff-wrap-toggled(wrap: bool);
+    callback diff-gutter-pressed(row: int, side: DiffViewSide, extend: bool);
+    callback diff-gutter-dragged(row: int, side: DiffViewSide);
+    callback diff-selection-cleared();
+    callback diff-file-toggled(file: int);
+    callback diff-open-file(file: int);
+    callback diff-copy-selection() -> string;
+    callback diff-context-lines-changed(lines: int);
+    callback diff-ignore-whitespace-changed(ignore: bool);
+    callback diff-rows-shown(first: int, count: int);
+}

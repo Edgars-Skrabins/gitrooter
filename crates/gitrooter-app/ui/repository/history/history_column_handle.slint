@@ -1,0 +1,40 @@
+import { Theme } from "../../theme.slint";
+
+export component HistoryColumnHandle inherits Rectangle {
+    in-out property <length> size;
+    in property <bool> grows-left;
+    in property <length> min-size: Theme.space-32;
+    in property <length> max-size: Theme.pane-min-size * 4;
+    callback resized(size: length);
+
+    property <length> start-size;
+    property <length> start-x;
+
+    width: Theme.splitter-hit-size;
+    accessible-role: none;
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        width: Theme.splitter-size;
+        height: parent.height - 2 * Theme.space-6;
+        background: touch.pressed || touch.has-hover ? Theme.accent : Theme.border;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.col-resize;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.start-size = root.size;
+                root.start-x = self.absolute-position.x + self.mouse-x;
+            }
+            if event.kind == PointerEventKind.up {
+                root.resized(root.size);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.size = max(root.min-size, min(root.max-size, root.start-size + (root.grows-left ? -1 : 1) * (self.absolute-position.x + self.mouse-x - root.start-x)));
+            }
+        }
+    }
+}

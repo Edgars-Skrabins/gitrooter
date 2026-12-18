@@ -1,0 +1,169 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { EmptyState } from "../../components/empty_state.slint";
+import { Spinner } from "../../components/spinner.slint";
+import { HistoryViewState } from "history_state.slint";
+import { HistoryHeader } from "history_header.slint";
+import { HistoryRowItem } from "history_row_item.slint";
+
+export component HistoryList inherits Rectangle {
+    callback context-requested(x: length, y: length);
+    callback ref-context-requested(x: length, y: length);
+
+    property <length> row-height: HistoryViewState.row-height;
+    property <int> first-visible: max(0, floor(-list.content-y / root.row-height));
+    property <int> visible-count: ceil(list.visible-height / root.row-height) + 1;
+    property <int> page-rows: max(1, floor(list.visible-height / root.row-height) - 1);
+    property <int> reveal-serial: HistoryViewState.reveal-serial;
+
+    public function focus-list() {
+        keys.focus();
+    }
+
+    function select(index: int) {
+        if HistoryViewState.rows.length == 0 {
+            return;
+        }
+        let target = max(0, min(index, HistoryViewState.rows.length - 1));
+        HistoryViewState.row-selected(target);
+        root.reveal(target);
+    }
+
+    function reveal(index: int) {
+        let top = index * root.row-height;
+        if top < -list.content-y {
+            list.content-y = -top;
+        } else if top + root.row-height > -list.content-y + list.visible-height {
+            list.content-y = -(top + root.row-height - list.visible-height);
+        }
+    }
+
+    background: Theme.surface;
+    forward-focus: keys;
+    accessible-role: groupbox;
+    accessible-label: "Commits";
+
+    changed first-visible => {
+        HistoryViewState.rows-shown(root.first-visible, root.visible-count);
+    }
+    changed reveal-serial => {
+        if HistoryViewState.selected-index >= 0 {
+            root.reveal(HistoryViewState.selected-index);
+        }
+    }
+    changed visible-count => {
+        HistoryViewState.rows-shown(root.first-visible, root.visible-count);
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.DownArrow {
+                root.select(HistoryViewState.selected-index + 1);
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                root.select(max(0, HistoryViewState.selected-index - 1));
+                return accept;
+            }
+            if event.text == Key.PageDown {
+                root.select(HistoryViewState.selected-index + root.page-rows);
+                return accept;
+            }
+            if event.text == Key.PageUp {
+                root.select(max(0, HistoryViewState.selected-index - root.page-rows));
+                return accept;
+            }
+            if event.text == Key.Home {
+                root.select(0);
+                return accept;
+            }
+            if event.text == Key.End {
+                root.select(HistoryViewState.rows.length - 1);
+                return accept;
+            }
+            if event.text == Key.Return {
+                if !HistoryViewState.details-visible {
+                    HistoryViewState.details-visible = true;
+                    HistoryViewState.details-toggled(true);
+                }
+                if HistoryViewState.selected-index >= 0 {
+                    HistoryViewState.row-selected(HistoryViewState.selected-index);
+                }
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            HistoryHeader {
+                graph-width <=> HistoryViewState.graph-width;
+                author-width <=> HistoryViewState.author-width;
+                date-width <=> HistoryViewState.date-width;
+                commit-width <=> HistoryViewState.commit-width;
+                resized(key, size) => {
+                    HistoryViewState.pane-resized(key, size);
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+
+                list := ListView {
+                    content-y <=> HistoryViewState.scroll-y;
+
+                    for row[index] in HistoryViewState.rows: HistoryRowItem {
+                        height: root.row-height;
+                        entry: row;
+                        index: index;
+                        count: HistoryViewState.rows.length;
+                        selected: index == HistoryViewState.selected-index;
+                        graph-width: HistoryViewState.graph-width;
+                        author-width: HistoryViewState.author-width;
+                        date-width: HistoryViewState.date-width;
+                        commit-width: HistoryViewState.commit-width;
+                        clicked(index) => {
+                            keys.focus();
+                            HistoryViewState.row-selected(index);
+                        }
+                        double-clicked(index) => {
+                            if !HistoryViewState.details-visible {
+                                HistoryViewState.details-visible = true;
+                                HistoryViewState.details-toggled(true);
+                            }
+                        }
+                        context-requested(index, x, y) => {
+                            HistoryViewState.commit-context-requested(index);
+                            root.context-requested(x, y);
+                        }
+                        ref-context-requested(index, ref-index, x, y) => {
+                            HistoryViewState.ref-context-requested(index, ref-index);
+                            root.ref-context-requested(x, y);
+                        }
+                        ref-clicked(index, ref-index) => {
+                            HistoryViewState.ref-clicked(index, ref-index);
+                        }
+                    }
+                }
+
+                if HistoryViewState.rows.length == 0 && HistoryViewState.loading: VerticalLayout {
+                    alignment: center;
+
+                    HorizontalLayout {
+                        alignment: center;
+
+                        Spinner {
+                            size: Theme.icon-size-lg;
+                        }
+                    }
+                }
+
+                if HistoryViewState.rows.length == 0 && !HistoryViewState.loading: EmptyState {
+                    icon: Icons.history;
+                    title: HistoryViewState.empty-title;
+                    message: HistoryViewState.empty-message;
+                }
+            }
+        }
+    }
+}
