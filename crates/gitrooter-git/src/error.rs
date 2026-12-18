@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use crate::CommitId;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("the git executable was not found")]
@@ -34,6 +36,15 @@ pub enum Error {
     Rejected { reason: String },
     #[error("there is nothing to commit")]
     NothingToCommit,
+    #[error(
+        "the last commit changed from {} to {} since Amend was turned on, check the commit and try again",
+        expected.short(),
+        actual.short()
+    )]
+    HeadMoved {
+        expected: CommitId,
+        actual: CommitId,
+    },
     #[error("no merge, rebase, cherry-pick or revert is in progress")]
     NoOperationInProgress,
     #[error("the operation was cancelled")]
