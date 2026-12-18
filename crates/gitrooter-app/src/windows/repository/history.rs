@@ -564,6 +564,32 @@ impl HistoryView {
         state_of(controller).set_reveal_serial(self.reveal.get());
     }
 
+    pub fn show_commit(&self, controller: &Rc<RepositoryController>, id: CommitId) {
+        if let Some(index) = self.rows.index_of(&id) {
+            self.state.borrow_mut().pending = None;
+            self.select_commit(controller, index);
+            return;
+        }
+        let (filtered, waiting) = {
+            let mut state = self.state.borrow_mut();
+            state.pending = Some(id);
+            let filtered = state.filter.is_searching() || state.filter.scope != Scope::All;
+            if filtered {
+                state.filter.search.clear();
+                state.filter.scope = Scope::All;
+            }
+            (filtered, state.loading || state.generation == 0)
+        };
+        if filtered {
+            let ui = state_of(controller);
+            ui.set_search("".into());
+            ui.set_scope_index(0);
+            self.restart(controller);
+        } else if !waiting {
+            self.find_pending(controller);
+        }
+    }
+
     fn parent_clicked(&self, controller: &Rc<RepositoryController>, id: &str) {
         let Ok(id) = id.parse::<CommitId>() else {
             return;

@@ -276,6 +276,7 @@ impl RepositoryController {
     pub fn select_tab(self: &Rc<Self>, tab: WorkspaceTab) {
         let left_stash = self.close_stash();
         if self.window.get_selected_tab() == tab && !left_stash {
+            self.window.set_sidebar_selected_id(view_id(tab).into());
             return;
         }
         self.show_tab(tab);
