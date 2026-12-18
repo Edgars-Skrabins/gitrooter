@@ -3,6 +3,7 @@ mod auto_fetch;
 mod background;
 mod bindings;
 mod branch_tree;
+mod branches;
 mod change_routing;
 mod changes;
 mod git_action;
@@ -10,6 +11,7 @@ mod history;
 mod reload;
 mod sidebar;
 mod snapshot;
+mod sync;
 mod sync_target;
 mod system_open;
 mod title;
@@ -43,6 +45,7 @@ use crate::{
 };
 
 use auto_fetch::{FetchFailures, NetworkLock, fetch_interval, rescheduled};
+use branches::BranchDialogs;
 use change_routing::reloads_for;
 use reload::ReloadScheduler;
 use sidebar::{
@@ -53,6 +56,7 @@ use title::{head_label, operation_label, window_title};
 use watching::{WatchGenerations, Watching, canonical, watched_worktrees};
 
 pub use background::{receive_on_ui, spawn_result, spawn_then, task_failure};
+pub use branches::{CheckoutTarget, StartPoint};
 pub use changes::ChangesView;
 pub use git_action::{FailureNotice, GitActionContext, failure_notice};
 pub use history::HistoryView;
@@ -116,6 +120,7 @@ pub struct RepositoryController {
     history: HistoryView,
     changes: ChangesView,
     worktrees: WorktreesView,
+    branch_dialogs: BranchDialogs,
 }
 
 impl RepositoryController {
@@ -169,6 +174,7 @@ impl RepositoryController {
             history: HistoryView::new(weak.clone()),
             changes: ChangesView::new(weak.clone()),
             worktrees: WorktreesView::new(weak.clone()),
+            branch_dialogs: BranchDialogs::default(),
         });
         controller
             .window
@@ -321,6 +327,21 @@ impl RepositoryController {
         W: FnOnce(&GitActionContext) -> gitrooter_git::Result<T> + Send + 'static,
         F: FnOnce(&Rc<Self>, gitrooter_git::Result<T>) + 'static,
     {
+        self.run_git_action_filtered(label, work, |_| true, finished);
+    }
+
+    pub fn run_git_action_filtered<T, W, R, F>(
+        self: &Rc<Self>,
+        label: impl Into<String>,
+        work: W,
+        reports: R,
+        finished: F,
+    ) where
+        T: Send + 'static,
+        W: FnOnce(&GitActionContext) -> gitrooter_git::Result<T> + Send + 'static,
+        R: FnOnce(&gitrooter_git::Error) -> bool + 'static,
+        F: FnOnce(&Rc<Self>, gitrooter_git::Result<T>) + 'static,
+    {
         let label = label.into();
         let task = self.begin_task(&label);
         let (sender, receiver) = unbounded_channel();
@@ -348,7 +369,9 @@ impl RepositoryController {
                 };
                 let result = result.unwrap_or_else(|error| Err(task_failure(&error)));
                 controller.end_task(task);
-                if let Err(error) = &result {
+                if let Err(error) = &result
+                    && reports(error)
+                {
                     controller.report_failure(&label, error);
                 }
                 controller.reload_all();

@@ -4,10 +4,12 @@ use crate::windows::repository::RepositoryController;
 
 impl RepositoryController {
     pub(super) fn bind(self: &Rc<Self>) {
+        self.bind_branches();
+        self.bind_sync();
         let window = &self.window;
-        window.on_fetch(self.handler(|controller| controller.fetch()));
-        window.on_pull(self.handler(|controller| controller.pull()));
-        window.on_push(self.handler(|controller| controller.push()));
+        window.on_fetch(self.handler(|controller| controller.open_fetch()));
+        window.on_pull(self.handler(|controller| controller.open_pull()));
+        window.on_push(self.handler(|controller| controller.open_push(None)));
         window
             .on_create_branch_requested(self.handler(|controller| controller.open_create_branch()));
         window.on_stash_requested(self.handler(|controller| controller.open_stash()));
@@ -76,12 +78,6 @@ impl RepositoryController {
         window.on_toast_action(move |id| {
             if let Some(controller) = weak.upgrade() {
                 controller.toast_action(id);
-            }
-        });
-        let weak = Rc::downgrade(self);
-        window.on_create_branch(move |name, checkout| {
-            if let Some(controller) = weak.upgrade() {
-                controller.create_branch(name.trim().to_owned(), checkout);
             }
         });
         let weak = Rc::downgrade(self);

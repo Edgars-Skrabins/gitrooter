@@ -1,0 +1,586 @@
+mod checkout;
+mod delete;
+mod menu;
+mod names;
+mod runs;
+mod start_points;
+
+use std::cell::{Cell, RefCell};
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gitrooter_git::{Branch, Head};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+use crate::windows::repository::sidebar::{SidebarTarget, parse_target};
+use crate::windows::repository::sync_target::{RemoteBranch, own_remote_branch, split_remote};
+use crate::windows::repository::title::head_label;
+use crate::windows::repository::{Confirmation, RepositoryController, ToastAction, count};
+use crate::{BranchDialog, BranchesState, WorkspaceTab};
+
+use checkout::CheckoutPlan;
+use delete::MergeState;
+use menu::BranchMenu;
+use names::name_feedback;
+use start_points::start_points;
+
+pub use checkout::CheckoutTarget;
+pub use start_points::StartPoint;
+
+const NO_UPSTREAM: &str = "No upstream";
+
+#[derive(Debug, Clone)]
+enum Pending {
+    Create {
+        starts: Vec<StartPoint>,
+    },
+    Checkout(CheckoutTarget),
+    Merge {
+        source: String,
+    },
+    Rebase {
+        onto: String,
+    },
+    Delete {
+        branch: String,
+        merge_state: Option<MergeState>,
+        remote: Option<RemoteBranch>,
+    },
+    Rename {
+        branch: String,
+        remote: Option<RemoteBranch>,
+    },
+    Upstream {
+        branch: String,
+        choices: Vec<String>,
+    },
+}
+
+#[derive(Default)]
+pub struct BranchDialogs {
+    menu: RefCell<Option<Branch>>,
+    pending: RefCell<Option<Pending>>,
+    opened: Cell<u64>,
+}
+
+impl RepositoryController {
+    pub(super) fn bind_branches(self: &Rc<Self>) {
+        let ui = self.branches_ui();
+        let weak = Rc::downgrade(self);
+        ui.on_menu_action(move |id| {
+            if let Some(controller) = weak.upgrade() {
+                controller.branch_menu_action(&id);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        ui.on_name_edited(move |name| {
+            if let Some(controller) = weak.upgrade() {
+                controller.check_branch_name(&name);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        ui.on_accepted(move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.branch_dialog_accepted();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        ui.on_checkout_chosen(move |choice| {
+            if let Some(controller) = weak.upgrade() {
+                controller.checkout_chosen(&choice);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        ui.on_cancelled(move || {
+            if let Some(controller) = weak.upgrade()
+                && !controller.branches_ui().get_busy()
+            {
+                controller.close_branch_dialog();
+            }
+        });
+    }
+
+    pub(super) fn branch_double_clicked(self: &Rc<Self>, full_ref: &str) {
+        let Some(branch) = self.branch_by_ref(full_ref) else {
+            return;
+        };
+        if branch.is_head {
+            return;
+        }
+        if branch.is_local {
+            self.checkout(CheckoutTarget::Branch(branch.name));
+        } else {
+            self.checkout_remote(&branch.name);
+        }
+    }
+
+    pub(super) fn open_branch_menu(self: &Rc<Self>, full_ref: &str, x: f32, y: f32) {
+        let Some(branch) = self.branch_by_ref(full_ref) else {
+            return;
+        };
+        let menu = {
+            let snapshot = self.snapshot();
+            BranchMenu::new(
+                &branch,
+                snapshot.info.as_ref().map(|info| &info.head),
+                snapshot.remotes.as_deref().unwrap_or_default(),
+            )
+        };
+        let ui = self.branches_ui();
+        ui.set_menu_kind(menu.kind);
+        ui.set_menu_current(menu.current);
+        ui.set_menu_elsewhere(menu.elsewhere);
+        ui.set_menu_on_branch(menu.on_branch);
+        ui.set_menu_has_remotes(menu.has_remotes);
+        ui.set_menu_x(x);
+        ui.set_menu_y(y);
+        *self.branch_dialogs.menu.borrow_mut() = Some(branch);
+        ui.set_menu_serial(ui.get_menu_serial().wrapping_add(1));
+    }
+
+    pub fn checkout(self: &Rc<Self>, target: CheckoutTarget) {
+        let elsewhere = target.worktree(self.snapshot().branches.as_deref().unwrap_or_default());
+        if let Some(path) = elsewhere {
+            self.toasts.info_with_action(
+                "Checked out in another worktree",
+                &format!(
+                    "{} is checked out in {}. A branch can only be checked out in one worktree.",
+                    target.name(),
+                    path.display()
+                ),
+                ToastAction::ShowWorktree(path),
+            );
+            return;
+        }
+        self.run_checkout(target, CheckoutPlan::default());
+    }
+
+    pub fn checkout_remote(self: &Rc<Self>, remote_branch: &str) {
+        self.checkout(self.remote_checkout_target(remote_branch));
+    }
+
+    pub fn show_worktree(self: &Rc<Self>, path: &Path) {
+        self.select_tab(WorkspaceTab::Worktrees);
+        self.worktrees.reveal(path);
+    }
+
+    pub fn open_create_branch(self: &Rc<Self>) {
+        self.open_create_branch_at(None, "");
+    }
+
+    pub fn open_create_branch_at(self: &Rc<Self>, start: Option<StartPoint>, name: &str) {
+        let given = start.is_some();
+        let others = start
+            .into_iter()
+            .chain(self.selected_sidebar_branch())
+            .chain(self.selected_commit())
+            .collect();
+        let head = self
+            .snapshot()
+            .info
+            .as_ref()
+            .map_or_else(|| "HEAD".to_owned(), |info| head_label(&info.head));
+        let (starts, index) = start_points(&head, others, given);
+        let ui = self.branches_ui();
+        ui.set_start_points(string_model(
+            starts.iter().map(|start| start.label.as_str()),
+        ));
+        ui.set_start_index(count(index));
+        ui.set_checkout(true);
+        self.open_branch_dialog(BranchDialog::Create, Pending::Create { starts });
+        self.show_branch_name(name);
+    }
+
+    pub fn open_merge(&self, source: &str) {
+        let ui = self.branches_ui();
+        ui.set_subject(source.into());
+        ui.set_target(self.current_head_name().into());
+        ui.set_fast_forward(true);
+        self.open_branch_dialog(
+            BranchDialog::Merge,
+            Pending::Merge {
+                source: source.to_owned(),
+            },
+        );
+    }
+
+    pub fn open_rebase(&self, onto: &str) {
+        let ui = self.branches_ui();
+        ui.set_subject(onto.into());
+        ui.set_target(self.current_head_name().into());
+        self.open_branch_dialog(
+            BranchDialog::Rebase,
+            Pending::Rebase {
+                onto: onto.to_owned(),
+            },
+        );
+    }
+
+    pub fn open_delete_branch(self: &Rc<Self>, name: &str) {
+        let Some(branch) = self.local_branch(name) else {
+            return;
+        };
+        let remote = self.own_remote_branch(&branch);
+        let ui = self.branches_ui();
+        ui.set_subject(name.into());
+        ui.set_merged_into(self.current_head_name().into());
+        ui.set_remote_branch(remote_label(remote.as_ref()).into());
+        ui.set_include_remote(false);
+        ui.set_force(false);
+        ui.set_unmerged(false);
+        ui.set_only_upstream(false);
+        ui.set_checking(true);
+        self.open_branch_dialog(
+            BranchDialog::Delete,
+            Pending::Delete {
+                branch: name.to_owned(),
+                merge_state: None,
+                remote,
+            },
+        );
+        let opened = self.branch_dialogs.opened.get();
+        let repository = Arc::clone(&self.repository);
+        let weak = Rc::downgrade(self);
+        self.spawn(
+            move || MergeState::load(&repository, &branch),
+            move |state| {
+                if let Some(controller) = weak.upgrade() {
+                    controller.merge_state_loaded(opened, state);
+                }
+            },
+        );
+    }
+
+    pub fn delete_from_remote(self: &Rc<Self>, remote_branch: &str) {
+        let target = split_remote(
+            remote_branch,
+            self.snapshot().remotes.as_deref().unwrap_or_default(),
+        )
+        .map(|(remote, branch)| RemoteBranch {
+            remote: remote.to_owned(),
+            branch: branch.to_owned(),
+        });
+        let Some(target) = target else {
+            return;
+        };
+        let RemoteBranch { remote, branch } = &target;
+        let confirmation = Confirmation {
+            title: format!("Delete {branch} from {remote}?"),
+            message: format!("The branch {branch} is deleted on the remote {remote} for everyone."),
+            confirm_text: "Delete from remote".to_owned(),
+            danger: true,
+        };
+        self.confirm(confirmation, move |controller| {
+            controller.run_delete_remote(target);
+        });
+    }
+
+    fn branch_menu_action(self: &Rc<Self>, action: &str) {
+        let Some(branch) = self.branch_dialogs.menu.borrow().clone() else {
+            return;
+        };
+        let name = branch.name.as_str();
+        match action {
+            "checkout" if branch.is_local => {
+                self.checkout(CheckoutTarget::Branch(name.to_owned()));
+            }
+            "checkout" => {
+                let suggestion = match self.remote_checkout_target(name) {
+                    CheckoutTarget::NewBranch { name, .. } => name,
+                    _ => String::new(),
+                };
+                self.open_create_branch_at(Some(StartPoint::branch(&branch)), &suggestion);
+            }
+            "show-worktree" => {
+                if let Some(path) = &branch.worktree_path {
+                    self.show_worktree(path);
+                }
+            }
+            "merge" => self.open_merge(name),
+            "rebase" => self.open_rebase(name),
+            "create" => self.open_create_branch_at(Some(StartPoint::branch(&branch)), ""),
+            "rename" => self.open_rename_branch(&branch),
+            "push" => self.open_push(Some(name)),
+            "upstream" => self.open_set_upstream(&branch),
+            "delete" => self.open_delete_branch(name),
+            "delete-remote" => self.delete_from_remote(name),
+            other => tracing::debug!(action = other, "unknown branch action"),
+        }
+    }
+
+    fn open_rename_branch(&self, branch: &Branch) {
+        let remote = self.own_remote_branch(branch);
+        let ui = self.branches_ui();
+        ui.set_subject(branch.name.as_str().into());
+        ui.set_remote_branch(remote_label(remote.as_ref()).into());
+        ui.set_include_remote(false);
+        self.open_branch_dialog(
+            BranchDialog::Rename,
+            Pending::Rename {
+                branch: branch.name.clone(),
+                remote,
+            },
+        );
+        self.show_branch_name(&branch.name);
+    }
+
+    fn open_set_upstream(&self, branch: &Branch) {
+        let choices: Vec<String> = self
+            .snapshot()
+            .branches
+            .iter()
+            .flatten()
+            .filter(|candidate| !candidate.is_local)
+            .map(|candidate| candidate.name.clone())
+            .collect();
+        let selected = choices
+            .iter()
+            .position(|choice| Some(choice) == branch.upstream.as_ref())
+            .map_or(0, |index| index + 1);
+        let ui = self.branches_ui();
+        ui.set_subject(branch.name.as_str().into());
+        ui.set_upstreams(string_model(
+            std::iter::once(NO_UPSTREAM).chain(choices.iter().map(String::as_str)),
+        ));
+        ui.set_upstream_index(count(selected));
+        self.open_branch_dialog(
+            BranchDialog::Upstream,
+            Pending::Upstream {
+                branch: branch.name.clone(),
+                choices,
+            },
+        );
+    }
+
+    fn branch_dialog_accepted(self: &Rc<Self>) {
+        let ui = self.branches_ui();
+        if ui.get_busy() {
+            return;
+        }
+        let Some(pending) = self.branch_dialogs.pending.borrow().clone() else {
+            return;
+        };
+        match pending {
+            Pending::Create { starts } => self.accept_create(&starts),
+            Pending::Merge { source } => self.run_merge(source, !ui.get_fast_forward()),
+            Pending::Rebase { onto } => self.run_rebase(onto),
+            Pending::Delete {
+                branch,
+                merge_state: Some(state),
+                remote,
+            } => {
+                let remote = remote.filter(|_| ui.get_include_remote());
+                if state.at_risk(remote.is_some()) && !ui.get_force() {
+                    return;
+                }
+                self.run_delete(branch, state.needs_force(), remote);
+            }
+            Pending::Rename { branch, remote } => {
+                let name = ui.get_name().trim().to_owned();
+                if self.check_branch_name(&name) {
+                    let remote = remote.filter(|_| ui.get_include_remote());
+                    self.run_rename(branch, name, remote);
+                }
+            }
+            Pending::Upstream { branch, choices } => {
+                let upstream = usize::try_from(ui.get_upstream_index())
+                    .ok()
+                    .and_then(|index| index.checked_sub(1))
+                    .and_then(|index| choices.get(index).cloned());
+                self.run_set_upstream(branch, upstream);
+            }
+            Pending::Delete { .. } | Pending::Checkout(_) => {}
+        }
+    }
+
+    fn accept_create(self: &Rc<Self>, starts: &[StartPoint]) {
+        let ui = self.branches_ui();
+        let name = ui.get_name().trim().to_owned();
+        if !self.check_branch_name(&name) {
+            return;
+        }
+        let start = usize::try_from(ui.get_start_index())
+            .ok()
+            .and_then(|index| starts.get(index));
+        let track = start.is_some_and(|start| start.remote);
+        let start = start.and_then(|start| start.revision.clone());
+        if ui.get_checkout() {
+            let target = CheckoutTarget::NewBranch { name, start, track };
+            self.run_checkout(target, CheckoutPlan::default());
+        } else {
+            self.run_create(name, start);
+        }
+    }
+
+    fn checkout_chosen(self: &Rc<Self>, choice: &str) {
+        if self.branches_ui().get_busy() {
+            return;
+        }
+        let Some(Pending::Checkout(target)) = self.branch_dialogs.pending.borrow().clone() else {
+            return;
+        };
+        let Some(plan) = CheckoutPlan::for_choice(choice) else {
+            return;
+        };
+        if !plan.discards() {
+            self.run_checkout(target, plan);
+            return;
+        }
+        let confirmation = Confirmation {
+            title: "Discard local changes?".to_owned(),
+            message: format!(
+                "Every uncommitted change to tracked files is thrown away, and untracked files in the way are replaced, when {} is checked out. This cannot be undone.",
+                target.name()
+            ),
+            confirm_text: "Discard and check out".to_owned(),
+            danger: true,
+        };
+        self.confirm(confirmation, move |controller| {
+            controller.run_checkout(target, plan);
+        });
+    }
+
+    fn open_checkout_changes(&self, target: CheckoutTarget) {
+        let files = self
+            .snapshot()
+            .status
+            .as_ref()
+            .map_or(0, |status| status.files.len());
+        let ui = self.branches_ui();
+        ui.set_subject(target.name().into());
+        ui.set_changed_files(count(files));
+        self.open_branch_dialog(BranchDialog::CheckoutChanges, Pending::Checkout(target));
+    }
+
+    fn merge_state_loaded(&self, opened: u64, state: gitrooter_git::Result<MergeState>) {
+        if self.branch_dialogs.opened.get() != opened {
+            return;
+        }
+        let state = state.unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not check whether the branch is merged");
+            MergeState::default()
+        });
+        if let Some(Pending::Delete { merge_state, .. }) =
+            self.branch_dialogs.pending.borrow_mut().as_mut()
+        {
+            *merge_state = Some(state);
+        }
+        let ui = self.branches_ui();
+        ui.set_unmerged(state.at_risk(false));
+        ui.set_only_upstream(!state.at_risk(false) && state.at_risk(true));
+        ui.set_checking(false);
+    }
+
+    fn check_branch_name(&self, name: &str) -> bool {
+        let original = match self.branch_dialogs.pending.borrow().as_ref() {
+            Some(Pending::Rename { branch, .. }) => Some(branch.clone()),
+            _ => None,
+        };
+        let feedback = name_feedback(
+            name.trim(),
+            self.snapshot().branches.as_deref().unwrap_or_default(),
+            original.as_deref(),
+        );
+        let ui = self.branches_ui();
+        ui.set_name_error(feedback.error.into());
+        ui.set_name_valid(feedback.valid);
+        feedback.valid
+    }
+
+    fn show_branch_name(&self, name: &str) {
+        self.branches_ui().set_name(name.into());
+        self.check_branch_name(name);
+    }
+
+    fn open_branch_dialog(&self, dialog: BranchDialog, pending: Pending) {
+        *self.branch_dialogs.pending.borrow_mut() = Some(pending);
+        self.branch_dialogs
+            .opened
+            .set(self.branch_dialogs.opened.get() + 1);
+        let ui = self.branches_ui();
+        ui.set_busy(false);
+        ui.set_dialog(dialog);
+    }
+
+    fn close_branch_dialog(&self) {
+        *self.branch_dialogs.pending.borrow_mut() = None;
+        let ui = self.branches_ui();
+        ui.set_busy(false);
+        ui.set_dialog(BranchDialog::None);
+    }
+
+    fn branches_ui(&self) -> BranchesState<'_> {
+        self.window.global::<BranchesState>()
+    }
+
+    fn remote_checkout_target(&self, remote_branch: &str) -> CheckoutTarget {
+        let snapshot = self.snapshot();
+        CheckoutTarget::for_remote(
+            remote_branch,
+            snapshot.remotes.as_deref().unwrap_or_default(),
+            snapshot.branches.as_deref().unwrap_or_default(),
+        )
+    }
+
+    fn find_branch(&self, matches: impl Fn(&Branch) -> bool) -> Option<Branch> {
+        self.snapshot()
+            .branches
+            .iter()
+            .flatten()
+            .find(|branch| matches(branch))
+            .cloned()
+    }
+
+    fn branch_by_ref(&self, full_ref: &str) -> Option<Branch> {
+        self.find_branch(|branch| branch.full_ref == full_ref)
+    }
+
+    fn local_branch(&self, name: &str) -> Option<Branch> {
+        self.find_branch(|branch| branch.is_local && branch.name == name)
+    }
+
+    fn own_remote_branch(&self, branch: &Branch) -> Option<RemoteBranch> {
+        let snapshot = self.snapshot();
+        own_remote_branch(
+            branch,
+            snapshot.branches.as_deref().unwrap_or_default(),
+            snapshot.remotes.as_deref().unwrap_or_default(),
+        )
+    }
+
+    fn current_head_name(&self) -> String {
+        match self.snapshot().info.as_ref().map(|info| &info.head) {
+            Some(Head::Branch(name)) => name.clone(),
+            _ => "HEAD".to_owned(),
+        }
+    }
+
+    fn selected_sidebar_branch(&self) -> Option<StartPoint> {
+        let id = self.window.get_sidebar_selected_id();
+        let branch = match parse_target(&id)? {
+            SidebarTarget::Branch(full_ref) | SidebarTarget::RemoteBranch(full_ref) => {
+                self.branch_by_ref(full_ref)?
+            }
+            _ => return None,
+        };
+        (!branch.is_head).then(|| StartPoint::branch(&branch))
+    }
+
+    fn selected_commit(&self) -> Option<StartPoint> {
+        if self.window.get_selected_tab() != WorkspaceTab::History {
+            return None;
+        }
+        self.history
+            .selected_commit()
+            .map(|id| StartPoint::commit(&id, ""))
+    }
+}
+
+fn remote_label(remote: Option<&RemoteBranch>) -> String {
+    remote.map_or_else(String::new, RemoteBranch::name)
+}
+
+pub fn string_model<'a>(items: impl Iterator<Item = &'a str>) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from_iter(items.map(SharedString::from)))
+}

@@ -93,6 +93,13 @@ impl HistoryView {
         }
     }
 
+    pub fn selected_commit(&self) -> Option<CommitId> {
+        match &self.state.borrow().selection {
+            Some(Selection::Commit(id)) => Some(id.clone()),
+            _ => None,
+        }
+    }
+
     fn bind(&self, controller: &Rc<RepositoryController>) {
         let ui = state_of(controller);
         let weak = &self.controller;
