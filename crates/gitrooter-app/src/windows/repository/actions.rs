@@ -13,8 +13,6 @@ use crate::windows::repository::title::{head_label, operation_label};
 use crate::windows::repository::{Confirmation, RepositoryController, ToastAction};
 use crate::{RepositoryDialog, WorkspaceTab};
 
-const NO_FILES: &[&str] = &[];
-
 impl RepositoryController {
     pub fn fetch(self: &Rc<Self>) {
         if self.window.get_fetch_running() {
@@ -151,45 +149,6 @@ impl RepositoryController {
                         format!("{created} was created.")
                     };
                     controller.toasts.success("Branch created", &message);
-                }
-            },
-        );
-    }
-
-    pub fn open_stash(self: &Rc<Self>) {
-        let clean = self
-            .snapshot()
-            .status
-            .as_ref()
-            .is_some_and(|status| status.files.is_empty());
-        if clean {
-            self.toasts
-                .info("Nothing to stash", "There are no local changes.");
-            return;
-        }
-        self.open_dialog(RepositoryDialog::Stash);
-    }
-
-    pub fn stash(self: &Rc<Self>, message: String, include_untracked: bool) {
-        if self.window.get_dialog_busy() {
-            return;
-        }
-        self.window.set_dialog_busy(true);
-        self.run_git_action_then(
-            "Stash",
-            move |action| {
-                let message = (!message.is_empty()).then_some(message.as_str());
-                action
-                    .repository()
-                    .stash_push(message, include_untracked, false, NO_FILES)
-            },
-            |controller, result| {
-                controller.window.set_dialog_busy(false);
-                if result.is_ok() {
-                    controller.close_dialog();
-                    controller
-                        .toasts
-                        .success("Changes stashed", "The working copy is clean again.");
                 }
             },
         );
@@ -337,6 +296,8 @@ impl RepositoryController {
                 };
                 self.select_tab(tab);
             }
+            Some(SidebarTarget::Stash(index)) => self.show_stash(index),
+            Some(SidebarTarget::Tag(name)) => self.show_tag(name),
             Some(
                 SidebarTarget::Folder(_) | SidebarTarget::Remote(_) | SidebarTarget::Section(_),
             ) => {
@@ -351,10 +312,6 @@ impl RepositoryController {
         tracing::debug!(id, "sidebar item double-clicked");
     }
 
-    pub(super) fn sidebar_context_requested(self: &Rc<Self>, id: &str, x: f32, y: f32) {
-        tracing::debug!(id, x, y, "sidebar context menu requested");
-    }
-
     fn operation_name(&self) -> String {
         let operation = self
             .snapshot()
@@ -364,12 +321,12 @@ impl RepositoryController {
         operation_label(operation).to_owned()
     }
 
-    fn open_dialog(&self, dialog: RepositoryDialog) {
+    pub(super) fn open_dialog(&self, dialog: RepositoryDialog) {
         self.window.set_dialog_busy(false);
         self.window.set_dialog(dialog);
     }
 
-    fn close_dialog(&self) {
+    pub(super) fn close_dialog(&self) {
         self.window.set_dialog(RepositoryDialog::None);
     }
 }

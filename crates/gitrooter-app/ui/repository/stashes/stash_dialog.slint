@@ -1,15 +1,16 @@
-import { Theme } from "../theme.slint";
-import { Dialog } from "../components/dialog.slint";
-import { Button, ButtonVariant } from "../components/button.slint";
-import { TextField } from "../components/text_field.slint";
-import { Checkbox } from "../components/checkbox.slint";
+import { Theme } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { TextField } from "../../components/text_field.slint";
+import { Checkbox } from "../../components/checkbox.slint";
 
 export component StashDialog inherits Dialog {
     in property <int> changed-files;
     in property <bool> busy;
     in-out property <string> message;
     in-out property <bool> include-untracked: true;
-    callback stash(message: string, include-untracked: bool);
+    in-out property <bool> keep-index;
+    callback stash(message: string, include-untracked: bool, keep-index: bool);
     callback cancelled();
 
     title: "Stash changes";
@@ -36,7 +37,7 @@ export component StashDialog inherits Dialog {
             }
             accepted => {
                 if !root.busy {
-                    root.stash(root.message, root.include-untracked);
+                    root.stash(root.message, root.include-untracked, root.keep-index);
                 }
             }
         }
@@ -48,10 +49,27 @@ export component StashDialog inherits Dialog {
         }
     }
 
-    Checkbox {
-        text: "Include untracked files";
-        checked <=> root.include-untracked;
-        enabled: !root.busy;
+    VerticalLayout {
+        spacing: Theme.space-8;
+
+        Checkbox {
+            text: "Include untracked files";
+            checked <=> root.include-untracked;
+            enabled: !root.busy;
+        }
+
+        Checkbox {
+            text: "Keep staged changes";
+            checked <=> root.keep-index;
+            enabled: !root.busy;
+        }
+
+        Text {
+            text: root.keep-index ? "Staged changes are stashed and also stay in the index and working copy." : "The working copy is reset to the last commit.";
+            color: Theme.text-faint;
+            font-size: Theme.font-size-xs;
+            wrap: word-wrap;
+        }
     }
 
     HorizontalLayout {
@@ -71,7 +89,7 @@ export component StashDialog inherits Dialog {
             variant: ButtonVariant.primary;
             loading: root.busy;
             clicked => {
-                root.stash(root.message, root.include-untracked);
+                root.stash(root.message, root.include-untracked, root.keep-index);
             }
         }
     }

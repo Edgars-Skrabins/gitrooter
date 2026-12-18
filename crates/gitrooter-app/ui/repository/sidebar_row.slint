@@ -162,7 +162,7 @@ export component SidebarRowItem inherits Rectangle {
         if root.entry.detail != "" && root.entry.kind != SidebarRowKind.remote: Text {
             text: root.entry.detail;
             color: Theme.text-faint;
-            font-family: root.entry.kind == SidebarRowKind.branch ? Theme.font-ui : Theme.font-mono;
+            font-family: root.entry.kind == SidebarRowKind.tag ? Theme.font-mono : Theme.font-ui;
             font-size: Theme.font-size-xs;
             vertical-alignment: center;
             horizontal-stretch: 0;

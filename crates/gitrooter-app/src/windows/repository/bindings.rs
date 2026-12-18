@@ -55,10 +55,17 @@ impl RepositoryController {
             }
         });
         let weak = Rc::downgrade(self);
-        window.on_sidebar_row_context_requested(move |row, x, y| {
+        window.on_sidebar_row_context_requested(move |row, _, _| {
             if let Some(controller) = weak.upgrade() {
-                controller.sidebar_context_requested(&row.id, x, y);
+                controller.sidebar_context_requested(&row.id);
             }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_sidebar_menu_activated(move |id| {
+            weak.upgrade()
+                .map(|controller| controller.sidebar_menu_activated(&id))
+                .unwrap_or_default()
+                .into()
         });
         let weak = Rc::downgrade(self);
         window.on_sidebar_resized(move |width| {
@@ -85,11 +92,13 @@ impl RepositoryController {
             }
         });
         let weak = Rc::downgrade(self);
-        window.on_stash(move |message, include_untracked| {
+        window.on_stash(move |message, include_untracked, keep_index| {
             if let Some(controller) = weak.upgrade() {
-                controller.stash(message.trim().to_owned(), include_untracked);
+                controller.stash(message.trim().to_owned(), include_untracked, keep_index);
             }
         });
+        self.bind_tags();
+        self.bind_remotes();
     }
 
     fn handler(self: &Rc<Self>, action: impl Fn(&Rc<Self>) + 'static) -> impl FnMut() + 'static {
