@@ -59,6 +59,7 @@ pub use reset::ResetMode;
 pub use signature::{Signature, Timestamp};
 pub use stashes::Stash;
 pub use status::{FileState, FileStatus, WorkingStatus};
+pub use sync::PushOptions;
 pub use tags::Tag;
 pub use worktree::{HeadCommit, Worktree, WorktreeState};
 pub use worktree_diff::WorktreeDiffMode;

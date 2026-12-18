@@ -1,4 +1,4 @@
-use gitrooter_git::{Error, HttpsCredential, Operation, Progress};
+use gitrooter_git::{Error, HttpsCredential, Operation, Progress, PushOptions};
 
 use crate::support::{TestRepo, no_progress, with_origin};
 
@@ -148,4 +148,42 @@ fn fetches_with_a_credential_over_a_file_url() {
     open.fetch(Some("origin"), false, Some(&credential), no_progress)
         .unwrap();
     assert_eq!(repo.git(&["rev-parse", "origin/main"]), peer_commit);
+}
+
+#[test]
+fn pulls_a_chosen_remote_branch() {
+    let (repo, origin) = with_origin();
+    let peer = TestRepo::cloned_from(&origin);
+    peer.git(&["checkout", "-q", "-b", "feature"]);
+    let feature = peer.commit_file("f.txt", "f\n", "feature");
+    peer.git(&["push", "-q", "origin", "feature"]);
+    let open = repo.open();
+    open.pull_branch("origin", "feature", false, None, no_progress)
+        .unwrap();
+    assert_eq!(repo.head(), feature);
+    assert_eq!(repo.read("f.txt"), "f\n");
+    assert!(
+        open.pull_branch("origin", "bad..name", false, None, no_progress)
+            .is_err()
+    );
+}
+
+#[test]
+fn pushes_tags_with_the_branch_when_asked() {
+    let (repo, origin) = with_origin();
+    let tagged = repo.commit_file("c.txt", "c\n", "tagged");
+    repo.git(&["tag", "v1"]);
+    repo.git(&["tag", "-a", "-m", "release", "v2"]);
+    let open = repo.open();
+    open.push_with("origin", "main", PushOptions::default(), None, no_progress)
+        .unwrap();
+    assert!(origin.refs("refs/tags").is_empty());
+    let options = PushOptions {
+        tags: true,
+        ..PushOptions::default()
+    };
+    open.push_with("origin", "main", options, None, no_progress)
+        .unwrap();
+    assert_eq!(origin.refs("refs/tags"), ["refs/tags/v1", "refs/tags/v2"]);
+    assert_eq!(origin.git(&["rev-parse", "v1"]), tagged);
 }
