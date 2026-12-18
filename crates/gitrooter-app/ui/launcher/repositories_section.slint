@@ -226,7 +226,7 @@ export component RepositoriesSection inherits Rectangle {
                         root.open-selected();
                         return accept;
                     }
-                    if event.text == Key.Delete && root.selected-row.id != "" {
+                    if event.text == Key.Delete && !event.repeat && root.selected-row.id != "" {
                         root.remove(root.selected-row.id);
                         return accept;
                     }

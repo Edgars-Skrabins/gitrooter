@@ -55,8 +55,10 @@ export component IconButton inherits Rectangle {
         enabled: root.enabled;
         focus-on-click: false;
         key-pressed(event) => {
-            if root.interactive && (event.text == " " || event.text == Key.Return) {
-                root.clicked();
+            if event.text == " " || event.text == Key.Return {
+                if root.interactive && !event.repeat {
+                    root.clicked();
+                }
                 return accept;
             }
             reject
