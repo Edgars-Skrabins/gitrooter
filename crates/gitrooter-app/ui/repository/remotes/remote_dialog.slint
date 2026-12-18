@@ -1,0 +1,135 @@
+import { Theme } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { TextField } from "../../components/text_field.slint";
+import { Toggle } from "../../components/toggle.slint";
+import { RemoteDialogState } from "remote_dialog_state.slint";
+
+export component RemoteDialog inherits Dialog {
+    in property <bool> busy;
+    in-out property <string> name: RemoteDialogState.name;
+    in-out property <string> url: RemoteDialogState.url;
+    in-out property <bool> separate-push: RemoteDialogState.separate-push;
+    in-out property <string> push-url: RemoteDialogState.push-url;
+    callback cancelled();
+
+    property <bool> valid: root.name != "" && root.url != "" && (!root.separate-push || root.push-url != "");
+
+    function submit() {
+        if root.valid && !root.busy {
+            RemoteDialogState.save(root.name, root.url, root.separate-push, root.push-url);
+        }
+    }
+
+    title: RemoteDialogState.editing ? "Edit remote" : "Add remote";
+    closable: !root.busy;
+    close-requested => {
+        root.cancelled();
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-6;
+
+        Text {
+            text: "Name";
+            color: Theme.text-secondary;
+            font-size: Theme.font-size-sm;
+        }
+
+        TextField {
+            text <=> root.name;
+            placeholder: "origin";
+            mono: true;
+            enabled: !root.busy;
+            invalid: RemoteDialogState.error != "";
+            init => {
+                if !RemoteDialogState.focus-url {
+                    self.focus();
+                    self.select-all();
+                }
+            }
+            edited => {
+                RemoteDialogState.edited();
+            }
+            accepted => {
+                root.submit();
+            }
+        }
+
+        if RemoteDialogState.error != "": Text {
+            text: RemoteDialogState.error;
+            color: Theme.danger;
+            font-size: Theme.font-size-xs;
+            wrap: word-wrap;
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-6;
+
+        Text {
+            text: "URL";
+            color: Theme.text-secondary;
+            font-size: Theme.font-size-sm;
+        }
+
+        TextField {
+            text <=> root.url;
+            placeholder: "https://github.com/owner/repository.git";
+            mono: true;
+            enabled: !root.busy;
+            init => {
+                if RemoteDialogState.focus-url {
+                    self.focus();
+                    self.select-all();
+                }
+            }
+            accepted => {
+                root.submit();
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-8;
+
+        Toggle {
+            text: "Separate push URL";
+            checked <=> root.separate-push;
+            enabled: !root.busy;
+        }
+
+        if root.separate-push: TextField {
+            text <=> root.push-url;
+            placeholder: "git@github.com:owner/repository.git";
+            mono: true;
+            enabled: !root.busy;
+            accepted => {
+                root.submit();
+            }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            enabled: !root.busy;
+            clicked => {
+                root.cancelled();
+            }
+        }
+
+        Button {
+            text: RemoteDialogState.editing ? "Save" : "Add remote";
+            variant: ButtonVariant.primary;
+            enabled: root.valid;
+            loading: root.busy;
+            clicked => {
+                root.submit();
+            }
+        }
+    }
+}
