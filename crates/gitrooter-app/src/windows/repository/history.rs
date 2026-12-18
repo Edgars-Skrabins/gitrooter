@@ -23,7 +23,7 @@ use crate::windows::repository::system_open::open_folder;
 use crate::windows::repository::{
     ReloadKind, RepositoryController, RepositorySnapshot, RepositoryView,
 };
-use crate::{DiffViewFile, HistoryDialog, HistoryRow, HistoryViewState, WorkspaceTab};
+use crate::{DiffViewFile, HistoryRow, HistoryViewState, WorkspaceTab};
 
 use actions::RefClick;
 use details::{commit_view, file_view};
@@ -64,7 +64,6 @@ struct HistoryState {
     diff_generation: u64,
     menu_commit: Option<GraphRow>,
     menu_ref: Option<(RefLabel, GraphRow)>,
-    dialog: Option<(HistoryDialog, CommitId)>,
     ref_click: Option<RefClick>,
 }
 
@@ -145,10 +144,6 @@ impl HistoryView {
         ui.on_details_toggled(handler(weak, |view, controller, visible: bool| {
             view.details_toggled(controller, visible);
         }));
-        let cancelled = self.controller.clone();
-        ui.on_dialog_cancelled(move || {
-            with_view(&cancelled, |view, controller| view.close_dialog(controller));
-        });
         ui.on_diff_layout_toggled(handler(weak, |view, _, side_by_side: bool| {
             view.diff.set_layout(if side_by_side {
                 DiffLayout::SideBySide
@@ -203,12 +198,6 @@ impl HistoryView {
                         .insert(format!("{SPLITTER_PREFIX}{key}"), size);
                 });
             }
-        });
-        let weak = self.controller.clone();
-        ui.on_dialog_accepted(move |name, checkout, message| {
-            with_view(&weak, |view, controller| {
-                view.dialog_accepted(controller, name.trim(), checkout, message.trim());
-            });
         });
         let weak = self.controller.clone();
         ui.on_diff_gutter_pressed(move |row, side, extend| {
@@ -569,6 +558,32 @@ impl HistoryView {
         self.select_row(controller, count(index));
         self.reveal.set(self.reveal.get().wrapping_add(1));
         state_of(controller).set_reveal_serial(self.reveal.get());
+    }
+
+    pub fn show_commit(&self, controller: &Rc<RepositoryController>, id: CommitId) {
+        if let Some(index) = self.rows.index_of(&id) {
+            self.state.borrow_mut().pending = None;
+            self.select_commit(controller, index);
+            return;
+        }
+        let (filtered, waiting) = {
+            let mut state = self.state.borrow_mut();
+            state.pending = Some(id);
+            let filtered = state.filter.is_searching() || state.filter.scope != Scope::All;
+            if filtered {
+                state.filter.search.clear();
+                state.filter.scope = Scope::All;
+            }
+            (filtered, state.loading || state.generation == 0)
+        };
+        if filtered {
+            let ui = state_of(controller);
+            ui.set_search("".into());
+            ui.set_scope_index(0);
+            self.restart(controller);
+        } else if !waiting {
+            self.find_pending(controller);
+        }
     }
 
     fn parent_clicked(&self, controller: &Rc<RepositoryController>, id: &str) {

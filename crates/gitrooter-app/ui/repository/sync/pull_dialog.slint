@@ -47,7 +47,7 @@ export component PullDialog inherits Dialog {
             Select {
                 items: SyncState.branches;
                 current-index <=> SyncState.branch-index;
-                placeholder: "No branches on this remote";
+                placeholder: SyncState.branches.length > 0 ? "Choose a branch" : "No branches";
                 enabled: SyncState.branches.length > 0;
             }
         }
@@ -72,7 +72,7 @@ export component PullDialog inherits Dialog {
         FocusedButton {
             text: "Pull";
             variant: ButtonVariant.primary;
-            enabled: SyncState.branches.length > 0;
+            enabled: SyncState.branch-index >= 0;
             clicked => {
                 SyncState.accepted();
             }

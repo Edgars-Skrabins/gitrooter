@@ -90,6 +90,7 @@ pub fn branch_name_problem(name: &str) -> Option<RefNameProblem> {
     }
     None
 }
+pub(crate) const REMOTE_PREFIX: &str = "refs/remotes/";
 
 pub(crate) fn check_revision(name: &str) -> Result<&str> {
     if name.is_empty() || name.starts_with('-') {

@@ -1,0 +1,34 @@
+import { DiffViewRow, DiffViewFile, DiffViewSide } from "../../diff/diff_types.slint";
+
+export global StashViewState {
+    in property <string> name;
+    in property <string> message;
+    in property <string> branch;
+    in property <string> time;
+    in property <string> short-id;
+    in property <bool> busy;
+    in property <string> branch-dialog-stash;
+    in property <string> diff-error;
+    in property <[DiffViewRow]> diff-rows;
+    in property <[DiffViewFile]> diff-files;
+    in property <int> diff-additions;
+    in property <int> diff-deletions;
+    in property <int> diff-max-columns;
+    in property <int> diff-gutter-digits: 3;
+    in property <int> diff-selected-lines;
+    in property <bool> diff-loading;
+    in-out property <bool> diff-side-by-side;
+    in-out property <bool> diff-wrap;
+    in-out property <length> diff-scroll-x;
+    in-out property <length> diff-scroll-y;
+    callback action(id: string);
+    callback create-branch(name: string);
+    callback diff-layout-toggled(side-by-side: bool);
+    callback diff-file-toggled(file: int);
+    callback diff-all-files-toggled(collapsed: bool);
+    callback diff-gutter-pressed(row: int, side: DiffViewSide, extend: bool);
+    callback diff-gutter-dragged(row: int, side: DiffViewSide);
+    callback diff-selection-cleared();
+    callback diff-copy-selection() -> string;
+    callback diff-rows-shown(first: int, count: int);
+}

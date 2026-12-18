@@ -1,6 +1,6 @@
 import { Theme } from "../../theme.slint";
 import { DiffViewRow, DiffViewFile, DiffViewSide } from "../../diff/diff_types.slint";
-import { HistoryRow, HistoryCommit, HistoryRef, HistoryDialog } from "history_types.slint";
+import { HistoryRow, HistoryCommit, HistoryRef } from "history_types.slint";
 
 export global HistoryViewState {
     out property <length> lane-width: Theme.space-16;
@@ -54,9 +54,6 @@ export global HistoryViewState {
 
     in-out property <HistoryRow> menu-row;
     in-out property <HistoryRef> menu-ref;
-    in property <HistoryDialog> dialog;
-    in property <bool> dialog-busy;
-    in property <string> dialog-target;
     in property <int> reveal-serial;
 
     callback scope-selected(index: int);
@@ -74,8 +71,6 @@ export global HistoryViewState {
     callback details-toggled(visible: bool);
     callback details-moved(right: bool);
     callback pane-resized(key: string, size: length);
-    callback dialog-accepted(name: string, checkout: bool, message: string);
-    callback dialog-cancelled();
 
     callback diff-layout-toggled(side-by-side: bool);
     callback diff-wrap-toggled(wrap: bool);

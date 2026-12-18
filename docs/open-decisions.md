@@ -71,10 +71,9 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Views are created with `if` on the selected tab, so a view's Slint elements are rebuilt on every switch; view state belongs in the view's global and its Rust struct. Keeping all three alive with `visible` made the split view's height-for-width layout recurse through wrapped text.
 - Background results reach the controller with `slint::spawn_local` (awaiting the Tokio join handle) so they can use `Rc` state; watcher events and git progress travel over Tokio unbounded channels, which needs Tokio's `sync` feature.
 - Fetch, Pull and Push use defaults until spec 15: fetch all remotes without prune, pull with merge, push the current branch to its upstream remote (or `origin`, setting the upstream).
-- The Branch and Stash buttons open minimal dialogs (name and checkout; message and include untracked) until specs 15 and 16 replace them. A failed action keeps the dialog open and shows the error toast.
+- The Branch and Stash buttons open minimal dialogs (name and checkout; message and include untracked) until spec 15 replaces the Branch one (spec 16 replaced Stash). A failed action keeps the dialog open and shows the error toast.
 - Success and info toasts close after 5 s; error toasts stay until dismissed; at most 4 are shown.
 - Automatic fetch reports only the second failure in a row, once per streak.
-- Tags are listed by name until spec 16 sorts them newest first.
 - Remote nodes start collapsed, every other section and folder starts expanded; the collapsed state is not saved.
 - Opening a 70-branch, 21-worktree repository (debug build): window shown 20 ms after the controller starts, all sections filled after about 230 ms. Process start to a visible window is about 3 s in a debug build with the software renderer, which is outside the controller.
 
@@ -167,3 +166,19 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Create branch/tag here use a small dialog inside the History view rather than the window's create-branch dialog, which has no start point.
 - Copying the SHA or subject uses a hidden `TextInput`, like the diff viewer.
 - Input during verification was sent as posted window messages (clicks, arrow keys, End, right-click), since computer use was not available for the app.
+
+## Stashes, tags and remotes
+
+- A selected stash is shown in the main area instead of the current tab; choosing a Workspace entry (or Ctrl/Cmd+1/2/3) returns to the tabs. Popping the shown stash or creating a branch from it switches to Changes; dropping it returns to the previous tab.
+- The stash diff is the stash commit against its first parent, followed by the files of its untracked parent as added files. It uses the default context and has no context or whitespace options.
+- A shown stash, and one waiting in a confirmation or the branch dialog, is followed by its commit id when other programs push or drop stashes, so index changes do not matter. "Stash list changed" is only reported when it is gone or moves between the check and the command.
+- The `git` command runs with `--literal-pathspecs`, which makes `git stash push` without paths leave untracked files behind and fail with `--keep-index`. Those calls pass `--no-literal-pathspecs`; calls with paths stay literal.
+- `remotes()` and `branches()` reopen the repository on every call because an open gix repository keeps the configuration from when it was opened, so added remotes and changed upstreams never appeared.
+- Tags sort by tagger date, or commit date for lightweight tags. Choosing a tag switches History to All branches and clears its search when the commit is not in the list shown.
+- Push and Delete from remote have one menu entry per remote instead of a submenu, since the shared menu has none. A repository with many remotes gets a long menu.
+- The tag dialog takes any revision for the commit. Push after creating runs as a second action, so a failed push keeps the new tag and reports only the push.
+- History's own Create tag dialog (name and message) was left in place; `RepositoryController::open_create_tag(Some(commit))` opens the full dialog with that commit. Alternative: route History's "Create tag" to it and drop the smaller one.
+- Edit URL and Rename open the same dialog with a different field focused. A push URL equal to the fetch URL counts as no separate push URL.
+- Invalid names are explained under the field as well as in the usual error toast.
+- Header menus (Create tag, Add remote, Stash changes) open with a right-click on the section header; there is no visible button for them yet.
+- Drop, tag deletion, remote removal and checking out a tag with local changes go through the shell's confirmation, which honours `confirm_destructive`.

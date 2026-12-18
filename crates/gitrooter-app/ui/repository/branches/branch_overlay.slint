@@ -1,6 +1,4 @@
-import { Icons } from "../../icons.slint";
-import { Menu } from "../../components/menu.slint";
-import { BranchDialog, BranchMenuKind } from "branch_types.slint";
+import { BranchDialog } from "branch_types.slint";
 import { BranchesState } from "branches_state.slint";
 import { CreateBranchDialog } from "create_branch_dialog.slint";
 import { CheckoutChangesDialog } from "checkout_changes_dialog.slint";
@@ -10,60 +8,11 @@ import { RenameBranchDialog } from "rename_branch_dialog.slint";
 import { UpstreamDialog } from "upstream_dialog.slint";
 
 export component BranchOverlay inherits Rectangle {
-    in property <length> menu-origin-x;
-    in property <length> menu-origin-y;
     callback dismissed();
-
-    property <int> menu-serial: BranchesState.menu-serial;
-    property <length> anchor-x: root.menu-origin-x + BranchesState.menu-x - root.absolute-position.x;
-    property <length> anchor-y: root.menu-origin-y + BranchesState.menu-y - root.absolute-position.y;
 
     function cancel() {
         BranchesState.cancelled();
         root.dismissed();
-    }
-
-    changed menu-serial => {
-        if BranchesState.menu-kind == BranchMenuKind.local {
-            local-menu.open(root.anchor-x, root.anchor-y);
-        } else {
-            remote-menu.open(root.anchor-x, root.anchor-y);
-        }
-    }
-
-    local-menu := Menu {
-        x: 0px;
-        y: 0px;
-        entries: [
-            { id: BranchesState.menu-elsewhere ? "show-worktree" : "checkout", text: BranchesState.menu-elsewhere ? "Show worktree" : "Check out", icon: BranchesState.menu-elsewhere ? Icons.worktree : Icons.git-branch, disabled: BranchesState.menu-current },
-            { id: "merge", text: "Merge into current", icon: Icons.git-merge, disabled: BranchesState.menu-current },
-            { id: "rebase", text: "Rebase current onto", icon: Icons.git-commit, disabled: BranchesState.menu-current || !BranchesState.menu-on-branch },
-            { separator: true },
-            { id: "create", text: "Create branch from…", icon: Icons.plus },
-            { id: "rename", text: "Rename…" },
-            { separator: true },
-            { id: "push", text: "Push…", icon: Icons.arrow-up, disabled: !BranchesState.menu-has-remotes },
-            { id: "upstream", text: "Set upstream…", icon: Icons.link, disabled: !BranchesState.menu-has-remotes },
-            { separator: true },
-            { id: "delete", text: "Delete…", icon: Icons.trash, danger: true, disabled: BranchesState.menu-current || BranchesState.menu-elsewhere },
-        ];
-        activated(index, id) => {
-            BranchesState.menu-action(id);
-        }
-    }
-
-    remote-menu := Menu {
-        x: 0px;
-        y: 0px;
-        entries: [
-            { id: "checkout", text: "Check out as new branch…", icon: Icons.git-branch },
-            { id: "merge", text: "Merge into current", icon: Icons.git-merge },
-            { separator: true },
-            { id: "delete-remote", text: "Delete from remote…", icon: Icons.trash, danger: true },
-        ];
-        activated(index, id) => {
-            BranchesState.menu-action(id);
-        }
     }
 
     if BranchesState.dialog == BranchDialog.create: CreateBranchDialog {

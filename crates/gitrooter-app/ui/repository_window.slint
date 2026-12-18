@@ -1,6 +1,7 @@
 import { Theme } from "theme.slint";
 import { SplitView } from "components/split_view.slint";
 import { ConfirmDialog } from "components/confirm_dialog.slint";
+import { Menu, MenuEntry } from "components/menu.slint";
 import { RepositoryToolbar } from "repository/repository_toolbar.slint";
 import { RepositorySidebar } from "repository/repository_sidebar.slint";
 import { SidebarRow, SidebarRowKind } from "repository/sidebar_row.slint";
@@ -11,7 +12,11 @@ import { BranchOverlay } from "repository/branches/branch_overlay.slint";
 import { BranchesState } from "repository/branches/branches_state.slint";
 import { BranchDialog } from "repository/branches/branch_types.slint";
 import { SyncOverlay } from "repository/sync/sync_overlay.slint";
-import { StashDialog } from "repository/stash_dialog.slint";
+import { StashDialog } from "repository/stashes/stash_dialog.slint";
+import { StashBranchDialog } from "repository/stashes/stash_branch_dialog.slint";
+import { StashView } from "repository/stashes/stash_view.slint";
+import { CreateTagDialog } from "repository/tags/create_tag_dialog.slint";
+import { RemoteDialog } from "repository/remotes/remote_dialog.slint";
 import { HistoryView } from "repository/history_view.slint";
 import { ChangesView } from "repository/changes_view.slint";
 import { WorktreesView } from "repository/worktrees_view.slint";
@@ -19,12 +24,15 @@ import { WorktreesView } from "repository/worktrees_view.slint";
 export { HistoryViewState } from "repository/history_view.slint";
 export { ChangesViewState } from "repository/changes_view.slint";
 export { WorktreesViewState } from "repository/worktrees_view.slint";
+export { StashViewState } from "repository/stashes/stash_view_state.slint";
+export { TagDialogState } from "repository/tags/tag_dialog_state.slint";
+export { RemoteDialogState } from "repository/remotes/remote_dialog_state.slint";
 export { BranchesState }
 export { SyncState } from "repository/sync/sync_state.slint";
 
 export enum WorkspaceTab { history, changes, worktrees }
 
-export enum RepositoryDialog { none, confirm, stash }
+export enum RepositoryDialog { none, confirm, stash, stash-branch, create-tag, remote }
 
 export component RepositoryWindow inherits Window {
     in property <string> repository-name;
@@ -39,8 +47,10 @@ export component RepositoryWindow inherits Window {
     in property <bool> pull-running;
     in property <bool> push-running;
     in property <WorkspaceTab> selected-tab;
+    in property <bool> stash-shown;
     in property <[SidebarRow]> sidebar-rows;
     in property <string> sidebar-selected-id;
+    in property <[MenuEntry]> sidebar-menu-entries;
     in-out property <string> sidebar-filter;
     in-out property <length> sidebar-width: Theme.pane-min-size + Theme.space-32 * 2;
     in property <string> operation;
@@ -74,6 +84,8 @@ export component RepositoryWindow inherits Window {
     callback sidebar-row-double-clicked(row: SidebarRow);
     callback sidebar-row-toggled(row: SidebarRow);
     callback sidebar-row-context-requested(row: SidebarRow, x: length, y: length);
+    callback sidebar-add-requested(row: SidebarRow);
+    callback sidebar-menu-activated(id: string) -> string;
     callback sidebar-resized(width: length);
     callback continue-operation();
     callback abort-operation();
@@ -81,9 +93,17 @@ export component RepositoryWindow inherits Window {
     callback toast-action(id: int);
     callback confirm-accepted();
     callback dialog-cancelled();
-    callback stash(message: string, include-untracked: bool);
+    callback stash(message: string, include-untracked: bool, keep-index: bool);
 
     property <string> modifier-key: Platform.os == OperatingSystemType.macos ? "⌘" : "Ctrl";
+
+    function copy-text(text: string) {
+        if text != "" {
+            clipboard.text = text;
+            clipboard.select-all();
+            clipboard.copy();
+        }
+    }
 
     title: root.window-title != "" ? root.window-title : root.repository-name;
     icon: @image-url("../assets/icon.png");
@@ -190,23 +210,33 @@ export component RepositoryWindow inherits Window {
                     row-toggled(row) => {
                         root.sidebar-row-toggled(row);
                     }
+                    row-add-requested(row) => {
+                        root.sidebar-add-requested(row);
+                    }
                     row-context-requested(row, x, y) => {
                         root.sidebar-row-context-requested(row, x, y);
+                        if root.sidebar-menu-entries.length > 0 {
+                            sidebar-menu.open(sidebar.absolute-position.x + x, sidebar.absolute-position.y + y);
+                        }
                     }
                 }
 
                 VerticalLayout {
                     horizontal-stretch: 1;
 
-                    if root.selected-tab == WorkspaceTab.history: HistoryView {
+                    if !root.stash-shown && root.selected-tab == WorkspaceTab.history: HistoryView {
                         vertical-stretch: 1;
                     }
 
-                    if root.selected-tab == WorkspaceTab.changes: ChangesView {
+                    if !root.stash-shown && root.selected-tab == WorkspaceTab.changes: ChangesView {
                         vertical-stretch: 1;
                     }
 
-                    if root.selected-tab == WorkspaceTab.worktrees: WorktreesView {
+                    if !root.stash-shown && root.selected-tab == WorkspaceTab.worktrees: WorktreesView {
+                        vertical-stretch: 1;
+                    }
+
+                    if root.stash-shown: StashView {
                         vertical-stretch: 1;
                     }
                 }
@@ -239,8 +269,6 @@ export component RepositoryWindow inherits Window {
     }
 
     BranchOverlay {
-        menu-origin-x: sidebar.absolute-position.x;
-        menu-origin-y: sidebar.absolute-position.y;
         dismissed => {
             keys.focus();
         }
@@ -248,6 +276,24 @@ export component RepositoryWindow inherits Window {
 
     SyncOverlay {
         dismissed => {
+            keys.focus();
+        }
+    }
+
+    clipboard := TextInput {
+        visible: false;
+        width: 0px;
+        height: 0px;
+    }
+
+    sidebar-menu := Menu {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        entries: root.sidebar-menu-entries;
+        activated(index, id) => {
+            root.copy-text(root.sidebar-menu-activated(id));
             keys.focus();
         }
     }
@@ -283,9 +329,33 @@ export component RepositoryWindow inherits Window {
     if root.dialog == RepositoryDialog.stash: StashDialog {
         changed-files: root.changed-files;
         busy: root.dialog-busy;
-        stash(message, include-untracked) => {
-            root.stash(message, include-untracked);
+        stash(message, include-untracked, keep-index) => {
+            root.stash(message, include-untracked, keep-index);
         }
+        cancelled => {
+            root.dialog-cancelled();
+            keys.focus();
+        }
+    }
+
+    if root.dialog == RepositoryDialog.stash-branch: StashBranchDialog {
+        busy: root.dialog-busy;
+        cancelled => {
+            root.dialog-cancelled();
+            keys.focus();
+        }
+    }
+
+    if root.dialog == RepositoryDialog.create-tag: CreateTagDialog {
+        busy: root.dialog-busy;
+        cancelled => {
+            root.dialog-cancelled();
+            keys.focus();
+        }
+    }
+
+    if root.dialog == RepositoryDialog.remote: RemoteDialog {
+        busy: root.dialog-busy;
         cancelled => {
             root.dialog-cancelled();
             keys.focus();

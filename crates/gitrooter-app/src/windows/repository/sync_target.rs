@@ -1,6 +1,6 @@
 use gitrooter_git::{Branch, Head, Remote};
 
-pub const DEFAULT_REMOTE: &str = "origin";
+const DEFAULT_REMOTE: &str = "origin";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushTarget {
@@ -74,6 +74,16 @@ pub fn own_remote_branch(
         remote: remote.to_owned(),
         branch: name.to_owned(),
     })
+}
+
+pub fn default_remote(remotes: &[Remote], upstream: Option<&str>) -> Option<usize> {
+    let wanted = upstream
+        .and_then(|upstream| split_remote(upstream, remotes))
+        .map_or(DEFAULT_REMOTE, |(remote, _)| remote);
+    remotes
+        .iter()
+        .position(|remote| remote.name == wanted)
+        .or_else(|| (!remotes.is_empty()).then_some(0))
 }
 
 pub fn split_remote<'a>(name: &'a str, remotes: &[Remote]) -> Option<(&'a str, &'a str)> {
@@ -184,6 +194,16 @@ mod tests {
         assert_eq!(split_remote("team/main", &remotes), Some(("team", "main")));
         assert_eq!(split_remote("other/main", &remotes), None);
         assert_eq!(split_remote("originx/main", &remotes), None);
+    }
+
+    #[test]
+    fn the_upstream_remote_is_preselected_then_origin() {
+        let remotes = [remote("fork"), remote("origin"), remote("fork/team")];
+        assert_eq!(default_remote(&remotes, Some("fork/team/main")), Some(2));
+        assert_eq!(default_remote(&remotes, Some("fork/main")), Some(0));
+        assert_eq!(default_remote(&remotes, None), Some(1));
+        assert_eq!(default_remote(&[remote("backup")], None), Some(0));
+        assert_eq!(default_remote(&[], None), None);
     }
 
     #[test]

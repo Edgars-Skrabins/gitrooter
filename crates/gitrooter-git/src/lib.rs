@@ -22,6 +22,7 @@ mod remote_ops;
 mod remotes;
 mod repository;
 mod reset;
+mod revision;
 mod signature;
 mod staging;
 mod stash_ops;

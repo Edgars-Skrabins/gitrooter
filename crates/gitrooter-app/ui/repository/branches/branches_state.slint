@@ -1,16 +1,6 @@
-import { BranchDialog, BranchMenuKind } from "branch_types.slint";
+import { BranchDialog } from "branch_types.slint";
 
 export global BranchesState {
-    in property <BranchMenuKind> menu-kind;
-    in property <bool> menu-current;
-    in property <bool> menu-elsewhere;
-    in property <bool> menu-on-branch;
-    in property <bool> menu-has-remotes;
-    in property <length> menu-x;
-    in property <length> menu-y;
-    in property <int> menu-serial;
-    callback menu-action(id: string);
-
     in property <BranchDialog> dialog;
     in property <bool> busy;
     in-out property <string> name;

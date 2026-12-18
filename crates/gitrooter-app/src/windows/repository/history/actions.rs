@@ -1,15 +1,15 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gitrooter_git::{CommitId, GraphRow, Head, RefKind, RefLabel, Remote, ResetMode};
+use gitrooter_git::{CommitId, GraphRow, Head, RefKind, RefLabel, ResetMode};
 use slint::Model;
 
-use crate::HistoryDialog;
 use crate::windows::repository::history::rows::history_ref;
 use crate::windows::repository::history::{HistoryView, index, state_of};
+use crate::windows::repository::sync_target::default_remote;
+use crate::windows::repository::tags::TagAction;
 use crate::windows::repository::{CheckoutTarget, Confirmation, RepositoryController, StartPoint};
 
-const DEFAULT_REMOTE: &str = "origin";
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,7 +79,7 @@ impl HistoryView {
             "checkout" => controller.checkout(CheckoutTarget::Commit { id, label: short }),
             "branch" => controller
                 .open_create_branch_at(Some(StartPoint::commit(&id, &row.commit.subject)), ""),
-            "tag" => self.open_dialog(controller, HistoryDialog::CreateTag, &row),
+            "tag" => controller.open_create_tag(Some(id)),
             "cherry-pick" => controller.run_git_action_then(
                 "Cherry-pick",
                 move |context| context.repository().cherry_pick(&[id]),
@@ -133,100 +133,17 @@ impl HistoryView {
             "merge" => controller.open_merge(&name),
             "rebase" => controller.open_rebase(&name),
             "push" if label.kind == RefKind::LocalBranch => controller.open_push(Some(&name)),
-            "push" if label.kind == RefKind::Tag => push_tag(controller, name),
+            "push" if label.kind == RefKind::Tag => push_tag(controller, &name),
             "delete" => match label.kind {
                 RefKind::LocalBranch => controller.open_delete_branch(&name),
                 RefKind::RemoteBranch => controller.delete_from_remote(&name),
-                RefKind::Tag => delete_tag(controller, name),
+                RefKind::Tag => {
+                    controller.tag_command(Some(&name), TagAction::Delete);
+                }
                 RefKind::Head => {}
             },
             other => tracing::debug!(action = other, "unknown ref action"),
         }
-    }
-
-    pub(super) fn dialog_accepted(
-        &self,
-        controller: &Rc<RepositoryController>,
-        name: &str,
-        checkout: bool,
-        message: &str,
-    ) {
-        let Some((dialog, id)) = self.state.borrow().dialog.clone() else {
-            return;
-        };
-        let ui = state_of(controller);
-        if name.is_empty() || ui.get_dialog_busy() {
-            return;
-        }
-        ui.set_dialog_busy(true);
-        let name = name.to_owned();
-        let created = name.clone();
-        match dialog {
-            HistoryDialog::CreateBranch => controller.run_git_action_then(
-                "Create branch",
-                move |context| {
-                    context
-                        .repository()
-                        .create_branch(&name, Some(id.as_str()), checkout)
-                },
-                move |controller, result| {
-                    let view = &controller.history;
-                    state_of(controller).set_dialog_busy(false);
-                    if result.is_ok() {
-                        view.close_dialog(controller);
-                        let message = if checkout {
-                            format!("{created} is now checked out.")
-                        } else {
-                            format!("{created} was created.")
-                        };
-                        controller.toasts().success("Branch created", &message);
-                    }
-                },
-            ),
-            HistoryDialog::CreateTag => {
-                let message = message.to_owned();
-                controller.run_git_action_then(
-                    "Create tag",
-                    move |context| {
-                        let message = (!message.is_empty()).then_some(message.as_str());
-                        context.repository().create_tag(&name, &id, message)
-                    },
-                    move |controller, result| {
-                        let view = &controller.history;
-                        state_of(controller).set_dialog_busy(false);
-                        if result.is_ok() {
-                            view.close_dialog(controller);
-                            controller
-                                .toasts()
-                                .success("Tag created", &format!("{created} was created."));
-                        }
-                    },
-                );
-            }
-            HistoryDialog::None => ui.set_dialog_busy(false),
-        }
-    }
-
-    pub(super) fn close_dialog(&self, controller: &Rc<RepositoryController>) {
-        let ui = state_of(controller);
-        if ui.get_dialog_busy() {
-            return;
-        }
-        self.state.borrow_mut().dialog = None;
-        ui.set_dialog(HistoryDialog::None);
-    }
-
-    fn open_dialog(
-        &self,
-        controller: &Rc<RepositoryController>,
-        dialog: HistoryDialog,
-        row: &GraphRow,
-    ) {
-        let ui = state_of(controller);
-        self.state.borrow_mut().dialog = Some((dialog, row.commit.id.clone()));
-        ui.set_dialog_busy(false);
-        ui.set_dialog_target(format!("{} {}", row.commit.short_id, row.commit.subject).into());
-        ui.set_dialog(dialog);
     }
 
     fn checkout_ref(
@@ -269,53 +186,22 @@ fn reset(controller: &Rc<RepositoryController>, id: CommitId, mode: ResetMode) {
     );
 }
 
-fn push_tag(controller: &Rc<RepositoryController>, name: String) {
-    let remote = default_remote(controller.snapshot().remotes.as_deref().unwrap_or_default());
-    let Some(remote) = remote else {
-        controller.toasts().error(
+fn push_tag(controller: &Rc<RepositoryController>, name: &str) {
+    let remote = {
+        let snapshot = controller.snapshot();
+        let remotes = snapshot.remotes.as_deref().unwrap_or_default();
+        default_remote(remotes, snapshot.upstream()).map(|index| remotes[index].name.clone())
+    };
+    match remote {
+        Some(remote) => {
+            controller.tag_command(Some(name), TagAction::Push(&remote));
+        }
+        None => controller.toasts().error(
             "Push failed",
             "Cannot push: the repository has no remote.",
             "",
-        );
-        return;
-    };
-    let message = format!("Pushed tag {name} to {remote}.");
-    controller.run_git_action_then(
-        "Push tag",
-        move |context| {
-            let _guard = context.network_guard();
-            let credential = context.credential_for_remote(&remote);
-            context
-                .repository()
-                .push_tag(&remote, &name, credential.as_ref())
-        },
-        move |controller, result| {
-            if result.is_ok() {
-                controller.toasts().success("Pushed", &message);
-            }
-        },
-    );
-}
-
-fn delete_tag(controller: &Rc<RepositoryController>, name: String) {
-    let confirmation = Confirmation {
-        title: format!("Delete tag {name}?"),
-        message: format!("The local tag {name} is deleted. Copies on remotes are kept."),
-        confirm_text: "Delete".to_owned(),
-        danger: true,
-    };
-    controller.confirm(confirmation, move |controller| {
-        let message = format!("{name} was deleted.");
-        controller.run_git_action_then(
-            "Delete",
-            move |context| context.repository().delete_tag(&name),
-            move |controller, result| {
-                if result.is_ok() {
-                    controller.toasts().success("Deleted", &message);
-                }
-            },
-        );
-    });
+        ),
+    }
 }
 
 fn is_double_click(previous: Option<&RefClick>, click: &RefClick) -> bool {
@@ -333,25 +219,9 @@ fn current_name(controller: &RepositoryController) -> String {
     }
 }
 
-fn default_remote(remotes: &[Remote]) -> Option<String> {
-    remotes
-        .iter()
-        .find(|remote| remote.name == DEFAULT_REMOTE)
-        .or_else(|| remotes.first())
-        .map(|remote| remote.name.clone())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn remote(name: &str) -> Remote {
-        Remote {
-            name: name.to_owned(),
-            fetch_url: None,
-            push_url: None,
-        }
-    }
 
     #[test]
     fn a_second_click_on_the_same_pill_soon_after_is_a_double_click() {
@@ -377,18 +247,5 @@ mod tests {
             ..soon.clone()
         };
         assert!(!is_double_click(Some(&first), &other));
-    }
-
-    #[test]
-    fn tags_push_to_origin_first() {
-        assert_eq!(
-            default_remote(&[remote("upstream"), remote("origin")]),
-            Some("origin".to_owned())
-        );
-        assert_eq!(
-            default_remote(&[remote("upstream")]),
-            Some("upstream".to_owned())
-        );
-        assert_eq!(default_remote(&[]), None);
     }
 }

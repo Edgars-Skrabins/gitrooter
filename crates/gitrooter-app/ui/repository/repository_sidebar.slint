@@ -12,6 +12,7 @@ export component RepositorySidebar inherits Rectangle {
     callback row-double-clicked(row: SidebarRow);
     callback row-toggled(row: SidebarRow);
     callback row-context-requested(row: SidebarRow, x: length, y: length);
+    callback row-add-requested(row: SidebarRow);
 
     public function focus-filter() {
         search.focus();
@@ -61,6 +62,9 @@ export component RepositorySidebar inherits Rectangle {
                     }
                     toggled => {
                         root.row-toggled(row);
+                    }
+                    add-requested => {
+                        root.row-add-requested(row);
                     }
                     context-requested(x, y) => {
                         root.row-context-requested(row, self.absolute-position.x - root.absolute-position.x + x, self.absolute-position.y - root.absolute-position.y + y);

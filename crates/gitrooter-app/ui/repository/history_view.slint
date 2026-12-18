@@ -4,11 +4,9 @@ import { Menu } from "../components/menu.slint";
 import { SplitView } from "../components/split_view.slint";
 import { PillKind } from "../components/pill.slint";
 import { HistoryViewState } from "history/history_state.slint";
-import { HistoryDialog } from "history/history_types.slint";
 import { HistoryFilterBar } from "history/history_filter_bar.slint";
 import { HistoryList } from "history/history_list.slint";
 import { HistoryDetails } from "history/history_details.slint";
-import { HistoryNameDialog } from "history/history_name_dialog.slint";
 
 export { HistoryViewState }
 
@@ -156,18 +154,6 @@ export component HistoryView inherits Rectangle {
         ];
         activated(index, id) => {
             HistoryViewState.ref-action(id);
-        }
-    }
-
-    if HistoryViewState.dialog != HistoryDialog.none: HistoryNameDialog {
-        tag: HistoryViewState.dialog == HistoryDialog.create-tag;
-        target: HistoryViewState.dialog-target;
-        busy: HistoryViewState.dialog-busy;
-        accepted(name, checkout, message) => {
-            HistoryViewState.dialog-accepted(name, checkout, message);
-        }
-        cancelled => {
-            HistoryViewState.dialog-cancelled();
         }
     }
 }

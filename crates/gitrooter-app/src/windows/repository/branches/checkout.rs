@@ -124,7 +124,7 @@ impl CheckoutPlan {
         };
         if self.stashes() {
             let message = format!("Before checking out {}", target.name());
-            repository.stash_push(Some(&message), true, ALL_PATHS)?;
+            repository.stash_push(Some(&message), true, false, ALL_PATHS)?;
         }
         target.run(repository, changes)
     }

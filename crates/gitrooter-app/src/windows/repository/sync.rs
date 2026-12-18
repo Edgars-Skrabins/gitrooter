@@ -6,11 +6,11 @@ use gitrooter_git::{Head, PushOptions, Remote};
 use slint::{ComponentHandle, Model};
 
 use crate::windows::repository::branches::string_model;
-use crate::windows::repository::sync_target::{PushTarget, push_target};
+use crate::windows::repository::sync_target::{PushTarget, default_remote, push_target};
 use crate::windows::repository::{Confirmation, RepositoryController, count};
 use crate::{SyncDialog, SyncState};
 
-use choices::{default_pull_branch, default_remote, push_note, remote_branches};
+use choices::{default_pull_branch, push_note, remote_branches};
 
 const ALL_REMOTES: &str = "All remotes";
 
@@ -66,7 +66,7 @@ impl RepositoryController {
             self.report_no_remote();
             return;
         }
-        let index = default_remote(self.snapshot().upstream(), &remotes);
+        let index = default_remote(&remotes, self.snapshot().upstream()).unwrap_or(0);
         let ui = self.sync_ui();
         ui.set_remotes(string_model(
             remotes.iter().map(|remote| remote.name.as_str()),
@@ -151,7 +151,7 @@ impl RepositoryController {
             (choices, index)
         };
         ui.set_branches(string_model(choices.iter().map(String::as_str)));
-        ui.set_branch_index(count(index));
+        ui.set_branch_index(index.map_or(-1, count));
     }
 
     fn push_branch_selected(&self) {

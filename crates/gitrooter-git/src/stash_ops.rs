@@ -1,11 +1,15 @@
+use crate::ref_names::BRANCH_PREFIX;
 use crate::text::lossy;
-use crate::{CommitId, Error, Repository, Result};
+use crate::{CommitId, Diff, DiffRequest, DiffTarget, Error, Repository, Result};
+
+const UNTRACKED_PARENT: &str = "^3";
 
 impl Repository {
     pub fn stash_push<S: AsRef<str>>(
         &self,
         message: Option<&str>,
         include_untracked: bool,
+        keep_index: bool,
         paths: &[S],
     ) -> Result<()> {
         let mut args = Vec::new();
@@ -15,6 +19,9 @@ impl Repository {
         args.extend(["stash".to_owned(), "push".to_owned()]);
         if include_untracked {
             args.push("--include-untracked".to_owned());
+        }
+        if keep_index {
+            args.push("--keep-index".to_owned());
         }
         if let Some(message) = message {
             args.push(format!("--message={message}"));
@@ -42,6 +49,40 @@ impl Repository {
 
     pub fn stash_drop(&self, index: usize, id: &CommitId) -> Result<()> {
         self.stash_command("drop", index, id)
+    }
+
+    pub fn stash_branch(&self, name: &str, index: usize, id: &CommitId) -> Result<()> {
+        let name = self.check_ref_name(BRANCH_PREFIX, name)?;
+        let stash = self.check_stash(index, id)?;
+        self.write_git(["stash", "branch", name, &stash])?;
+        Ok(())
+    }
+
+    pub fn stash_diff(&self, id: &CommitId) -> Result<Diff> {
+        let mut diff = self.diff(&DiffRequest::new(DiffTarget::Commit(id.clone())))?;
+        if let Some(untracked) = self.untracked_parent(id)? {
+            let added = self.diff(&DiffRequest::new(DiffTarget::Commit(untracked)))?;
+            diff.files.extend(added.files);
+        }
+        Ok(diff)
+    }
+
+    fn untracked_parent(&self, id: &CommitId) -> Result<Option<CommitId>> {
+        let revision = format!("{id}{UNTRACKED_PARENT}");
+        let output = self.cli().output(
+            &self.command_dir(),
+            [
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                "--end-of-options",
+                &revision,
+            ],
+        )?;
+        if !output.status.success() {
+            return Ok(None);
+        }
+        lossy(&output.stdout).trim().parse().map(Some)
     }
 
     fn stash_command(&self, action: &str, index: usize, id: &CommitId) -> Result<()> {

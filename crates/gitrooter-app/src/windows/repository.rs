@@ -9,11 +9,15 @@ mod changes;
 mod git_action;
 mod history;
 mod reload;
+mod remotes;
 mod sidebar;
+mod sidebar_menu;
 mod snapshot;
+mod stashes;
 mod sync;
 mod sync_target;
 mod system_open;
+mod tags;
 mod title;
 mod toasts;
 mod view;
@@ -48,12 +52,15 @@ use auto_fetch::{FetchFailures, NetworkLock, fetch_interval, rescheduled};
 use branches::BranchDialogs;
 use change_routing::reloads_for;
 use reload::ReloadScheduler;
+use remotes::RemotesState;
 use sidebar::{
     EntryKind, SidebarData, SidebarEntry, SidebarState, sidebar_entries, workspace_badges,
 };
 use snapshot::load;
+use stashes::StashesView;
 use title::{head_label, operation_label, window_title};
 use watching::{WatchGenerations, Watching, canonical, watched_worktrees};
+use worktrees::relative_time::now_seconds;
 
 pub use background::{receive_on_ui, spawn_result, spawn_then, task_failure};
 pub use branches::{CheckoutTarget, StartPoint};
@@ -121,6 +128,9 @@ pub struct RepositoryController {
     changes: ChangesView,
     worktrees: WorktreesView,
     branch_dialogs: BranchDialogs,
+    stashes: StashesView,
+    remotes: RemotesState,
+    sidebar_menu: RefCell<Option<String>>,
 }
 
 impl RepositoryController {
@@ -175,6 +185,9 @@ impl RepositoryController {
             changes: ChangesView::new(weak.clone()),
             worktrees: WorktreesView::new(weak.clone()),
             branch_dialogs: BranchDialogs::default(),
+            stashes: StashesView::new(weak.clone()),
+            remotes: RemotesState::default(),
+            sidebar_menu: RefCell::new(None),
         });
         controller
             .window
@@ -267,7 +280,9 @@ impl RepositoryController {
     }
 
     pub fn select_tab(self: &Rc<Self>, tab: WorkspaceTab) {
-        if self.window.get_selected_tab() == tab {
+        let left_stash = self.close_stash();
+        if self.window.get_selected_tab() == tab && !left_stash {
+            self.window.set_sidebar_selected_id(view_id(tab).into());
             return;
         }
         self.show_tab(tab);
@@ -380,8 +395,8 @@ impl RepositoryController {
         );
     }
 
-    fn views(&self) -> [&dyn RepositoryView; 3] {
-        [&self.history, &self.changes, &self.worktrees]
+    fn views(&self) -> [&dyn RepositoryView; 4] {
+        [&self.history, &self.changes, &self.worktrees, &self.stashes]
     }
 
     fn view(&self, tab: WorkspaceTab) -> &dyn RepositoryView {
@@ -495,6 +510,7 @@ impl RepositoryController {
             remotes: snapshot.remotes.as_deref(),
             tags: snapshot.tags.as_deref(),
             stashes: snapshot.stashes.as_deref(),
+            now: now_seconds(),
         };
         let entries = sidebar_entries(&data, &self.sidebar.borrow());
         drop(snapshot);

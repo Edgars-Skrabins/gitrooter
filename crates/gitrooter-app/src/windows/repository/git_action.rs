@@ -125,6 +125,10 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
             "Resolve the conflicts, then continue or abort.".to_owned(),
             paths.join("\n"),
         ),
+        Error::StashChanged { .. } => (
+            "The stash list changed since it was shown, for example because another tool or agent stashed or dropped something. The list has been refreshed; check the stash and try again.".to_owned(),
+            String::new(),
+        ),
         Error::AuthenticationFailed => (
             "Authentication with the remote failed. Sign in to GitHub from the launcher for HTTPS remotes on github.com.".to_owned(),
             String::new(),
@@ -221,6 +225,13 @@ mod tests {
             remote_credential(&remotes, Some("gone"), Some(&token)),
             None
         );
+    }
+
+    #[test]
+    fn changed_stashes_explain_the_refresh() {
+        let notice = failure_notice("Pop stash", &Error::StashChanged { index: 2 });
+        assert_eq!(notice.title, "Pop stash failed");
+        assert!(notice.message.contains("refreshed"));
     }
 
     #[test]

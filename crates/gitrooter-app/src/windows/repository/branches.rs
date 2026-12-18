@@ -21,11 +21,11 @@ use crate::{BranchDialog, BranchesState, WorkspaceTab};
 
 use checkout::CheckoutPlan;
 use delete::MergeState;
-use menu::BranchMenu;
 use names::name_feedback;
 use start_points::start_points;
 
 pub use checkout::CheckoutTarget;
+pub use menu::{BranchAction, branch_menu, branches_header_menu};
 pub use start_points::StartPoint;
 
 const NO_UPSTREAM: &str = "No upstream";
@@ -59,7 +59,6 @@ enum Pending {
 
 #[derive(Default)]
 pub struct BranchDialogs {
-    menu: RefCell<Option<Branch>>,
     pending: RefCell<Option<Pending>>,
     opened: Cell<u64>,
 }
@@ -67,12 +66,6 @@ pub struct BranchDialogs {
 impl RepositoryController {
     pub(super) fn bind_branches(self: &Rc<Self>) {
         let ui = self.branches_ui();
-        let weak = Rc::downgrade(self);
-        ui.on_menu_action(move |id| {
-            if let Some(controller) = weak.upgrade() {
-                controller.branch_menu_action(&id);
-            }
-        });
         let weak = Rc::downgrade(self);
         ui.on_name_edited(move |name| {
             if let Some(controller) = weak.upgrade() {
@@ -113,30 +106,6 @@ impl RepositoryController {
         } else {
             self.checkout_remote(&branch.name);
         }
-    }
-
-    pub(super) fn open_branch_menu(self: &Rc<Self>, full_ref: &str, x: f32, y: f32) {
-        let Some(branch) = self.branch_by_ref(full_ref) else {
-            return;
-        };
-        let menu = {
-            let snapshot = self.snapshot();
-            BranchMenu::new(
-                &branch,
-                snapshot.info.as_ref().map(|info| &info.head),
-                snapshot.remotes.as_deref().unwrap_or_default(),
-            )
-        };
-        let ui = self.branches_ui();
-        ui.set_menu_kind(menu.kind);
-        ui.set_menu_current(menu.current);
-        ui.set_menu_elsewhere(menu.elsewhere);
-        ui.set_menu_on_branch(menu.on_branch);
-        ui.set_menu_has_remotes(menu.has_remotes);
-        ui.set_menu_x(x);
-        ui.set_menu_y(y);
-        *self.branch_dialogs.menu.borrow_mut() = Some(branch);
-        ui.set_menu_serial(ui.get_menu_serial().wrapping_add(1));
     }
 
     pub fn checkout(self: &Rc<Self>, target: CheckoutTarget) {
@@ -276,36 +245,40 @@ impl RepositoryController {
         });
     }
 
-    fn branch_menu_action(self: &Rc<Self>, action: &str) {
-        let Some(branch) = self.branch_dialogs.menu.borrow().clone() else {
+    pub(super) fn branch_command(self: &Rc<Self>, full_ref: Option<&str>, action: BranchAction) {
+        let Some(branch) = full_ref.and_then(|full_ref| self.branch_by_ref(full_ref)) else {
+            if action == BranchAction::Create {
+                self.open_create_branch();
+            }
             return;
         };
         let name = branch.name.as_str();
         match action {
-            "checkout" if branch.is_local => {
+            BranchAction::Checkout if branch.is_local => {
                 self.checkout(CheckoutTarget::Branch(name.to_owned()));
             }
-            "checkout" => {
+            BranchAction::Checkout => {
                 let suggestion = match self.remote_checkout_target(name) {
                     CheckoutTarget::NewBranch { name, .. } => name,
                     _ => String::new(),
                 };
                 self.open_create_branch_at(Some(StartPoint::branch(&branch)), &suggestion);
             }
-            "show-worktree" => {
+            BranchAction::ShowWorktree => {
                 if let Some(path) = &branch.worktree_path {
                     self.show_worktree(path);
                 }
             }
-            "merge" => self.open_merge(name),
-            "rebase" => self.open_rebase(name),
-            "create" => self.open_create_branch_at(Some(StartPoint::branch(&branch)), ""),
-            "rename" => self.open_rename_branch(&branch),
-            "push" => self.open_push(Some(name)),
-            "upstream" => self.open_set_upstream(&branch),
-            "delete" => self.open_delete_branch(name),
-            "delete-remote" => self.delete_from_remote(name),
-            other => tracing::debug!(action = other, "unknown branch action"),
+            BranchAction::Merge => self.open_merge(name),
+            BranchAction::Rebase => self.open_rebase(name),
+            BranchAction::Create => {
+                self.open_create_branch_at(Some(StartPoint::branch(&branch)), "")
+            }
+            BranchAction::Rename => self.open_rename_branch(&branch),
+            BranchAction::Push => self.open_push(Some(name)),
+            BranchAction::Upstream => self.open_set_upstream(&branch),
+            BranchAction::Delete => self.open_delete_branch(name),
+            BranchAction::DeleteRemote => self.delete_from_remote(name),
         }
     }
 
@@ -532,7 +505,7 @@ impl RepositoryController {
             .cloned()
     }
 
-    fn branch_by_ref(&self, full_ref: &str) -> Option<Branch> {
+    pub(super) fn branch_by_ref(&self, full_ref: &str) -> Option<Branch> {
         self.find_branch(|branch| branch.full_ref == full_ref)
     }
 
