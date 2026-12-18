@@ -28,6 +28,12 @@ impl Repository {
         self.inner.to_thread_local()
     }
 
+    pub(crate) fn fresh_gix(&self) -> Result<gix::Repository> {
+        let mut repo = self.gix();
+        repo.reload()?;
+        Ok(repo)
+    }
+
     pub(crate) fn work_dir(&self) -> Result<PathBuf> {
         self.inner
             .work_dir()

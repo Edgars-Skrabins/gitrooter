@@ -276,3 +276,23 @@ fn tells_whether_a_branch_is_merged() {
     assert!(open.is_merged("main", "unmerged").unwrap());
     assert!(open.is_merged("missing", "HEAD").is_err());
 }
+
+#[test]
+fn upstream_and_remote_changes_show_up_without_reopening() {
+    let (repo, _origin) = with_origin();
+    repo.git(&["branch", "feature"]);
+    let open = repo.open();
+    let upstream = || {
+        let branches = open.branches().unwrap();
+        let feature = branches.iter().find(|branch| branch.name == "feature");
+        feature.and_then(|branch| branch.upstream.clone())
+    };
+    assert_eq!(upstream(), None);
+    open.set_upstream("feature", Some("origin/main")).unwrap();
+    assert_eq!(upstream().as_deref(), Some("origin/main"));
+    open.set_upstream("feature", None).unwrap();
+    assert_eq!(upstream(), None);
+    open.add_remote("backup", "https://example.com/r.git")
+        .unwrap();
+    assert_eq!(open.remotes().unwrap().len(), 2);
+}

@@ -10,7 +10,7 @@ pub struct Remote {
 
 impl Repository {
     pub fn remotes(&self) -> Result<Vec<Remote>> {
-        let repo = self.gix();
+        let repo = self.fresh_gix()?;
         let mut remotes = Vec::new();
         for name in repo.remote_names() {
             let remote = repo.find_remote(name.as_slice())?;
