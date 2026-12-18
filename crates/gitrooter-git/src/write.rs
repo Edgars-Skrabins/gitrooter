@@ -171,7 +171,7 @@ pub(crate) fn split_nul(output: &[u8]) -> Vec<String> {
         .collect()
 }
 
-fn run_with_input(mut command: Command, input: Option<&[u8]>) -> Result<Output> {
+pub(crate) fn run_with_input(mut command: Command, input: Option<&[u8]>) -> Result<Output> {
     let Some(input) = input else {
         return Ok(command.output()?);
     };

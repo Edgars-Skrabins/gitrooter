@@ -580,7 +580,11 @@ impl WorktreesState {
         let generation = request.generation;
         let weak = self.this.clone();
         controller.spawn(
-            move || repository.worktree_diff(&request.path, &request.mode.git_mode(&request.base)),
+            move || {
+                repository
+                    .worktree_diff(&request.path, &request.mode.git_mode(&request.base))
+                    .map(|loaded| loaded.diff)
+            },
             move |result| {
                 if let Some(state) = weak.upgrade() {
                     state.diff_loaded(generation, result);
