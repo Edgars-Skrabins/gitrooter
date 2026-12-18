@@ -70,8 +70,8 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Menu → Settings opens the launcher's settings dialog through `AppContext::open_settings`.
 - Views are created with `if` on the selected tab, so a view's Slint elements are rebuilt on every switch; view state belongs in the view's global and its Rust struct. Keeping all three alive with `visible` made the split view's height-for-width layout recurse through wrapped text.
 - Background results reach the controller with `slint::spawn_local` (awaiting the Tokio join handle) so they can use `Rc` state; watcher events and git progress travel over Tokio unbounded channels, which needs Tokio's `sync` feature.
-- Fetch, Pull and Push use defaults until spec 15: fetch all remotes without prune, pull with merge, push the current branch to its upstream remote (or `origin`, setting the upstream).
-- The Branch and Stash buttons open minimal dialogs (name and checkout; message and include untracked) until spec 15 replaces the Branch one (spec 16 replaced Stash). A failed action keeps the dialog open and shows the error toast.
+- The Fetch, Pull and Push buttons open dialogs (see "Branch and sync"). Commit and push still pushes with defaults: the current branch to its upstream remote, or `origin`, setting the upstream.
+- A failed dialog action keeps the dialog open and shows the error toast.
 - Success and info toasts close after 5 s; error toasts stay until dismissed; at most 4 are shown.
 - Automatic fetch reports only the second failure in a row, once per streak.
 - Remote nodes start collapsed, every other section and folder starts expanded; the collapsed state is not saved.
@@ -161,9 +161,9 @@ Questions and choices collected while building, for the owner to settle. Each en
 - The details pane opens below the list by default and can move to the right; its splitter sizes and the column widths are saved in window state (`history-*` keys in `splitter_positions`). Whether it is shown and where is not saved, since window state has no field for it.
 - The diff in the details pane shows one file at a time (selected in the changed-files list), starts from the `default_diff_context` and `diff_ignore_whitespace` settings, and keeps unified/split and wrap only for the window's lifetime. Line selection stays on so lines can be copied; there are no hunk actions. A renamed file's diff is requested by its new path, so it can show as added.
 - Clicking a parent outside the loaded pages keeps loading pages until it is found.
-- Context menus use short labels ("Reset branch here: Soft") because the shared menu does not grow with its text. Push on a tag pushes to `origin` (or the first remote); deleting a tag deletes only the local tag; Push is disabled on remote branch pills.
+- Context menus use short labels ("Reset branch here: Soft") because the shared menu does not grow with its text. Push on a tag pushes to the remote of the current upstream, then `origin`, then the first remote; deleting a tag deletes only the local tag; Push is disabled on remote branch pills.
 - Double-clicking a remote branch pill checks out the local branch of the same name, or creates one tracking it.
-- Create branch/tag here use a small dialog inside the History view rather than the window's create-branch dialog, which has no start point.
+- Create branch here and Create tag here open the shared dialogs with the commit filled in.
 - Copying the SHA or subject uses a hidden `TextInput`, like the diff viewer.
 - Input during verification was sent as posted window messages (clicks, arrow keys, End, right-click), since computer use was not available for the app.
 
@@ -177,8 +177,25 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Tags sort by tagger date, or commit date for lightweight tags. Choosing a tag switches History to All branches and clears its search when the commit is not in the list shown.
 - Push and Delete from remote have one menu entry per remote instead of a submenu, since the shared menu has none. A repository with many remotes gets a long menu.
 - The tag dialog takes any revision for the commit. Push after creating runs as a second action, so a failed push keeps the new tag and reports only the push.
-- History's own Create tag dialog (name and message) was left in place; `RepositoryController::open_create_tag(Some(commit))` opens the full dialog with that commit. Alternative: route History's "Create tag" to it and drop the smaller one.
+- History's Create tag opens the same dialog with the commit filled in.
 - Edit URL and Rename open the same dialog with a different field focused. A push URL equal to the fetch URL counts as no separate push URL.
 - Invalid names are explained under the field as well as in the usual error toast.
-- Header menus (Create tag, Add remote, Stash changes) open with a right-click on the section header; there is no visible button for them yet.
-- Drop, tag deletion, remote removal and checking out a tag with local changes go through the shell's confirmation, which honours `confirm_destructive`.
+- Branches, Remotes, Tags and Stashes headers have a "+" button for their create action, shown on hover and while it has keyboard focus, besides the right-click menu. Alternative: always show it.
+- Drop, tag deletion and remote removal go through the shell's confirmation, which honours `confirm_destructive`.
+
+## Branch and sync
+
+- Fetch, Pull and Push open their dialog on a plain click, with the default action on the focused primary button, so click then Enter does what one click did before. Alternative: a split button with the default action on the main part.
+- A checkout is tried first; the "Uncommitted changes" dialog only appears when Git refuses because files would be overwritten. Changes that do not collide travel along silently, as with `git switch`. Alternative: ask whenever the working copy is dirty.
+- "Stash and check out" includes untracked files and does not apply the stash afterwards. "Bring changes along" uses `git switch --merge`, so overlapping edits become conflicts. "Discard changes" uses `--discard-changes`, keeps untracked files that are not in the way, and asks for confirmation.
+- Branch names are checked while typing by a Rust version of the `git check-ref-format` rules. Names Git accepts but that are unusable are also rejected: `@`, `HEAD` and the other pseudo refs (`ORIG_HEAD`, `FETCH_HEAD`, ...), full commit ids, existing names and names inside an existing branch (`main/x`).
+- The start point of a new branch offers the current HEAD, the branch or commit the dialog was opened for, the branch selected in the sidebar and the commit selected in History, not every ref.
+- Checking out a remote branch by double-click switches to the local branch of the same name if there is one, otherwise it creates a tracking branch without asking. "Check out as new branch…" opens the dialog.
+- A branch checked out in another worktree offers "Show worktree" in its menu instead of "Check out"; trying to check it out shows a toast with the same action rather than a tooltip on the row.
+- "Delete branch" counts a branch as safe when its commits are in the current HEAD or, if only the local branch is deleted, in its upstream. Otherwise "Delete it anyway" must be ticked. The dialog is the confirmation, so it is shown even when `confirm_destructive` is off.
+- Deleting or renaming the remote branch too is only offered when the upstream has the same name as the local branch, so a feature branch tracking `origin/main` never offers to delete `origin/main`.
+- Renaming on the remote fetches first and stops if the old remote branch has commits the local branch does not have, then pushes the new name, tracks it and deletes the old one. If that part fails the local rename stays.
+- "Push all tags" uses `--tags` (lightweight tags too) instead of `--follow-tags`.
+- Pull preselects the upstream, then the branch with the same name; if there is neither, a branch must be chosen.
+- A merge or rebase that stops on conflicts closes its dialog and opens Changes with the conflict banner.
+- The sync dialogs close when the action starts; progress is in the status bar and the toolbar button.
