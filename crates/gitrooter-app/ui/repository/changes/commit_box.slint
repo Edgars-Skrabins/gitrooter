@@ -93,20 +93,18 @@ export component CommitBox inherits Rectangle {
 
             Checkbox {
                 text: "Amend last commit";
-                checked: root.amend;
+                checked <=> root.amend;
                 enabled: root.can-amend && !root.committing;
                 toggled(checked) => {
-                    root.amend = checked;
                     root.amend-toggled(checked);
                 }
             }
 
             Checkbox {
                 text: "Sign off";
-                checked: root.sign-off;
+                checked <=> root.sign-off;
                 enabled: !root.committing;
                 toggled(checked) => {
-                    root.sign-off = checked;
                     root.sign-off-toggled(checked);
                 }
             }
