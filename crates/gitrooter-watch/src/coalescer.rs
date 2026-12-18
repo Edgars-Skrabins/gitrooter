@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use crate::ChangeSet;
 
 pub(crate) const DEBOUNCE: Duration = Duration::from_millis(300);
-pub(crate) const MAX_WAIT: Duration = Duration::from_secs(2);
+pub(crate) const MAX_WAIT: Duration = Duration::from_millis(700);
 
 pub(crate) enum Message {
     Changes(ChangeSet),
@@ -112,14 +112,14 @@ mod tests {
     fn flushes_after_the_maximum_wait_under_continuous_change() {
         let (sender, delivered, handle) = start();
         let started = Instant::now();
-        while started.elapsed() < Duration::from_millis(3500) {
+        while started.elapsed() < Duration::from_millis(1500) {
             sender.send(Message::Changes(files("a"))).unwrap();
             thread::sleep(Duration::from_millis(100));
         }
         let (first, _) = delivered.try_recv().unwrap();
         let elapsed = first.duration_since(started);
         assert!(elapsed >= MAX_WAIT, "{elapsed:?}");
-        assert!(elapsed < MAX_WAIT + Duration::from_secs(1), "{elapsed:?}");
+        assert!(elapsed < Duration::from_secs(1), "{elapsed:?}");
         sender.send(Message::Stop).unwrap();
         handle.join().unwrap();
     }

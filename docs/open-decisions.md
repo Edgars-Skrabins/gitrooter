@@ -15,7 +15,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 ## Performance targets missed
 
 - Listing 50 worktrees takes about 64–71 ms on Windows against a 50 ms target; nearly all of it is the `git worktree list` process. Meeting it means reading worktrees with gix instead of the CLI.
-- Under continuous file changes the watcher's 2 s maximum wait can delay an update past the worktrees tab's 1 s target.
+- Under continuous file changes the watcher delivers an update after at most 700 ms (was 2 s), which leaves about 300 ms of the worktrees tab's 1 s target for loading summaries. Agents that write without pause cause up to three refreshes every two seconds per worktree; raise `MAX_WAIT` in `gitrooter-watch` if that costs too much CPU.
 
 ## Design system
 
