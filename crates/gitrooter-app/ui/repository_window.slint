@@ -11,6 +11,7 @@ import { ToastItem, ToastStack } from "repository/toast_stack.slint";
 import { BranchOverlay } from "repository/branches/branch_overlay.slint";
 import { BranchesState } from "repository/branches/branches_state.slint";
 import { BranchDialog } from "repository/branches/branch_types.slint";
+import { DialogFocus } from "repository/branches/dialog_focus.slint";
 import { SyncOverlay } from "repository/sync/sync_overlay.slint";
 import { StashDialog } from "repository/stashes/stash_dialog.slint";
 import { StashBranchDialog } from "repository/stashes/stash_branch_dialog.slint";
@@ -323,6 +324,7 @@ export component RepositoryWindow inherits Window {
         cancelled => {
             root.dialog-cancelled();
             keys.focus();
+            DialogFocus.restore-serial += 1;
         }
     }
 
