@@ -252,3 +252,37 @@ fn stages_and_unstages_glob_like_paths_literally() {
         Some((FileState::Unmodified, FileState::Modified))
     );
 }
+
+#[test]
+fn discards_intent_to_add_files_like_untracked_ones() {
+    let repo = TestRepo::new();
+    repo.commit_file(".gitignore", "*.log\n", "ignore");
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.write("a.txt", "changed\n");
+    repo.write("new.txt", "new\n");
+    repo.write("dir/debug.log", "log\n");
+    repo.git(&["add", "--intent-to-add", "new.txt"]);
+    repo.git(&["add", "--intent-to-add", "--force", "dir/debug.log"]);
+    let open = repo.open();
+    assert_eq!(
+        state(&open, "new.txt"),
+        Some((FileState::Unmodified, FileState::Added))
+    );
+    open.discard_paths(&["new.txt", "dir/debug.log"]).unwrap();
+    assert!(!repo.exists("new.txt"));
+    assert!(!repo.exists("dir/debug.log"));
+    assert_eq!(state(&open, "new.txt"), None);
+    assert_eq!(state(&open, "dir/debug.log"), None);
+    assert_eq!(repo.read("a.txt"), "changed\n");
+}
+
+#[test]
+fn discards_intent_to_add_files_without_commits() {
+    let repo = TestRepo::new();
+    repo.write("new.txt", "new\n");
+    repo.git(&["add", "--intent-to-add", "new.txt"]);
+    let open = repo.open();
+    open.discard_paths(&["new.txt"]).unwrap();
+    assert!(!repo.exists("new.txt"));
+    assert!(open.status().unwrap().files.is_empty());
+}

@@ -844,20 +844,7 @@ impl ChangesView {
         file: &FileChange,
         paths: Vec<String>,
     ) {
-        let message = match (area, file.status) {
-            (ChangeArea::Unstaged, ChangeStatus::Untracked) => format!(
-                "Delete {}? The file is not tracked by Git and cannot be recovered.",
-                file.path
-            ),
-            (ChangeArea::Staged, _) => format!(
-                "Discard all changes to {}, staged and unstaged? This cannot be undone.",
-                file.path
-            ),
-            _ => format!(
-                "Discard the unstaged changes to {}? This cannot be undone.",
-                file.path
-            ),
-        };
+        let message = discard_message(area, file);
         controller.confirm(
             Confirmation {
                 title: "Discard changes?".to_owned(),
@@ -1150,6 +1137,22 @@ fn file_paths(file: &FileChange, area: ChangeArea) -> Vec<String> {
     paths
 }
 
+fn discard_message(area: ChangeArea, file: &FileChange) -> String {
+    let path = &file.path;
+    match (area, file.status) {
+        (ChangeArea::Unstaged, ChangeStatus::Untracked) => {
+            format!("Delete {path}? The file is not tracked by Git and cannot be recovered.")
+        }
+        (ChangeArea::Unstaged, ChangeStatus::Added | ChangeStatus::Renamed) => format!(
+            "Delete {path}? Only its name was added to Git, not its contents, so the file cannot be recovered."
+        ),
+        (ChangeArea::Staged, _) => {
+            format!("Discard all changes to {path}, staged and unstaged? This cannot be undone.")
+        }
+        _ => format!("Discard the unstaged changes to {path}? This cannot be undone."),
+    }
+}
+
 fn actions(items: &[(&str, String, bool)]) -> ModelRc<DiffViewAction> {
     let actions: Vec<DiffViewAction> = items
         .iter()
@@ -1395,6 +1398,31 @@ mod tests {
             ["new.txt", "old.txt"]
         );
         assert_eq!(file_paths(&renamed, ChangeArea::Unstaged), ["new.txt"]);
+    }
+
+    #[test]
+    fn discarding_files_git_has_no_contents_of_warns_about_losing_them() {
+        let message = |area, status| {
+            discard_message(
+                area,
+                &FileChange {
+                    path: "new.txt".to_owned(),
+                    original_path: None,
+                    status,
+                },
+            )
+        };
+        for status in [
+            ChangeStatus::Untracked,
+            ChangeStatus::Added,
+            ChangeStatus::Renamed,
+        ] {
+            let text = message(ChangeArea::Unstaged, status);
+            assert!(text.starts_with("Delete new.txt?"), "{text}");
+            assert!(text.contains("cannot be recovered"), "{text}");
+        }
+        assert!(message(ChangeArea::Unstaged, ChangeStatus::Modified).contains("unstaged changes"));
+        assert!(message(ChangeArea::Staged, ChangeStatus::Added).contains("staged and unstaged"));
     }
 
     #[test]
