@@ -28,6 +28,10 @@ impl Repository {
         self.inner.to_thread_local()
     }
 
+    pub(crate) fn fresh_gix(&self) -> Result<gix::Repository> {
+        Ok(gix::open(self.gix().git_dir())?)
+    }
+
     pub(crate) fn work_dir(&self) -> Result<PathBuf> {
         self.inner
             .work_dir()

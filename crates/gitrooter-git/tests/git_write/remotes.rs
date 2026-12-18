@@ -1,6 +1,6 @@
 use gitrooter_git::{Error, Remote};
 
-use crate::support::TestRepo;
+use crate::support::{TestRepo, with_origin};
 
 fn remotes(repo: &TestRepo) -> Vec<Remote> {
     repo.open().remotes().unwrap()
@@ -91,4 +91,28 @@ fn fails_for_unknown_remotes() {
     let repo = TestRepo::new();
     let error = repo.open().remove_remote("missing").unwrap_err();
     assert!(matches!(error, Error::GitFailed { .. }), "{error:?}");
+}
+
+#[test]
+fn open_repositories_see_config_changes() {
+    let (repo, origin) = with_origin();
+    let open = repo.open();
+    assert_eq!(open.remotes().unwrap().len(), 1);
+    open.add_remote("mirror", &origin.url()).unwrap();
+    assert_eq!(open.remotes().unwrap().len(), 2);
+    open.rename_remote("origin", "upstream").unwrap();
+    let names: Vec<String> = open
+        .remotes()
+        .unwrap()
+        .into_iter()
+        .map(|remote| remote.name)
+        .collect();
+    assert_eq!(names, ["mirror", "upstream"]);
+    let branches = open.branches().unwrap();
+    let main = branches
+        .iter()
+        .find(|branch| branch.name == "main")
+        .unwrap();
+    assert_eq!(main.upstream.as_deref(), Some("upstream/main"));
+    assert!(main.is_head);
 }
