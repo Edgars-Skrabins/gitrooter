@@ -27,6 +27,20 @@ export component RemoteDialog inherits Dialog {
         root.cancelled();
     }
 
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            if RemoteDialogState.focus-url {
+                url-field.focus();
+                url-field.select-all();
+            } else {
+                name-field.focus();
+                name-field.select-all();
+            }
+        }
+    }
+
     VerticalLayout {
         spacing: Theme.space-6;
 
@@ -36,18 +50,12 @@ export component RemoteDialog inherits Dialog {
             font-size: Theme.font-size-sm;
         }
 
-        TextField {
+        name-field := TextField {
             text <=> root.name;
             placeholder: "origin";
             mono: true;
             enabled: !root.busy;
             invalid: RemoteDialogState.error != "";
-            init => {
-                if !RemoteDialogState.focus-url {
-                    self.focus();
-                    self.select-all();
-                }
-            }
             edited => {
                 RemoteDialogState.edited();
             }
@@ -73,17 +81,11 @@ export component RemoteDialog inherits Dialog {
             font-size: Theme.font-size-sm;
         }
 
-        TextField {
+        url-field := TextField {
             text <=> root.url;
             placeholder: "https://github.com/owner/repository.git";
             mono: true;
             enabled: !root.busy;
-            init => {
-                if RemoteDialogState.focus-url {
-                    self.focus();
-                    self.select-all();
-                }
-            }
             accepted => {
                 root.submit();
             }

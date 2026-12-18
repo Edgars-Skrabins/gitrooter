@@ -17,6 +17,14 @@ export component StashBranchDialog inherits Dialog {
         root.cancelled();
     }
 
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            field.focus();
+        }
+    }
+
     VerticalLayout {
         spacing: Theme.space-6;
 
@@ -26,14 +34,11 @@ export component StashBranchDialog inherits Dialog {
             font-size: Theme.font-size-sm;
         }
 
-        TextField {
+        field := TextField {
             text <=> root.name;
             placeholder: "feature/from-stash";
             mono: true;
             enabled: !root.busy;
-            init => {
-                self.focus();
-            }
             accepted => {
                 if root.valid && !root.busy {
                     StashViewState.create-branch(root.name);

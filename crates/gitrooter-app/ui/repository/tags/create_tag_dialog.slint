@@ -33,6 +33,14 @@ export component CreateTagDialog inherits Dialog {
         root.cancelled();
     }
 
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            field.focus();
+        }
+    }
+
     VerticalLayout {
         spacing: Theme.space-6;
 
@@ -42,15 +50,12 @@ export component CreateTagDialog inherits Dialog {
             font-size: Theme.font-size-sm;
         }
 
-        TextField {
+        field := TextField {
             text <=> root.name;
             placeholder: "v1.0.0";
             mono: true;
             enabled: !root.busy;
             invalid: TagDialogState.error != "";
-            init => {
-                self.focus();
-            }
             edited => {
                 TagDialogState.edited();
             }

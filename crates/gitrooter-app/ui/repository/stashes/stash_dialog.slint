@@ -19,6 +19,14 @@ export component StashDialog inherits Dialog {
         root.cancelled();
     }
 
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            field.focus();
+        }
+    }
+
     VerticalLayout {
         spacing: Theme.space-6;
 
@@ -28,13 +36,10 @@ export component StashDialog inherits Dialog {
             font-size: Theme.font-size-sm;
         }
 
-        TextField {
+        field := TextField {
             text <=> root.message;
             placeholder: "Optional description";
             enabled: !root.busy;
-            init => {
-                self.focus();
-            }
             accepted => {
                 if !root.busy {
                     root.stash(root.message, root.include-untracked, root.keep-index);
