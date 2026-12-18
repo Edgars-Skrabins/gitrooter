@@ -151,3 +151,15 @@ fn refuses_stashes_that_moved_since_they_were_listed() {
         Error::StashChanged { index: 5 }
     ));
 }
+
+#[test]
+fn stashing_everything_removes_untracked_files() {
+    let repo = with_changes();
+    let open = repo.open();
+    let none: [&str; 0] = [];
+    open.stash_push(None, true, &none).unwrap();
+    assert!(!repo.exists("new.txt"));
+    assert_eq!(repo.git(&["status", "--porcelain"]), "");
+    open.stash_pop(0, &open.stashes().unwrap()[0].id).unwrap();
+    assert!(repo.exists("new.txt"));
+}

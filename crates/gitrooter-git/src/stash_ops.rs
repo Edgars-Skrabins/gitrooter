@@ -8,7 +8,11 @@ impl Repository {
         include_untracked: bool,
         paths: &[S],
     ) -> Result<()> {
-        let mut args = vec!["stash".to_owned(), "push".to_owned()];
+        let mut args = Vec::new();
+        if paths.is_empty() {
+            args.push("--no-literal-pathspecs".to_owned());
+        }
+        args.extend(["stash".to_owned(), "push".to_owned()]);
         if include_untracked {
             args.push("--include-untracked".to_owned());
         }
