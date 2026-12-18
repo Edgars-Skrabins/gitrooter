@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use crate::CommitId;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("the git executable was not found")]
@@ -34,6 +36,25 @@ pub enum Error {
     Rejected { reason: String },
     #[error("there is nothing to commit")]
     NothingToCommit,
+    #[error(
+        "the last commit changed from {} to {} since Amend was turned on, check the commit and try again",
+        expected.short(),
+        actual.short()
+    )]
+    HeadMoved {
+        expected: CommitId,
+        actual: CommitId,
+    },
+    #[error("{path} is a folder with its own Git repository")]
+    NestedRepository { path: String },
+    #[error("{path} changed since its diff was loaded, review the diff again")]
+    DiffChanged { path: String },
+    #[error("{} is not the missing worktree {}, pick the folder it was moved to", found.display(), missing.display())]
+    NotTheMissingWorktree { missing: PathBuf, found: PathBuf },
+    #[error("{} is not missing anymore, refresh the worktree list", path.display())]
+    WorktreeNotMissing { path: PathBuf },
+    #[error("{} is still missing after the repair", path.display())]
+    WorktreeStillMissing { path: PathBuf },
     #[error("no merge, rebase, cherry-pick or revert is in progress")]
     NoOperationInProgress,
     #[error("the operation was cancelled")]

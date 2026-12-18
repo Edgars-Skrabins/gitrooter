@@ -48,32 +48,15 @@ export component ChangesView inherits Rectangle {
             ChangesViewState.list-resized(size);
         }
 
-        keys := FocusScope {
+        FocusScope {
             width: split.pane-size;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
             key-pressed(event) => {
-                if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
-                    if (event.modifiers.control || event.modifiers.meta) && event.text == Key.Return {
-                        if ChangesViewState.can-commit {
-                            ChangesViewState.commit(false);
-                        }
-                        return accept;
+                if (event.modifiers.control || event.modifiers.meta) && event.text == Key.Return {
+                    if ChangesViewState.can-commit {
+                        ChangesViewState.commit(false);
                     }
-                    return reject;
-                }
-                if event.text == " " {
-                    ChangesViewState.toggle-selected();
-                    return accept;
-                }
-                if event.text == Key.Delete || event.text == Key.Backspace {
-                    ChangesViewState.discard-selected();
-                    return accept;
-                }
-                if event.text == Key.DownArrow {
-                    ChangesViewState.move-selection(1);
-                    return accept;
-                }
-                if event.text == Key.UpArrow {
-                    ChangesViewState.move-selection(-1);
                     return accept;
                 }
                 reject
@@ -83,87 +66,117 @@ export component ChangesView inherits Rectangle {
                 background: Theme.surface-sidebar;
 
                 VerticalLayout {
-                    if ChangesViewState.conflicted-rows.length > 0: ConflictSection {
-                        rows: ChangesViewState.conflicted-rows;
-                        active: ChangesViewState.selected-area == ChangesArea.conflicted;
-                        focused: keys.has-focus;
-                        selected-key: ChangesViewState.selected-key;
-                        row-clicked(row) => {
-                            keys.focus();
-                            ChangesViewState.row-clicked(ChangesArea.conflicted, row);
-                        }
-                        row-context-requested(row, x, y) => {
-                            root.open-menu(ChangesArea.conflicted, row, x, y);
-                        }
-                        conflict-action(row, id) => {
-                            ChangesViewState.conflict-action(row, id);
-                        }
-                    }
-
-                    ChangeListSection {
+                    keys := FocusScope {
                         vertical-stretch: 1;
-                        title: "Unstaged";
-                        count: ChangesViewState.unstaged-count;
-                        rows: ChangesViewState.unstaged-rows;
-                        tree: ChangesViewState.unstaged-tree;
-                        active: ChangesViewState.selected-area == ChangesArea.unstaged;
-                        focused: keys.has-focus;
-                        selected-key: ChangesViewState.selected-key;
-                        action-text: "Stage all";
-                        action-icon: Icons.plus;
-                        empty-text: ChangesViewState.loaded ? "No unstaged changes" : "Loading…";
-                        action => {
-                            ChangesViewState.stage-all();
+                        key-pressed(event) => {
+                            if !self.has-focus || event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                                return reject;
+                            }
+                            if event.text == " " {
+                                ChangesViewState.toggle-selected();
+                                return accept;
+                            }
+                            if event.text == Key.Delete || event.text == Key.Backspace {
+                                if !event.repeat {
+                                    ChangesViewState.discard-selected();
+                                }
+                                return accept;
+                            }
+                            if event.text == Key.DownArrow {
+                                ChangesViewState.move-selection(1);
+                                return accept;
+                            }
+                            if event.text == Key.UpArrow {
+                                ChangesViewState.move-selection(-1);
+                                return accept;
+                            }
+                            reject
                         }
-                        tree-toggled(tree) => {
-                            ChangesViewState.unstaged-tree = tree;
-                            ChangesViewState.tree-toggled(ChangesArea.unstaged, tree);
-                        }
-                        row-clicked(row) => {
-                            keys.focus();
-                            ChangesViewState.row-clicked(ChangesArea.unstaged, row);
-                        }
-                        row-double-clicked(row) => {
-                            ChangesViewState.row-activated(ChangesArea.unstaged, row);
-                        }
-                        row-context-requested(row, x, y) => {
-                            root.open-menu(ChangesArea.unstaged, row, x, y);
-                        }
-                    }
 
-                    Rectangle {
-                        height: Theme.border-width;
-                        background: Theme.border;
-                    }
+                        VerticalLayout {
+                            if ChangesViewState.conflicted-rows.length > 0: ConflictSection {
+                                rows: ChangesViewState.conflicted-rows;
+                                active: ChangesViewState.selected-area == ChangesArea.conflicted;
+                                focused: keys.has-focus;
+                                selected-key: ChangesViewState.selected-key;
+                                row-clicked(row) => {
+                                    keys.focus();
+                                    ChangesViewState.row-clicked(ChangesArea.conflicted, row);
+                                }
+                                row-context-requested(row, x, y) => {
+                                    root.open-menu(ChangesArea.conflicted, row, x, y);
+                                }
+                                conflict-action(row, id) => {
+                                    ChangesViewState.conflict-action(row, id);
+                                }
+                            }
 
-                    ChangeListSection {
-                        vertical-stretch: 1;
-                        title: "Staged";
-                        count: ChangesViewState.staged-count;
-                        rows: ChangesViewState.staged-rows;
-                        tree: ChangesViewState.staged-tree;
-                        active: ChangesViewState.selected-area == ChangesArea.staged;
-                        focused: keys.has-focus;
-                        selected-key: ChangesViewState.selected-key;
-                        action-text: "Unstage all";
-                        action-icon: Icons.minus;
-                        empty-text: ChangesViewState.loaded ? "Nothing staged yet" : "Loading…";
-                        action => {
-                            ChangesViewState.unstage-all();
-                        }
-                        tree-toggled(tree) => {
-                            ChangesViewState.staged-tree = tree;
-                            ChangesViewState.tree-toggled(ChangesArea.staged, tree);
-                        }
-                        row-clicked(row) => {
-                            keys.focus();
-                            ChangesViewState.row-clicked(ChangesArea.staged, row);
-                        }
-                        row-double-clicked(row) => {
-                            ChangesViewState.row-activated(ChangesArea.staged, row);
-                        }
-                        row-context-requested(row, x, y) => {
-                            root.open-menu(ChangesArea.staged, row, x, y);
+                            ChangeListSection {
+                                vertical-stretch: 1;
+                                title: "Unstaged";
+                                count: ChangesViewState.unstaged-count;
+                                rows: ChangesViewState.unstaged-rows;
+                                tree: ChangesViewState.unstaged-tree;
+                                active: ChangesViewState.selected-area == ChangesArea.unstaged;
+                                focused: keys.has-focus;
+                                selected-key: ChangesViewState.selected-key;
+                                action-text: "Stage all";
+                                action-icon: Icons.plus;
+                                empty-text: ChangesViewState.loaded ? "No unstaged changes" : "Loading…";
+                                action => {
+                                    ChangesViewState.stage-all();
+                                }
+                                tree-toggled(tree) => {
+                                    ChangesViewState.unstaged-tree = tree;
+                                    ChangesViewState.tree-toggled(ChangesArea.unstaged, tree);
+                                }
+                                row-clicked(row) => {
+                                    keys.focus();
+                                    ChangesViewState.row-clicked(ChangesArea.unstaged, row);
+                                }
+                                row-double-clicked(row) => {
+                                    ChangesViewState.row-activated(ChangesArea.unstaged, row);
+                                }
+                                row-context-requested(row, x, y) => {
+                                    root.open-menu(ChangesArea.unstaged, row, x, y);
+                                }
+                            }
+
+                            Rectangle {
+                                height: Theme.border-width;
+                                background: Theme.border;
+                            }
+
+                            ChangeListSection {
+                                vertical-stretch: 1;
+                                title: "Staged";
+                                count: ChangesViewState.staged-count;
+                                rows: ChangesViewState.staged-rows;
+                                tree: ChangesViewState.staged-tree;
+                                active: ChangesViewState.selected-area == ChangesArea.staged;
+                                focused: keys.has-focus;
+                                selected-key: ChangesViewState.selected-key;
+                                action-text: "Unstage all";
+                                action-icon: Icons.minus;
+                                empty-text: ChangesViewState.loaded ? "Nothing staged yet" : "Loading…";
+                                action => {
+                                    ChangesViewState.unstage-all();
+                                }
+                                tree-toggled(tree) => {
+                                    ChangesViewState.staged-tree = tree;
+                                    ChangesViewState.tree-toggled(ChangesArea.staged, tree);
+                                }
+                                row-clicked(row) => {
+                                    keys.focus();
+                                    ChangesViewState.row-clicked(ChangesArea.staged, row);
+                                }
+                                row-double-clicked(row) => {
+                                    ChangesViewState.row-activated(ChangesArea.staged, row);
+                                }
+                                row-context-requested(row, x, y) => {
+                                    root.open-menu(ChangesArea.staged, row, x, y);
+                                }
+                            }
                         }
                     }
 

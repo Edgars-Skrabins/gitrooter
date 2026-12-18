@@ -31,7 +31,7 @@ Debounced batch of what changed:
 
 ## Behaviour
 
-- Built on `notify` with `notify-debouncer-full`; 300 ms debounce, 2 s maximum wait under continuous change.
+- Built on `notify` with `notify-debouncer-full`; 300 ms debounce, 700 ms maximum wait under continuous change (so the worktrees tab stays within its 1 s target).
 - Ignores `.git/objects/`, `.git/logs/`, lock files, and paths matched by the worktree's `.gitignore` for `files_changed` (checked with the `ignore` crate's gitignore matcher, rebuilt when a `.gitignore` changes).
 - Recursive watch of each work dir; on platforms where recursive watching is limited, falls back to the debouncer's polling mode at 2 s.
 - Never sends more than one `ChangeSet` per debounce window.

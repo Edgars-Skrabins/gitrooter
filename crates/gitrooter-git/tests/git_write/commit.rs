@@ -87,3 +87,35 @@ fn keeps_lines_starting_with_a_hash() {
         "#42 fix crash\n\n#43 also related"
     );
 }
+
+#[test]
+fn amends_the_expected_commit() {
+    let repo = TestRepo::new();
+    let first = repo.commit_file("a.txt", "a\n", "first");
+    repo.commit_file("a.txt", "b\n", "second");
+    let expected = repo.id("HEAD");
+    let id = repo
+        .open()
+        .commit_amend_expecting(&expected, "second, amended", false)
+        .unwrap();
+    assert_eq!(id.as_str(), repo.head());
+    assert_eq!(repo.parents("HEAD"), [first]);
+    assert_eq!(repo.subject("HEAD"), "second, amended");
+}
+
+#[test]
+fn refuses_to_amend_a_commit_made_in_between() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "mine");
+    let expected = repo.id("HEAD");
+    let agent = repo.commit_file("b.txt", "b\n", "made by an agent");
+    repo.write("c.txt", "c\n");
+    let open = repo.open();
+    open.stage_all().unwrap();
+    let error = open
+        .commit_amend_expecting(&expected, "mine, amended", false)
+        .unwrap_err();
+    assert!(matches!(error, Error::HeadMoved { .. }), "{error:?}");
+    assert_eq!(repo.head(), agent);
+    assert_eq!(repo.subject("HEAD"), "made by an agent");
+}

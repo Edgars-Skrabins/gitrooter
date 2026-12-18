@@ -29,6 +29,15 @@ impl<K: Clone + Eq + Hash> SummaryQueue<K> {
         }
     }
 
+    pub fn request_first(&mut self, key: K) {
+        if self.running.contains(&key) {
+            self.again.insert(key);
+            return;
+        }
+        self.queued.retain(|queued| *queued != key);
+        self.queued.push_front(key);
+    }
+
     pub fn next(&mut self) -> Option<K> {
         if self.running.len() >= self.limit {
             return None;
@@ -82,6 +91,25 @@ mod tests {
         queue.request(8);
         assert_eq!(drain(&mut queue), [7, 8]);
         assert!(queue.next().is_none());
+    }
+
+    #[test]
+    fn urgent_requests_overtake_waiting_ones_once() {
+        let mut queue = SummaryQueue::new(1);
+        for key in 0..4 {
+            queue.request(key);
+        }
+        assert_eq!(queue.next(), Some(0));
+        queue.request_first(3);
+        queue.request_first(9);
+        queue.request_first(0);
+        queue.finish(&0);
+        let mut order = Vec::new();
+        while let Some(key) = queue.next() {
+            queue.finish(&key);
+            order.push(key);
+        }
+        assert_eq!(order, [9, 3, 1, 2, 0]);
     }
 
     #[test]

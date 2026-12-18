@@ -12,7 +12,9 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
-use gitrooter_git::{CommitSummary, Diff, Error, Repository, Worktree, WorktreeSummary};
+use gitrooter_git::{
+    CommitSummary, Diff, Error, Repository, SkippedFile, Worktree, WorktreeDiff, WorktreeSummary,
+};
 use gitrooter_watch::ChangeSet;
 use rfd::AsyncFileDialog;
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
@@ -21,7 +23,9 @@ use uuid::Uuid;
 use crate::windows::WindowController;
 use crate::windows::repository::system_open::{open_folder, open_terminal};
 use crate::windows::repository::watching::canonical;
-use crate::windows::repository::{Confirmation, ReloadKind, RepositoryController, RepositoryView};
+use crate::windows::repository::{
+    Confirmation, ReloadKind, RepositoryController, RepositoryView, failure_notice,
+};
 use crate::{
     MissingWorktreeItem, WorkspaceTab, WorktreeCommitItem, WorktreeListItem, WorktreesViewState,
 };
@@ -40,6 +44,7 @@ use summary_queue::{SUMMARY_CONCURRENCY, SummaryQueue};
 const PULSE_DURATION: Duration = Duration::from_millis(900);
 const ACTIVITY_REFRESH: Duration = Duration::from_secs(15);
 const COMMIT_LIMIT: usize = 200;
+const SKIPPED_NAMES: usize = 3;
 const LIST_SPLITTER: &str = "worktrees";
 const DEFAULT_LIST_WIDTH: f32 = 380.0;
 const DEFAULT_PATH_CHARS: usize = 48;
@@ -122,7 +127,12 @@ struct WorktreesState {
     branches: Rc<VecModel<SharedString>>,
     diff: Rc<crate::diff_view::DiffViewController>,
     diff_load: RefCell<Load>,
+    shown_diff: RefCell<Option<Arc<Diff>>>,
     diff_ready: Cell<bool>,
+    diff_current: Cell<bool>,
+    diff_outdated: Cell<bool>,
+    urgent: RefCell<HashSet<PathBuf>>,
+    refs_changed: Cell<bool>,
     commits_load: RefCell<Load>,
     pulsing: RefCell<HashMap<PathBuf, Instant>>,
     pulse_timer: Timer,
@@ -154,7 +164,12 @@ impl WorktreesState {
             branches: Rc::new(VecModel::default()),
             diff: crate::diff_view::DiffViewController::new(),
             diff_load: RefCell::new(Load::default()),
+            shown_diff: RefCell::new(None),
             diff_ready: Cell::new(false),
+            diff_current: Cell::new(false),
+            diff_outdated: Cell::new(false),
+            urgent: RefCell::new(HashSet::new()),
+            refs_changed: Cell::new(false),
             commits_load: RefCell::new(Load::default()),
             pulsing: RefCell::new(HashMap::new()),
             pulse_timer: Timer::default(),
@@ -210,6 +225,9 @@ impl WorktreesState {
                     && state.visible()
                 {
                     state.refresh_rows();
+                    if state.diff_outdated.get() {
+                        state.request_diff(false);
+                    }
                 }
             });
         self.branches_reloaded();
@@ -289,9 +307,10 @@ impl WorktreesState {
         self.refresh_detail();
         self.request_all_summaries();
         let head = self.selected_entry().map(|entry| entry.worktree.head);
+        let refs_changed = self.refs_changed.replace(false);
         if selection_changed {
             self.selection_changed();
-        } else if head != previous_head {
+        } else if refs_changed || head != previous_head {
             self.request_diff(false);
             self.request_commits(false);
         }
@@ -420,6 +439,7 @@ impl WorktreesState {
             ui.set_diff_scroll_y(0.0);
             ui.set_diff_selected_lines(0);
             ui.set_diff_error("".into());
+            ui.set_diff_notice("".into());
         });
         self.refresh_detail();
         self.request_diff(true);
@@ -491,6 +511,8 @@ impl WorktreesState {
     }
 
     fn request_all_summaries(&self) {
+        let mut first = self.urgent.take();
+        first.extend(self.selected.borrow().clone());
         let keys: Vec<PathBuf> = self
             .entries
             .borrow()
@@ -500,8 +522,13 @@ impl WorktreesState {
             .collect();
         {
             let mut queue = self.queue.borrow_mut();
-            for key in keys {
+            let (first, others): (Vec<PathBuf>, Vec<PathBuf>) =
+                keys.into_iter().partition(|key| first.contains(key));
+            for key in others {
                 queue.request(key);
+            }
+            for key in first {
+                queue.request_first(key);
             }
         }
         self.pump();
@@ -578,6 +605,7 @@ impl WorktreesState {
         let mut load = self.diff_load.borrow_mut();
         if reset {
             load.generation += 1;
+            self.diff_current.set(false);
         }
         if !self.base_ready.get() || !self.visible() {
             load.stale = true;
@@ -625,7 +653,7 @@ impl WorktreesState {
         );
     }
 
-    fn diff_loaded(&self, generation: u64, result: gitrooter_git::Result<Diff>) {
+    fn diff_loaded(&self, generation: u64, result: gitrooter_git::Result<WorktreeDiff>) {
         let again = {
             let mut load = self.diff_load.borrow_mut();
             load.running = false;
@@ -635,12 +663,21 @@ impl WorktreesState {
         };
         if generation == self.diff_load.borrow().generation {
             match result {
-                Ok(diff) => {
-                    self.diff.set_diff(diff);
+                Ok(WorktreeDiff { diff, skipped }) => {
+                    let unchanged =
+                        self.diff_ready.get() && self.shown_diff.borrow().as_deref() == Some(&diff);
+                    if !unchanged {
+                        let diff = Arc::new(diff);
+                        self.diff.set_diff(Arc::clone(&diff));
+                        *self.shown_diff.borrow_mut() = Some(diff);
+                    }
                     self.diff_ready.set(true);
+                    self.diff_current.set(true);
+                    self.diff_outdated.set(false);
                     let summary = self.diff.summary();
                     self.ui(|ui| {
                         ui.set_diff_error("".into());
+                        ui.set_diff_notice(skipped_text(&skipped).into());
                         ui.set_diff_loading(false);
                         ui.set_diff_additions(count(summary.additions));
                         ui.set_diff_deletions(count(summary.deletions));
@@ -651,12 +688,22 @@ impl WorktreesState {
                 }
                 Err(error) => {
                     tracing::warn!(%error, "could not load the worktree diff");
-                    self.diff.clear();
-                    self.diff_ready.set(false);
-                    self.ui(|ui| {
-                        ui.set_diff_loading(false);
-                        ui.set_diff_error(error.to_string().into());
-                    });
+                    let reason = failure_notice("Diff", &error).message;
+                    self.diff_outdated.set(true);
+                    if self.diff_ready.get() && self.diff_current.get() {
+                        self.ui(|ui| {
+                            ui.set_diff_loading(false);
+                            ui.set_diff_notice(outdated_text(&reason).into());
+                        });
+                    } else {
+                        self.diff.clear();
+                        self.diff_ready.set(false);
+                        self.ui(|ui| {
+                            ui.set_diff_loading(false);
+                            ui.set_diff_notice("".into());
+                            ui.set_diff_error(reason.into());
+                        });
+                    }
                 }
             }
             self.refresh_detail();
@@ -769,15 +816,18 @@ impl WorktreesState {
                 .cloned(),
         );
         if changes.refs_changed {
-            if let Some(controller) = self.controller.upgrade() {
+            self.refs_changed.set(true);
+            self.urgent.borrow_mut().extend(touched.iter().cloned());
+            if !changes.worktrees_changed
+                && let Some(controller) = self.controller.upgrade()
+            {
                 controller.reload(ReloadKind::Worktrees);
             }
-            self.request_all_summaries();
         } else if !touched.is_empty() {
             {
                 let mut queue = self.queue.borrow_mut();
                 for key in &touched {
-                    queue.request(key.clone());
+                    queue.request_first(key.clone());
                 }
             }
             self.pump();
@@ -787,11 +837,11 @@ impl WorktreesState {
         }
         let selected = self.selected.borrow().clone();
         let selected_touched = selected.is_some_and(|key| touched.contains(&key));
-        if selected_touched || changes.refs_changed {
+        if selected_touched && !changes.refs_changed {
             self.request_diff(false);
-        }
-        if changes.refs_changed || (selected_touched && !changes.operation_changed.is_empty()) {
-            self.request_commits(false);
+            if !changes.operation_changed.is_empty() {
+                self.request_commits(false);
+            }
         }
     }
 
@@ -841,6 +891,8 @@ impl WorktreesState {
         self.ui(|ui| {
             ui.set_diff_scroll_y(0.0);
             ui.set_diff_selected_lines(0);
+            ui.set_diff_error("".into());
+            ui.set_diff_notice("".into());
         });
         self.refresh_detail();
         self.request_diff(true);
@@ -885,21 +937,21 @@ impl WorktreesState {
             let (Some(state), path) = (weak.upgrade(), folder.path().to_path_buf()) else {
                 return;
             };
-            state.repair(path);
+            state.relocate(entry.worktree.path, path);
         });
         if let Err(error) = picked {
             tracing::error!(%error, "could not show the folder picker");
         }
     }
 
-    fn repair(&self, path: PathBuf) {
+    fn relocate(&self, missing: PathBuf, path: PathBuf) {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
         let name = path_display::folder_name(&path);
         controller.run_git_action_then(
             "Locate worktree",
-            move |action| action.repository().repair_worktree(&path),
+            move |action| action.repository().relocate_worktree(&missing, &path),
             move |controller, result| {
                 if result.is_ok() {
                     controller
@@ -1247,6 +1299,35 @@ fn commit_item(commit: &CommitSummary, now: i64) -> WorktreeCommitItem {
     }
 }
 
+fn skipped_text(skipped: &[SkippedFile]) -> String {
+    match skipped {
+        [] => String::new(),
+        [only] => format!("{} is not shown: {}.", only.path, only.reason),
+        [first, ..] => {
+            let names: Vec<&str> = skipped
+                .iter()
+                .take(SKIPPED_NAMES)
+                .map(|file| file.path.as_str())
+                .collect();
+            let more = if skipped.len() > SKIPPED_NAMES {
+                ", …"
+            } else {
+                ""
+            };
+            format!(
+                "{} untracked items are not shown ({}{more}): {}.",
+                skipped.len(),
+                names.join(", "),
+                first.reason
+            )
+        }
+    }
+}
+
+fn outdated_text(reason: &str) -> String {
+    format!("This diff may be out of date, the last refresh failed: {reason}")
+}
+
 fn prune_title(count: usize) -> String {
     match count {
         1 => "Prune 1 stale worktree?".to_owned(),
@@ -1341,6 +1422,25 @@ mod tests {
         assert!(merged[0].failed);
         assert!(!merged[1].failed);
         assert_eq!(merged[1].key, canonical(Path::new("/w/b")));
+    }
+
+    #[test]
+    fn skipped_files_are_named_with_a_reason() {
+        let skipped = |path: &str| SkippedFile {
+            path: path.to_owned(),
+            reason: "no commit yet".to_owned(),
+        };
+        assert_eq!(skipped_text(&[]), "");
+        assert_eq!(
+            skipped_text(&[skipped("nested/")]),
+            "nested/ is not shown: no commit yet."
+        );
+        let many: Vec<SkippedFile> = ["a", "b", "c", "d"].map(skipped).into();
+        assert_eq!(
+            skipped_text(&many),
+            "4 untracked items are not shown (a, b, c, …): no commit yet."
+        );
+        assert!(outdated_text("disk error").ends_with("failed: disk error"));
     }
 
     #[test]

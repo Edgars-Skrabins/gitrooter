@@ -15,7 +15,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 ## Performance targets missed
 
 - Listing 50 worktrees takes about 64–71 ms on Windows against a 50 ms target; nearly all of it is the `git worktree list` process. Meeting it means reading worktrees with gix instead of the CLI.
-- Under continuous file changes the watcher's 2 s maximum wait can delay an update past the worktrees tab's 1 s target.
+- Under continuous file changes the watcher delivers an update after at most 700 ms (was 2 s), which leaves about 300 ms of the worktrees tab's 1 s target for loading summaries. Agents that write without pause cause up to three refreshes every two seconds per worktree; raise `MAX_WAIT` in `gitrooter-watch` if that costs too much CPU.
 
 ## Design system
 
@@ -35,7 +35,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Known gaps
 
-- Staging only added lines next to an unselected removed last line without a trailing newline is rejected by `git apply`.
+- Staging, unstaging or discarding single lines at the end of a file without a final newline never joins two lines: when a chosen line ends up after the unterminated one, the missing newline is added with it (a removed and an added line that differ only in the final newline count as one change). Removing only the final newline while keeping the lines after it is refused with a message, because no such file exists.
 
 ## Git credentials
 
@@ -99,14 +99,14 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 - Conflicted files are listed only in the Conflicts section, not in Unstaged or Staged. A file selected when nothing else is selected is picked conflicts first, then unstaged, then staged.
 - When the selected file leaves its list (for example after staging it), the file in its place is selected; if the list is empty the same path is selected in the other list.
-- Untracked files are shown by reading the file and presenting every line as added, without touching the index. Staging only some of its lines builds a new-file patch from the selected lines.
+- Untracked files are diffed by Git through a temporary index (intent-to-add), so line endings and filters match what `git add` would store and the real index is not touched. Files over 5 MB are not read and show as too large. Staging only some of its lines builds a new-file patch from the selected lines.
 - Discards (file, hunk, lines), Use ours and Use theirs go through the shell's confirmation, which honours the `confirm_destructive` setting. Alternative: always confirm discards regardless of the setting.
 - Discarding a staged file unstages and then discards it (staged and unstaged changes); for a staged rename both paths are restored.
 - Ignore file adds an anchored, escaped pattern (`/path`), Ignore extension adds `*.ext`; both append to the work tree's root `.gitignore`, keep its line endings and skip patterns already present. They are offered for tracked files too, even though ignoring does not untrack them.
 - Copy path copies the repository-relative path; Open file and Show in folder use the system opener (Show in folder opens the containing folder without selecting the file).
 - External diff and merge tools run `git difftool --no-prompt` / `git mergetool --no-prompt` without a console, so terminal-based tools do not work; failures show Git's message in a toast.
 - The flat/tree choice per list, unified/split, wrap, context lines and ignore whitespace last for the session only; window state has no fields for them (only the list width is saved, under `splitter_positions["changes.files"]`).
-- Amend saves the current draft and fills in the last commit's message; turning Amend off restores the draft.
+- Amend saves the current draft and fills in the last commit's message; turning Amend off restores the draft. If the last commit changes while Amend is on, Amend turns itself off with a notice (see Review fixes).
 - Commit is disabled while conflicts remain; Commit and push runs the toolbar's push after a successful commit and needs a remote.
 - Stage all uses `git add -A` unless there are conflicts, in which case only the unstaged paths are staged so conflicts are not marked resolved by accident.
 - Context menus have no icons, since the entries are built in Rust and the icon set is only reachable from Slint.
@@ -118,7 +118,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Ahead/behind on each row is measured against the base branch chosen in the detail pane, so changing the base reloads every summary. Alternative: always compare rows with the default branch.
 - "Open in new window" for a linked worktree opens a window rooted at that worktree under a window id derived from the repository's id and the worktree path; the registry keeps one entry for the repository (spec 08 resolves worktrees to the main repository). `AppContext::open_repository_entry` was split out of `open_repository` for this.
 - Summaries and the selected diff only load while the Worktrees tab is shown; changes that arrive meanwhile are queued and loaded when the tab is shown again.
-- The Missing group sits below the scrolling list instead of inside it, because a Slint `ListView` accepts a single repeater.
+- The Missing group sits below the scrolling list because a Slint `ListView` accepts a single repeater. It has its own scrolling list, at most five rows high, and a header with the count that collapses it; the collapsed state is not saved.
 - Prune is enabled only for missing, unlocked, prunable worktrees, matching what `prune_worktrees_matching` will remove; a missing worktree that is locked shows a lock and a disabled Prune.
 - The diff viewer's context lines and ignore-whitespace options are hidden in this tab because `worktree_diff` takes no options; unified/split and wrap last for the window's lifetime but are not saved (window state has no field for them).
 - Paths are middle-truncated in Rust using a character budget computed from the list width and an average character width, so the cut is approximate with proportional fonts.
@@ -149,6 +149,16 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Closing the launcher during a clone or GitHub sign-in asks first; after confirming, a clone is cancelled and the launcher stays open (showing "Cancelling…") until the partial folder is removed. Quitting waits up to 8 s for background tasks (was 2 s) so partial-folder cleanup can finish.
 - A background task that panics finishes its reload or action with "The background task stopped unexpectedly." so buttons and reloads are released; a panicking reload also shows an error toast.
 - Startup failures (Git missing or too old, store not readable) show a native message box and exit with a failure code.
+- Amend remembers the commit it was turned on for. When the last commit changes (an agent committed), Amend turns off with a notice that stays until dismissed; the earlier draft comes back, or the message stays if it was edited. Right before amending, HEAD is read again and the amend is refused if it moved; a commit landing in the few milliseconds between that check and `git commit --amend` is still possible. Closing that gap means building the commit with `commit-tree` and `update-ref` with the expected old value, which skips commit hooks.
+- Before any hunk or line is staged, unstaged or discarded, the file is diffed again and the selected hunks must have the same lines at the same positions, also when confirmations are off. Otherwise nothing is changed, a message asks to review the diff again, and the diff reloads. Staging one hunk and then another before the diff has refreshed can trigger this too; repeating the click works.
+- Discarding a file added with `git add -N` removes it from the index and deletes it, with the "cannot be recovered" warning. It is deleted even if it matches `.gitignore`.
+- Worktree diffs leave out untracked items Git cannot add or read (a nested repository without commits, a file named `nul`, a file locked by another process) and name them in a bar above the diff. A failing diff is retried twice; if it still fails the last good diff stays visible with a notice and is tried again every 15 s.
+- "Locate…" accepts only a folder whose `.git` file points to the missing worktree's own entry, so a copy of another worktree is refused. A folder that lost its `.git` file cannot be relinked this way.
+- Git actions of one window run one at a time in the order they were requested. Fetch, pull and push give up their place once they start, so a slow network does not block staging. Commands that write the index also wait up to 0.6 s for another process to release `index.lock`.
+- Holding Delete or Backspace discards one file only; holding Space still stages file after file.
+- Disabled buttons that keep the keyboard focus swallow Space and Enter instead of passing them on. In the Changes view the single-key shortcuts work only while the file lists themselves have the focus.
+- History keeps the first visible commit in place when commits are added above it or the "Uncommitted changes" row comes and goes, except when scrolled to the very top. While the History tab is hidden it does not load; it catches up when shown.
+- Moving onto "Uncommitted changes" with the keyboard only selects it; a click or Enter opens the Changes tab.
 
 ## History view
 

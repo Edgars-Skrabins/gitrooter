@@ -5,6 +5,7 @@ export global WorktreesViewState {
     in property <bool> loading: true;
     in property <[WorktreeListItem]> rows;
     in property <[MissingWorktreeItem]> missing;
+    in-out property <bool> missing-expanded: true;
     in property <int> total;
     in-out property <string> filter;
     in-out property <int> sort-index;
@@ -30,6 +31,7 @@ export global WorktreesViewState {
     in property <bool> commits-loading;
     in-out property <bool> commits-expanded;
     in property <string> diff-error;
+    in property <string> diff-notice;
     in property <[DiffViewRow]> diff-rows;
     in property <[DiffViewFile]> diff-files;
     in property <int> diff-additions;

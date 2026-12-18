@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::info::read_head;
 use crate::text::lossy;
@@ -10,6 +10,8 @@ use crate::{CommitId, Error, Head, Repository, Result, Timestamp};
 const WORKTREES_DIR: &str = "worktrees";
 const GITDIR_FILE: &str = "gitdir";
 const LOCKED_FILE: &str = "locked";
+const GIT_FILE: &str = ".git";
+const GIT_FILE_PREFIX: &str = "gitdir:";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Worktree {
@@ -84,6 +86,42 @@ impl Repository {
             ],
         )?;
         Ok(())
+    }
+
+    pub fn relocate_worktree(&self, missing: &Path, new_path: &Path) -> Result<()> {
+        let missing = normalize(missing);
+        let new_path = std::path::absolute(new_path)?;
+        if !self.is_missing_worktree(&missing)? {
+            return Err(Error::WorktreeNotMissing { path: missing });
+        }
+        let admin_root = self.gix().common_dir().join(WORKTREES_DIR);
+        let admin = admin_dir(&admin_root, &missing)?.ok_or_else(|| Error::WorktreeNotMissing {
+            path: missing.clone(),
+        })?;
+        let linked = linked_admin_dir(&new_path).and_then(|dir| std::fs::canonicalize(dir).ok());
+        if linked.is_none() || linked != std::fs::canonicalize(&admin).ok() {
+            return Err(Error::NotTheMissingWorktree {
+                missing,
+                found: new_path,
+            });
+        }
+        self.repair_worktree(&new_path)?;
+        let found = std::fs::canonicalize(&new_path).ok();
+        let repaired = self.worktrees()?.iter().any(|worktree| {
+            worktree.state == WorktreeState::Ok
+                && std::fs::canonicalize(&worktree.path).ok() == found
+        });
+        if !repaired || self.is_missing_worktree(&missing)? {
+            return Err(Error::WorktreeStillMissing { path: missing });
+        }
+        Ok(())
+    }
+
+    fn is_missing_worktree(&self, path: &Path) -> Result<bool> {
+        Ok(self
+            .worktrees()?
+            .iter()
+            .any(|worktree| worktree.path == path && worktree.state != WorktreeState::Ok))
     }
 
     pub fn prune_worktrees(&self, dry_run: bool) -> Result<Vec<Worktree>> {
@@ -171,6 +209,14 @@ fn normalize(path: &Path) -> PathBuf {
 }
 
 fn missing_admin_dir(admin_root: &Path, worktree: &Path) -> Result<Option<PathBuf>> {
+    let Some(admin) = admin_dir(admin_root, worktree)? else {
+        return Ok(None);
+    };
+    let is_gone = !admin.join(LOCKED_FILE).exists() && !worktree.exists();
+    Ok(is_gone.then_some(admin))
+}
+
+fn admin_dir(admin_root: &Path, worktree: &Path) -> Result<Option<PathBuf>> {
     let entries = match std::fs::read_dir(admin_root) {
         Ok(entries) => entries,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
@@ -178,21 +224,37 @@ fn missing_admin_dir(admin_root: &Path, worktree: &Path) -> Result<Option<PathBu
     };
     for entry in entries {
         let admin = entry?.path();
-        if admin.join(LOCKED_FILE).exists() {
-            continue;
-        }
         let Ok(gitdir) = std::fs::read(admin.join(GITDIR_FILE)) else {
             continue;
         };
-        let gitdir = PathBuf::from(lossy(&gitdir).trim());
+        let gitdir = admin.join(lossy(&gitdir).trim());
         let points_here = gitdir
             .parent()
-            .is_some_and(|parent| normalize(parent) == *worktree);
-        if points_here && !gitdir.exists() && !worktree.exists() {
+            .is_some_and(|parent| resolve(parent) == *worktree);
+        if points_here {
             return Ok(Some(admin));
         }
     }
     Ok(None)
+}
+
+fn linked_admin_dir(worktree: &Path) -> Option<PathBuf> {
+    let content = std::fs::read(worktree.join(GIT_FILE)).ok()?;
+    let target = lossy(&content);
+    let target = target.trim().strip_prefix(GIT_FILE_PREFIX)?.trim();
+    Some(worktree.join(target))
+}
+
+fn resolve(path: &Path) -> PathBuf {
+    let mut resolved = PathBuf::new();
+    for component in path.components() {
+        if component == Component::ParentDir {
+            resolved.pop();
+        } else {
+            resolved.push(component);
+        }
+    }
+    resolved
 }
 
 fn is_current(path: &Path, current: Option<&Path>) -> bool {

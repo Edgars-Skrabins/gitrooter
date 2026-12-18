@@ -1,4 +1,4 @@
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::sync::{Arc, MutexGuard};
 
 use gitrooter_git::{Error, HttpsCredential, Progress, Remote, Repository};
@@ -6,6 +6,7 @@ use gitrooter_github::{GitHubAuth, SecretToken};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::clone_service::credential_for;
+use crate::windows::repository::action_queue::ActionTurn;
 use crate::windows::repository::auto_fetch::NetworkLock;
 
 pub struct GitActionContext {
@@ -13,6 +14,7 @@ pub struct GitActionContext {
     github: Arc<GitHubAuth>,
     remotes: Vec<Remote>,
     network: NetworkLock,
+    turn: Cell<Option<ActionTurn>>,
     token: OnceCell<Option<SecretToken>>,
     credential: OnceCell<Option<HttpsCredential>>,
     progress: UnboundedSender<Progress>,
@@ -31,6 +33,7 @@ impl GitActionContext {
             github,
             remotes,
             network,
+            turn: Cell::new(None),
             token: OnceCell::new(),
             credential: OnceCell::new(),
             progress,
@@ -41,7 +44,13 @@ impl GitActionContext {
         &self.repository
     }
 
+    pub(super) fn wait_for_turn(&self, turn: ActionTurn) {
+        turn.wait();
+        self.turn.set(Some(turn));
+    }
+
     pub fn network_guard(&self) -> MutexGuard<'_, ()> {
+        self.turn.take();
         self.network.acquire()
     }
 

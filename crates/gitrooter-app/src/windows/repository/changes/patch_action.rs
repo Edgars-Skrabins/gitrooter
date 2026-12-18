@@ -1,8 +1,11 @@
-use gitrooter_git::{ChangeKind, DiffLineKind, FileDiff, Hunk, Repository};
+use std::sync::Arc;
+
+use gitrooter_git::{ChangeKind, Diff, DiffLineKind, FileDiff, Hunk, Repository};
 
 use crate::diff_view::{
     HunkRef, LineRef, LineSelection, PatchDirection, PatchError, build_patch, hunk_patch,
 };
+use crate::windows::repository::changes::diff_load::DiffLoad;
 use crate::windows::repository::changes::file_list::ChangeArea;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -70,12 +73,50 @@ impl PatchOperation {
         self == PatchOperation::Discard
     }
 
-    pub fn apply(self, repository: &Repository, patch: &[u8]) -> gitrooter_git::Result<()> {
+    fn apply(self, repository: &Repository, patch: &[u8]) -> gitrooter_git::Result<()> {
         match self {
             PatchOperation::Stage => repository.stage_patch(patch),
             PatchOperation::Unstage => repository.unstage_patch(patch),
             PatchOperation::Discard => repository.discard_patch(patch),
         }
+    }
+}
+
+pub struct PreparedPatch {
+    load: DiffLoad,
+    diff: Arc<Diff>,
+    selection: LineSelection,
+    operation: PatchOperation,
+    patch: Vec<u8>,
+}
+
+impl PreparedPatch {
+    pub fn new(
+        load: DiffLoad,
+        diff: Arc<Diff>,
+        selection: LineSelection,
+        operation: PatchOperation,
+    ) -> Result<PreparedPatch, PatchError> {
+        let file = diff
+            .files
+            .get(selection.file())
+            .ok_or(PatchError::NothingSelected)?;
+        let patch = build(load.area, file, &selection, operation)?;
+        Ok(PreparedPatch {
+            load,
+            diff,
+            selection,
+            operation,
+            patch,
+        })
+    }
+
+    pub fn apply(&self, repository: &Repository) -> gitrooter_git::Result<()> {
+        if let Some(shown) = self.diff.files.get(self.selection.file()) {
+            self.load
+                .ensure_unchanged(repository, shown, &self.selection)?;
+        }
+        self.operation.apply(repository, &self.patch)
     }
 }
 
@@ -109,7 +150,7 @@ pub fn hunk_selection(file: &FileDiff, hunk: HunkRef) -> Option<LineSelection> {
         .map(|lines| LineSelection::whole_hunk(hunk, lines))
 }
 
-pub fn build(
+fn build(
     area: ChangeArea,
     file: &FileDiff,
     selection: &LineSelection,
@@ -206,13 +247,13 @@ mod tests {
     use std::path::PathBuf;
     use std::process::Command;
 
-    use gitrooter_git::{Diff, DiffRequest, DiffTarget, GitCli};
+    use gitrooter_git::{Error, GitCli};
     use tempfile::TempDir;
 
     use super::*;
     use crate::DiffViewSide;
     use crate::diff_view::DiffViewController;
-    use crate::windows::repository::changes::untracked::untracked_diff;
+    use crate::windows::repository::changes::file_list::{ChangeStatus, FileChange};
 
     struct Fixture {
         dir: TempDir,
@@ -283,15 +324,39 @@ mod tests {
             self.git(&["diff", "--cached", "--no-color"])
         }
 
-        fn diff(&self, area: ChangeArea, path: &str) -> Diff {
-            if area == ChangeArea::Unstaged && self.untracked(path) {
-                return untracked_diff(path, &std::fs::read(self.path.join(path)).unwrap());
+        fn load(&self, area: ChangeArea, path: &str) -> DiffLoad {
+            let untracked = area == ChangeArea::Unstaged && self.untracked(path);
+            DiffLoad {
+                area,
+                file: FileChange {
+                    path: path.to_owned(),
+                    original_path: None,
+                    status: if untracked {
+                        ChangeStatus::Untracked
+                    } else {
+                        ChangeStatus::Modified
+                    },
+                },
+                context_lines: 3,
+                ignore_whitespace: false,
             }
-            let mut request = DiffRequest::new(DiffTarget::WorkingTree {
-                staged: area == ChangeArea::Staged,
-            });
-            request.path = Some(path.to_owned());
-            self.open().diff(&request).unwrap()
+        }
+
+        fn diff(&self, area: ChangeArea, path: &str) -> Diff {
+            self.load(area, path).load(&self.open()).unwrap()
+        }
+
+        fn prepare_hunk(
+            &self,
+            area: ChangeArea,
+            path: &str,
+            hunk: usize,
+            operation: PatchOperation,
+        ) -> PreparedPatch {
+            let load = self.load(area, path);
+            let diff = load.load(&self.open()).unwrap();
+            let selection = hunk_selection(&diff.files[0], HunkRef { file: 0, hunk }).unwrap();
+            PreparedPatch::new(load, Arc::new(diff), selection, operation).unwrap()
         }
 
         fn untracked(&self, path: &str) -> bool {
@@ -327,14 +392,17 @@ mod tests {
         range: (&str, &str),
         operation: PatchOperation,
     ) {
-        let diff = fixture.diff(area, path);
+        let load = fixture.load(area, path);
+        let diff = Arc::new(load.load(&fixture.open()).unwrap());
         let controller = DiffViewController::new();
-        controller.set_diff(diff.clone());
+        controller.set_diff(Arc::clone(&diff));
         controller.press(row_of(&controller, range.0), DiffViewSide::Both, false);
         controller.press(row_of(&controller, range.1), DiffViewSide::Both, true);
         let selection = controller.selection().unwrap();
-        let patch = build(area, &diff.files[selection.file()], &selection, operation).unwrap();
-        operation.apply(&fixture.open(), &patch).unwrap();
+        PreparedPatch::new(load, diff, selection, operation)
+            .unwrap()
+            .apply(&fixture.open())
+            .unwrap();
     }
 
     #[test]
@@ -409,30 +477,15 @@ mod tests {
         let fixture = Fixture::new();
         fixture.commit("base.txt", b"base\n");
         fixture.write("new.txt", b"a\nb\n");
-        let diff = fixture.diff(ChangeArea::Unstaged, "new.txt");
-        let hunk = HunkRef { file: 0, hunk: 0 };
-        let selection = hunk_selection(&diff.files[0], hunk).unwrap();
-        let patch = build(
-            ChangeArea::Unstaged,
-            &diff.files[0],
-            &selection,
-            PatchOperation::Stage,
-        )
-        .unwrap();
-        PatchOperation::Stage
-            .apply(&fixture.open(), &patch)
+        fixture
+            .prepare_hunk(ChangeArea::Unstaged, "new.txt", 0, PatchOperation::Stage)
+            .apply(&fixture.open())
             .unwrap();
         assert_eq!(fixture.git(&["show", ":new.txt"]), b"a\nb\n");
         fixture.git(&["reset", "-q"]);
-        let patch = build(
-            ChangeArea::Unstaged,
-            &diff.files[0],
-            &selection,
-            PatchOperation::Discard,
-        )
-        .unwrap();
-        PatchOperation::Discard
-            .apply(&fixture.open(), &patch)
+        fixture
+            .prepare_hunk(ChangeArea::Unstaged, "new.txt", 0, PatchOperation::Discard)
+            .apply(&fixture.open())
             .unwrap();
         assert!(!fixture.path.join("new.txt").exists());
     }
@@ -470,17 +523,9 @@ mod tests {
             PatchOperation::Unstage,
         );
         assert_eq!(changed_lines(&fixture.cached()), vec!["-2", "+TWO"]);
-        let diff = fixture.diff(ChangeArea::Unstaged, "a.txt");
-        let selection = hunk_selection(&diff.files[0], HunkRef { file: 0, hunk: 0 }).unwrap();
-        let patch = build(
-            ChangeArea::Unstaged,
-            &diff.files[0],
-            &selection,
-            PatchOperation::Discard,
-        )
-        .unwrap();
-        PatchOperation::Discard
-            .apply(&fixture.open(), &patch)
+        fixture
+            .prepare_hunk(ChangeArea::Unstaged, "a.txt", 0, PatchOperation::Discard)
+            .apply(&fixture.open())
             .unwrap();
         assert_eq!(
             std::fs::read(fixture.path.join("a.txt")).unwrap(),
@@ -488,14 +533,114 @@ mod tests {
         );
     }
 
+    const BLOCK: &str = "start\nkeep 1\nkeep 2\nkeep 3\nedit me\nkeep 4\nkeep 5\nkeep 6\nend\n";
+
+    fn two_identical_edits() -> (Fixture, String) {
+        let filler: String = (0..10).map(|line| format!("filler {line}\n")).collect();
+        let original = format!("{BLOCK}{filler}{BLOCK}");
+        let edited = original.replace("edit me", "edited");
+        let fixture = Fixture::new();
+        fixture.commit("a.txt", original.as_bytes());
+        fixture.write("a.txt", edited.as_bytes());
+        (fixture, edited)
+    }
+
+    #[test]
+    fn refuses_to_discard_a_hunk_that_moved() {
+        let (fixture, edited) = two_identical_edits();
+        let patch = fixture.prepare_hunk(ChangeArea::Unstaged, "a.txt", 1, PatchOperation::Discard);
+        let inserted: String = (0..19).map(|line| format!("inserted {line}\n")).collect();
+        let moved = format!("{inserted}{edited}");
+        fixture.write("a.txt", moved.as_bytes());
+        let error = patch.apply(&fixture.open()).unwrap_err();
+        assert!(matches!(error, Error::DiffChanged { .. }), "{error:?}");
+        assert_eq!(
+            std::fs::read(fixture.path.join("a.txt")).unwrap(),
+            moved.as_bytes()
+        );
+        let patch = fixture.prepare_hunk(ChangeArea::Unstaged, "a.txt", 1, PatchOperation::Discard);
+        patch.apply(&fixture.open()).unwrap();
+        let expected = {
+            let last = moved.rfind("edited").unwrap();
+            format!("{}edit me{}", &moved[..last], &moved[last + 6..])
+        };
+        assert_eq!(
+            std::fs::read(fixture.path.join("a.txt")).unwrap(),
+            expected.as_bytes()
+        );
+    }
+
+    #[test]
+    fn refuses_to_stage_or_unstage_hunks_that_changed() {
+        let (fixture, edited) = two_identical_edits();
+        let stage = fixture.prepare_hunk(ChangeArea::Unstaged, "a.txt", 1, PatchOperation::Stage);
+        fixture.write("a.txt", edited.replace("edited", "edited twice").as_bytes());
+        let error = stage.apply(&fixture.open()).unwrap_err();
+        assert!(matches!(error, Error::DiffChanged { .. }), "{error:?}");
+        assert!(fixture.cached().is_empty());
+        fixture.git(&["add", "a.txt"]);
+        let unstage = fixture.prepare_hunk(ChangeArea::Staged, "a.txt", 1, PatchOperation::Unstage);
+        fixture.write("a.txt", format!("first\n{edited}").as_bytes());
+        fixture.git(&["add", "a.txt"]);
+        let staged = fixture.cached();
+        let error = unstage.apply(&fixture.open()).unwrap_err();
+        assert!(matches!(error, Error::DiffChanged { .. }), "{error:?}");
+        assert_eq!(fixture.cached(), staged);
+    }
+
+    #[test]
+    fn refuses_to_change_files_that_are_gone() {
+        let fixture = Fixture::new();
+        fixture.commit("base.txt", b"base\n");
+        fixture.write("new.txt", b"a\nb\n");
+        let patch = fixture.prepare_hunk(ChangeArea::Unstaged, "new.txt", 0, PatchOperation::Stage);
+        std::fs::remove_file(fixture.path.join("new.txt")).unwrap();
+        let error = patch.apply(&fixture.open()).unwrap_err();
+        assert!(matches!(error, Error::DiffChanged { .. }), "{error:?}");
+    }
+
+    #[test]
+    fn stages_parts_of_new_crlf_files_like_git_add_would() {
+        for attributes in [false, true] {
+            let fixture = Fixture::new();
+            if attributes {
+                fixture.commit(".gitattributes", b"*.txt text eol=crlf\n");
+            } else {
+                fixture.commit("base.txt", b"base\n");
+                fixture.git(&["config", "core.autocrlf", "true"]);
+            }
+            fixture.write("new.txt", b"a\r\nb\r\nc\r\n");
+            apply_lines(
+                &fixture,
+                ChangeArea::Unstaged,
+                "new.txt",
+                ("b", "c"),
+                PatchOperation::Stage,
+            );
+            assert_eq!(fixture.git(&["show", ":new.txt"]), b"b\nc\n");
+            fixture.git(&["reset", "-q"]);
+            apply_lines(
+                &fixture,
+                ChangeArea::Unstaged,
+                "new.txt",
+                ("b", "b"),
+                PatchOperation::Discard,
+            );
+            assert_eq!(
+                std::fs::read(fixture.path.join("new.txt")).unwrap(),
+                b"a\r\nc\r\n"
+            );
+        }
+    }
+
     #[test]
     fn refuses_to_stage_a_diff_that_ignores_whitespace() {
         let fixture = Fixture::new();
         fixture.commit("a.txt", b"a\nb\n");
         fixture.write("a.txt", b"a \nc\n");
-        let mut request = DiffRequest::new(DiffTarget::WorkingTree { staged: false });
-        request.ignore_whitespace = true;
-        let diff = fixture.open().diff(&request).unwrap();
+        let mut load = fixture.load(ChangeArea::Unstaged, "a.txt");
+        load.ignore_whitespace = true;
+        let diff = load.load(&fixture.open()).unwrap();
         let file = &diff.files[0];
         assert!(blocked_reason(ChangeArea::Unstaged, file).is_some());
         let selection = hunk_selection(file, HunkRef { file: 0, hunk: 0 }).unwrap();
@@ -529,12 +674,15 @@ mod tests {
 
     #[test]
     fn explains_why_lines_cannot_be_staged() {
-        let diff = untracked_diff("a.png", b"\0\0");
+        let fixture = Fixture::new();
+        fixture.write("a.png", b"\0\0");
+        fixture.write("a.txt", b"a\n");
+        let diff = fixture.diff(ChangeArea::Unstaged, "a.png");
         assert_eq!(
             blocked_reason(ChangeArea::Unstaged, &diff.files[0]),
             Some("Binary files are staged as a whole.")
         );
-        let diff = untracked_diff("a.txt", b"a\n");
+        let diff = fixture.diff(ChangeArea::Unstaged, "a.txt");
         assert_eq!(blocked_reason(ChangeArea::Unstaged, &diff.files[0]), None);
         assert!(blocked_reason(ChangeArea::Conflicted, &diff.files[0]).is_some());
     }

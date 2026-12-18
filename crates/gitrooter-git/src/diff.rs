@@ -3,7 +3,7 @@ use crate::text::{lossy, unquote};
 use crate::{ChangeKind, CommitId, Repository, Result};
 
 const DEFAULT_CONTEXT_LINES: usize = 3;
-const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_FILE_LINES: usize = 20_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1,11 +1,11 @@
 mod commit_message;
+mod diff_load;
 mod external_tool;
 mod file_action;
 mod file_list;
 mod ignore;
 mod patch_action;
 mod rows;
-mod untracked;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
-use gitrooter_git::{ConflictSide, Diff, DiffRequest, DiffTarget};
+use gitrooter_git::{CommitDetails, CommitId, ConflictSide, Diff};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::diff_view::{DiffLayout, DiffViewController, HunkRef, LineSelection};
@@ -28,6 +28,7 @@ use commit_message::{
     CommitInput, blocked_reason, commit_label, commit_message, counter_text, split_message,
     summary_too_long,
 };
+use diff_load::DiffLoad;
 use external_tool::{diff_tool_args, merge_tool_args, run_tool};
 use file_action::{FileAction, MenuItem, menu_items, toggle_action};
 use file_list::{
@@ -35,9 +36,8 @@ use file_list::{
     replacement, tree_entries,
 };
 use ignore::{append_pattern, extension_pattern, file_pattern};
-use patch_action::{PatchOperation, build, hunk_selection, operations};
+use patch_action::{PatchOperation, PreparedPatch, hunk_selection, operations};
 use rows::{change_area, sync_model, view_area, view_row, view_status};
-use untracked::untracked_diff;
 
 const LIST_SPLITTER: &str = "changes.files";
 const AREAS: [ChangeArea; 3] = [
@@ -54,6 +54,7 @@ struct Selected {
 
 struct Shown {
     selected: Selected,
+    load: DiffLoad,
     diff: Arc<Diff>,
 }
 
@@ -62,6 +63,11 @@ struct MenuTarget {
     area: ChangeArea,
     key: String,
     folder: bool,
+}
+
+struct Amending {
+    head: CommitId,
+    loaded: Option<(String, String)>,
 }
 
 #[derive(Default)]
@@ -74,6 +80,7 @@ struct State {
     shown: Option<Shown>,
     menu_target: Option<MenuTarget>,
     draft: Option<(String, String)>,
+    amending: Option<Amending>,
     committing: bool,
 }
 
@@ -319,6 +326,7 @@ impl ChangesView {
         };
         self.refresh_lists(controller);
         self.refresh_selection(controller);
+        self.stop_outdated_amend(controller);
         self.refresh_commit(controller);
         self.load_diff(controller, keep);
     }
@@ -487,24 +495,22 @@ impl ChangesView {
         }
         let request = DiffLoad {
             area,
-            file: file.clone(),
+            file,
             context_lines: usize::try_from(ui.get_diff_context_lines()).unwrap_or(3),
             ignore_whitespace: ui.get_diff_ignore_whitespace(),
-            work_dir: controller.work_dir(),
         };
         let repository = Arc::clone(controller.repository());
         let weak = Rc::downgrade(controller);
         controller.spawn(
-            move || request.load(&repository),
-            move |result| {
+            move || {
+                let result = request.load(&repository);
+                (request, result)
+            },
+            move |(request, result)| {
                 if let Some(controller) = weak.upgrade() {
-                    let selected = Selected {
-                        area,
-                        path: file.path,
-                    };
                     controller
                         .changes
-                        .diff_loaded(&controller, generation, selected, result, keep);
+                        .diff_loaded(&controller, generation, request, result, keep);
                 }
             },
         );
@@ -514,13 +520,17 @@ impl ChangesView {
         &self,
         controller: &Rc<RepositoryController>,
         generation: u64,
-        selected: Selected,
-        result: Result<Diff, String>,
+        load: DiffLoad,
+        result: gitrooter_git::Result<Diff>,
         keep: bool,
     ) {
         if generation != self.generation.get() {
             return;
         }
+        let selected = Selected {
+            area: load.area,
+            path: load.file.path.clone(),
+        };
         let ui = global(controller);
         ui.set_diff_loading(false);
         let diff = match result {
@@ -529,7 +539,7 @@ impl ChangesView {
                 self.diff.clear();
                 self.state.borrow_mut().shown = None;
                 ui.set_diff_empty_title("Could not load the diff".into());
-                ui.set_diff_empty_message(error.into());
+                ui.set_diff_empty_message(error.to_string().into());
                 self.refresh_patch_actions(controller);
                 return;
             }
@@ -548,6 +558,9 @@ impl ChangesView {
             (unchanged, same_file)
         };
         if unchanged {
+            if let Some(shown) = self.state.borrow_mut().shown.as_mut() {
+                shown.load = load;
+            }
             return;
         }
         let scroll = (keep && same_file).then(|| (ui.get_diff_scroll_x(), ui.get_diff_scroll_y()));
@@ -560,7 +573,11 @@ impl ChangesView {
         ui.set_diff_gutter_digits(count(summary.gutter_digits));
         ui.set_diff_selected_lines(0);
         let empty = diff.files.is_empty();
-        self.state.borrow_mut().shown = Some(Shown { selected, diff });
+        self.state.borrow_mut().shown = Some(Shown {
+            selected,
+            load,
+            diff,
+        });
         if empty {
             ui.set_diff_empty_title("No content changes".into());
             ui.set_diff_empty_message(
@@ -660,19 +677,21 @@ impl ChangesView {
         selection: &LineSelection,
         what: &str,
     ) {
-        let built = {
+        let prepared = {
             let state = self.state.borrow();
             let Some(shown) = state.shown.as_ref() else {
                 return;
             };
-            let Some(file) = shown.diff.files.get(selection.file()) else {
-                return;
-            };
-            build(shown.selected.area, file, selection, operation)
-                .map(|patch| (patch, shown.selected.path.clone()))
+            PreparedPatch::new(
+                shown.load.clone(),
+                Arc::clone(&shown.diff),
+                selection.clone(),
+                operation,
+            )
+            .map(|patch| (patch, shown.selected.path.clone()))
         };
-        let (patch, path) = match built {
-            Ok(built) => built,
+        let (patch, path) = match prepared {
+            Ok(prepared) => prepared,
             Err(error) => {
                 controller.toasts().error(
                     &format!("Cannot {} {what}", operation.label().to_lowercase()),
@@ -684,9 +703,7 @@ impl ChangesView {
         };
         let label = format!("{} {what}", operation.label());
         let run = move |controller: &Rc<RepositoryController>| {
-            controller.run_git_action(label, move |action| {
-                operation.apply(action.repository(), &patch)
-            });
+            controller.run_git_action(label, move |action| patch.apply(action.repository()));
         };
         if operation.is_destructive() {
             controller.confirm(
@@ -844,20 +861,7 @@ impl ChangesView {
         file: &FileChange,
         paths: Vec<String>,
     ) {
-        let message = match (area, file.status) {
-            (ChangeArea::Unstaged, ChangeStatus::Untracked) => format!(
-                "Delete {}? The file is not tracked by Git and cannot be recovered.",
-                file.path
-            ),
-            (ChangeArea::Staged, _) => format!(
-                "Discard all changes to {}, staged and unstaged? This cannot be undone.",
-                file.path
-            ),
-            _ => format!(
-                "Discard the unstaged changes to {}? This cannot be undone.",
-                file.path
-            ),
-        };
+        let message = discard_message(area, file);
         controller.confirm(
             Confirmation {
                 title: "Discard changes?".to_owned(),
@@ -954,48 +958,112 @@ impl ChangesView {
     fn amend_toggled(&self, controller: &Rc<RepositoryController>, amend: bool) {
         let ui = global(controller);
         if !amend {
-            if let Some((summary, description)) = self.state.borrow_mut().draft.take() {
+            let draft = {
+                let mut state = self.state.borrow_mut();
+                state.amending = None;
+                state.draft.take()
+            };
+            if let Some((summary, description)) = draft {
                 ui.set_summary(summary.into());
                 ui.set_description(description.into());
             }
             self.refresh_commit(controller);
             return;
         }
-        self.state.borrow_mut().draft =
-            Some((ui.get_summary().into(), ui.get_description().into()));
-        self.refresh_commit(controller);
-        let head = controller
-            .snapshot()
-            .status
-            .as_ref()
-            .and_then(|status| status.head.clone());
-        let Some(head) = head else {
+        let Some(head) = head_commit(controller) else {
+            ui.set_amend(false);
+            self.refresh_commit(controller);
             return;
         };
+        {
+            let mut state = self.state.borrow_mut();
+            state.draft = Some((ui.get_summary().into(), ui.get_description().into()));
+            state.amending = Some(Amending {
+                head: head.clone(),
+                loaded: None,
+            });
+        }
+        self.refresh_commit(controller);
         let repository = Arc::clone(controller.repository());
         let weak = Rc::downgrade(controller);
         controller.spawn(
-            move || repository.commit_details(&head),
-            move |result| {
-                let Some(controller) = weak.upgrade() else {
-                    return;
-                };
-                let ui = global(&controller);
-                match result {
-                    Ok(details) if ui.get_amend() => {
-                        let (summary, description) = split_message(&details.message);
-                        ui.set_summary(summary.into());
-                        ui.set_description(description.into());
-                        controller.changes.refresh_commit(&controller);
-                    }
-                    Ok(_) => {}
-                    Err(error) => controller.toasts().error(
-                        "Could not read the last commit",
-                        &error.to_string(),
-                        "",
-                    ),
+            move || {
+                let details = repository.commit_details(&head);
+                (head, details)
+            },
+            move |(head, details)| {
+                if let Some(controller) = weak.upgrade() {
+                    controller
+                        .changes
+                        .amended_commit_loaded(&controller, &head, details);
                 }
             },
+        );
+    }
+
+    fn amended_commit_loaded(
+        &self,
+        controller: &Rc<RepositoryController>,
+        head: &CommitId,
+        details: gitrooter_git::Result<CommitDetails>,
+    ) {
+        let message = match details {
+            Ok(details) => split_message(&details.message),
+            Err(error) => {
+                controller
+                    .toasts()
+                    .error("Could not read the last commit", &error.to_string(), "");
+                return;
+            }
+        };
+        {
+            let mut state = self.state.borrow_mut();
+            let Some(amending) = state
+                .amending
+                .as_mut()
+                .filter(|amending| amending.head == *head)
+            else {
+                return;
+            };
+            amending.loaded = Some(message.clone());
+        }
+        let ui = global(controller);
+        ui.set_summary(message.0.into());
+        ui.set_description(message.1.into());
+        self.refresh_commit(controller);
+    }
+
+    fn stop_outdated_amend(&self, controller: &Rc<RepositoryController>) {
+        let head = head_commit(controller);
+        let (amending, draft) = {
+            let mut state = self.state.borrow_mut();
+            let outdated = !state.committing
+                && state
+                    .amending
+                    .as_ref()
+                    .is_some_and(|amending| head.as_ref() != Some(&amending.head));
+            if !outdated {
+                return;
+            }
+            (state.amending.take(), state.draft.take())
+        };
+        let ui = global(controller);
+        let (summary, description) = message_after_amend_stopped(
+            (ui.get_summary().into(), ui.get_description().into()),
+            amending.and_then(|amending| amending.loaded),
+            draft,
+        );
+        ui.set_summary(summary.into());
+        ui.set_description(description.into());
+        ui.set_amend(false);
+        let now = match &head {
+            Some(head) => format!("The last commit is now {}", head.short()),
+            None => "The last commit is gone".to_owned(),
+        };
+        controller.toasts().error(
+            "Amend was turned off",
+            &format!("{now}. Turn Amend on again to change it."),
+            "",
         );
     }
 
@@ -1008,14 +1076,28 @@ impl ChangesView {
         let Some(message) = commit_message(&ui.get_summary(), &ui.get_description()) else {
             return;
         };
-        let amend = ui.get_amend();
+        let amended = self
+            .state
+            .borrow()
+            .amending
+            .as_ref()
+            .map(|amending| amending.head.clone());
+        let amend = amended.is_some();
+        if amend != ui.get_amend() {
+            return;
+        }
         let sign_off = ui.get_sign_off();
         self.state.borrow_mut().committing = true;
         self.refresh_commit(controller);
         let label = if amend { "Amend commit" } else { "Commit" };
         controller.run_git_action_then(
             label,
-            move |git| git.repository().commit(&message, amend, sign_off),
+            move |git| match &amended {
+                Some(head) => git
+                    .repository()
+                    .commit_amend_expecting(head, &message, sign_off),
+                None => git.repository().commit(&message, false, sign_off),
+            },
             move |controller, result| {
                 let view = &controller.changes;
                 view.state.borrow_mut().committing = false;
@@ -1025,7 +1107,11 @@ impl ChangesView {
                     ui.set_summary(SharedString::new());
                     ui.set_description(SharedString::new());
                     ui.set_amend(false);
-                    view.state.borrow_mut().draft = None;
+                    {
+                        let mut state = view.state.borrow_mut();
+                        state.draft = None;
+                        state.amending = None;
+                    }
                     controller.toasts().success(
                         if amend { "Amended" } else { "Committed" },
                         &format!("{} {summary}", id.short()),
@@ -1059,36 +1145,23 @@ impl RepositoryView for ChangesView {
     }
 }
 
-struct DiffLoad {
-    area: ChangeArea,
-    file: FileChange,
-    context_lines: usize,
-    ignore_whitespace: bool,
-    work_dir: PathBuf,
+fn head_commit(controller: &RepositoryController) -> Option<CommitId> {
+    controller
+        .snapshot()
+        .status
+        .as_ref()
+        .and_then(|status| status.head.clone())
 }
 
-impl DiffLoad {
-    fn load(&self, repository: &gitrooter_git::Repository) -> Result<Diff, String> {
-        if self.area == ChangeArea::Unstaged && self.file.status == ChangeStatus::Untracked {
-            let contents = std::fs::read(absolute(&self.work_dir, &self.file.path))
-                .map_err(|error| error.to_string())?;
-            return Ok(untracked_diff(&self.file.path, &contents));
-        }
-        let renamed = self.file.original_path.is_some();
-        let mut request = DiffRequest::new(DiffTarget::WorkingTree {
-            staged: self.area == ChangeArea::Staged,
-        });
-        request.path = (!renamed).then(|| self.file.path.clone());
-        request.context_lines = self.context_lines;
-        request.ignore_whitespace = self.ignore_whitespace;
-        let mut diff = repository
-            .diff(&request)
-            .map_err(|error| error.to_string())?;
-        if renamed {
-            diff.files
-                .retain(|file| file.new_path.as_deref() == Some(self.file.path.as_str()));
-        }
-        Ok(diff)
+fn message_after_amend_stopped(
+    current: (String, String),
+    loaded: Option<(String, String)>,
+    draft: Option<(String, String)>,
+) -> (String, String) {
+    if loaded.as_ref() == Some(&current) {
+        draft.unwrap_or_default()
+    } else {
+        current
     }
 }
 
@@ -1148,6 +1221,22 @@ fn file_paths(file: &FileChange, area: ChangeArea) -> Vec<String> {
         paths.push(original.clone());
     }
     paths
+}
+
+fn discard_message(area: ChangeArea, file: &FileChange) -> String {
+    let path = &file.path;
+    match (area, file.status) {
+        (ChangeArea::Unstaged, ChangeStatus::Untracked) => {
+            format!("Delete {path}? The file is not tracked by Git and cannot be recovered.")
+        }
+        (ChangeArea::Unstaged, ChangeStatus::Added | ChangeStatus::Renamed) => format!(
+            "Delete {path}? Only its name was added to Git, not its contents, so the file cannot be recovered."
+        ),
+        (ChangeArea::Staged, _) => {
+            format!("Discard all changes to {path}, staged and unstaged? This cannot be undone.")
+        }
+        _ => format!("Discard the unstaged changes to {path}? This cannot be undone."),
+    }
 }
 
 fn actions(items: &[(&str, String, bool)]) -> ModelRc<DiffViewAction> {
@@ -1395,6 +1484,48 @@ mod tests {
             ["new.txt", "old.txt"]
         );
         assert_eq!(file_paths(&renamed, ChangeArea::Unstaged), ["new.txt"]);
+    }
+
+    #[test]
+    fn discarding_files_git_has_no_contents_of_warns_about_losing_them() {
+        let message = |area, status| {
+            discard_message(
+                area,
+                &FileChange {
+                    path: "new.txt".to_owned(),
+                    original_path: None,
+                    status,
+                },
+            )
+        };
+        for status in [
+            ChangeStatus::Untracked,
+            ChangeStatus::Added,
+            ChangeStatus::Renamed,
+        ] {
+            let text = message(ChangeArea::Unstaged, status);
+            assert!(text.starts_with("Delete new.txt?"), "{text}");
+            assert!(text.contains("cannot be recovered"), "{text}");
+        }
+        assert!(message(ChangeArea::Unstaged, ChangeStatus::Modified).contains("unstaged changes"));
+        assert!(message(ChangeArea::Staged, ChangeStatus::Added).contains("staged and unstaged"));
+    }
+
+    #[test]
+    fn stopping_an_amend_restores_the_draft_unless_the_message_was_edited() {
+        let text = |summary: &str| (summary.to_owned(), String::new());
+        assert_eq!(
+            message_after_amend_stopped(text("old"), Some(text("old")), Some(text("draft"))),
+            text("draft")
+        );
+        assert_eq!(
+            message_after_amend_stopped(text("edited"), Some(text("old")), Some(text("draft"))),
+            text("edited")
+        );
+        assert_eq!(
+            message_after_amend_stopped(text("draft"), None, Some(text("draft"))),
+            text("draft")
+        );
     }
 
     #[test]

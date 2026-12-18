@@ -1,6 +1,11 @@
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
-use gitrooter_git::{ChangeKind, Diff, DiffLineKind, Error, FileDiff, WorktreeDiffMode};
+use gitrooter_git::{
+    ChangeKind, Diff, DiffLineKind, Error, FileDiff, WorktreeDiff, WorktreeDiffMode,
+};
 
 use crate::fixtures::write;
 use crate::support::TestRepo;
@@ -64,7 +69,8 @@ fn shows_uncommitted_changes_with_untracked_files_as_added() {
     let diff = repo
         .open()
         .worktree_diff(&agent, &WorktreeDiffMode::Uncommitted)
-        .unwrap();
+        .unwrap()
+        .diff;
 
     assert_eq!(index_file(&repo, "agent"), index_before);
     assert_eq!(
@@ -114,7 +120,11 @@ fn diffs_against_the_merge_base_of_a_base_branch() {
     write(&agent, "untracked.txt", "u\n");
     let index_before = index_file(&repo, "agent");
 
-    let diff = repo.open().worktree_diff(&agent, &against("main")).unwrap();
+    let diff = repo
+        .open()
+        .worktree_diff(&agent, &against("main"))
+        .unwrap()
+        .diff;
 
     assert_eq!(index_file(&repo, "agent"), index_before);
     assert_eq!(diff.files.len(), 3);
@@ -126,7 +136,8 @@ fn diffs_against_the_merge_base_of_a_base_branch() {
     let uncommitted = repo
         .open()
         .worktree_diff(&agent, &WorktreeDiffMode::Uncommitted)
-        .unwrap();
+        .unwrap()
+        .diff;
     assert_eq!(uncommitted.files.len(), 2);
 
     repo.git_in(&agent, &["add", "--intent-to-add", "--", "."]);
@@ -145,7 +156,8 @@ fn diffs_an_unborn_worktree_against_the_empty_tree() {
     let diff = repo
         .open()
         .worktree_diff(&orphan, &WorktreeDiffMode::Uncommitted)
-        .unwrap();
+        .unwrap()
+        .diff;
     assert_eq!(diff.files.len(), 1);
     let file = find(&diff, "new.txt");
     assert_eq!(file.status, ChangeKind::Added);
@@ -162,6 +174,7 @@ fn returns_an_empty_diff_for_a_clean_worktree() {
         opened
             .worktree_diff(&agent, &WorktreeDiffMode::Uncommitted)
             .unwrap()
+            .diff
             .files
             .is_empty()
     );
@@ -169,6 +182,7 @@ fn returns_an_empty_diff_for_a_clean_worktree() {
         opened
             .worktree_diff(&agent, &against("main"))
             .unwrap()
+            .diff
             .files
             .is_empty()
     );
@@ -176,6 +190,7 @@ fn returns_an_empty_diff_for_a_clean_worktree() {
         opened
             .worktree_diff(&repo.path, &WorktreeDiffMode::Uncommitted)
             .unwrap()
+            .diff
             .files
             .is_empty()
     );
@@ -217,7 +232,8 @@ fn keeps_its_temporary_index_private_and_removes_it() {
     let opened = repo.open();
     let diff = opened
         .worktree_diff(&path, &WorktreeDiffMode::Uncommitted)
-        .unwrap();
+        .unwrap()
+        .diff;
     let survived = planted
         .iter()
         .filter(|file| std::fs::read_to_string(file).ok().as_deref() == Some("planted"))
@@ -234,4 +250,108 @@ fn keeps_its_temporary_index_private_and_removes_it() {
         .filter(|name| name.starts_with("gitrooter-index"))
         .collect();
     assert!(leftovers.is_empty(), "{leftovers:?}");
+}
+
+fn uncommitted(repo: &TestRepo, path: &Path) -> WorktreeDiff {
+    repo.open()
+        .worktree_diff(path, &WorktreeDiffMode::Uncommitted)
+        .unwrap()
+}
+
+fn skipped_paths(diff: &WorktreeDiff) -> Vec<&str> {
+    diff.skipped.iter().map(|file| file.path.as_str()).collect()
+}
+
+#[test]
+fn skips_nested_repositories_without_commits() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    let agent = repo.add_worktree("agent", &["-b", "agent"]);
+    write(&agent, "a.txt", "changed\n");
+    write(&agent, "nested/inner.txt", "inner\n");
+    repo.git_in(&agent.join("nested"), &["init", "-q"]);
+    for index in 0..9 {
+        write(&agent, &format!("new-{index}.txt"), "new\n");
+    }
+    let diff = uncommitted(&repo, &agent);
+    assert_eq!(diff.diff.files.len(), 10);
+    assert_eq!(skipped_paths(&diff), ["nested/"]);
+    assert!(
+        diff.skipped[0].reason.contains("commit"),
+        "{:?}",
+        diff.skipped
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn skips_files_with_reserved_windows_names() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    let agent = repo.add_worktree("agent", &["-b", "agent"]);
+    write(&agent, "new.txt", "new\n");
+    let reserved = std::fs::canonicalize(&agent).unwrap().join("nul");
+    std::fs::write(&reserved, "output\n").unwrap();
+    let diff = uncommitted(&repo, &agent);
+    std::fs::remove_file(&reserved).unwrap();
+    assert_eq!(diff.diff.files.len(), 1);
+    assert_eq!(diff.diff.files[0].path(), "new.txt");
+    assert_eq!(skipped_paths(&diff), ["nul"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn skips_files_another_process_keeps_locked() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    let agent = repo.add_worktree("agent", &["-b", "agent"]);
+    write(&agent, "new.txt", "new\n");
+    write(&agent, "locked.tmp", "locked\n");
+    let locked = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(agent.join("locked.tmp"))
+        .unwrap();
+    let diff = uncommitted(&repo, &agent);
+    drop(locked);
+    assert_eq!(diff.diff.files.len(), 1);
+    assert_eq!(diff.diff.files[0].path(), "new.txt");
+    assert_eq!(skipped_paths(&diff), ["locked.tmp"]);
+}
+
+#[test]
+fn survives_files_that_vanish_while_diffing() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    let agent = repo.add_worktree("agent", &["-b", "agent"]);
+    write(&agent, "kept.txt", "kept\n");
+    let running = Arc::new(AtomicBool::new(true));
+    let churn = {
+        let running = Arc::clone(&running);
+        let agent = agent.clone();
+        std::thread::spawn(move || {
+            let mut turn = 0;
+            while running.load(Ordering::Relaxed) {
+                let path = agent.join(format!("temp-{}.tmp", turn % 5));
+                let _ = std::fs::write(&path, "temporary\n");
+                std::thread::sleep(Duration::from_millis(3));
+                let _ = std::fs::remove_file(&path);
+                turn += 1;
+            }
+        })
+    };
+    let results: Vec<_> = (0..12)
+        .map(|_| {
+            repo.open()
+                .worktree_diff(&agent, &WorktreeDiffMode::Uncommitted)
+        })
+        .collect();
+    running.store(false, Ordering::Relaxed);
+    churn.join().unwrap();
+    for result in results {
+        let diff = result.unwrap().diff;
+        assert_eq!(find(&diff, "kept.txt").status, ChangeKind::Added);
+    }
 }
