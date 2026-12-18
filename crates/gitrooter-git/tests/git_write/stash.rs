@@ -228,3 +228,18 @@ fn stash_diffs_include_untracked_files() {
     assert_eq!(diff.files.len(), 1);
     assert_eq!(diff.files[0].additions, 1);
 }
+
+#[test]
+fn removes_untracked_files_and_restores_them_when_popping() {
+    let repo = with_changes();
+    let open = repo.open();
+    let none: [&str; 0] = [];
+    repo.git(&["add", "a.txt"]);
+    open.stash_push(None, true, true, &none).unwrap();
+    assert!(!repo.exists("new.txt"));
+    assert_eq!(repo.git(&["status", "--porcelain"]), "M  a.txt");
+    repo.git(&["reset", "-q", "--hard"]);
+    open.stash_pop(0, &open.stashes().unwrap()[0].id).unwrap();
+    assert_eq!(repo.read("new.txt"), "new\n");
+    assert_eq!(repo.read("b.txt"), "changed b\n");
+}

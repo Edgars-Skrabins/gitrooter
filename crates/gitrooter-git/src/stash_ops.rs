@@ -12,14 +12,16 @@ impl Repository {
         keep_index: bool,
         paths: &[S],
     ) -> Result<()> {
-        let index_tree = if keep_index {
-            Some(lossy(&self.write_git(["write-tree"])?).trim().to_owned())
-        } else {
-            None
-        };
-        let mut args = vec!["stash".to_owned(), "push".to_owned()];
+        let mut args = Vec::new();
+        if paths.is_empty() {
+            args.push("--no-literal-pathspecs".to_owned());
+        }
+        args.extend(["stash".to_owned(), "push".to_owned()]);
         if include_untracked {
             args.push("--include-untracked".to_owned());
+        }
+        if keep_index {
+            args.push("--keep-index".to_owned());
         }
         if let Some(message) = message {
             args.push(format!("--message={message}"));
@@ -32,25 +34,6 @@ impl Repository {
         if lossy(&output).contains("No local changes to save") {
             return Err(Error::NothingToCommit);
         }
-        if let Some(tree) = index_tree {
-            self.restore_index(&tree, paths)?;
-        }
-        Ok(())
-    }
-
-    fn restore_index<S: AsRef<str>>(&self, tree: &str, paths: &[S]) -> Result<()> {
-        let mut args = vec![
-            "checkout".to_owned(),
-            "--no-overlay".to_owned(),
-            tree.to_owned(),
-            "--".to_owned(),
-        ];
-        if paths.is_empty() {
-            args.push(".".to_owned());
-        } else {
-            args.extend(paths.iter().map(|path| path.as_ref().to_owned()));
-        }
-        self.write_git(args)?;
         Ok(())
     }
 
