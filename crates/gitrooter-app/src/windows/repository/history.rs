@@ -1,4 +1,5 @@
 mod actions;
+mod anchor;
 mod dates;
 mod details;
 mod graph_paths;
@@ -26,6 +27,7 @@ use crate::windows::repository::{
 use crate::{DiffViewFile, HistoryDialog, HistoryRow, HistoryViewState, WorkspaceTab};
 
 use actions::RefClick;
+use anchor::{anchor_shift, first_visible, shifted_scroll};
 use details::{commit_view, file_view};
 use graph_paths::GraphScale;
 use query::{
@@ -74,6 +76,7 @@ pub struct HistoryView {
     diff: Rc<DiffViewController>,
     state: RefCell<HistoryState>,
     reveal: Cell<i32>,
+    stale: Cell<bool>,
     search_timer: Timer,
     reload_timer: Timer,
     details_timer: Timer,
@@ -87,6 +90,7 @@ impl HistoryView {
             diff: DiffViewController::new(),
             state: RefCell::new(HistoryState::default()),
             reveal: Cell::new(0),
+            stale: Cell::new(false),
             search_timer: Timer::default(),
             reload_timer: Timer::default(),
             details_timer: Timer::default(),
@@ -111,6 +115,12 @@ impl HistoryView {
         ui.on_row_selected(handler(weak, |view, controller, index: i32| {
             view.select_row(controller, index);
         }));
+        let opened = self.controller.clone();
+        ui.on_uncommitted_opened(move || {
+            with_view(&opened, |_, controller| {
+                controller.select_tab(WorkspaceTab::Changes);
+            });
+        });
         ui.on_parent_clicked(handler(
             weak,
             |view, controller, id: slint::SharedString| {
@@ -290,8 +300,41 @@ impl HistoryView {
         self.load_first_page(controller, 0);
     }
 
-    fn load_first_page(&self, controller: &Rc<RepositoryController>, keep: usize) {
+    fn visible(&self, controller: &RepositoryController) -> bool {
+        controller.component().get_selected_tab() == WorkspaceTab::History
+    }
+
+    fn replace_rows(&self, controller: &Rc<RepositoryController>, commits: Vec<GraphRow>) {
+        let first = self.first_visible_commit(controller);
+        let before = self.rows.ids();
+        self.rows.replace(commits);
+        if let Some(shift) = anchor_shift(&before, &self.rows.ids(), first) {
+            self.shift_scroll(controller, shift);
+        }
+    }
+
+    fn first_visible_commit(&self, controller: &Rc<RepositoryController>) -> usize {
         let ui = state_of(controller);
+        first_visible(ui.get_scroll_y(), ui.get_row_height()).saturating_sub(self.rows.offset())
+    }
+
+    fn shift_scroll(&self, controller: &Rc<RepositoryController>, rows: isize) {
+        let ui = state_of(controller);
+        let scroll = ui.get_scroll_y();
+        let shifted = shifted_scroll(scroll, ui.get_row_height(), rows);
+        if shifted != scroll {
+            ui.set_scroll_y(shifted);
+        }
+    }
+
+    fn load_first_page(&self, controller: &Rc<RepositoryController>, keep: usize) {
+        if !self.visible(controller) {
+            self.stale.set(true);
+            return;
+        }
+        self.stale.set(false);
+        let ui = state_of(controller);
+        ui.set_loading_more(false);
         let start = {
             let snapshot = controller.snapshot();
             let branches = snapshot.branches.as_deref().unwrap_or_default();
@@ -362,7 +405,7 @@ impl HistoryView {
                     "history loaded"
                 );
                 self.state.borrow_mut().has_more = page.has_more;
-                self.rows.replace(page.rows);
+                self.replace_rows(controller, page.rows);
                 let searching = self.state.borrow().filter.is_searching();
                 ui.set_empty_title(
                     if searching {
@@ -490,7 +533,9 @@ impl HistoryView {
             let state = self.state.borrow();
             !state.filter.is_searching() && !matches!(state.filter.scope, Scope::Branch(_))
         };
+        let offset = self.rows.offset();
         if self.rows.set_changed_files(if shown { files } else { 0 }) {
+            self.shift_scroll(controller, if offset == 0 { 1 } else { -1 });
             self.sync_selection(controller);
         }
     }
@@ -532,11 +577,13 @@ impl HistoryView {
         let Ok(position) = usize::try_from(index) else {
             return;
         };
+        self.state.borrow_mut().pending = None;
         let ui = state_of(controller);
         if self.rows.is_uncommitted(position) {
             ui.set_selected_index(index);
             self.state.borrow_mut().selection = Some(Selection::Uncommitted);
-            controller.select_tab(WorkspaceTab::Changes);
+            self.details_timer.stop();
+            self.clear_details(controller);
             return;
         }
         let Some(row) = self.rows.commit(position) else {
@@ -793,11 +840,16 @@ impl HistoryView {
                 &state.branch_names,
             )
         };
-        self.state.borrow_mut().filter.scope = scope;
+        {
+            let mut state = self.state.borrow_mut();
+            state.filter.scope = scope;
+            state.pending = None;
+        }
         self.restart(controller);
     }
 
     fn search_edited(&self, controller: &Rc<RepositoryController>) {
+        self.state.borrow_mut().pending = None;
         let weak = Rc::downgrade(controller);
         self.search_timer
             .start(slint::TimerMode::SingleShot, SEARCH_DELAY, move || {
@@ -815,7 +867,11 @@ impl HistoryView {
     }
 
     fn remotes_toggled(&self, controller: &Rc<RepositoryController>, show: bool) {
-        self.state.borrow_mut().filter.show_remotes = show;
+        {
+            let mut state = self.state.borrow_mut();
+            state.filter.show_remotes = show;
+            state.pending = None;
+        }
         self.rows.set_show_remotes(show);
         self.restart(controller);
     }
@@ -899,6 +955,14 @@ impl RepositoryView for HistoryView {
         ui.set_diff_ignore_whitespace(settings.diff_ignore_whitespace);
         self.restore_layout(&controller);
         self.bind(&controller);
+    }
+
+    fn on_shown(&self) {
+        if let Some(controller) = self.controller.upgrade()
+            && self.stale.get()
+        {
+            self.reload(&controller);
+        }
     }
 
     fn on_reloaded(&self, kind: ReloadKind) {
