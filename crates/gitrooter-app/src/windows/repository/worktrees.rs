@@ -56,6 +56,10 @@ impl WorktreesView {
             state: Rc::new_cyclic(|this| WorktreesState::new(controller, this.clone())),
         }
     }
+
+    pub fn reveal(&self, path: &Path) {
+        self.state.reveal(canonical(path));
+    }
 }
 
 impl RepositoryView for WorktreesView {
@@ -104,6 +108,7 @@ struct WorktreesState {
     filter: RefCell<String>,
     path_chars: Cell<usize>,
     selected: RefCell<Option<PathBuf>>,
+    revealing: RefCell<Option<PathBuf>>,
     mode: Cell<DiffMode>,
     saved_base: RefCell<Option<String>>,
     default_base: RefCell<Option<String>>,
@@ -135,6 +140,7 @@ impl WorktreesState {
             filter: RefCell::new(String::new()),
             path_chars: Cell::new(DEFAULT_PATH_CHARS),
             selected: RefCell::new(None),
+            revealing: RefCell::new(None),
             mode: Cell::new(DiffMode::default()),
             saved_base: RefCell::new(None),
             default_base: RefCell::new(None),
@@ -277,7 +283,8 @@ impl WorktreesState {
             .retain(|key, _| keys.contains(key));
         *self.entries.borrow_mut() = entries;
         self.ui(|ui| ui.set_loading(false));
-        let selection_changed = self.ensure_selection();
+        let revealed = self.take_revealed();
+        let selection_changed = self.ensure_selection() || revealed;
         self.refresh_rows();
         self.refresh_detail();
         self.request_all_summaries();
@@ -373,6 +380,35 @@ impl WorktreesState {
         *self.selected.borrow_mut() = key;
         self.refresh_rows();
         self.selection_changed();
+    }
+
+    fn reveal(&self, key: PathBuf) {
+        *self.filter.borrow_mut() = String::new();
+        self.ui(|ui| ui.set_filter(SharedString::new()));
+        *self.revealing.borrow_mut() = Some(key);
+        let revealed = self.take_revealed();
+        self.refresh_rows();
+        if revealed {
+            self.selection_changed();
+        }
+    }
+
+    fn take_revealed(&self) -> bool {
+        let Some(key) = self.revealing.borrow().clone() else {
+            return false;
+        };
+        let found = self
+            .entries
+            .borrow()
+            .iter()
+            .any(|entry| entry.key == key && !entry.is_missing());
+        if !found {
+            return false;
+        }
+        *self.revealing.borrow_mut() = None;
+        let changed = self.selected.borrow().as_ref() != Some(&key);
+        *self.selected.borrow_mut() = Some(key);
+        changed
     }
 
     fn selection_changed(&self) {

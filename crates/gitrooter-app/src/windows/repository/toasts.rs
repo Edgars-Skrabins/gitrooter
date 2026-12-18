@@ -1,5 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
@@ -10,16 +11,19 @@ use crate::{ToastItem, Tone};
 const DISMISS_AFTER: Duration = Duration::from_secs(5);
 const MAX_TOASTS: usize = 4;
 const SIGN_IN_TEXT: &str = "Sign in to GitHub";
+const SHOW_WORKTREE_TEXT: &str = "Show worktree";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToastAction {
     SignIn,
+    ShowWorktree(PathBuf),
 }
 
 impl ToastAction {
-    fn text(self) -> &'static str {
+    fn text(&self) -> &'static str {
         match self {
             ToastAction::SignIn => SIGN_IN_TEXT,
+            ToastAction::ShowWorktree(_) => SHOW_WORKTREE_TEXT,
         }
     }
 }
@@ -53,6 +57,10 @@ impl Toasts {
         self.show(Tone::Info, title, message, "", None);
     }
 
+    pub fn info_with_action(&self, title: &str, message: &str, action: ToastAction) {
+        self.show(Tone::Info, title, message, "", Some(action));
+    }
+
     pub fn error(&self, title: &str, message: &str, details: &str) {
         self.show(Tone::Danger, title, message, details, None);
     }
@@ -75,7 +83,7 @@ impl Toasts {
     }
 
     pub fn action(&self, id: i32) -> Option<ToastAction> {
-        let action = self.actions.borrow().get(&id).copied();
+        let action = self.actions.borrow().get(&id).cloned();
         self.dismiss(id);
         action
     }
@@ -95,6 +103,7 @@ impl Toasts {
                 self.dismiss(oldest.id);
             }
         }
+        let action_text = action.as_ref().map(ToastAction::text).unwrap_or_default();
         if let Some(action) = action {
             self.actions.borrow_mut().insert(id, action);
         }
@@ -104,7 +113,7 @@ impl Toasts {
             title: title.into(),
             message: message.into(),
             details: details.into(),
-            action_text: action.map(ToastAction::text).unwrap_or_default().into(),
+            action_text: action_text.into(),
         });
         if tone != Tone::Danger {
             let weak = self.weak.clone();

@@ -1,6 +1,6 @@
 use gitrooter_git::{Branch, Head, Remote};
 
-const DEFAULT_REMOTE: &str = "origin";
+pub const DEFAULT_REMOTE: &str = "origin";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushTarget {
@@ -29,9 +29,9 @@ pub fn push_target(
         .iter()
         .find(|branch| branch.is_local && branch.name == *name)
         .and_then(|branch| branch.upstream.as_deref());
-    if let Some(remote) = upstream.and_then(|upstream| remote_of(upstream, remotes)) {
+    if let Some((remote, _)) = upstream.and_then(|upstream| split_remote(upstream, remotes)) {
         return Ok(PushTarget {
-            remote: remote.name.clone(),
+            remote: remote.to_owned(),
             branch: name.clone(),
             set_upstream: false,
         });
@@ -48,30 +48,49 @@ pub fn push_target(
     })
 }
 
-pub fn pull_remote(upstream: Option<&str>, remotes: &[Remote]) -> Option<String> {
-    upstream
-        .and_then(|upstream| remote_of(upstream, remotes))
-        .map(|remote| remote.name.clone())
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteBranch {
+    pub remote: String,
+    pub branch: String,
 }
 
-fn remote_of<'a>(upstream: &str, remotes: &'a [Remote]) -> Option<&'a Remote> {
+impl RemoteBranch {
+    pub fn name(&self) -> String {
+        format!("{}/{}", self.remote, self.branch)
+    }
+}
+
+pub fn own_remote_branch(
+    branch: &Branch,
+    branches: &[Branch],
+    remotes: &[Remote],
+) -> Option<RemoteBranch> {
+    let upstream = branch.upstream.as_deref()?;
+    let (remote, name) = split_remote(upstream, remotes)?;
+    let exists = branches
+        .iter()
+        .any(|candidate| !candidate.is_local && candidate.name == upstream);
+    (exists && name == branch.name).then(|| RemoteBranch {
+        remote: remote.to_owned(),
+        branch: name.to_owned(),
+    })
+}
+
+pub fn split_remote<'a>(name: &'a str, remotes: &[Remote]) -> Option<(&'a str, &'a str)> {
     remotes
         .iter()
-        .filter(|remote| {
-            upstream
-                .strip_prefix(remote.name.as_str())
-                .is_some_and(|rest| rest.starts_with('/'))
+        .filter_map(|remote| {
+            let rest = name.strip_prefix(remote.name.as_str())?.strip_prefix('/')?;
+            Some((&name[..remote.name.len()], rest))
         })
-        .max_by_key(|remote| remote.name.len())
+        .max_by_key(|(remote, _)| remote.len())
 }
 
 #[cfg(test)]
-mod tests {
-    use gitrooter_git::CommitId;
+pub mod fixtures {
+    use gitrooter_git::{Branch, CommitId, Remote};
 
-    use super::*;
-
-    fn branch(name: &str, upstream: Option<&str>) -> Branch {
+    pub fn branch(name: &str, upstream: Option<&str>) -> Branch {
         Branch {
             name: name.to_owned(),
             full_ref: format!("refs/heads/{name}"),
@@ -87,13 +106,30 @@ mod tests {
         }
     }
 
-    fn remote(name: &str) -> Remote {
+    pub fn remote_branch(name: &str) -> Branch {
+        Branch {
+            full_ref: format!("refs/remotes/{name}"),
+            is_local: false,
+            is_head: false,
+            ..branch(name, None)
+        }
+    }
+
+    pub fn remote(name: &str) -> Remote {
         Remote {
             name: name.to_owned(),
             fetch_url: None,
             push_url: None,
         }
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use gitrooter_git::CommitId;
+
+    use super::fixtures::{branch, remote, remote_branch};
+    use super::*;
 
     fn head(name: &str) -> Head {
         Head::Branch(name.to_owned())
@@ -135,18 +171,33 @@ mod tests {
     }
 
     #[test]
-    fn pulls_from_the_upstream_remote() {
-        let remotes = [remote("origin"), remote("fork"), remote("fork/team")];
+    fn remote_branch_names_split_on_the_longest_remote() {
+        let remotes = [remote("origin"), remote("team"), remote("team/backup")];
         assert_eq!(
-            pull_remote(Some("fork/team/main"), &remotes).as_deref(),
-            Some("fork/team")
+            split_remote("origin/feature/x", &remotes),
+            Some(("origin", "feature/x"))
         );
         assert_eq!(
-            pull_remote(Some("origin/main"), &remotes).as_deref(),
-            Some("origin")
+            split_remote("team/backup/main", &remotes),
+            Some(("team/backup", "main"))
         );
-        assert_eq!(pull_remote(Some("gone/main"), &remotes), None);
-        assert_eq!(pull_remote(None, &remotes), None);
+        assert_eq!(split_remote("team/main", &remotes), Some(("team", "main")));
+        assert_eq!(split_remote("other/main", &remotes), None);
+        assert_eq!(split_remote("originx/main", &remotes), None);
+    }
+
+    #[test]
+    fn only_an_existing_upstream_of_the_same_name_belongs_to_a_branch() {
+        let remotes = [remote("origin")];
+        let branches = [remote_branch("origin/feat"), remote_branch("origin/main")];
+        let own = |branch: Branch| own_remote_branch(&branch, &branches, &remotes);
+        assert_eq!(
+            own(branch("feat", Some("origin/feat"))).map(|remote| remote.name()),
+            Some("origin/feat".to_owned())
+        );
+        assert_eq!(own(branch("feat", Some("origin/main"))), None);
+        assert_eq!(own(branch("gone", Some("origin/gone"))), None);
+        assert_eq!(own(branch("feat", None)), None);
     }
 
     #[test]
