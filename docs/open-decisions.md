@@ -80,14 +80,14 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Groups can be set from the row's context menu ("Set group…"); spec 09 lists grouping but no way to set a group. Pinned repositories form their own "Pinned" section regardless of group; ungrouped ones go under "Other", and headers are hidden when nothing is pinned or grouped.
 - The worktree badge counts the folders in `<common dir>/worktrees` plus the main worktree instead of running `git worktree list`, so 500 rows do not start 500 Git processes. Prunable worktrees are still counted.
 - Branch and worktree count load in batches of 32 on blocking tasks and refresh every minute together with the relative times.
-- The launcher's background work uses `spawn_ui_task` and `spawn_ui_future`; its state sits in an `Arc<Mutex<_>>` so the apply closures stay `Send`. Opening a repository from background results goes through the window's `open-repository` callback, which holds the `AppContext`.
+- The launcher's background work uses `spawn_ui_task` and `spawn_ui_future`; its state sits in an `Rc<RefCell<_>>` like the repository window's. Opening a repository from background results goes through the window's `open-repository` callback, which holds the `AppContext`.
 - File and folder pickers use `rfd::AsyncFileDialog` driven by `slint::spawn_local`, without a parent window (Slint's `raw-window-handle-06` feature is not enabled), so the dialog is not modal to the launcher.
 - Paths are middle-truncated in Rust to a character budget the list computes from its width and an estimated monospace character width (0.56 em); Slint has no middle elision.
 - "Copy code" copies through a hidden read-only `TextInput` (`select-all` + `copy`), so no clipboard crate was added.
 - The "not configured" sign-in message names the README section and the build variable; there is no link because the repository has no public URL yet.
 - The About tab uses Slint's `AboutSlint` widget on a card with Slint's own palette background, because its logo follows the OS colour scheme rather than the app theme.
 - Launcher-specific sizes (rail width, row heights, column widths) live in `ui/launcher/launcher_metrics.slint` instead of `theme.slint`, to avoid editing the shared theme while the repository window was built in parallel. They could move into `Theme`.
-- Toasts are used for results and errors; success and info toasts close after 6 s, warnings and errors stay until dismissed. Long paths in toasts are middle-truncated because the toast component cannot wrap them.
+- The launcher uses the same toast stack as the repository window. Its success and info messages close after 5 s, warnings and errors stay until dismissed.
 - Removing a repository from the list does not ask for confirmation, since nothing on disk changes.
 - The GitHub list (signed in) could not be checked visually: this build has no OAuth client ID.
 
@@ -236,12 +236,12 @@ Decisions made while fixing the QA findings:
 - A push rejected because the remote is ahead offers Pull and Force push. Force push fetches first, then opens the Push dialog with the number of commits it would drop.
 - When an action succeeds, earlier error messages of the same action are removed.
 - The sidebar filter always keeps the Workspace entries visible.
+- Worktree rows have two lines: name and time, then branch, distance to the base branch and change counts. The counts use the same icons as the Changes view. The full path and the counts in words are in the tooltip.
 - An external diff or merge tool only starts when one is configured and has its own window. Without this check Git falls back to vim in a hidden window that never closes. Merge tools leave no `.orig` file unless `mergetool.keepBackup` is set.
 - New repositories use `init.defaultBranch` when Git has one, otherwise `main`.
 
 Known gaps:
 
-- Worktree rows are tall and there is no compact mode.
 - Conflicts have no side-by-side or per-block resolution.
 - Not tested: the default renderer on a real screen, GitHub sign-in, Linux and macOS.
 
@@ -256,8 +256,4 @@ Known gaps:
 ## Remaining technical debt
 
 - `RepositoryController` owns about 40 fields and is extended by 15 `impl` blocks. Every view reaches into it, so views cannot be tested without it. Splitting off sidebar, tasks, fetching and watching as objects of their own would leave it as a coordinator.
-- "Only the newest request counts" is written by hand with a generation counter in about eight places. One small type would replace them.
-- The launcher keeps its state in an `Arc<Mutex<_>>` because its callbacks used to need `Send`. They no longer do, so it could use `Rc<RefCell<_>>` like the repository window.
-- The launcher shows one message at a time with its own code, the repository window uses `Toasts`.
-- Outdated error messages are found by comparing their title text.
 - Window focus is polled every 400 ms because the only window event hook is taken by geometry tracking.
