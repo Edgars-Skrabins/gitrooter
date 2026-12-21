@@ -19,10 +19,7 @@ export component HistoryGraph inherits Rectangle {
         y: 0px;
         width: root.entry.lanes * root.lane-width;
         height: HistoryViewState.row-height;
-        viewbox-x: 0;
-        viewbox-y: 0;
-        viewbox-width: root.entry.lanes * root.lane-width / 1px;
-        viewbox-height: HistoryViewState.row-height / 1px;
+        fit: preserve;
         commands: path.commands;
         stroke: Theme.graph-lanes[Math.mod(path.colour, Theme.graph-lanes.length)];
         stroke-width: Theme.space-2;
