@@ -7,12 +7,16 @@ use std::time::Duration;
 use gitrooter_git::CommitId;
 use slint::{Model, ModelRc, Timer, VecModel};
 
+use crate::windows::repository::git_action::failure_titles;
+use crate::windows::repository::sync_target::PushTarget;
 use crate::{ToastItem, Tone};
 
 const DISMISS_AFTER: Duration = Duration::from_secs(5);
 const MAX_TOASTS: usize = 4;
 const SIGN_IN_TEXT: &str = "Sign in to GitHub";
 const SHOW_WORKTREE_TEXT: &str = "Show worktree";
+const PULL_TEXT: &str = "Pull…";
+const FORCE_PUSH_TEXT: &str = "Force push…";
 const SHOW_STASH_TEXT: &str = "Show stash";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +24,8 @@ pub enum ToastAction {
     SignIn,
     ShowWorktree(PathBuf),
     ShowStash(CommitId),
+    Pull,
+    ForcePush { target: PushTarget, tags: bool },
 }
 
 impl ToastAction {
@@ -28,13 +34,15 @@ impl ToastAction {
             ToastAction::SignIn => SIGN_IN_TEXT,
             ToastAction::ShowWorktree(_) => SHOW_WORKTREE_TEXT,
             ToastAction::ShowStash(_) => SHOW_STASH_TEXT,
+            ToastAction::Pull => PULL_TEXT,
+            ToastAction::ForcePush { .. } => FORCE_PUSH_TEXT,
         }
     }
 }
 
 pub struct Toasts {
     model: Rc<VecModel<ToastItem>>,
-    actions: RefCell<HashMap<i32, ToastAction>>,
+    actions: RefCell<HashMap<i32, Vec<ToastAction>>>,
     next_id: Cell<i32>,
     weak: Weak<Toasts>,
 }
@@ -54,23 +62,23 @@ impl Toasts {
     }
 
     pub fn success(&self, title: &str, message: &str) {
-        self.show(Tone::Success, title, message, "", None);
+        self.show(Tone::Success, title, message, "", Vec::new());
     }
 
     pub fn info(&self, title: &str, message: &str) {
-        self.show(Tone::Info, title, message, "", None);
+        self.show(Tone::Info, title, message, "", Vec::new());
     }
 
     pub fn info_with_action(&self, title: &str, message: &str, action: ToastAction) {
-        self.show(Tone::Info, title, message, "", Some(action));
+        self.show(Tone::Info, title, message, "", vec![action]);
     }
 
     pub fn warning(&self, title: &str, message: &str, details: &str) {
-        self.show(Tone::Warning, title, message, details, None);
+        self.show(Tone::Warning, title, message, details, Vec::new());
     }
 
     pub fn error(&self, title: &str, message: &str, details: &str) {
-        self.show(Tone::Danger, title, message, details, None);
+        self.show(Tone::Danger, title, message, details, Vec::new());
     }
 
     pub fn error_with_action(
@@ -80,7 +88,24 @@ impl Toasts {
         details: &str,
         action: ToastAction,
     ) {
-        self.show(Tone::Danger, title, message, details, Some(action));
+        self.show(Tone::Danger, title, message, details, vec![action]);
+    }
+
+    pub fn error_with_actions(&self, title: &str, message: &str, actions: Vec<ToastAction>) {
+        self.show(Tone::Danger, title, message, "", actions);
+    }
+
+    pub fn dismiss_failures(&self, label: &str) {
+        let titles = failure_titles(label);
+        let outdated: Vec<i32> = self
+            .model
+            .iter()
+            .filter(|toast| titles.iter().any(|title| toast.title == title.as_str()))
+            .map(|toast| toast.id)
+            .collect();
+        for id in outdated {
+            self.dismiss(id);
+        }
     }
 
     pub fn dismiss(&self, id: i32) {
@@ -90,8 +115,12 @@ impl Toasts {
         }
     }
 
-    pub fn action(&self, id: i32) -> Option<ToastAction> {
-        let action = self.actions.borrow().get(&id).cloned();
+    pub fn action(&self, id: i32, index: usize) -> Option<ToastAction> {
+        let action = self
+            .actions
+            .borrow()
+            .get(&id)
+            .and_then(|actions| actions.get(index).cloned());
         self.dismiss(id);
         action
     }
@@ -102,7 +131,7 @@ impl Toasts {
         title: &str,
         message: &str,
         details: &str,
-        action: Option<ToastAction>,
+        actions: Vec<ToastAction>,
     ) {
         let id = self.next_id.get();
         self.next_id.set(id.wrapping_add(1));
@@ -111,9 +140,15 @@ impl Toasts {
                 self.dismiss(oldest.id);
             }
         }
-        let action_text = action.as_ref().map(ToastAction::text).unwrap_or_default();
-        if let Some(action) = action {
-            self.actions.borrow_mut().insert(id, action);
+        let text = |index: usize| {
+            actions
+                .get(index)
+                .map(ToastAction::text)
+                .unwrap_or_default()
+        };
+        let (action_text, alternative_text) = (text(0), text(1));
+        if !actions.is_empty() {
+            self.actions.borrow_mut().insert(id, actions);
         }
         self.model.push(ToastItem {
             id,
@@ -122,6 +157,7 @@ impl Toasts {
             message: message.into(),
             details: details.into(),
             action_text: action_text.into(),
+            alternative_text: alternative_text.into(),
         });
         if tone != Tone::Danger {
             let weak = self.weak.clone();
@@ -131,5 +167,48 @@ impl Toasts {
                 }
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_later_success_removes_only_its_own_failures() {
+        let toasts = Toasts::new();
+        toasts.error("Push failed", "rejected", "");
+        toasts.error("Fetch failed", "offline", "");
+        toasts.dismiss_failures("Push");
+        let titles: Vec<String> = toasts
+            .model
+            .iter()
+            .map(|toast| toast.title.to_string())
+            .collect();
+        assert_eq!(titles, ["Fetch failed"]);
+    }
+
+    #[test]
+    fn a_toast_can_offer_two_actions() {
+        let toasts = Toasts::new();
+        let force = ToastAction::ForcePush {
+            target: PushTarget {
+                remote: "origin".to_owned(),
+                branch: "main".to_owned(),
+                set_upstream: false,
+            },
+            tags: false,
+        };
+        toasts.error_with_actions(
+            "Push failed",
+            "behind",
+            vec![ToastAction::Pull, force.clone()],
+        );
+        let toast = toasts.model.row_data(0).unwrap();
+        assert_eq!(toast.action_text, PULL_TEXT);
+        assert_eq!(toast.alternative_text, FORCE_PUSH_TEXT);
+        assert_eq!(toasts.action(toast.id, 1), Some(force));
+        assert_eq!(toasts.model.row_count(), 0);
+        assert_eq!(toasts.action(toast.id, 0), None);
     }
 }

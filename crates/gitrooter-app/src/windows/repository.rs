@@ -400,10 +400,10 @@ impl RepositoryController {
                 };
                 let result = result.unwrap_or_else(|error| Err(task_failure(&error)));
                 controller.end_task(task);
-                if let Err(error) = &result
-                    && reports(error)
-                {
-                    controller.report_failure(&label, error);
+                match &result {
+                    Ok(_) => controller.toasts.dismiss_failures(&label),
+                    Err(error) if reports(error) => controller.report_failure(&label, error),
+                    Err(_) => {}
                 }
                 controller.reload_all();
                 finished(&controller, result);

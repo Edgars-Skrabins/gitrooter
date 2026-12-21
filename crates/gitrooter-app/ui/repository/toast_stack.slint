@@ -8,12 +8,14 @@ export struct ToastItem {
     message: string,
     details: string,
     action-text: string,
+    alternative-text: string,
 }
 
 export component ToastStack inherits VerticalLayout {
     in property <[ToastItem]> toasts;
     callback dismissed(id: int);
     callback action(id: int);
+    callback alternative(id: int);
 
     spacing: Theme.space-8;
     alignment: end;
@@ -24,11 +26,15 @@ export component ToastStack inherits VerticalLayout {
         message: toast.message;
         details: toast.details;
         action-text: toast.action-text;
+        alternative-text: toast.alternative-text;
         dismissed => {
             root.dismissed(toast.id);
         }
         action => {
             root.action(toast.id);
+        }
+        alternative => {
+            root.alternative(toast.id);
         }
     }
 }

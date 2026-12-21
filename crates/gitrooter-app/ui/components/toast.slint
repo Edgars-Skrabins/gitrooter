@@ -9,9 +9,11 @@ export component Toast inherits Rectangle {
     in property <string> message;
     in property <string> details;
     in property <string> action-text;
+    in property <string> alternative-text;
     in-out property <bool> expanded;
     callback dismissed();
     callback action();
+    callback alternative();
 
     property <color> tone-color: root.tone == Tone.success ? Theme.success : root.tone == Tone.warning ? Theme.warning : root.tone == Tone.danger ? Theme.danger : root.tone == Tone.accent ? Theme.accent : root.tone == Tone.neutral ? Theme.text-muted : Theme.info;
 
@@ -98,6 +100,14 @@ export component Toast inherits Rectangle {
                     size: ControlSize.small;
                     clicked => {
                         root.action();
+                    }
+                }
+
+                if root.alternative-text != "": Button {
+                    text: root.alternative-text;
+                    size: ControlSize.small;
+                    clicked => {
+                        root.alternative();
                     }
                 }
 

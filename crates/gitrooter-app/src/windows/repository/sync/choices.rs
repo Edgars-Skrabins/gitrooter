@@ -1,7 +1,9 @@
-use gitrooter_git::{Branch, ForcePush, Remote};
+use gitrooter_git::{Branch, Error, ForcePush, Remote};
 
 use crate::windows::repository::sidebar::ahead_behind_text;
-use crate::windows::repository::sync_target::split_remote;
+use crate::windows::repository::sync_target::{PushTarget, split_remote};
+
+const BEHIND_REASONS: [&str; 2] = ["fetch first", "non-fast-forward"];
 
 pub fn remote_branches(remote: &str, remotes: &[Remote], branches: &[Branch]) -> Vec<String> {
     branches
@@ -76,6 +78,22 @@ fn commits(count: usize) -> String {
     }
 }
 
+pub fn is_behind(error: &Error) -> bool {
+    matches!(error, Error::Rejected { reason } if BEHIND_REASONS.contains(&reason.as_str()))
+}
+
+pub fn behind_message(target: &PushTarget, current: bool) -> String {
+    let PushTarget { remote, branch, .. } = target;
+    let pull = if current {
+        "Pull them first"
+    } else {
+        "Check out the branch and pull them first"
+    };
+    format!(
+        "{branch} on {remote} has commits your branch does not have. {pull}, or force push to replace them."
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use gitrooter_git::Lease;
@@ -146,5 +164,27 @@ mod tests {
         tracked.ahead = 2;
         tracked.behind = 1;
         assert_eq!(push_note(&tracked), "feat tracks origin/feat (↑2 ↓1).");
+    }
+
+    #[test]
+    fn only_diverged_branches_count_as_behind() {
+        let rejected = |reason: &str| Error::Rejected {
+            reason: reason.to_owned(),
+        };
+        assert!(is_behind(&rejected("fetch first")));
+        assert!(is_behind(&rejected("non-fast-forward")));
+        assert!(!is_behind(&rejected("pre-receive hook declined")));
+        assert!(!is_behind(&Error::RemoteChanged));
+    }
+
+    #[test]
+    fn behind_branches_that_are_not_checked_out_need_a_checkout_to_pull() {
+        let target = PushTarget {
+            remote: "origin".to_owned(),
+            branch: "feat".to_owned(),
+            set_upstream: false,
+        };
+        assert!(behind_message(&target, true).contains("Pull them first"));
+        assert!(behind_message(&target, false).contains("Check out the branch"));
     }
 }

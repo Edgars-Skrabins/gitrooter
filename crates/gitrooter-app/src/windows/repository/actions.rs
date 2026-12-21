@@ -146,11 +146,15 @@ impl RepositoryController {
         self.close_dialog();
     }
 
-    pub(super) fn toast_action(self: &Rc<Self>, id: i32) {
-        match self.toasts.action(id) {
+    pub(super) fn toast_action(self: &Rc<Self>, id: i32, index: usize) {
+        match self.toasts.action(id, index) {
             Some(ToastAction::SignIn) => self.show_launcher(),
             Some(ToastAction::ShowWorktree(path)) => self.show_worktree(&path),
             Some(ToastAction::ShowStash(id)) => self.show_stash_by_id(&id),
+            Some(ToastAction::Pull) => self.open_pull(),
+            Some(ToastAction::ForcePush { target, tags }) => {
+                self.review_force_push(target, tags);
+            }
             None => {}
         }
     }

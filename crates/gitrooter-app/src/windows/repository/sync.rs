@@ -9,10 +9,13 @@ use slint::{ComponentHandle, Model};
 
 use crate::windows::repository::branches::string_model;
 use crate::windows::repository::sync_target::{PushTarget, default_remote, push_target};
-use crate::windows::repository::{Confirmation, RepositoryController, count};
+use crate::windows::repository::{Confirmation, RepositoryController, ToastAction, count};
 use crate::{SyncDialog, SyncState};
 
-use choices::{default_pull_branch, force_confirmation, force_note, push_note, remote_branches};
+use choices::{
+    behind_message, default_pull_branch, force_confirmation, force_note, is_behind, push_note,
+    remote_branches,
+};
 
 const ALL_REMOTES: &str = "All remotes";
 
@@ -379,7 +382,7 @@ impl RepositoryController {
         self.push_started();
         let message = format!("Pushed {} to {}.", target.branch, target.remote);
         let pushed = target.clone();
-        self.run_git_action_then(
+        self.run_git_action_filtered(
             "Push",
             move |action| {
                 let _guard = action.network_guard()?;
@@ -397,12 +400,56 @@ impl RepositoryController {
                     action.reporter(),
                 )
             },
+            |error| !is_behind(error),
             move |controller, result| {
                 controller.push_finished();
                 match result {
                     Ok(()) => controller.toasts.success("Pushed", &message),
                     Err(Error::RefMoved { .. }) => controller.reopen_force_push(&pushed, tags),
+                    Err(error) if is_behind(&error) => controller.report_behind(pushed, tags),
                     Err(_) => {}
+                }
+            },
+        );
+    }
+
+    fn report_behind(self: &Rc<Self>, target: PushTarget, tags: bool) {
+        let current = self
+            .snapshot()
+            .current_branch()
+            .is_some_and(|branch| branch.name == target.branch);
+        let message = behind_message(&target, current);
+        let mut actions = vec![ToastAction::ForcePush { target, tags }];
+        if current {
+            actions.insert(0, ToastAction::Pull);
+        }
+        self.toasts
+            .error_with_actions("Push failed", &message, actions);
+    }
+
+    pub(super) fn review_force_push(self: &Rc<Self>, target: PushTarget, tags: bool) {
+        if self.window.get_fetch_running() {
+            self.reopen_force_push(&target, tags);
+            return;
+        }
+        self.window.set_fetch_running(true);
+        let remote = target.remote.clone();
+        self.run_git_action_then(
+            "Fetch",
+            move |action| {
+                let _guard = action.network_guard()?;
+                let credential = action.credential_for_remote(&remote);
+                action.repository().fetch(
+                    Some(&remote),
+                    false,
+                    credential.as_ref(),
+                    action.reporter(),
+                )
+            },
+            move |controller, result| {
+                controller.window.set_fetch_running(false);
+                if result.is_ok() {
+                    controller.reopen_force_push(&target, tags);
                 }
             },
         );

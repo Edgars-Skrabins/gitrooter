@@ -96,6 +96,7 @@ export component RepositoryWindow inherits Window {
     callback abort-operation();
     callback toast-dismissed(id: int);
     callback toast-action(id: int);
+    callback toast-alternative(id: int);
     callback confirm-accepted();
     callback dialog-cancelled();
     callback stash(message: string, include-untracked: bool, keep-index: bool);
@@ -115,7 +116,9 @@ export component RepositoryWindow inherits Window {
 
     function restore-focus() {
         keys.focus();
-        DialogFocus.restore-serial += 1;
+        if root.branch-dialog != BranchDialog.none || root.sync-dialog != SyncDialog.none {
+            DialogFocus.restore-serial += 1;
+        }
     }
 
     changed dialog => {
@@ -345,6 +348,9 @@ export component RepositoryWindow inherits Window {
         }
         action(id) => {
             root.toast-action(id);
+        }
+        alternative(id) => {
+            root.toast-alternative(id);
         }
     }
 

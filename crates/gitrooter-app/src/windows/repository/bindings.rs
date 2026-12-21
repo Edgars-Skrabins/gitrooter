@@ -91,7 +91,13 @@ impl RepositoryController {
         let weak = Rc::downgrade(self);
         window.on_toast_action(move |id| {
             if let Some(controller) = weak.upgrade() {
-                controller.toast_action(id);
+                controller.toast_action(id, 0);
+            }
+        });
+        let weak = Rc::downgrade(self);
+        window.on_toast_alternative(move |id| {
+            if let Some(controller) = weak.upgrade() {
+                controller.toast_action(id, 1);
             }
         });
         let weak = Rc::downgrade(self);
