@@ -13,6 +13,19 @@ export component WorktreeDetailPane inherits Rectangle {
     accessible-role: groupbox;
     accessible-label: "Worktree details";
 
+    property <bool> compact;
+
+    function measure() {
+        root.compact = root.width < Theme.pane-min-size * 4.5;
+    }
+
+    init => {
+        root.measure();
+    }
+    changed width => {
+        root.measure();
+    }
+
     function copy-path() {
         clipboard.text = WorktreesViewState.detail-path;
         clipboard.select-all();
@@ -84,9 +97,10 @@ export component WorktreeDetailPane inherits Rectangle {
                     alignment: center;
 
                     Button {
-                        text: "Open folder";
+                        text: root.compact ? "" : "Open folder";
                         icon: Icons.folder-open;
                         size: ControlSize.small;
+                        tooltip: "Open folder";
                         clicked => {
                             WorktreesViewState.open-folder();
                         }
@@ -97,7 +111,7 @@ export component WorktreeDetailPane inherits Rectangle {
                     alignment: center;
 
                     Button {
-                        text: "Terminal";
+                        text: root.compact ? "" : "Terminal";
                         icon: Icons.terminal;
                         size: ControlSize.small;
                         tooltip: "Open in terminal";
@@ -111,7 +125,7 @@ export component WorktreeDetailPane inherits Rectangle {
                     alignment: center;
 
                     Button {
-                        text: "New window";
+                        text: root.compact ? "" : "New window";
                         icon: Icons.external-link;
                         size: ControlSize.small;
                         tooltip: "Open in new window";

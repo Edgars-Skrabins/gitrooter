@@ -13,10 +13,10 @@ export component WorktreeRowItem inherits Rectangle {
 
     property <bool> clean: root.item.loaded && !root.item.failed && root.item.staged == "" && root.item.unstaged == "" && root.item.untracked == "" && root.item.conflicts == "";
 
-    background: root.item.pulsing ? Theme.accent-bg : root.selected ? Theme.selection-subtle : touch.has-hover ? Theme.hover : transparent;
+    background: root.selected ? Theme.selection-subtle : touch.has-hover ? Theme.hover : transparent;
     border-radius: Theme.radius-lg;
     border-width: Theme.border-width;
-    border-color: root.selected ? Theme.selection-border : root.item.pulsing ? Theme.accent.with-alpha(0.4) : transparent;
+    border-color: root.selected ? Theme.selection-border : transparent;
     accessible-role: list-item;
     accessible-label: root.item.name;
     accessible-description: root.item.branch + (root.item.loaded ? "" : ", loading") + (root.item.staged != "" ? ", " + root.item.staged : "") + (root.item.unstaged != "" ? ", " + root.item.unstaged : "") + (root.item.untracked != "" ? ", " + root.item.untracked : "") + (root.item.conflicts != "" ? ", " + root.item.conflicts : "") + (root.item.activity-label != "" ? ", " + root.item.activity-label : "");
@@ -56,6 +56,20 @@ export component WorktreeRowItem inherits Rectangle {
                     border-radius: Theme.dot-size / 2;
                     background: root.item.state == WorktreeActivity.conflicted ? Theme.danger : root.item.state == WorktreeActivity.changed ? Theme.success : Theme.text-faint;
                     accessible-role: none;
+
+                    Rectangle {
+                        width: Theme.dot-size + 2 * Theme.space-4;
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        border-width: Theme.space-2;
+                        border-color: Theme.accent;
+                        opacity: root.item.pulsing ? 1 : 0;
+
+                        animate opacity {
+                            duration: Motion.duration-normal;
+                            easing: Motion.easing;
+                        }
+                    }
                 }
             }
 
