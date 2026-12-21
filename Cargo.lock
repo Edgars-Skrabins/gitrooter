@@ -1859,6 +1859,7 @@ dependencies = [
  "gitrooter-watch",
  "i-slint-backend-testing",
  "rfd",
+ "serde_json",
  "slint",
  "slint-build",
  "syntect",
@@ -1871,6 +1872,7 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "winresource",
+ "wiremock",
 ]
 
 [[package]]

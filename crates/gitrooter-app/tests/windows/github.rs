@@ -1,0 +1,167 @@
+use std::sync::Mutex;
+
+use gitrooter_github::{GitHubAuth, GitHubConfig, Result, SecretToken, TokenStore};
+use serde_json::{Value, json};
+use wiremock::matchers::{body_string_contains, method, path_regex};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use crate::fixture::Fixture;
+
+const REMOTE: &str = "https://github.com/team/app.git";
+
+struct MemoryTokenStore {
+    token: Mutex<Option<SecretToken>>,
+}
+
+impl TokenStore for MemoryTokenStore {
+    fn save(&self, _account_id: u64, token: &SecretToken) -> Result<()> {
+        *self.token.lock().unwrap() = Some(token.clone());
+        Ok(())
+    }
+
+    fn load(&self) -> Result<Option<SecretToken>> {
+        Ok(self.token.lock().unwrap().clone())
+    }
+
+    fn clear(&self) -> Result<()> {
+        *self.token.lock().unwrap() = None;
+        Ok(())
+    }
+}
+
+pub fn auth(api_base: String, token: Option<&str>) -> GitHubAuth {
+    let token = token.map(|token| SecretToken::new(token.to_owned()));
+    let store = MemoryTokenStore {
+        token: Mutex::new(token),
+    };
+    GitHubAuth::new(GitHubConfig { api_base }, Box::new(store))
+}
+
+pub struct Stack {
+    base: String,
+    first: String,
+    second: String,
+}
+
+impl Stack {
+    pub fn new(fixture: &Fixture) -> Stack {
+        fixture.git(&["remote", "add", "origin", REMOTE]);
+        let base = fixture.git(&["rev-parse", "HEAD"]);
+        let commit = |branch: &str, line: &str, message: &str| {
+            fixture.git(&["checkout", "-q", "-b", branch]);
+            fixture.write("notes.txt", &format!("first\n{line}\nthird\n"));
+            fixture.commit(message);
+            fixture.git(&["rev-parse", "HEAD"])
+        };
+        let first = commit("login", "login form", "added login form");
+        let second = commit("logout", "logout button", "added logout button");
+        fixture.git(&["checkout", "-q", "main"]);
+        fixture.git(&["worktree", "add", "-q", "../agent", "logout"]);
+        Stack {
+            base,
+            first,
+            second,
+        }
+    }
+
+    fn login(&self) -> Value {
+        summary(1, "Add login", ("login", "main"), &self.first)
+    }
+
+    fn logout(&self) -> Value {
+        summary(2, "Add logout", ("logout", "login"), &self.second)
+    }
+
+    pub async fn serve(&self) -> MockServer {
+        let server = MockServer::start().await;
+        let open = json!({
+            "defaultBranchRef": { "name": "main" },
+            "pullRequests": { "totalCount": 2, "nodes": [self.logout(), self.login()] }
+        });
+        answer(&server, "defaultBranchRef", open).await;
+        let local = json!({
+            "b0": { "nodes": [self.logout()] }, "b1": { "nodes": [self.login()] }
+        });
+        answer(&server, "$b0: String!", local).await;
+        let commits = |ids: &[(&str, &str)]| {
+            let nodes: Vec<Value> = ids
+                .iter()
+                .map(|(id, subject)| commit(id, subject))
+                .collect();
+            json!({ "totalCount": nodes.len(), "nodes": nodes })
+        };
+        let login = details(
+            self.login(),
+            &self.base,
+            commits(&[(&self.first, "added login form")]),
+        );
+        let logout = details(
+            self.logout(),
+            &self.first,
+            commits(&[(&self.second, "added logout button")]),
+        );
+        answer(&server, "\"number\":1", json!({ "pullRequest": login })).await;
+        answer(&server, "\"number\":2", json!({ "pullRequest": logout })).await;
+        Mock::given(method("GET"))
+            .and(path_regex("requested_reviewers$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "users": [{ "login": "hubot" }], "teams": []
+            })))
+            .mount(&server)
+            .await;
+        server
+    }
+}
+
+async fn answer(server: &MockServer, asked: &str, repository: Value) {
+    let body = json!({ "data": { "repository": repository } });
+    Mock::given(method("POST"))
+        .and(body_string_contains(asked))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .mount(server)
+        .await;
+}
+
+fn summary(number: u64, title: &str, (head, base): (&str, &str), commit: &str) -> Value {
+    json!({
+        "number": number, "title": title,
+        "url": format!("https://github.com/team/app/pull/{number}"),
+        "state": "OPEN", "isDraft": false, "author": { "login": "mona" },
+        "isCrossRepository": false, "headRepositoryOwner": { "login": "team" },
+        "headRefName": head, "headRefOid": commit, "baseRefName": base,
+        "createdAt": "2026-01-02T03:04:05Z", "updatedAt": "2026-01-03T03:04:05Z",
+        "additions": 1, "deletions": 1, "changedFiles": 1,
+        "reviewDecision": null, "statusCheckRollup": { "state": "SUCCESS" },
+        "labels": { "nodes": [] }, "files": { "nodes": [{ "path": "notes.txt" }] }
+    })
+}
+
+fn commit(id: &str, subject: &str) -> Value {
+    json!({ "commit": {
+        "oid": id, "messageHeadline": subject,
+        "authoredDate": "2026-01-02T03:04:05Z", "author": { "name": "Mona" }
+    }})
+}
+
+fn details(mut summary: Value, base: &str, commits: Value) -> Value {
+    let more = json!({
+        "baseRefOid": base,
+        "body": "## Why\nPeople asked for **this**.",
+        "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "mergedBy": null,
+        "commits": commits,
+        "reviews": { "nodes": [] },
+        "comments": { "nodes": [{
+            "author": { "login": "hubot" }, "body": "Looks good",
+            "createdAt": "2026-01-02T03:04:05Z"
+        }]},
+        "status": { "contexts": { "totalCount": 1, "nodes": [{
+            "__typename": "StatusContext", "context": "build", "state": "SUCCESS",
+            "description": null, "targetUrl": null
+        }]}}
+    });
+    summary
+        .as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    summary
+}

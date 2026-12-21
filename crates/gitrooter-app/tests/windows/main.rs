@@ -3,14 +3,29 @@ mod diffs;
 mod driver;
 mod files;
 mod fixture;
+mod github;
 mod keyboard;
 mod launcher;
 mod layout;
+mod pull_requests;
 mod runner;
 
 use runner::Scenario;
 
 const SCENARIOS: &[Scenario] = &[
+    (
+        "pull_requests_show_their_stack",
+        pull_requests::read_a_stack,
+    ),
+    (
+        "pull_requests_can_be_narrowed_down",
+        pull_requests::filter_and_scopes,
+    ),
+    (
+        "pull_requests_fit_in_the_smallest_window",
+        pull_requests::narrow_window,
+    ),
+    ("pull_requests_need_a_token", pull_requests::without_a_token),
     ("buttons_fit_in_the_smallest_window", layout::narrow_window),
     (
         "failed_refreshes_are_reported_until_they_work",

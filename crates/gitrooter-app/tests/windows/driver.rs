@@ -5,12 +5,14 @@ use std::time::{Duration, Instant};
 use gitrooter_app::windows::WindowController;
 use gitrooter_app::windows::repository::RepositoryController;
 use gitrooter_app::{AppContext, WorkspaceTab};
+use gitrooter_github::GitHubAuth;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{LogicalPosition, LogicalSize, SharedString};
 use tokio::runtime::{Builder, Runtime};
 
 use crate::fixture::Fixture;
+use crate::github::auth;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(10);
@@ -21,6 +23,7 @@ pub struct App {
     pub fixture: Fixture,
     runtime: Runtime,
     context: RefCell<Option<Rc<AppContext>>>,
+    github: RefCell<Option<GitHubAuth>>,
 }
 
 impl App {
@@ -34,12 +37,25 @@ impl App {
             fixture: Fixture::new(),
             runtime,
             context: RefCell::new(None),
+            github: RefCell::new(None),
         })
     }
 
+    pub fn use_github(&self, api_base: String, token: Option<&str>) {
+        *self.github.borrow_mut() = Some(auth(api_base, token));
+    }
+
+    pub fn wait_on<T>(&self, future: impl Future<Output = T>) -> T {
+        self.runtime.block_on(future)
+    }
+
     pub fn load(&self) -> Rc<AppContext> {
-        let context =
-            AppContext::load(self.fixture.store(), self.runtime.handle().clone()).unwrap();
+        let (store, runtime) = (self.fixture.store(), self.runtime.handle().clone());
+        let context = match self.github.borrow_mut().take() {
+            Some(github) => AppContext::load_with_github(store, runtime, github),
+            None => AppContext::load(store, runtime),
+        }
+        .unwrap();
         *self.context.borrow_mut() = Some(Rc::clone(&context));
         context
     }
@@ -224,6 +240,7 @@ impl Window {
             WorkspaceTab::History => "1",
             WorkspaceTab::Changes => "2",
             WorkspaceTab::Worktrees => "3",
+            WorkspaceTab::PullRequests => "4",
         };
         self.control(key).await;
         assert_eq!(self.tab(), tab);

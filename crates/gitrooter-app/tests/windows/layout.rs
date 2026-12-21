@@ -8,7 +8,7 @@ use crate::driver::{App, Window};
 
 type Finished = Pin<Box<dyn Future<Output = ()>>>;
 
-fn assert_buttons_fit(window: &Window, tab: WorkspaceTab) {
+pub fn assert_buttons_fit(window: &Window, tab: WorkspaceTab) {
     let limit = window.width();
     for element in window.elements() {
         if !matches!(
