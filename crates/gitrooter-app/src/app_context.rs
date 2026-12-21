@@ -15,7 +15,7 @@ use tokio::runtime::Handle;
 use uuid::Uuid;
 
 use crate::tasks::spawn_ui_task;
-use crate::theme::theme_mode;
+use crate::theme::{apply_frame_theme_when_shown, theme_mode};
 use crate::window_geometry::{
     keep_on_screen, record_geometry, restore_geometry, restore_maximized, track_geometry,
 };
@@ -164,6 +164,7 @@ impl AppContext {
             CloseRequestResponse::HideWindow
         });
         launcher.window().show()?;
+        apply_frame_theme_when_shown(launcher.component(), self.theme_mode());
         self.windows.borrow_mut().set_launcher(launcher);
         Ok(())
     }
@@ -251,6 +252,7 @@ impl AppContext {
             CloseRequestResponse::HideWindow
         });
         repository.window().show()?;
+        apply_frame_theme_when_shown(repository.component(), self.theme_mode());
         if state.position.is_some() {
             keep_on_screen(repository.window());
         }
