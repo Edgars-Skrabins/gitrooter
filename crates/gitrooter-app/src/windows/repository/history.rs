@@ -42,6 +42,8 @@ const PREFETCH_ROWS: usize = 200;
 const SEARCH_DELAY: Duration = Duration::from_millis(250);
 const RELOAD_DELAY: Duration = Duration::from_millis(100);
 const DETAILS_DELAY: Duration = Duration::from_millis(60);
+const MIN_LANES: usize = 6;
+const MAX_LANES: usize = 12;
 const SPLITTER_PREFIX: &str = "history-";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -268,6 +270,19 @@ impl HistoryView {
         }
     }
 
+    fn fit_graph(&self, controller: &Rc<RepositoryController>) {
+        let resized = controller
+            .window_state()
+            .splitter_positions
+            .contains_key(&format!("{SPLITTER_PREFIX}graph"));
+        if resized {
+            return;
+        }
+        let lanes = self.rows.lane_count().clamp(MIN_LANES, MAX_LANES);
+        let ui = state_of(controller);
+        ui.set_graph_width(lanes as f32 * ui.get_lane_width());
+    }
+
     fn refs_changed(&self, controller: &Rc<RepositoryController>) {
         let signature = refs_signature(&controller.snapshot());
         let Some(signature) = signature else {
@@ -429,6 +444,7 @@ impl HistoryView {
                 ui.set_empty_message(error.to_string().into());
             }
         }
+        self.fit_graph(controller);
         self.update_status(controller);
         self.sync_selection(controller);
         self.find_pending(controller);
@@ -489,6 +505,7 @@ impl HistoryView {
                 );
                 self.state.borrow_mut().has_more = page.has_more;
                 self.rows.append(page.rows);
+                self.fit_graph(controller);
             }
             Err(error) => {
                 tracing::warn!(%error, "could not load more history");

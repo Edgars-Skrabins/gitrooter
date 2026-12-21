@@ -68,6 +68,15 @@ impl HistoryRows {
         usize::from(self.changed_files.get() > 0)
     }
 
+    pub fn lane_count(&self) -> usize {
+        self.commits
+            .borrow()
+            .iter()
+            .map(|row| lane_count(row.column, &[], &row.edges))
+            .max()
+            .unwrap_or(0)
+    }
+
     pub fn commit_count(&self) -> usize {
         self.commits.borrow().len()
     }
