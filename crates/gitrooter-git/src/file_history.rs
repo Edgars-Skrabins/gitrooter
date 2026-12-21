@@ -54,9 +54,36 @@ impl Repository {
             output => output?,
         };
         let mut commits = parse_history(&output)?;
+        if commits.is_empty()
+            && revision.is_none()
+            && let Some(committed) = self.committed_path(folder, path)?
+        {
+            return self.file_history(folder, revision, &committed, limit);
+        }
         let has_more = commits.len() > limit;
         commits.truncate(limit);
         Ok(FileHistory { commits, has_more })
+    }
+
+    fn committed_path(&self, folder: &Path, path: &str) -> Result<Option<String>> {
+        let output = self.cli().run(
+            folder,
+            [
+                "diff",
+                "-z",
+                "-M",
+                "--diff-filter=R",
+                "--name-status",
+                "HEAD",
+            ],
+        )?;
+        let mut fields = output.split(|byte| *byte == 0);
+        while let (Some(_), Some(old), Some(new)) = (fields.next(), fields.next(), fields.next()) {
+            if new == path.as_bytes() {
+                return Ok(Some(lossy(old)));
+            }
+        }
+        Ok(None)
     }
 }
 

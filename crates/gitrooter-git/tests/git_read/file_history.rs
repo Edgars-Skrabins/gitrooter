@@ -54,6 +54,23 @@ fn follows_a_file_through_renames() {
 }
 
 #[test]
+fn an_uncommitted_rename_keeps_its_history() {
+    let repo = renamed();
+    repo.git(&["mv", "other.txt", "moved.txt"]);
+    repo.git(&["mv", "new.txt", "newest.txt"]);
+    let open = repo.open();
+    let count = |path: &str| {
+        let history = open.file_history(&repo.path, None, path, LIMIT).unwrap();
+        history.commits.len()
+    };
+    assert_eq!(count("newest.txt"), 3);
+    assert_eq!(count("moved.txt"), 1);
+    repo.write("added.txt", "a\n");
+    repo.git(&["add", "added.txt"]);
+    assert_eq!(count("added.txt"), 0);
+}
+
+#[test]
 fn starts_at_a_revision_and_stops_at_the_limit() {
     let repo = renamed();
     let open = repo.open();
