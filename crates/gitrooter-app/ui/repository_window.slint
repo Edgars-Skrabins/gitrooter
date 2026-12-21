@@ -245,16 +245,20 @@ export component RepositoryWindow inherits Window {
                 }
             }
 
-            if root.operation != "": OperationBanner {
-                operation: root.operation;
-                conflicts: root.operation-conflicts;
-                busy: root.operation-busy;
-                can-continue: root.operation-can-continue;
-                continue-operation => {
-                    root.continue-operation();
-                }
-                abort-operation => {
-                    root.abort-operation();
+            banner-slot := VerticalLayout {
+                vertical-stretch: 0;
+
+                if root.operation != "": OperationBanner {
+                    operation: root.operation;
+                    conflicts: root.operation-conflicts;
+                    busy: root.operation-busy;
+                    can-continue: root.operation-can-continue;
+                    continue-operation => {
+                        root.continue-operation();
+                    }
+                    abort-operation => {
+                        root.abort-operation();
+                    }
                 }
             }
 
@@ -307,7 +311,7 @@ export component RepositoryWindow inherits Window {
 
     toast-stack := ToastStack {
         x: root.width - self.width - Theme.space-16;
-        y: root.height - self.height - status.height - Theme.space-16;
+        y: root.height - self.height - status.height - banner-slot.height - Theme.space-16;
         width: Theme.toast-width;
         height: self.preferred-height;
         toasts: root.toasts;

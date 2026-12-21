@@ -751,7 +751,7 @@ impl RepositoryController {
             gitrooter_git::Error::Conflict { .. } => {
                 self.select_tab(WorkspaceTab::Changes);
                 self.toasts
-                    .error(&notice.title, &notice.message, &notice.details);
+                    .warning(&notice.title, &notice.message, &notice.details);
             }
             gitrooter_git::Error::AuthenticationFailed => self.toasts.error_with_action(
                 &notice.title,
