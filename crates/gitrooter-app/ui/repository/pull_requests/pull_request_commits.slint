@@ -1,0 +1,82 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { SplitView } from "../../components/split_view.slint";
+import { DiffPane, DiffPaneId } from "../../diff/diff_pane.slint";
+import { FileCommitRow } from "../files/file_commit_row.slint";
+import { PullRequestsViewState } from "pull_requests_state.slint";
+
+component CommitList inherits Rectangle {
+    accessible-role: AccessibleRole.list;
+    accessible-label: "Commits of this pull request";
+
+    ListView {
+        for commit[index] in PullRequestsViewState.commits: HorizontalLayout {
+            height: Theme.row-height-lg;
+            padding-left: Theme.space-6;
+            padding-right: Theme.space-6;
+            padding-top: Theme.space-2;
+
+            FileCommitRow {
+                item: commit;
+                selected: index == PullRequestsViewState.selected-commit;
+                clicked => {
+                    PullRequestsViewState.commit-selected(index);
+                }
+            }
+        }
+    }
+}
+
+export component PullRequestCommits inherits Rectangle {
+    property <bool> stacked;
+
+    function measure() {
+        root.stacked = root.width < Theme.pane-min-size * 4;
+    }
+
+    init => {
+        root.measure();
+    }
+    changed width => {
+        root.measure();
+    }
+
+    if !root.stacked: beside := SplitView {
+        first-size <=> PullRequestsViewState.commits-width;
+        min-first-size: Theme.pane-min-size;
+        min-second-size: Theme.pane-min-size;
+        resized(size) => {
+            PullRequestsViewState.commits-resized(size, false);
+        }
+
+        CommitList {
+            width: beside.pane-size;
+        }
+
+        DiffPane {
+            horizontal-stretch: 1;
+            pane: DiffPaneId.pull-request;
+            show-file-list: false;
+        }
+    }
+
+    if root.stacked: above := SplitView {
+        vertical: true;
+        first-size <=> PullRequestsViewState.commits-height;
+        min-first-size: Theme.pane-min-size / 2;
+        min-second-size: Theme.pane-min-size;
+        resized(size) => {
+            PullRequestsViewState.commits-resized(size, true);
+        }
+
+        CommitList {
+            height: above.pane-size;
+        }
+
+        DiffPane {
+            vertical-stretch: 1;
+            pane: DiffPaneId.pull-request;
+            show-file-list: false;
+        }
+    }
+}

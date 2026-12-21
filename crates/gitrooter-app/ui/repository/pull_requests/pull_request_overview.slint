@@ -1,0 +1,432 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, ControlSize, Tone } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Avatar } from "../../components/avatar.slint";
+import { Badge } from "../../components/badge.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { TooltipBubble } from "../../components/tooltip_bubble.slint";
+import { PullRequestIcon } from "pull_request_row.slint";
+import { MarkdownView } from "markdown_view.slint";
+import { PullRequestsViewState, ReviewerItem, CheckItem, RelatedPullRequestItem, CommentItem } from "pull_requests_state.slint";
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    in property <string> detail;
+
+    spacing: Theme.space-6;
+
+    HorizontalLayout {
+        spacing: Theme.space-8;
+
+        Text {
+            text: root.title;
+            color: Theme.text-strong;
+            font-size: Theme.font-size-md;
+            font-weight: Theme.font-weight-semibold;
+            horizontal-stretch: 0;
+            accessible-role: AccessibleRole.text;
+        }
+
+        Text {
+            text: root.detail;
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            overflow: elide;
+            accessible-role: AccessibleRole.text;
+        }
+    }
+
+    @children
+}
+
+component Hint inherits Text {
+    color: Theme.text-faint;
+    font-size: Theme.font-size-sm;
+    wrap: word-wrap;
+    accessible-role: AccessibleRole.text;
+}
+
+component LinkRow inherits Rectangle {
+    in property <string> name;
+    in property <string> description;
+    in property <bool> clickable: true;
+    in property <string> tooltip;
+    callback clicked();
+
+    min-height: Theme.row-height;
+    border-radius: Theme.radius-md;
+    background: touch.has-hover && root.clickable ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.name;
+    accessible-description: root.description;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    touch := TouchArea {
+        enabled: root.clickable;
+        mouse-cursor: root.clickable ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-6;
+        padding-right: Theme.space-6;
+        spacing: Theme.space-8;
+
+        @children
+    }
+
+    if root.tooltip != "": Tooltip {
+        TooltipBubble {
+            text: root.tooltip;
+        }
+    }
+}
+
+component RowText inherits Text {
+    color: Theme.text;
+    font-size: Theme.font-size-md;
+    vertical-alignment: center;
+    min-width: 0px;
+    overflow: elide;
+    accessible-role: none;
+}
+
+component Centered inherits VerticalLayout {
+    alignment: center;
+    horizontal-stretch: 0;
+}
+
+component Reviewer inherits HorizontalLayout {
+    in property <ReviewerItem> item;
+
+    height: Theme.row-height;
+    padding-left: Theme.space-6;
+    spacing: Theme.space-8;
+    accessible-role: list-item;
+    accessible-label: root.item.name;
+    accessible-description: root.item.state;
+
+    Centered {
+        Avatar {
+            initials: root.item.initials;
+            name: root.item.name;
+            size: ControlSize.small;
+        }
+    }
+
+    RowText {
+        text: root.item.name;
+        horizontal-stretch: 0;
+    }
+
+    Centered {
+        Badge {
+            text: root.item.state;
+            tone: root.item.tone;
+        }
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+}
+
+component Check inherits LinkRow {
+    in property <CheckItem> item;
+
+    name: root.item.name;
+    description: root.item.state;
+    clickable: root.item.url != "";
+    clicked => {
+        PullRequestsViewState.link-opened(root.item.url);
+    }
+
+    Centered {
+        Image {
+            source: root.item.tone == Tone.success ? Icons.check : root.item.tone == Tone.danger ? Icons.close : Icons.minus;
+            colorize: root.item.tone == Tone.success ? Theme.success : root.item.tone == Tone.danger ? Theme.danger : root.item.tone == Tone.warning ? Theme.warning : Theme.text-faint;
+            width: Theme.icon-size-sm;
+            height: Theme.icon-size-sm;
+            accessible-role: none;
+        }
+    }
+
+    RowText {
+        text: root.item.name;
+        horizontal-stretch: 0;
+    }
+
+    RowText {
+        text: root.item.state + (root.item.description != "" ? " · " + root.item.description : "");
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        horizontal-stretch: 1;
+    }
+}
+
+component Related inherits LinkRow {
+    in property <RelatedPullRequestItem> item;
+
+    name: root.item.title;
+    description: root.item.relation + ", #" + root.item.number + ", " + root.item.state;
+    tooltip: root.item.tooltip;
+    clicked => {
+        PullRequestsViewState.selected(root.item.number);
+    }
+
+    Centered {
+        PullRequestIcon {
+            tone: root.item.state-tone;
+        }
+    }
+
+    RowText {
+        text: root.item.relation;
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        width: Theme.space-32 * 4;
+    }
+
+    RowText {
+        text: "#" + root.item.number;
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        horizontal-stretch: 0;
+    }
+
+    RowText {
+        text: root.item.title;
+        horizontal-stretch: 1;
+    }
+
+    if root.item.worktree != "": Centered {
+        Badge {
+            text: root.item.worktree;
+            icon: Icons.worktree;
+        }
+    }
+}
+
+component Comment inherits Rectangle {
+    in property <CommentItem> item;
+
+    border-radius: Theme.radius-lg;
+    border-width: Theme.border-width;
+    border-color: Theme.border;
+    accessible-role: groupbox;
+    accessible-label: "Comment by " + root.item.author;
+
+    VerticalLayout {
+        padding: Theme.space-12;
+        spacing: Theme.space-8;
+
+        HorizontalLayout {
+            spacing: Theme.space-8;
+
+            Centered {
+                Avatar {
+                    initials: root.item.initials;
+                    name: root.item.author;
+                    size: ControlSize.small;
+                }
+            }
+
+            RowText {
+                text: root.item.author;
+                font-weight: Theme.font-weight-semibold;
+                horizontal-stretch: 0;
+            }
+
+            if root.item.review != "": Centered {
+                Badge {
+                    text: root.item.review;
+                    tone: root.item.review-tone;
+                }
+            }
+
+            RowText {
+                text: root.item.location;
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-size-xs;
+                horizontal-stretch: 1;
+            }
+
+            RowText {
+                text: root.item.when;
+                color: Theme.text-faint;
+                font-size: Theme.font-size-xs;
+                horizontal-stretch: 0;
+            }
+        }
+
+        if root.item.blocks.length > 0: MarkdownView {
+            blocks: root.item.blocks;
+            link-clicked(address) => {
+                PullRequestsViewState.link-opened(address);
+            }
+        }
+    }
+}
+
+export component PullRequestOverview inherits Rectangle {
+    accessible-role: groupbox;
+    accessible-label: "Overview";
+
+    ScrollView {
+        content-width: root.width;
+        content-height: content.preferred-height;
+
+        content := VerticalLayout {
+            width: root.width;
+            padding: Theme.space-20;
+            spacing: Theme.space-20;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-8;
+
+                Centered {
+                    Badge {
+                        text: PullRequestsViewState.merge-title;
+                        tone: PullRequestsViewState.merge-tone;
+                    }
+                }
+
+                RowText {
+                    text: PullRequestsViewState.merge-detail;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    horizontal-stretch: 1;
+                }
+            }
+
+            if PullRequestsViewState.local-branch != "": Section {
+                title: "In this repository";
+
+                HorizontalLayout {
+                    padding-left: Theme.space-6;
+                    spacing: Theme.space-8;
+
+                    Centered {
+                        Image {
+                            source: PullRequestsViewState.local-worktree != "" ? Icons.worktree : Icons.git-branch;
+                            colorize: Theme.text-muted;
+                            width: Theme.icon-size-sm;
+                            height: Theme.icon-size-sm;
+                            accessible-role: none;
+                        }
+                    }
+
+                    RowText {
+                        text: PullRequestsViewState.local-worktree != "" ? PullRequestsViewState.local-branch + " in " + PullRequestsViewState.local-worktree : PullRequestsViewState.local-branch;
+                        horizontal-stretch: 0;
+                        accessible-role: AccessibleRole.text;
+                    }
+
+                    RowText {
+                        text: PullRequestsViewState.local-status;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-size-sm;
+                        horizontal-stretch: 1;
+                        accessible-role: AccessibleRole.text;
+                    }
+
+                    if PullRequestsViewState.local-worktree != "": Centered {
+                        Button {
+                            text: "Show worktree";
+                            size: ControlSize.small;
+                            clicked => {
+                                PullRequestsViewState.worktree-shown();
+                            }
+                        }
+                    }
+                }
+            }
+
+            if PullRequestsViewState.related.length > 0: Section {
+                title: "Related pull requests";
+                detail: PullRequestsViewState.related-notice;
+
+                VerticalLayout {
+                    for item in PullRequestsViewState.related: Related {
+                        item: item;
+                    }
+                }
+            }
+
+            Section {
+                title: "Reviewers";
+
+                if PullRequestsViewState.reviewers.length == 0: Hint {
+                    text: "Nobody has been asked to review this yet.";
+                }
+
+                VerticalLayout {
+                    for item in PullRequestsViewState.reviewers: Reviewer {
+                        item: item;
+                    }
+                }
+            }
+
+            Section {
+                title: "Checks";
+                detail: PullRequestsViewState.checks-summary;
+
+                VerticalLayout {
+                    for item in PullRequestsViewState.checks: Check {
+                        item: item;
+                    }
+                }
+
+                if PullRequestsViewState.checks-hidden > 0: HorizontalLayout {
+                    alignment: start;
+
+                    Button {
+                        text: "Show " + PullRequestsViewState.checks-hidden + " more";
+                        variant: ButtonVariant.ghost;
+                        size: ControlSize.small;
+                        clicked => {
+                            PullRequestsViewState.all-checks-requested();
+                        }
+                    }
+                }
+            }
+
+            Section {
+                title: "Description";
+
+                if PullRequestsViewState.body.length == 0: Hint {
+                    text: "No description.";
+                }
+
+                MarkdownView {
+                    blocks: PullRequestsViewState.body;
+                    link-clicked(address) => {
+                        PullRequestsViewState.link-opened(address);
+                    }
+                }
+            }
+
+            if PullRequestsViewState.comments.length > 0: Section {
+                title: "Conversation";
+                detail: PullRequestsViewState.has-older-comments ? "Older comments are on GitHub" : "";
+
+                VerticalLayout {
+                    spacing: Theme.space-8;
+
+                    for item in PullRequestsViewState.comments: Comment {
+                        item: item;
+                    }
+                }
+            }
+        }
+    }
+}

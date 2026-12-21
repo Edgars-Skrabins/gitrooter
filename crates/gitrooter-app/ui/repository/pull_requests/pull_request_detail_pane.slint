@@ -1,0 +1,229 @@
+import { Theme, ControlSize } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Badge } from "../../components/badge.slint";
+import { Pill, PillKind } from "../../components/pill.slint";
+import { Button } from "../../components/button.slint";
+import { Tabs } from "../../components/tabs.slint";
+import { Spinner } from "../../components/spinner.slint";
+import { EmptyState } from "../../components/empty_state.slint";
+import { Clipboard } from "../../components/clipboard.slint";
+import { DiffPane, DiffPaneId } from "../../diff/diff_pane.slint";
+import { PullRequestCommits } from "pull_request_commits.slint";
+import { PullRequestOverview } from "pull_request_overview.slint";
+import { PullRequestsViewState, PullRequestHeader, PullRequestTab } from "pull_requests_state.slint";
+
+export component PullRequestDetailPane inherits Rectangle {
+    property <PullRequestHeader> header: PullRequestsViewState.header;
+
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: "Pull request details";
+
+    clipboard := Clipboard { }
+
+    function copy-address() {
+        clipboard.copy(root.header.url);
+        PullRequestsViewState.address-copied();
+    }
+
+    if !PullRequestsViewState.has-selection: EmptyState {
+        icon: Icons.pull-request;
+        title: "No pull request selected";
+        message: "Pick a pull request on the left to read it.";
+    }
+
+    if PullRequestsViewState.has-selection: VerticalLayout {
+        VerticalLayout {
+            vertical-stretch: 0;
+            padding-left: Theme.space-20;
+            padding-right: Theme.space-20;
+            padding-top: Theme.space-12;
+            spacing: Theme.space-8;
+
+            HorizontalLayout {
+                spacing: Theme.space-8;
+
+                Text {
+                    text: root.header.title;
+                    color: Theme.text-strong;
+                    font-size: Theme.font-size-xl;
+                    font-weight: Theme.font-weight-semibold;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    min-width: 0px;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.text;
+                }
+
+                Text {
+                    text: "#" + root.header.number;
+                    color: Theme.text-faint;
+                    font-size: Theme.font-size-xl;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    accessible-role: AccessibleRole.text;
+                }
+
+                if PullRequestsViewState.details-loading: VerticalLayout {
+                    alignment: center;
+
+                    Spinner {
+                        size: Theme.icon-size-md;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Button {
+                        icon: Icons.copy;
+                        size: ControlSize.small;
+                        tooltip: "Copy link";
+                        clicked => {
+                            root.copy-address();
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Button {
+                        icon: Icons.external-link;
+                        size: ControlSize.small;
+                        tooltip: "Open on GitHub";
+                        clicked => {
+                            PullRequestsViewState.link-opened(root.header.url);
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-8;
+
+                VerticalLayout {
+                    alignment: center;
+
+                    Badge {
+                        text: root.header.state;
+                        tone: root.header.state-tone;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    min-width: 0px;
+
+                    Pill {
+                        text: root.header.head;
+                        min-width: 0px;
+                    }
+                }
+
+                Text {
+                    text: "→";
+                    color: Theme.text-muted;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    min-width: 0px;
+
+                    Pill {
+                        text: root.header.base;
+                        min-width: min(self.preferred-width, Theme.space-32 * 3);
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-8;
+
+                Text {
+                    text: root.header.author + " · " + root.header.updated;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.text;
+                }
+
+                Text {
+                    text: "+" + root.header.additions;
+                    color: Theme.success;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+
+                Text {
+                    text: "−" + root.header.deletions;
+                    color: Theme.danger;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+
+            if root.header.labels.length > 0: Rectangle {
+                vertical-stretch: 0;
+                height: labels.preferred-height;
+                clip: true;
+
+                labels := HorizontalLayout {
+                    x: 0px;
+                    width: self.preferred-width;
+                    spacing: Theme.space-4;
+
+                    for label in root.header.labels: Badge {
+                        text: label;
+                        icon: Icons.tag;
+                    }
+                }
+            }
+
+            Tabs {
+                items: ["Overview", root.header.commits > 0 ? "Commits " + root.header.commits : "Commits", "Files " + root.header.files];
+                current-index: PullRequestsViewState.tab == PullRequestTab.overview ? 0 : PullRequestsViewState.tab == PullRequestTab.commits ? 1 : 2;
+                selected(index) => {
+                    PullRequestsViewState.tab-selected(index == 0 ? PullRequestTab.overview : index == 1 ? PullRequestTab.commits : PullRequestTab.files);
+                }
+            }
+        }
+
+        if PullRequestsViewState.details-error != "": EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.warning;
+            title: "Could not load the pull request";
+            message: PullRequestsViewState.details-error;
+        }
+
+        if PullRequestsViewState.details-error == "" && !PullRequestsViewState.details-ready: Rectangle {
+            vertical-stretch: 1;
+        }
+
+        if PullRequestsViewState.details-ready && PullRequestsViewState.tab == PullRequestTab.overview: PullRequestOverview {
+            vertical-stretch: 1;
+        }
+
+        if PullRequestsViewState.details-ready && PullRequestsViewState.tab == PullRequestTab.commits: PullRequestCommits {
+            vertical-stretch: 1;
+        }
+
+        if PullRequestsViewState.details-ready && PullRequestsViewState.tab == PullRequestTab.files: DiffPane {
+            vertical-stretch: 1;
+            pane: DiffPaneId.pull-request;
+        }
+    }
+}

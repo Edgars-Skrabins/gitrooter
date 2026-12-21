@@ -1,0 +1,141 @@
+import { Theme, Tone } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Badge } from "../../components/badge.slint";
+import { TooltipBubble } from "../../components/tooltip_bubble.slint";
+import { PullRequestItem } from "pull_requests_state.slint";
+
+export component PullRequestIcon inherits Image {
+    in property <Tone> tone;
+
+    source: root.tone == Tone.accent ? Icons.git-merge : Icons.pull-request;
+    colorize: root.tone == Tone.success ? Theme.success : root.tone == Tone.accent ? Theme.accent : root.tone == Tone.danger ? Theme.danger : Theme.text-muted;
+    width: Theme.icon-size-md;
+    height: Theme.icon-size-md;
+    accessible-role: none;
+}
+
+export component PullRequestRow inherits Rectangle {
+    in property <PullRequestItem> item;
+    in property <bool> selected;
+    callback clicked();
+
+    background: root.selected ? Theme.selection-subtle : touch.has-hover ? Theme.hover : transparent;
+    border-radius: Theme.radius-lg;
+    border-width: Theme.border-width;
+    border-color: root.selected ? Theme.selection-border : transparent;
+    accessible-role: list-item;
+    accessible-label: root.item.title;
+    accessible-description: "#" + root.item.number + ", " + root.item.state + ", " + root.item.author + ", " + root.item.updated + (root.item.review != "" ? ", " + root.item.review : "") + (root.item.checks != "" ? ", " + root.item.checks : "") + (root.item.worktree != "" ? ", in " + root.item.worktree : "");
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-top: Theme.space-6;
+        padding-bottom: Theme.space-6;
+        padding-left: Theme.space-8;
+        padding-right: Theme.space-8;
+        spacing: Theme.space-8;
+
+        VerticalLayout {
+            alignment: start;
+            padding-top: Theme.space-2;
+
+            PullRequestIcon {
+                tone: root.item.state-tone;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Theme.space-4;
+
+            HorizontalLayout {
+                spacing: Theme.space-8;
+
+                Text {
+                    text: root.item.title;
+                    color: root.selected ? Theme.text-strong : Theme.text;
+                    font-size: Theme.font-size-md;
+                    font-weight: Theme.font-weight-medium;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+
+                Text {
+                    text: root.item.updated;
+                    color: Theme.text-faint;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    accessible-role: none;
+                }
+            }
+
+            HorizontalLayout {
+                height: Theme.space-20;
+                spacing: Theme.space-6;
+
+                Text {
+                    text: "#" + root.item.number + " · " + root.item.author;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+
+                if root.item.worktree != "": VerticalLayout {
+                    alignment: center;
+                    max-width: Theme.pane-min-size;
+
+                    Badge {
+                        text: root.item.worktree;
+                        icon: Icons.worktree;
+                    }
+                }
+
+                if root.item.review != "": VerticalLayout {
+                    alignment: center;
+
+                    Badge {
+                        text: root.item.review;
+                        tone: root.item.review-tone;
+                    }
+                }
+
+                if root.item.checks != "": VerticalLayout {
+                    alignment: center;
+
+                    Image {
+                        source: root.item.checks-tone == Tone.success ? Icons.check : root.item.checks-tone == Tone.danger ? Icons.close : Icons.minus;
+                        colorize: root.item.checks-tone == Tone.success ? Theme.success : root.item.checks-tone == Tone.danger ? Theme.danger : Theme.warning;
+                        width: Theme.icon-size-sm;
+                        height: Theme.icon-size-sm;
+                        accessible-role: none;
+                    }
+                }
+            }
+        }
+    }
+
+    Tooltip {
+        TooltipBubble {
+            text: root.item.tooltip;
+        }
+    }
+}

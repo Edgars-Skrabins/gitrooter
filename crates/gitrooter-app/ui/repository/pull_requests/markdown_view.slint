@@ -1,0 +1,39 @@
+import { Theme } from "../../theme.slint";
+import { MarkdownBlock, MarkdownBlockKind } from "pull_requests_state.slint";
+
+export component MarkdownView inherits VerticalLayout {
+    in property <[MarkdownBlock]> blocks;
+    callback link-clicked(address: string);
+
+    spacing: Theme.space-8;
+
+    for block in root.blocks: VerticalLayout {
+        if block.kind != MarkdownBlockKind.code: StyledText {
+            text: block.text;
+            default-color: block.kind == MarkdownBlockKind.heading ? Theme.text-strong : Theme.text-secondary;
+            default-font-size: block.kind == MarkdownBlockKind.heading ? Theme.font-size-lg : Theme.font-size-md;
+            link-color: Theme.accent;
+            selectable: true;
+            link-clicked(address) => {
+                root.link-clicked(address);
+            }
+        }
+
+        if block.kind == MarkdownBlockKind.code: Rectangle {
+            background: Theme.surface-sunken;
+            border-radius: Theme.radius-md;
+
+            VerticalLayout {
+                padding: Theme.space-8;
+
+                Text {
+                    text: block.code;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-size-sm;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

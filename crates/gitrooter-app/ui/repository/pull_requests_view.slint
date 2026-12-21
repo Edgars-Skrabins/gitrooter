@@ -1,0 +1,33 @@
+import { Theme } from "../theme.slint";
+import { SplitView } from "../components/split_view.slint";
+import { PullRequestListPane } from "pull_requests/pull_request_list_pane.slint";
+import { PullRequestDetailPane } from "pull_requests/pull_request_detail_pane.slint";
+import { PullRequestsViewState } from "pull_requests/pull_requests_state.slint";
+
+export { PullRequestsViewState }
+
+export component PullRequestsView inherits Rectangle {
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: "Pull requests";
+
+    VerticalLayout {
+        split := SplitView {
+            vertical-stretch: 1;
+            first-size <=> PullRequestsViewState.list-width;
+            min-first-size: Theme.pane-min-size + Theme.space-32 * 3;
+            min-second-size: Theme.pane-min-size * 2;
+            resized(size) => {
+                PullRequestsViewState.list-resized(size);
+            }
+
+            PullRequestListPane {
+                width: split.pane-size;
+            }
+
+            PullRequestDetailPane {
+                horizontal-stretch: 1;
+            }
+        }
+    }
+}

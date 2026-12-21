@@ -1,0 +1,146 @@
+import { Tone } from "../../theme.slint";
+import { FileCommitItem } from "../files/file_view_state.slint";
+
+export enum PullRequestScope { open, local, closed }
+
+export enum PullRequestTab { overview, commits, files }
+
+export enum PullRequestListStatus { loading, no-repository, signed-out, failed, loaded }
+
+export enum MarkdownBlockKind { text, heading, code }
+
+export struct MarkdownBlock {
+    kind: MarkdownBlockKind,
+    text: styled-text,
+    code: string,
+}
+
+export struct PullRequestItem {
+    number: int,
+    title: string,
+    author: string,
+    updated: string,
+    branch: string,
+    state: string,
+    state-tone: Tone,
+    review: string,
+    review-tone: Tone,
+    checks: string,
+    checks-tone: Tone,
+    worktree: string,
+    tooltip: string,
+}
+
+export struct PullRequestHeader {
+    number: int,
+    title: string,
+    author: string,
+    updated: string,
+    head: string,
+    base: string,
+    state: string,
+    state-tone: Tone,
+    additions: int,
+    deletions: int,
+    files: int,
+    commits: int,
+    url: string,
+    labels: [string],
+}
+
+export struct ReviewerItem {
+    name: string,
+    initials: string,
+    state: string,
+    tone: Tone,
+}
+
+export struct CheckItem {
+    name: string,
+    description: string,
+    state: string,
+    tone: Tone,
+    url: string,
+}
+
+export struct RelatedPullRequestItem {
+    number: int,
+    title: string,
+    state: string,
+    state-tone: Tone,
+    relation: string,
+    worktree: string,
+    tooltip: string,
+}
+
+export struct CommentItem {
+    author: string,
+    initials: string,
+    when: string,
+    location: string,
+    review: string,
+    review-tone: Tone,
+    blocks: [MarkdownBlock],
+}
+
+export global PullRequestsViewState {
+    in property <PullRequestListStatus> status;
+    in property <string> list-error;
+    in property <string> list-notice;
+    in property <bool> refreshing;
+    in property <[string]> repositories;
+    in property <int> repository-index;
+    in property <PullRequestScope> scope;
+    in-out property <string> filter;
+    in property <[PullRequestItem]> rows;
+    in property <int> total;
+    in property <bool> has-more;
+    in property <bool> more-loading;
+    in property <int> selected-number;
+    in property <int> reveal-index;
+    in property <int> reveal-serial;
+    in-out property <length> list-width: 380px;
+    in-out property <length> commits-width: 340px;
+    in-out property <length> commits-height: 160px;
+
+    in property <bool> has-selection;
+    in property <PullRequestHeader> header;
+    in property <PullRequestTab> tab;
+    in property <bool> details-loading;
+    in property <bool> details-ready;
+    in property <string> details-error;
+    in property <string> merge-title;
+    in property <string> merge-detail;
+    in property <Tone> merge-tone;
+    in property <[ReviewerItem]> reviewers;
+    in property <[CheckItem]> checks;
+    in property <string> checks-summary;
+    in property <int> checks-hidden;
+    in property <[RelatedPullRequestItem]> related;
+    in property <string> related-notice;
+    in property <string> local-branch;
+    in property <string> local-status;
+    in property <string> local-worktree;
+    in property <[MarkdownBlock]> body;
+    in property <[CommentItem]> comments;
+    in property <bool> has-older-comments;
+    in property <[FileCommitItem]> commits;
+    in property <int> selected-commit: -1;
+
+    callback refresh();
+    callback open-launcher();
+    callback repository-selected(index: int);
+    callback scope-selected(scope: PullRequestScope);
+    callback filter-edited(text: string);
+    callback more-requested();
+    callback selected(number: int);
+    callback moved(rows: int);
+    callback list-resized(width: length);
+    callback commits-resized(size: length, stacked: bool);
+    callback tab-selected(tab: PullRequestTab);
+    callback commit-selected(index: int);
+    callback all-checks-requested();
+    callback link-opened(address: string);
+    callback address-copied();
+    callback worktree-shown();
+}
