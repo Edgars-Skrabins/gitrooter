@@ -1,5 +1,6 @@
 use gitrooter_git::{
-    Branch, Error, Remote, Repository, RepositoryInfo, Stash, Tag, WorkingStatus, Worktree,
+    Branch, Error, Head, HeadState, Remote, Repository, RepositoryInfo, Stash, Tag, WorkingStatus,
+    Worktree,
 };
 
 use crate::windows::repository::reload::ReloadKind;
@@ -61,6 +62,25 @@ impl RepositorySnapshot {
             .find(|branch| branch.is_local && branch.is_head)
     }
 
+    pub fn head_state(&self) -> Option<HeadState> {
+        let (branch, commit) = match &self.info.as_ref()?.head {
+            Head::Unborn(name) => (Some(name), None),
+            Head::Detached(commit) => (None, Some(commit.clone())),
+            Head::Branch(name) => {
+                let branch = self
+                    .branches
+                    .as_deref()?
+                    .iter()
+                    .find(|branch| branch.is_local && branch.name == *name)?;
+                (Some(name), Some(branch.target.clone()))
+            }
+        };
+        Some(HeadState {
+            branch: branch.cloned(),
+            commit,
+        })
+    }
+
     pub fn ahead_behind(&self) -> (usize, usize) {
         match (self.current_branch(), &self.status) {
             (Some(branch), _) => (branch.ahead, branch.behind),
@@ -88,7 +108,9 @@ impl RepositorySnapshot {
 
 #[cfg(test)]
 mod tests {
-    use gitrooter_git::CommitId;
+    use std::path::PathBuf;
+
+    use gitrooter_git::{CommitId, Operation};
 
     use super::*;
 
@@ -106,6 +128,35 @@ mod tests {
             behind,
             worktree_path: None,
         }
+    }
+
+    #[test]
+    fn the_head_state_names_the_branch_and_its_commit() {
+        let info = |head| RepositoryInfo {
+            work_dir: None,
+            git_dir: PathBuf::from("repo/.git"),
+            common_dir: PathBuf::from("repo/.git"),
+            is_bare: false,
+            is_linked_worktree: false,
+            head,
+            operation: Operation::None,
+        };
+        let main = branch("main", true, 0, 0);
+        let commit = main.target.clone();
+        let mut snapshot = RepositorySnapshot::default();
+        assert_eq!(snapshot.head_state(), None);
+        snapshot.apply(Loaded::Info(info(Head::Branch("main".to_owned()))));
+        assert_eq!(snapshot.head_state(), None);
+        snapshot.apply(Loaded::Branches(vec![main]));
+        let state = snapshot.head_state().unwrap();
+        assert_eq!(state.branch.as_deref(), Some("main"));
+        assert_eq!(state.commit, Some(commit.clone()));
+        snapshot.apply(Loaded::Info(info(Head::Detached(commit.clone()))));
+        let state = snapshot.head_state().unwrap();
+        assert_eq!((state.branch, state.commit), (None, Some(commit)));
+        snapshot.apply(Loaded::Info(info(Head::Unborn("new".to_owned()))));
+        let state = snapshot.head_state().unwrap();
+        assert_eq!((state.branch.as_deref(), state.commit), (Some("new"), None));
     }
 
     #[test]

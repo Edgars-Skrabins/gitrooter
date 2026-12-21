@@ -29,14 +29,22 @@ impl Repository {
         };
         let output = self.write_git(["rev-parse", "--verify", "--end-of-options", full_ref])?;
         let id = lossy(&output).trim().to_owned();
-        self.default_merge_message(&id, kind, name).map(Some)
+        self.default_merge_message(&id, kind, name)
     }
 
-    pub(crate) fn default_merge_message(&self, id: &str, kind: &str, name: &str) -> Result<String> {
+    pub(crate) fn default_merge_message(
+        &self,
+        id: &str,
+        kind: &str,
+        name: &str,
+    ) -> Result<Option<String>> {
+        if self.head_state()?.commit.is_none() {
+            return Ok(None);
+        }
         let source = format!("{id}\t\t{kind} '{name}' of .\n");
         let output =
             self.write_git_with_input(["fmt-merge-msg", "--no-log"], Some(source.as_bytes()))?;
-        Ok(lossy(&output).trim_end().to_owned())
+        Ok(Some(lossy(&output).trim_end().to_owned()))
     }
 
     pub fn rebase(&self, onto: &str) -> Result<()> {

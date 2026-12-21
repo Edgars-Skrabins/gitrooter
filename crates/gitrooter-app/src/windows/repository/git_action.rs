@@ -1,19 +1,21 @@
 use std::cell::{Cell, OnceCell};
 use std::sync::{Arc, MutexGuard};
 
-use gitrooter_git::{Error, HttpsCredential, Progress, Remote, Repository};
+use gitrooter_git::{Error, HeadState, HttpsCredential, Operation, Progress, Remote, Repository};
 use gitrooter_github::{GitHubAuth, SecretToken};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::clone_service::credential_for;
-use crate::windows::repository::action_queue::ActionTurn;
+use crate::windows::repository::action_queue::{ActionQueue, ActionTurn};
 use crate::windows::repository::auto_fetch::NetworkLock;
+use crate::windows::repository::title::operation_label;
 
 pub struct GitActionContext {
     repository: Arc<Repository>,
     github: Arc<GitHubAuth>,
     remotes: Vec<Remote>,
     network: NetworkLock,
+    actions: ActionQueue,
     turn: Cell<Option<ActionTurn>>,
     token: OnceCell<Option<SecretToken>>,
     credential: OnceCell<Option<HttpsCredential>>,
@@ -26,6 +28,7 @@ impl GitActionContext {
         github: Arc<GitHubAuth>,
         remotes: Vec<Remote>,
         network: NetworkLock,
+        actions: ActionQueue,
         progress: UnboundedSender<Progress>,
     ) -> GitActionContext {
         GitActionContext {
@@ -33,6 +36,7 @@ impl GitActionContext {
             github,
             remotes,
             network,
+            actions,
             turn: Cell::new(None),
             token: OnceCell::new(),
             credential: OnceCell::new(),
@@ -47,6 +51,11 @@ impl GitActionContext {
     pub(super) fn wait_for_turn(&self, turn: ActionTurn) {
         turn.wait();
         self.turn.set(Some(turn));
+    }
+
+    pub fn take_turn(&self) {
+        self.turn.take();
+        self.wait_for_turn(self.actions.reserve());
     }
 
     pub fn network_guard(&self) -> MutexGuard<'_, ()> {
@@ -148,6 +157,8 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
             "Uncommitted changes or untracked files would be overwritten. Commit, stash or move them, then try again.".to_owned(),
             String::new(),
         ),
+        Error::HeadChanged { expected, actual } => (head_changed(label, expected, actual), String::new()),
+        Error::OperationChanged { actual, .. } => (operation_changed(label, *actual), String::new()),
         Error::StashChanged { .. } => (
             "The stash list changed since it was shown, for example because another tool or agent stashed or dropped something. The list has been refreshed; check the stash and try again.".to_owned(),
             String::new(),
@@ -163,6 +174,34 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
         message,
         details,
     }
+}
+
+fn head_changed(label: &str, expected: &HeadState, actual: &HeadState) -> String {
+    let action = label.to_lowercase();
+    if expected.branch != actual.branch || expected.branch.is_none() {
+        return format!(
+            "{expected} was checked out when you chose to {action}; you're now on {actual}. Your files were not changed."
+        );
+    }
+    let now = actual.commit.as_ref().map_or_else(
+        || "has no commits now".to_owned(),
+        |commit| format!("is now at {}", commit.short()),
+    );
+    format!(
+        "{expected} moved after you chose to {action} and {now}. Your files were not changed; check the new commits and try again."
+    )
+}
+
+fn operation_changed(label: &str, actual: Operation) -> String {
+    let action = label.to_lowercase();
+    let now = match actual {
+        Operation::None => "it is no longer in progress".to_owned(),
+        other => format!(
+            "a {} is in progress now",
+            operation_label(other).to_lowercase()
+        ),
+    };
+    format!("You chose to {action}, but {now}. Nothing was changed.")
 }
 
 fn sentence(text: &str) -> String {
@@ -207,6 +246,57 @@ mod tests {
         assert_eq!(notice.title, "Merge stopped on conflicts");
         assert_eq!(notice.details, "a.txt\nb.txt");
         assert!(notice.message.contains("continue or abort"));
+    }
+
+    fn head(branch: Option<&str>, digit: char) -> HeadState {
+        HeadState {
+            branch: branch.map(str::to_owned),
+            commit: Some(digit.to_string().repeat(40).parse().unwrap()),
+        }
+    }
+
+    #[test]
+    fn a_changed_checkout_names_both_branches() {
+        let error = Error::HeadChanged {
+            expected: head(Some("main"), 'a'),
+            actual: head(Some("feat"), 'b'),
+        };
+        assert_eq!(
+            failure_notice("Pull", &error).message,
+            "main was checked out when you chose to pull; you're now on feat. Your files were not changed."
+        );
+        let error = Error::HeadChanged {
+            expected: head(Some("main"), 'a'),
+            actual: head(Some("main"), 'b'),
+        };
+        let message = failure_notice("Hard reset", &error).message;
+        assert!(
+            message.starts_with("main moved after you chose to hard reset and is now at bbbbbbb."),
+            "{message}"
+        );
+        let error = Error::HeadChanged {
+            expected: head(None, 'a'),
+            actual: head(None, 'b'),
+        };
+        let message = failure_notice("Merge", &error).message;
+        assert!(message.contains("a detached HEAD at aaaaaaa"), "{message}");
+        assert!(message.contains("a detached HEAD at bbbbbbb"), "{message}");
+    }
+
+    #[test]
+    fn a_changed_operation_says_what_is_in_progress() {
+        let message = |actual| {
+            let error = Error::OperationChanged {
+                expected: Operation::Merge,
+                actual,
+            };
+            failure_notice("Abort merge", &error).message
+        };
+        assert_eq!(
+            message(Operation::None),
+            "You chose to abort merge, but it is no longer in progress. Nothing was changed."
+        );
+        assert!(message(Operation::Rebase).contains("a rebase is in progress now"));
     }
 
     #[test]

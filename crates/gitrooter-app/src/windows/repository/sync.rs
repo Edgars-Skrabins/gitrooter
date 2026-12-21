@@ -1,8 +1,9 @@
 mod choices;
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
-use gitrooter_git::{Head, PushOptions, Remote};
+use gitrooter_git::{Head, HeadState, PushOptions, Remote};
 use slint::{ComponentHandle, Model};
 
 use crate::windows::repository::branches::string_model;
@@ -13,6 +14,11 @@ use crate::{SyncDialog, SyncState};
 use choices::{default_pull_branch, push_note, remote_branches};
 
 const ALL_REMOTES: &str = "All remotes";
+
+#[derive(Default)]
+pub struct SyncDialogs {
+    pull_head: RefCell<Option<HeadState>>,
+}
 
 impl RepositoryController {
     pub(super) fn bind_sync(self: &Rc<Self>) {
@@ -66,6 +72,10 @@ impl RepositoryController {
             self.report_no_remote();
             return;
         }
+        let Some(head) = self.expected_head() else {
+            return;
+        };
+        *self.sync_dialogs.pull_head.borrow_mut() = Some(head);
         let index = default_remote(&remotes, self.snapshot().upstream()).unwrap_or(0);
         let ui = self.sync_ui();
         ui.set_remotes(string_model(
@@ -256,23 +266,28 @@ impl RepositoryController {
         if self.window.get_pull_running() {
             return;
         }
+        let Some(head) = self.sync_dialogs.pull_head.borrow_mut().take() else {
+            return;
+        };
         self.window.set_pull_running(true);
-        let message = format!(
-            "{} has the latest commits of {remote}/{branch}.",
-            self.window.get_branch_label()
-        );
+        let message = format!("{head} has the latest commits of {remote}/{branch}.");
         self.run_git_action_then(
             "Pull",
             move |action| {
-                let _guard = action.network_guard();
-                let credential = action.credential_for_remote(&remote);
-                action.repository().pull_branch(
-                    &remote,
-                    &branch,
-                    rebase,
-                    credential.as_ref(),
-                    action.reporter(),
-                )
+                let repository = action.repository();
+                let commit = {
+                    let _guard = action.network_guard();
+                    let credential = action.credential_for_remote(&remote);
+                    repository.fetch_branch(
+                        &remote,
+                        &branch,
+                        credential.as_ref(),
+                        action.reporter(),
+                    )?
+                };
+                action.take_turn();
+                repository.expect_head(&head)?;
+                repository.integrate_fetched(&remote, &branch, &commit, rebase)
             },
             move |controller, result| {
                 controller.window.set_pull_running(false);

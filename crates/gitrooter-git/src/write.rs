@@ -184,7 +184,7 @@ impl Repository {
         }
     }
 
-    pub(crate) fn new_conflicts(&self, before: &[String], text: &str) -> Vec<String> {
+    fn new_conflicts(&self, before: &[String], text: &str) -> Vec<String> {
         let paths = self.unmerged_paths().unwrap_or_default();
         if paths == before && !text.contains(CONFLICT_MARKER) {
             return Vec::new();

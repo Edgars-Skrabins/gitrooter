@@ -31,14 +31,14 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use gitrooter_git::{Head, Operation, Progress, Repository, RepositoryPaths};
+use gitrooter_git::{Head, HeadState, Operation, Progress, Repository, RepositoryPaths};
 use gitrooter_github::GitHubAuth;
 use gitrooter_store::{RepositoryEntry, RepositoryTab, Settings, WindowState};
 use gitrooter_watch::ChangeSet;
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use tokio::runtime::Handle;
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::task::JoinError;
 use uuid::Uuid;
 
@@ -60,6 +60,7 @@ use sidebar::{
 };
 use snapshot::load;
 use stashes::StashesView;
+use sync::SyncDialogs;
 use title::{head_label, operation_label, window_title};
 use watching::{WatchGenerations, Watching, canonical, watched_worktrees};
 use worktrees::relative_time::now_seconds;
@@ -131,6 +132,7 @@ pub struct RepositoryController {
     changes: ChangesView,
     worktrees: WorktreesView,
     branch_dialogs: BranchDialogs,
+    sync_dialogs: SyncDialogs,
     stashes: StashesView,
     remotes: RemotesState,
     sidebar_menu: RefCell<Option<String>>,
@@ -189,6 +191,7 @@ impl RepositoryController {
             changes: ChangesView::new(weak.clone()),
             worktrees: WorktreesView::new(weak.clone()),
             branch_dialogs: BranchDialogs::default(),
+            sync_dialogs: SyncDialogs::default(),
             stashes: StashesView::new(weak.clone()),
             remotes: RemotesState::default(),
             sidebar_menu: RefCell::new(None),
@@ -364,13 +367,7 @@ impl RepositoryController {
         let label = label.into();
         let task = self.begin_task(&label);
         let (sender, receiver) = unbounded_channel();
-        let action = GitActionContext::new(
-            Arc::clone(&self.repository),
-            Arc::clone(&self.github),
-            self.snapshot().remotes.clone().unwrap_or_default(),
-            self.network.clone(),
-            sender,
-        );
+        let action = self.git_action_context(sender);
         let weak = Rc::downgrade(self);
         receive_on_ui(receiver, {
             let weak = weak.clone();
@@ -401,6 +398,28 @@ impl RepositoryController {
                 finished(&controller, result);
             },
         );
+    }
+
+    fn git_action_context(&self, progress: UnboundedSender<Progress>) -> GitActionContext {
+        GitActionContext::new(
+            Arc::clone(&self.repository),
+            Arc::clone(&self.github),
+            self.snapshot().remotes.clone().unwrap_or_default(),
+            self.network.clone(),
+            self.actions.clone(),
+            progress,
+        )
+    }
+
+    pub fn expected_head(&self) -> Option<HeadState> {
+        let head = self.snapshot().head_state();
+        if head.is_none() {
+            self.toasts.info(
+                "Still loading",
+                "The current branch is being read. Try again in a moment.",
+            );
+        }
+        head
     }
 
     fn views(&self) -> [&dyn RepositoryView; 4] {
@@ -761,13 +780,7 @@ impl RepositoryController {
         }
         self.auto_fetch_running.set(true);
         let (sender, _) = unbounded_channel();
-        let action = GitActionContext::new(
-            Arc::clone(&self.repository),
-            Arc::clone(&self.github),
-            self.snapshot().remotes.clone().unwrap_or_default(),
-            self.network.clone(),
-            sender,
-        );
+        let action = self.git_action_context(sender);
         let weak = Rc::downgrade(self);
         self.spawn_result(
             move || {

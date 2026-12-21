@@ -1,4 +1,6 @@
-use gitrooter_git::{Error, HttpsCredential, Operation, Progress, PushOptions};
+use gitrooter_git::{
+    Error, HeadState, HttpsCredential, Operation, Progress, PushOptions, Repository, Result,
+};
 
 use crate::support::{TestRepo, no_progress, with_origin};
 
@@ -7,6 +9,11 @@ fn push_from_peer(origin: &TestRepo, path: &str, contents: &str) -> String {
     let id = peer.commit_file(path, contents, "peer change");
     peer.git(&["push", "-q", "origin", "main"]);
     id
+}
+
+fn pull(repo: &Repository, branch: &str, rebase: bool) -> Result<()> {
+    let commit = repo.fetch_branch("origin", branch, None, no_progress)?;
+    repo.integrate_fetched("origin", branch, &commit, rebase)
 }
 
 #[test]
@@ -58,9 +65,126 @@ fn pulls_with_merge() {
     let (repo, origin) = with_origin();
     let peer_commit = push_from_peer(&origin, "b.txt", "b\n");
     let local = repo.commit_file("c.txt", "c\n", "local change");
-    repo.open().pull(false, None, no_progress).unwrap();
+    pull(&repo.open(), "main", false).unwrap();
     assert_eq!(repo.parents("HEAD"), [local, peer_commit]);
     assert_eq!(repo.read("b.txt"), "b\n");
+    assert_eq!(
+        repo.subject("HEAD"),
+        "Merge remote-tracking branch 'origin/main'"
+    );
+    assert!(repo.refs("refs/gitrooter").is_empty());
+}
+
+#[test]
+fn a_branch_switched_during_the_fetch_stops_the_pull() {
+    let (repo, origin) = with_origin();
+    repo.git(&["branch", "feat"]);
+    let peer_commit = push_from_peer(&origin, "b.txt", "b\n");
+    let open = repo.open();
+    let started = open.head_state().unwrap();
+    let base = repo.head();
+    let commit = open
+        .fetch_branch("origin", "main", None, no_progress)
+        .unwrap();
+    assert_eq!(commit.as_str(), peer_commit);
+    repo.git(&["checkout", "-q", "feat"]);
+    let error = open.expect_head(&started).unwrap_err();
+    match &error {
+        Error::HeadChanged { expected, actual } => {
+            assert_eq!(expected.branch.as_deref(), Some("main"));
+            assert_eq!(actual.branch.as_deref(), Some("feat"));
+        }
+        other => panic!("unexpected error {other:?}"),
+    }
+    assert_eq!(
+        repo.git(&["rev-parse", "feat", "main"]),
+        format!("{base}\n{base}")
+    );
+}
+
+#[test]
+fn a_commit_made_during_the_fetch_stops_the_pull() {
+    let (repo, origin) = with_origin();
+    push_from_peer(&origin, "b.txt", "b\n");
+    let open = repo.open();
+    let started = open.head_state().unwrap();
+    open.fetch_branch("origin", "main", None, no_progress)
+        .unwrap();
+    let agent = repo.commit_file("c.txt", "c\n", "agent change");
+    let error = open.expect_head(&started).unwrap_err();
+    assert!(
+        matches!(&error, Error::HeadChanged { actual, .. }
+            if actual.commit.as_ref().is_some_and(|commit| commit.as_str() == agent)),
+        "{error:?}"
+    );
+    open.expect_head(&open.head_state().unwrap()).unwrap();
+}
+
+#[test]
+fn pulls_over_local_changes_report_uncommitted_changes() {
+    let (repo, origin) = with_origin();
+    push_from_peer(&origin, "a.txt", "peer\n");
+    let open = repo.open();
+    repo.write("a.txt", "local\n");
+    for rebase in [false, true] {
+        let error = pull(&open, "main", rebase).unwrap_err();
+        assert!(matches!(error, Error::UncommittedChanges), "{error:?}");
+        assert_eq!(repo.read("a.txt"), "local\n");
+    }
+    repo.git(&["checkout", "-q", "--", "a.txt"]);
+    push_from_peer(&origin, "new.txt", "peer\n");
+    repo.write("new.txt", "local\n");
+    let error = pull(&open, "main", false).unwrap_err();
+    assert!(matches!(error, Error::UncommittedChanges), "{error:?}");
+    assert_eq!(repo.read("new.txt"), "local\n");
+}
+
+#[test]
+fn pulls_with_rebase_drop_commits_the_remote_rewrote() {
+    let (repo, origin) = with_origin();
+    let peer = TestRepo::cloned_from(&origin);
+    peer.commit_file("b.txt", "old\n", "old version");
+    peer.git(&["push", "-q", "origin", "main"]);
+    repo.git(&["pull", "-q", "--ff-only"]);
+    repo.commit_file("c.txt", "c\n", "local change");
+    peer.write("b.txt", "new\n");
+    peer.git(&["commit", "-q", "-a", "--amend", "-m", "new version"]);
+    peer.git(&["push", "-q", "--force", "origin", "main"]);
+    pull(&repo.open(), "main", true).unwrap();
+    assert_eq!(repo.parents("HEAD"), [peer.head()]);
+    assert_eq!(repo.read("b.txt"), "new\n");
+}
+
+#[test]
+fn pulls_follow_the_configured_fast_forward_mode() {
+    let (repo, origin) = with_origin();
+    push_from_peer(&origin, "b.txt", "b\n");
+    repo.git(&["config", "pull.ff", "false"]);
+    pull(&repo.open(), "main", false).unwrap();
+    assert_eq!(repo.parents("HEAD").len(), 2);
+    repo.commit_file("c.txt", "c\n", "local change");
+    push_from_peer(&origin, "d.txt", "d\n");
+    repo.git(&["config", "pull.ff", "only"]);
+    let error = pull(&repo.open(), "main", false).unwrap_err();
+    assert!(
+        matches!(&error, Error::GitFailed { stderr, .. } if stderr.contains("fast-forward")),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn pulls_into_a_branch_without_commits() {
+    let (_repo, origin) = with_origin();
+    let empty = TestRepo::new();
+    empty.git(&["remote", "add", "origin", &origin.url()]);
+    let open = empty.open();
+    let unborn = HeadState {
+        branch: Some("main".to_owned()),
+        commit: None,
+    };
+    assert_eq!(open.head_state().unwrap(), unborn);
+    pull(&open, "main", true).unwrap();
+    assert_eq!(empty.read("a.txt"), "base\n");
 }
 
 #[test]
@@ -68,7 +192,7 @@ fn pulls_with_rebase() {
     let (repo, origin) = with_origin();
     let peer_commit = push_from_peer(&origin, "b.txt", "b\n");
     repo.commit_file("c.txt", "c\n", "local change");
-    repo.open().pull(true, None, no_progress).unwrap();
+    pull(&repo.open(), "main", true).unwrap();
     assert_eq!(repo.parents("HEAD"), [peer_commit]);
     assert_eq!(repo.subject("HEAD"), "local change");
     assert_eq!(repo.read("b.txt"), "b\n");
@@ -80,7 +204,7 @@ fn reports_pull_conflicts_and_aborts() {
     push_from_peer(&origin, "a.txt", "peer\n");
     let local = repo.commit_file("a.txt", "local\n", "local change");
     let open = repo.open();
-    let error = open.pull(false, None, no_progress).unwrap_err();
+    let error = pull(&open, "main", false).unwrap_err();
     assert!(
         matches!(&error, Error::Conflict { paths } if paths == &["a.txt"]),
         "{error:?}"
@@ -158,14 +282,11 @@ fn pulls_a_chosen_remote_branch() {
     let feature = peer.commit_file("f.txt", "f\n", "feature");
     peer.git(&["push", "-q", "origin", "feature"]);
     let open = repo.open();
-    open.pull_branch("origin", "feature", false, None, no_progress)
-        .unwrap();
+    pull(&open, "feature", false).unwrap();
     assert_eq!(repo.head(), feature);
     assert_eq!(repo.read("f.txt"), "f\n");
-    assert!(
-        open.pull_branch("origin", "bad..name", false, None, no_progress)
-            .is_err()
-    );
+    assert!(pull(&open, "bad..name", false).is_err());
+    assert!(pull(&open, "gone", false).is_err());
 }
 
 #[test]

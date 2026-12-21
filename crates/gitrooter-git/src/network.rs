@@ -20,15 +20,7 @@ impl Repository {
         if output.status.success() {
             Ok(())
         } else {
-            let failure = Failure::new(dir, &args, &output);
-            let pulls = args.first().is_some_and(|arg| arg == "pull");
-            Err(failure.into_error(|text| {
-                if pulls {
-                    self.new_conflicts(&[], text)
-                } else {
-                    Vec::new()
-                }
-            }))
+            Err(Failure::new(dir, &args, &output).into_error(|_| Vec::new()))
         }
     }
 }

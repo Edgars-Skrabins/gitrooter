@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::CommitId;
+use crate::{CommitId, HeadState, Operation};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -46,6 +46,16 @@ pub enum Error {
     HeadMoved {
         expected: CommitId,
         actual: CommitId,
+    },
+    #[error("{expected} was checked out when this was started, {actual} is checked out now")]
+    HeadChanged {
+        expected: HeadState,
+        actual: HeadState,
+    },
+    #[error("the operation in progress changed since this was started")]
+    OperationChanged {
+        expected: Operation,
+        actual: Operation,
     },
     #[error("{path} is a folder with its own Git repository")]
     NestedRepository { path: String },
