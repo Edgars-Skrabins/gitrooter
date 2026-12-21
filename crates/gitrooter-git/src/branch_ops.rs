@@ -49,19 +49,6 @@ impl Repository {
         Ok(())
     }
 
-    pub fn checkout_branch(&self, name: &str) -> Result<()> {
-        self.switch_branch(name, LocalChanges::Keep).map(|_| ())
-    }
-
-    pub fn checkout_commit(&self, commit: &CommitId) -> Result<()> {
-        self.switch_detached(commit, LocalChanges::Keep).map(|_| ())
-    }
-
-    pub fn checkout_remote_branch(&self, remote_branch: &str, local_name: &str) -> Result<()> {
-        self.switch_new_branch(local_name, Some(remote_branch), true, LocalChanges::Keep)
-            .map(|_| ())
-    }
-
     pub fn switch_branch(&self, name: &str, changes: LocalChanges) -> Result<Switched> {
         let name = check_revision(name)?;
         let mut args = vec!["switch", "-q"];

@@ -28,12 +28,12 @@ fn checks_out_branches_and_commits() {
     repo.git(&["branch", "feature"]);
     repo.commit_file("a.txt", "b\n", "second");
     let open = repo.open();
-    open.checkout_branch("feature").unwrap();
+    open.switch_branch("feature", LocalChanges::Keep).unwrap();
     assert_eq!(current_head(&repo), Head::Branch("feature".to_owned()));
     assert_eq!(repo.read("a.txt"), "a\n");
-    open.checkout_branch("main").unwrap();
+    open.switch_branch("main", LocalChanges::Keep).unwrap();
     let id = repo.id(&first);
-    open.checkout_commit(&id).unwrap();
+    open.switch_detached(&id, LocalChanges::Keep).unwrap();
     assert_eq!(current_head(&repo), Head::Detached(id));
 }
 
@@ -44,7 +44,10 @@ fn refuses_to_overwrite_local_changes_on_checkout() {
     repo.git(&["branch", "feature"]);
     repo.commit_file("a.txt", "b\n", "second");
     repo.write("a.txt", "local\n");
-    let error = repo.open().checkout_branch("feature").unwrap_err();
+    let error = repo
+        .open()
+        .switch_branch("feature", LocalChanges::Keep)
+        .unwrap_err();
     assert!(matches!(error, Error::UncommittedChanges), "{error:?}");
     assert_eq!(current_head(&repo), Head::Branch("main".to_owned()));
     assert_eq!(repo.read("a.txt"), "local\n");
@@ -176,7 +179,7 @@ fn checks_out_a_remote_branch_as_a_tracking_branch() {
     peer.git(&["push", "-q", "origin", "feature"]);
     repo.git(&["fetch", "-q", "origin"]);
     let open = repo.open();
-    open.checkout_remote_branch("origin/feature", "feature")
+    open.switch_new_branch("feature", Some("origin/feature"), true, LocalChanges::Keep)
         .unwrap();
     assert_eq!(current_head(&repo), Head::Branch("feature".to_owned()));
     assert_eq!(repo.head(), feature);
@@ -219,7 +222,7 @@ fn treats_option_like_branch_names_as_names() {
     );
     assert!(open.create_branch("-D", Some("feature"), true).is_err());
     assert!(open.delete_branch("--all", &repo.id("feature")).is_err());
-    assert!(open.checkout_branch("--orphan").is_err());
+    assert!(open.switch_branch("--orphan", LocalChanges::Keep).is_err());
     assert!(open.rename_branch("feature", "-m").is_err());
     assert!(
         open.create_branch("feature", Some("--orphan"), false)
