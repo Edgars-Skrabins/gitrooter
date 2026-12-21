@@ -15,7 +15,7 @@ use gitrooter_git::{
 };
 use gitrooter_watch::ChangeSet;
 use rfd::AsyncFileDialog;
-use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use uuid::Uuid;
 
 use crate::diff_view::DiffLayout;
@@ -220,6 +220,8 @@ impl WorktreesState {
             ui.set_diff_files(self.diff.files());
             ui.set_diff_mode(mode.index());
             ui.set_list_width(list_width);
+            ui.set_diff_side_by_side(split);
+            ui.set_diff_wrap(wrap);
         });
         self.bind();
         self.resolve_default_base();
@@ -508,6 +510,16 @@ impl WorktreesState {
         self.ui(|ui| {
             ui.set_total(count(total));
             ui.set_selected_id(selected_id.into());
+        });
+    }
+
+    fn reveal_selected(&self) {
+        self.ui(|ui| {
+            let selected = ui.get_selected_id();
+            if let Some(position) = self.rows.iter().position(|row| row.id == selected) {
+                ui.set_reveal_index(count(position));
+                ui.set_reveal_serial(ui.get_reveal_serial().wrapping_add(1));
+            }
         });
     }
 
@@ -1181,6 +1193,7 @@ impl WorktreesState {
             on(&|state| {
                 state.sort.set(SortOrder::from_index(index));
                 state.refresh_rows();
+                state.reveal_selected();
             });
         });
         let on = Rc::clone(&handler);
@@ -1246,6 +1259,7 @@ impl WorktreesState {
 
     fn bind_diff(&self, ui: &WorktreesViewState) {
         let diff = Rc::clone(&self.diff);
+        let saved = self.controller.clone();
         ui.on_diff_layout_toggled(move |side_by_side| {
             diff.set_layout(DiffLayout::for_split(side_by_side));
             if let Some(controller) = saved.upgrade() {
@@ -1264,7 +1278,6 @@ impl WorktreesState {
         ui.on_diff_all_files_toggled(move |collapsed| diff.set_all_collapsed(collapsed));
         let diff = Rc::clone(&self.diff);
         let weak = self.this.clone();
-        let saved = self.controller.clone();
         ui.on_diff_gutter_pressed(move |row, side, extend| {
             diff.press(index(row), side, extend);
             if let Some(state) = weak.upgrade() {

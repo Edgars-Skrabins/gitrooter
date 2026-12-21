@@ -94,9 +94,14 @@ export component WorktreeListPane inherits Rectangle {
             message: WorktreesViewState.total == 0 ? "This repository has no working trees." : "Nothing matches “" + WorktreesViewState.filter + "”.";
         }
 
-        if !WorktreesViewState.loading && WorktreesViewState.rows.length > 0: ListView {
+        if !WorktreesViewState.loading && WorktreesViewState.rows.length > 0: list := ListView {
+            property <int> reveal-serial: WorktreesViewState.reveal-serial;
+
             vertical-stretch: 1;
             min-height: Theme.row-height-lg * 2;
+            changed reveal-serial => {
+                list.ensure-row-visible(WorktreesViewState.reveal-index, ScrollBehavior.instant);
+            }
 
             for row in WorktreesViewState.rows: HorizontalLayout {
                 padding-left: Theme.space-6;
