@@ -16,11 +16,14 @@ export component HistoryHeader inherits Rectangle {
     in-out property <length> author-width;
     in-out property <length> date-width;
     in-out property <length> commit-width;
+    in property <bool> show-author: true;
+    in property <bool> show-date: true;
+    in property <bool> show-commit: true;
     callback resized(key: string, size: length);
 
     property <length> gap: Theme.space-8;
-    property <length> commit-x: root.width - Theme.space-8 - root.commit-width;
-    property <length> date-x: root.commit-x - root.gap - root.date-width;
+    property <length> commit-x: root.width - Theme.space-8 - (root.show-commit ? root.commit-width : -root.gap);
+    property <length> date-x: root.commit-x - root.gap - (root.show-date ? root.date-width : -root.gap);
     property <length> author-x: root.date-x - root.gap - root.author-width;
 
     height: Theme.control-height-sm;
@@ -42,17 +45,17 @@ export component HistoryHeader inherits Rectangle {
             text: "Description";
         }
 
-        HistoryHeaderLabel {
+        if root.show-author: HistoryHeaderLabel {
             width: root.author-width;
             text: "Author";
         }
 
-        HistoryHeaderLabel {
+        if root.show-date: HistoryHeaderLabel {
             width: root.date-width;
             text: "Date";
         }
 
-        HistoryHeaderLabel {
+        if root.show-commit: HistoryHeaderLabel {
             width: root.commit-width;
             text: "Commit";
         }
@@ -68,7 +71,7 @@ export component HistoryHeader inherits Rectangle {
         }
     }
 
-    HistoryColumnHandle {
+    if root.show-author: HistoryColumnHandle {
         x: root.author-x - root.gap / 2 - self.width / 2;
         height: root.height;
         size <=> root.author-width;
@@ -78,7 +81,7 @@ export component HistoryHeader inherits Rectangle {
         }
     }
 
-    HistoryColumnHandle {
+    if root.show-date: HistoryColumnHandle {
         x: root.date-x - root.gap / 2 - self.width / 2;
         height: root.height;
         size <=> root.date-width;
@@ -88,7 +91,7 @@ export component HistoryHeader inherits Rectangle {
         }
     }
 
-    HistoryColumnHandle {
+    if root.show-commit: HistoryColumnHandle {
         x: root.commit-x - root.gap / 2 - self.width / 2;
         height: root.height;
         size <=> root.commit-width;

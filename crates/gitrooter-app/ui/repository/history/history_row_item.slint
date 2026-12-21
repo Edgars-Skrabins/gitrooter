@@ -14,6 +14,9 @@ export component HistoryRowItem inherits Rectangle {
     in property <length> author-width;
     in property <length> date-width;
     in property <length> commit-width;
+    in property <bool> show-author: true;
+    in property <bool> show-date: true;
+    in property <bool> show-commit: true;
     callback clicked(index: int);
     callback double-clicked(index: int);
     callback context-requested(index: int, x: length, y: length);
@@ -123,7 +126,7 @@ export component HistoryRowItem inherits Rectangle {
             }
         }
 
-        HorizontalLayout {
+        if root.show-author: HorizontalLayout {
             width: root.author-width;
             spacing: Theme.space-6;
 
@@ -149,7 +152,7 @@ export component HistoryRowItem inherits Rectangle {
             }
         }
 
-        Rectangle {
+        if root.show-date: Rectangle {
             width: root.date-width;
 
             Text {
@@ -170,7 +173,7 @@ export component HistoryRowItem inherits Rectangle {
             }
         }
 
-        Text {
+        if root.show-commit: Text {
             width: root.commit-width;
             text: root.entry.short-id;
             color: Theme.text-muted;

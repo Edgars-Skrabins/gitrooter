@@ -17,6 +17,20 @@ export component HistoryList inherits Rectangle {
     property <int> page-rows: max(1, floor(list.visible-height / root.row-height) - 1);
     property <int> reveal-serial: HistoryViewState.reveal-serial;
 
+    property <length> measured-width;
+    property <length> gap: Theme.space-8;
+    property <length> description-space: root.measured-width - HistoryViewState.graph-width - Theme.pane-min-size * 1.5 - 2 * root.gap;
+    property <bool> show-date: root.description-space >= HistoryViewState.date-width + root.gap;
+    property <bool> show-author: root.description-space >= HistoryViewState.date-width + HistoryViewState.author-width + 2 * root.gap;
+    property <bool> show-commit: root.description-space >= HistoryViewState.date-width + HistoryViewState.author-width + HistoryViewState.commit-width + 3 * root.gap;
+
+    init => {
+        root.measured-width = root.width;
+    }
+    changed width => {
+        root.measured-width = root.width;
+    }
+
     public function focus-list() {
         keys.focus();
     }
@@ -105,6 +119,9 @@ export component HistoryList inherits Rectangle {
                 author-width <=> HistoryViewState.author-width;
                 date-width <=> HistoryViewState.date-width;
                 commit-width <=> HistoryViewState.commit-width;
+                show-author: root.show-author;
+                show-date: root.show-date;
+                show-commit: root.show-commit;
                 resized(key, size) => {
                     HistoryViewState.pane-resized(key, size);
                 }
@@ -126,6 +143,9 @@ export component HistoryList inherits Rectangle {
                         author-width: HistoryViewState.author-width;
                         date-width: HistoryViewState.date-width;
                         commit-width: HistoryViewState.commit-width;
+                        show-author: root.show-author;
+                        show-date: root.show-date;
+                        show-commit: root.show-commit;
                         clicked(index) => {
                             keys.focus();
                             HistoryViewState.row-selected(index);
