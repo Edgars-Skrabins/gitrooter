@@ -1,7 +1,6 @@
 mod action_queue;
 mod actions;
 mod auto_fetch;
-mod background;
 mod bindings;
 mod branch_tree;
 mod branches;
@@ -45,6 +44,7 @@ use uuid::Uuid;
 use crate::app_context::{AppContext, OpenedRepository};
 use crate::model_index::count;
 use crate::relative_time::now_seconds;
+use crate::tasks::{spawn_result, spawn_then, task_failure};
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
 use crate::windows::repository::action_queue::ActionQueue;
@@ -68,7 +68,6 @@ use crate::{
     WorkspaceTab,
 };
 
-pub use background::{receive_on_ui, spawn_result, spawn_then, task_failure};
 pub use branches::{CheckoutTarget, StartPoint};
 pub use changes::ChangesView;
 pub use git_action::{FailureNotice, GitActionContext, failure_notice};
