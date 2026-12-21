@@ -225,3 +225,59 @@ fn treats_option_like_revisions_as_names() {
     ));
     assert_eq!(operation(&open), Operation::Merge);
 }
+
+#[test]
+fn other_failures_during_a_conflict_are_not_reported_as_conflicts() {
+    let Diverged { repo, .. } = diverged("feature\n");
+    let open = repo.open();
+    assert_conflict(open.merge("feature", false).unwrap_err());
+    let error = open.create_branch("feature", None, false).unwrap_err();
+    assert!(matches!(error, Error::GitFailed { .. }), "{error:?}");
+    let error = open.merge("feature", false).unwrap_err();
+    assert!(matches!(error, Error::GitFailed { .. }), "{error:?}");
+}
+
+#[test]
+fn merges_the_branch_when_a_tag_has_the_same_name() {
+    let Diverged { repo, feature, .. } = diverged("base\n");
+    repo.git(&["tag", "feature", "main~1"]);
+    repo.git(&["checkout", "-q", "-b", "other"]);
+    let open = repo.open();
+    open.merge("refs/heads/feature", true).unwrap();
+    assert_eq!(repo.parents("HEAD")[1], feature);
+    assert_eq!(repo.subject("HEAD"), "Merge branch 'feature' into other");
+}
+
+#[test]
+fn integrations_wait_for_another_process_to_release_the_index() {
+    let Diverged { repo, .. } = diverged("base\n");
+    let open = repo.open();
+    let lock = repo.path.join(".git/index.lock");
+    let while_locked = |work: &dyn Fn()| {
+        std::fs::write(&lock, "").unwrap();
+        let lock = lock.clone();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            std::fs::remove_file(lock).unwrap();
+        });
+        work();
+        release.join().unwrap();
+    };
+    while_locked(&|| open.merge("feature", true).unwrap());
+    let change = repo.commit_file("b.txt", "b\n", "change");
+    while_locked(&|| open.revert(&repo.id(&change)).unwrap());
+    while_locked(&|| open.cherry_pick(&[repo.id(&change)]).unwrap());
+    repo.write("a.txt", "stashed\n");
+    let none: [&str; 0] = [];
+    while_locked(&|| {
+        open.stash_push(None, false, false, &none).unwrap();
+    });
+    let stash = open.stashes().unwrap().remove(0);
+    while_locked(&|| open.stash_pop(0, &stash.id).unwrap());
+    assert_eq!(repo.read("a.txt"), "stashed\n");
+    repo.git(&["checkout", "-q", "--", "a.txt"]);
+    repo.git(&["checkout", "-q", "-b", "topic", "HEAD~1"]);
+    repo.commit_file("c.txt", "c\n", "topic");
+    while_locked(&|| open.rebase("main").unwrap());
+    assert_eq!(repo.parents("HEAD"), [repo.git(&["rev-parse", "main"])]);
+}

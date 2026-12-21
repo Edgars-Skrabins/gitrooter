@@ -13,6 +13,7 @@ anyhow = "1.0.105"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde", "std"] }
 directories = "6.0.0"
 dunce = "1.0.5"
+file-id = "0.2.3"
 gix = { version = "0.91.0", default-features = false, features = ["max-performance", "revision", "sha1"] }
 ignore = "0.4.35"
 keyring = "4.2.0"

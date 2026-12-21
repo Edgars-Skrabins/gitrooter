@@ -1917,6 +1917,7 @@ name = "gitrooter-watch"
 version = "0.1.0"
 dependencies = [
  "dunce",
+ "file-id",
  "ignore",
  "notify",
  "notify-debouncer-full",

@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use file_id::FileId;
 use notify::{EventKindMask, PollWatcher, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
 
@@ -232,6 +233,10 @@ fn event_handler(
 
 fn lock(paths: &Mutex<WatchPaths>) -> MutexGuard<'_, WatchPaths> {
     paths.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn folder_id(path: &Path) -> Option<FileId> {
+    file_id::get_file_id(path).ok()
 }
 
 fn canonicalize(path: &Path) -> Result<PathBuf> {
