@@ -290,6 +290,8 @@ export component RepositoriesSection inherits Rectangle {
     }
 
     row-menu := Menu {
+        x: 0px;
+        y: 0px;
         entries: root.selected-row.missing ? [
             { id: "locate", text: "Locate…", icon: Icons.folder },
             { id: "group", text: "Set group…", icon: Icons.list-tree },
