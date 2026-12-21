@@ -107,7 +107,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - External diff and merge tools run `git difftool --no-prompt` / `git mergetool --no-prompt` without a console, so terminal-based tools do not work; failures show Git's message in a toast.
 - The flat/tree choice per list, unified/split, wrap, context lines and ignore whitespace last for the session only; window state has no fields for them (only the list width is saved, under `splitter_positions["changes.files"]`).
 - Amend saves the current draft and fills in the last commit's message; turning Amend off restores the draft. If the last commit changes while Amend is on, Amend turns itself off with a notice (see Review fixes).
-- Commit is disabled while conflicts remain; Commit and push runs the toolbar's push after a successful commit and needs a remote.
+- Commit is disabled while conflicts remain; Commit and push pushes the committed branch after a successful commit and needs a remote.
 - Stage all uses `git add -A` unless there are conflicts, in which case only the unstaged paths are staged so conflicts are not marked resolved by accident.
 - Context menus have no icons, since the entries are built in Rust and the icon set is only reachable from Slint.
 - The running app could not be clicked during verification (no input automation for it), so line selection, context menus and keyboard handling were verified through unit tests of the same Rust paths rather than in screenshots.
@@ -159,6 +159,21 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Disabled buttons that keep the keyboard focus swallow Space and Enter instead of passing them on. In the Changes view the single-key shortcuts work only while the file lists themselves have the focus.
 - History keeps the first visible commit in place when commits are added above it or the "Uncommitted changes" row comes and goes, except when scrolled to the very top. While the History tab is hidden it does not load; it catches up when shown.
 - Moving onto "Uncommitted changes" with the keyboard only selects it; a click or Enter opens the Changes tab.
+- A force push carries the local and remote commits the Push dialog showed. If either moved, nothing is pushed and the dialog opens again with a new count. The count and the lease rest on the last fetch, so a remote branch this repository has never seen must not exist on the remote. Alternative: fetch when the dialog opens.
+- Pull no longer runs `git pull`. It fetches the chosen branch into a temporary ref (`refs/gitrooter/fetched-*`, deleted right after), then merges or rebases that commit once the branch and commit named in the dialog are confirmed. Merge commits read "Merge remote-tracking branch 'origin/main'" instead of naming the remote's URL. `pull.ff` is still followed, and a rebasing pull still leaves out commits the remote rewrote.
+- Merge, rebase, pull, reset, cherry-pick, revert, abort and continue are refused when the current branch or its commit changed after the dialog or menu opened, even if only a new commit was added. The branch being merged or rebased onto may move; its newest commit is used. As with Amend, a change in the few milliseconds between the check and the command is still possible.
+- Git gets full ref names so a tag cannot stand in for a branch. A side effect is that conflict markers read `>>>>>>> refs/heads/feat` instead of `feat`.
+- Local branches are deleted with `git update-ref -d` at the commit that was checked, after making sure no worktree has the branch checked out, is rebasing it or is bisecting from it. If the branch or HEAD changed in a way that matters, the dialog opens again. Remote branches are deleted with a lease on the last fetched commit.
+- "Bring changes along" with conflicts counts as a finished checkout: Changes opens and a message that stays until dismissed offers "Show stash" for the copy Git keeps. The stash is not dropped automatically.
+- "Stash and check out" puts the changes back, including what was staged, when the checkout fails. With nothing to stash it simply checks out.
+- Conflict messages of merges, rebases, pulls, cherry-picks and reverts disappear after 5 s because the banner explains them. Stash and checkout conflicts have no banner, so their messages stay.
+- The status bar shows the oldest running action (it was the newest) with a cancel button next to it. Cancelling stops Git and everything it started, including hooks. A cancelled command can leave `index.lock` behind; the message names the file but GitRooter never deletes it, because another program may own it.
+- On Windows the processes are stopped through a job object, since `taskkill /T` misses programs started by shell hooks. This is the project's first `unsafe` code (three Windows calls in `process_tree.rs`) and uses `windows-sys` directly, which was already in the dependency tree. Alternative: a wrapper crate such as `win32job`.
+- Closing a window drops its queued actions and stops its running fetch, pull or push. A local command that is already running may finish, because stopping it could leave a lock or a half-written working copy. On quitting GitRooter waits up to 8 s for it, then exits and lets Git finish alone.
+- A fetch, pull or push started by the user stops an automatic fetch that is running instead of waiting for it. Automatic fetches never ask for credentials (`GCM_INTERACTIVE=never`, no askpass, no SSH prompts), so remotes that need a prompt fail there and work with a manual fetch.
+- "Commit and push" waits behind a push that is already running and pushes the branch the commit was made on, even if another branch is checked out by then.
+- A push URL that is set explicitly but equals the fetch URL shows as "no separate push URL" and is removed when the remote is saved.
+- Relative times use one set of steps everywhere: minutes, hours, "yesterday", days up to two weeks, weeks up to two months, months, years. Worktree rows and the sidebar show the short form (`5m`, `3d`, `2w`), which no longer counts seconds. The launcher no longer says "last week", "last month" or "last year".
 
 ## History view
 
