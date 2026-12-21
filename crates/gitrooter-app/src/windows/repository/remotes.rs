@@ -224,7 +224,7 @@ impl RepositoryController {
         self.run_git_action_then(
             format!("Fetch {name}"),
             move |action| {
-                let _guard = action.network_guard();
+                let _guard = action.network_guard()?;
                 let credential = action.credential_for_remote(&name);
                 action.repository().fetch(
                     Some(&name),

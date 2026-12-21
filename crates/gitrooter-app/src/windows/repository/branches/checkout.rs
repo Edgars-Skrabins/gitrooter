@@ -154,7 +154,7 @@ pub struct Checkout {
 }
 
 fn put_back(repository: &Repository, stash: &CommitId, message: String, cause: Error) -> Error {
-    match repository.stash_restore(stash) {
+    match repository.uncancellable().stash_restore(stash) {
         Ok(()) => cause,
         Err(error) => {
             tracing::warn!(%error, "could not put the stashed changes back");

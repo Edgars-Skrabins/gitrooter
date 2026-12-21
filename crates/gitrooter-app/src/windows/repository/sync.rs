@@ -318,7 +318,7 @@ impl RepositoryController {
         self.run_git_action_then(
             "Fetch",
             move |action| {
-                let _guard = action.network_guard();
+                let _guard = action.network_guard()?;
                 let credential = match &remote {
                     Some(remote) => action.credential_for_remote(remote),
                     None => action.credential().cloned(),
@@ -354,7 +354,7 @@ impl RepositoryController {
             move |action| {
                 let repository = action.repository();
                 let commit = {
-                    let _guard = action.network_guard();
+                    let _guard = action.network_guard()?;
                     let credential = action.credential_for_remote(&remote);
                     repository.fetch_branch(
                         &remote,
@@ -363,7 +363,7 @@ impl RepositoryController {
                         action.reporter(),
                     )?
                 };
-                action.take_turn();
+                action.take_turn()?;
                 repository.expect_head(&head)?;
                 repository.integrate_fetched(&remote, &branch, &commit, rebase)
             },
@@ -387,7 +387,7 @@ impl RepositoryController {
         self.run_git_action_then(
             "Push",
             move |action| {
-                let _guard = action.network_guard();
+                let _guard = action.network_guard()?;
                 let credential = action.credential_for_remote(&target.remote);
                 let options = PushOptions {
                     set_upstream: target.set_upstream,

@@ -237,7 +237,7 @@ impl RepositoryController {
         self.run_git_action_then(
             "Push tag",
             move |action| {
-                let _guard = action.network_guard();
+                let _guard = action.network_guard()?;
                 let credential = action.credential_for_remote(&remote);
                 action
                     .repository()
@@ -291,7 +291,7 @@ impl RepositoryController {
             controller.run_git_action_then(
                 "Delete remote tag",
                 move |action| {
-                    let _guard = action.network_guard();
+                    let _guard = action.network_guard()?;
                     let credential = action.credential_for_remote(&remote);
                     action
                         .repository()

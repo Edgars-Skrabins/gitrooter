@@ -193,7 +193,7 @@ impl RepositoryController {
         self.run_git_action_then(
             "Delete remote branch",
             move |action| {
-                let _guard = action.network_guard();
+                let _guard = action.network_guard()?;
                 let credential = action.credential_for_remote(&remote);
                 action.repository().delete_remote_branch(
                     &remote,
@@ -241,7 +241,7 @@ impl RepositoryController {
         self.run_git_action_then(
             "Rename remote branch",
             move |action| {
-                let _guard = action.network_guard();
+                let _guard = action.network_guard()?;
                 let repository = action.repository();
                 let credential = action.credential_for_remote(&old.remote);
                 repository.fetch(

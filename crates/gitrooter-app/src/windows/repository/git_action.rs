@@ -2,7 +2,8 @@ use std::cell::{Cell, OnceCell};
 use std::sync::{Arc, MutexGuard};
 
 use gitrooter_git::{
-    CommitId, Error, HeadState, HttpsCredential, Operation, Progress, Remote, Repository,
+    CancelFlag, CommitId, Error, HeadState, HttpsCredential, Operation, Progress, Remote,
+    Repository, Result,
 };
 use gitrooter_github::{GitHubAuth, SecretToken};
 use tokio::sync::mpsc::UnboundedSender;
@@ -13,7 +14,8 @@ use crate::windows::repository::auto_fetch::NetworkLock;
 use crate::windows::repository::title::operation_label;
 
 pub struct GitActionContext {
-    repository: Arc<Repository>,
+    repository: Repository,
+    cancel: CancelFlag,
     github: Arc<GitHubAuth>,
     remotes: Vec<Remote>,
     network: NetworkLock,
@@ -26,7 +28,8 @@ pub struct GitActionContext {
 
 impl GitActionContext {
     pub(super) fn new(
-        repository: Arc<Repository>,
+        repository: Repository,
+        cancel: CancelFlag,
         github: Arc<GitHubAuth>,
         remotes: Vec<Remote>,
         network: NetworkLock,
@@ -35,6 +38,7 @@ impl GitActionContext {
     ) -> GitActionContext {
         GitActionContext {
             repository,
+            cancel,
             github,
             remotes,
             network,
@@ -50,23 +54,26 @@ impl GitActionContext {
         &self.repository
     }
 
-    pub(super) fn wait_for_turn(&self, turn: ActionTurn) {
-        turn.wait();
+    pub(super) fn wait_for_turn(&self, turn: ActionTurn) -> Result<()> {
+        if !turn.wait(&self.cancel) {
+            return Err(Error::Cancelled);
+        }
         self.turn.set(Some(turn));
+        Ok(())
     }
 
-    pub fn take_turn(&self) {
+    pub fn take_turn(&self) -> Result<()> {
         self.turn.take();
-        self.wait_for_turn(self.actions.reserve());
+        self.wait_for_turn(self.actions.reserve())
     }
 
-    pub fn network_guard(&self) -> MutexGuard<'_, ()> {
+    pub fn network_guard(&self) -> Result<MutexGuard<'_, ()>> {
         self.turn.take();
-        self.network.acquire()
+        self.network.acquire(&self.cancel).ok_or(Error::Cancelled)
     }
 
     pub fn try_network_guard(&self) -> Option<MutexGuard<'_, ()>> {
-        self.network.try_acquire()
+        self.network.try_acquire_background(&self.cancel)
     }
 
     pub fn credential(&self) -> Option<&HttpsCredential> {
@@ -127,6 +134,7 @@ pub struct FailureNotice {
 
 pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
     let title = match error {
+        Error::Cancelled | Error::CancelledWithLock { .. } => format!("{label} cancelled"),
         Error::Conflict { .. } | Error::StashConflict { .. } => {
             format!("{label} stopped on conflicts")
         }
@@ -184,6 +192,17 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
         Error::OperationChanged { actual, .. } => (operation_changed(label, *actual), String::new()),
         Error::BranchInUse { branch, path } => (
             format!("{branch} is in use in {}. Switch that worktree to another branch or finish its rebase or bisect first.", path.display()),
+            String::new(),
+        ),
+        Error::Cancelled => (
+            "Git was stopped. Anything it had finished before that is kept.".to_owned(),
+            String::new(),
+        ),
+        Error::CancelledWithLock { path } => (
+            format!(
+                "Git was stopped and left {} behind, which blocks further changes. Delete that file once no other Git command is running in this repository.",
+                path.display()
+            ),
             String::new(),
         ),
         Error::RemoteChanged => (
@@ -326,6 +345,20 @@ mod tests {
         let message = failure_notice("Merge", &error).message;
         assert!(message.contains("a detached HEAD at aaaaaaa"), "{message}");
         assert!(message.contains("a detached HEAD at bbbbbbb"), "{message}");
+    }
+
+    #[test]
+    fn cancelled_actions_are_not_called_failures() {
+        assert_eq!(
+            failure_notice("Fetch", &Error::Cancelled).title,
+            "Fetch cancelled"
+        );
+        let error = Error::CancelledWithLock {
+            path: "repo/.git/index.lock".into(),
+        };
+        let notice = failure_notice("Commit", &error);
+        assert_eq!(notice.title, "Commit cancelled");
+        assert!(notice.message.contains("index.lock"));
     }
 
     #[test]
