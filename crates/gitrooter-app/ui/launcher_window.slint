@@ -266,6 +266,7 @@ export component LauncherWindow inherits Window {
         url-valid: root.clone-url-valid;
         protocol-known: root.clone-protocol-known;
         with-ssh: root.clone-with-ssh;
+        signed-in: root.signed-in;
         protocol-selected(ssh) => {
             root.clone-protocol-selected(ssh);
         }
