@@ -3,7 +3,7 @@ use std::path::Path;
 
 use crate::network::run_transfer;
 use crate::write::Failure;
-use crate::{CancelFlag, GitCli, HttpsCredential, Progress, Repository, Result};
+use crate::{CancelFlag, Error, GitCli, HttpsCredential, Progress, Repository, Result};
 
 impl Repository {
     pub fn clone(
@@ -67,6 +67,9 @@ fn clone_into(
         dest.clone().into_os_string(),
     ];
     let output = run_transfer(&cli, &parent, &args, credential, cancel, &mut progress)?;
+    if cancel.is_some_and(CancelFlag::is_cancelled) {
+        return Err(Error::Cancelled);
+    }
     if !output.status.success() {
         return Err(Failure::new(parent, &args, &output).into_error(|_| Vec::new()));
     }

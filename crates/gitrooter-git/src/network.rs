@@ -16,7 +16,8 @@ impl Repository {
     ) -> Result<()> {
         let dir = self.command_dir();
         let args: Vec<OsString> = args.iter().map(|arg| arg.as_ref().to_os_string()).collect();
-        let output = run_transfer(self.cli(), &dir, &args, credential, None, progress)?;
+        let cancel = self.transfer_cancel();
+        let output = run_transfer(self.cli(), &dir, &args, credential, cancel, progress)?;
         if output.status.success() {
             Ok(())
         } else {

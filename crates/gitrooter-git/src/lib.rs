@@ -17,6 +17,8 @@ mod info;
 mod integrate;
 mod log;
 mod network;
+#[cfg(windows)]
+mod process_tree;
 mod progress;
 mod ref_names;
 mod remote_ops;

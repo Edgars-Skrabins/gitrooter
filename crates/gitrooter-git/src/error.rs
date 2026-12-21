@@ -85,6 +85,8 @@ pub enum Error {
     NoOperationInProgress,
     #[error("the operation was cancelled")]
     Cancelled,
+    #[error("the operation was cancelled, but its lock file {} is still there", path.display())]
+    CancelledWithLock { path: PathBuf },
     #[error("credentials were given but no askpass program is configured")]
     AskpassNotConfigured,
     #[error("unexpected git output: {message}")]

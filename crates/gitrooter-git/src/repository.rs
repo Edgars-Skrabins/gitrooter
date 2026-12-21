@@ -1,11 +1,21 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use crate::{Error, GitCli, Result};
+use crate::{CancelFlag, Error, GitCli, Result};
 
+const NO_PROMPTS: [(&str, &str); 4] = [
+    ("GCM_INTERACTIVE", "never"),
+    ("GIT_TERMINAL_PROMPT", "0"),
+    ("GIT_ASKPASS", ""),
+    ("SSH_ASKPASS_REQUIRE", "never"),
+];
+
+#[derive(Clone)]
 pub struct Repository {
     inner: gix::ThreadSafeRepository,
     cli: GitCli,
+    cancel: Option<CancelFlag>,
+    transfer_cancel: Option<CancelFlag>,
 }
 
 impl Repository {
@@ -17,7 +27,48 @@ impl Repository {
         let absolute = std::path::absolute(path)?;
         let inner = gix::ThreadSafeRepository::discover(&absolute)
             .map_err(|_| Error::NotARepository { path: absolute })?;
-        Ok(Repository { inner, cli })
+        Ok(Repository {
+            inner,
+            cli,
+            cancel: None,
+            transfer_cancel: None,
+        })
+    }
+
+    pub fn cancelled_by(&self, commands: CancelFlag, transfers: CancelFlag) -> Repository {
+        Repository {
+            cancel: Some(commands),
+            transfer_cancel: Some(transfers),
+            ..self.clone()
+        }
+    }
+
+    pub fn uncancellable(&self) -> Repository {
+        Repository {
+            cancel: None,
+            transfer_cancel: None,
+            ..self.clone()
+        }
+    }
+
+    pub fn without_prompts(&self) -> Repository {
+        let cli = NO_PROMPTS
+            .iter()
+            .fold(self.cli.clone(), |cli, (key, value)| {
+                cli.with_env(*key, *value)
+            });
+        Repository {
+            cli,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn cancel(&self) -> Option<&CancelFlag> {
+        self.cancel.as_ref()
+    }
+
+    pub(crate) fn transfer_cancel(&self) -> Option<&CancelFlag> {
+        self.transfer_cancel.as_ref()
     }
 
     pub fn cli(&self) -> &GitCli {

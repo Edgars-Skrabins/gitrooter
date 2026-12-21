@@ -63,7 +63,8 @@ impl Repository {
         let transferred = self.transfer(&args, credential, &mut progress);
         let commit = self.ref_target(&fetched_ref)?;
         if commit.is_some() {
-            self.write_git(["update-ref", "-d", &fetched_ref])?;
+            self.uncancellable()
+                .write_git(["update-ref", "-d", &fetched_ref])?;
         }
         transferred?;
         commit.ok_or_else(|| Error::UnexpectedOutput {
