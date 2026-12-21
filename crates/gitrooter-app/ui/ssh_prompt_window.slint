@@ -1,0 +1,110 @@
+import { Theme, Tone } from "theme.slint";
+import { Button, ButtonVariant } from "components/button.slint";
+import { TextField } from "components/text_field.slint";
+
+export component SshPromptWindow inherits Window {
+    in property <string> heading;
+    in property <string> message;
+    in property <string> detail;
+    in property <string> hint;
+    in property <Tone> hint-tone;
+    in property <bool> secret;
+    callback answered(answer: string);
+    callback cancelled();
+
+    title: "GitRooter";
+    icon: @image-url("../assets/icon.png");
+    always-on-top: true;
+    width: Theme.pane-min-size * 3;
+    background: Theme.surface;
+    default-font-family: Theme.font-ui;
+    default-font-size: Theme.font-size-md;
+
+    property <string> answer;
+
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.cancelled();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            padding: Theme.space-20;
+            spacing: Theme.space-12;
+
+            Text {
+                text: root.heading;
+                color: Theme.text-strong;
+                font-size: Theme.font-size-lg;
+                font-weight: Theme.font-weight-semibold;
+            }
+
+            Text {
+                text: root.message;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+            }
+
+            if root.detail != "": Text {
+                text: root.detail;
+                color: Theme.text;
+                font-family: Theme.font-mono;
+                font-size: Theme.font-size-sm;
+                wrap: char-wrap;
+            }
+
+            if root.secret: field := TextField {
+                text <=> root.answer;
+                input-type: InputType.password;
+                placeholder: "Your answer";
+                accepted(text) => {
+                    if text != "" {
+                        root.answered(text);
+                    }
+                }
+
+                Timer {
+                    interval: 0ms;
+                    running: true;
+                    triggered => {
+                        self.running = false;
+                        field.focus();
+                    }
+                }
+            }
+
+            if root.hint != "": Text {
+                text: root.hint;
+                color: root.hint-tone == Tone.success ? Theme.success : root.hint-tone == Tone.danger ? Theme.danger : Theme.warning;
+                font-size: Theme.font-size-sm;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: Theme.space-8;
+
+                Button {
+                    text: "Cancel";
+                    clicked => {
+                        root.cancelled();
+                    }
+                }
+
+                Button {
+                    text: root.secret ? "Continue" : "Trust and connect";
+                    variant: root.hint-tone == Tone.danger ? ButtonVariant.danger : ButtonVariant.primary;
+                    enabled: !root.secret || root.answer != "";
+                    clicked => {
+                        root.answered(root.answer);
+                    }
+                }
+            }
+        }
+    }
+}

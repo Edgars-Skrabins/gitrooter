@@ -5,11 +5,12 @@ use std::process::{Command, ExitCode};
 
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
-use crate::{Error, GitCli, Result};
+use crate::{Error, GitCli, Result, SshPrompt};
 
 pub const ASKPASS_ARGUMENT: &str = "--askpass";
 
 const NO_BROWSER_SIGN_IN: &str = "credential.https://github.com.interactive=never";
+pub(crate) const SSH_ASKPASS_REQUIRE: &str = "SSH_ASKPASS_REQUIRE";
 const MARKER_VARIABLE: &str = "GITROOTER_ASKPASS";
 const USERNAME_VARIABLE: &str = "GITROOTER_ASKPASS_USERNAME";
 const TOKEN_VARIABLE: &str = "GITROOTER_ASKPASS_TOKEN";
@@ -89,7 +90,7 @@ pub fn is_askpass_invocation() -> bool {
             .is_some_and(|arg| arg == ASKPASS_ARGUMENT)
 }
 
-pub fn run_askpass<I, S>(args: I) -> ExitCode
+pub fn run_askpass<I, S>(args: I, ask: impl FnOnce(SshPrompt) -> Option<String>) -> ExitCode
 where
     I: IntoIterator<Item = S>,
     S: Into<OsString>,
@@ -107,11 +108,16 @@ where
         host: &host,
         allows_http: std::env::var_os(ALLOW_HTTP_VARIABLE).is_some_and(|value| value == "1"),
     };
-    let Some(reply) = answer(&prompt.to_string_lossy(), &username, &token, &allowed) else {
+    let prompt = prompt.to_string_lossy();
+    let reply = answer(&prompt, &username, &token, &allowed)
+        .map(str::to_owned)
+        .or_else(|| ask(SshPrompt::parse(&prompt)?))
+        .map(Zeroizing::new);
+    let Some(reply) = reply else {
         return ExitCode::FAILURE;
     };
     let mut stdout = std::io::stdout().lock();
-    if writeln!(stdout, "{reply}")
+    if writeln!(stdout, "{}", reply.as_str())
         .and_then(|()| stdout.flush())
         .is_ok()
     {
@@ -146,6 +152,15 @@ pub(crate) fn configure_credential(
         command.env_remove(ALLOW_HTTP_VARIABLE);
     }
     Ok(())
+}
+
+pub(crate) fn configure_ssh(command: &mut Command, cli: &GitCli) {
+    if let Some(program) = cli.ssh_askpass() {
+        command
+            .env("SSH_ASKPASS", program)
+            .env(SSH_ASKPASS_REQUIRE, "force")
+            .env(MARKER_VARIABLE, "1");
+    }
 }
 
 fn helper_override(credential: &HttpsCredential) -> Option<String> {

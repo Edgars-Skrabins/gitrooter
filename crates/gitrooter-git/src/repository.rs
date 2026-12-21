@@ -1,13 +1,14 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use crate::askpass::SSH_ASKPASS_REQUIRE;
 use crate::{CancelFlag, Error, GitCli, Result};
 
 const NO_PROMPTS: [(&str, &str); 4] = [
     ("GCM_INTERACTIVE", "never"),
     ("GIT_TERMINAL_PROMPT", "0"),
     ("GIT_ASKPASS", ""),
-    ("SSH_ASKPASS_REQUIRE", "never"),
+    (SSH_ASKPASS_REQUIRE, "never"),
 ];
 
 #[derive(Clone)]

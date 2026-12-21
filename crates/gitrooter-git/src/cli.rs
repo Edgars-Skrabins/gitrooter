@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
 
+use crate::askpass::SSH_ASKPASS_REQUIRE;
 use crate::text::lossy;
 use crate::{Error, Result};
 
@@ -119,6 +120,14 @@ impl GitCli {
 
     pub fn askpass(&self) -> Option<&Path> {
         self.askpass.as_deref()
+    }
+
+    pub(crate) fn ssh_askpass(&self) -> Option<&Path> {
+        let chosen = |name: &str| {
+            std::env::var_os(name).is_some() || self.environment.iter().any(|(key, _)| key == name)
+        };
+        self.askpass()
+            .filter(|_| !chosen("SSH_ASKPASS") && !chosen(SSH_ASKPASS_REQUIRE))
     }
 
     pub fn executable(&self) -> &Path {

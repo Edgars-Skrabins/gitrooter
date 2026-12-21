@@ -2,7 +2,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::process::Output;
 
-use crate::askpass::configure_credential;
+use crate::askpass::{configure_credential, configure_ssh};
 use crate::progress::run_streaming;
 use crate::write::Failure;
 use crate::{CancelFlag, GitCli, HttpsCredential, Progress, Repository, Result};
@@ -37,6 +37,7 @@ pub(crate) fn run_transfer(
     let mut command = cli.command(dir);
     command.env("GIT_EDITOR", "true");
     configure_credential(&mut command, cli, credential)?;
+    configure_ssh(&mut command, cli);
     command.args(args);
     run_streaming(command, cancel, progress)
 }

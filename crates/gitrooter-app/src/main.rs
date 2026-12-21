@@ -12,7 +12,10 @@ const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(8);
 
 fn main() -> anyhow::Result<ExitCode> {
     if gitrooter_git::is_askpass_invocation() {
-        return Ok(gitrooter_git::run_askpass(std::env::args_os().skip(1)));
+        return Ok(gitrooter_git::run_askpass(
+            std::env::args_os().skip(1),
+            gitrooter_app::windows::ssh_prompt::ask,
+        ));
     }
     if std::env::args().any(|arg| arg == "--gallery") {
         gallery::run()?;

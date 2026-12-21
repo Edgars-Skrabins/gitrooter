@@ -17,7 +17,7 @@ fn the_app_binary_answers_askpass_prompts() {
 #[test]
 fn the_app_binary_refuses_unknown_askpass_prompts() {
     let output = Command::new(env!("CARGO_BIN_EXE_gitrooter"))
-        .arg("Are you sure you want to continue connecting? ")
+        .arg("What is your token? ")
         .env("GITROOTER_ASKPASS", "1")
         .output()
         .unwrap();

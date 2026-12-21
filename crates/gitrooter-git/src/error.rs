@@ -41,11 +41,11 @@ pub enum Error {
     )]
     AuthenticationFailed,
     #[error(
-        "the server did not accept your SSH key, add its public key to your account and load it into ssh-agent if it has a passphrase"
+        "the server did not accept your SSH key, check that its public key is added to your account and that the passphrase was right"
     )]
     SshKeyRejected,
     #[error(
-        "this server is not trusted by SSH yet, connect to it once in a terminal (for GitHub: ssh -T git@github.com) and check its fingerprint"
+        "this server is not trusted by SSH yet, fetch again and accept its fingerprint, or connect once in a terminal"
     )]
     HostKeyUnknown,
     #[error(
