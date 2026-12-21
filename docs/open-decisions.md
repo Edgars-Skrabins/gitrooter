@@ -57,7 +57,6 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Every diff row has the same height (`Theme.diff-row-height`, 22 px), so jumping to a file and drag selection in the gutter land on exact rows. With wrapping on, rows grow and both become approximate.
 - Wrapped lines are drawn as plain text without syntax colours or changed-range marks: a row of span `Text` elements cannot wrap, and Slint 1.19's `StyledText` has no per-range background and parses markdown. Without wrapping, lines use coloured span `Text` elements.
 - Tabs are expanded to 4 columns; wide characters count as one column when sizing the horizontal scroll range.
-- Copying uses a hidden `TextInput` (`select-all()` and `copy()`) instead of adding a clipboard crate.
 - Highlighting a whole 20k-line diff takes about 2 s on a background thread (release build). Visible hunks go first, but colours further down can take that long to appear.
 
 ## Repository window
@@ -253,3 +252,12 @@ Known gaps:
 - Files in `windows/repository` stay below about 600 lines before their tests; larger views are split into child modules that extend the view's own type.
 - `tests/windows` drives real windows without a screen through `i-slint-backend-testing`. That crate is not covered by Slint's version guarantees, so `slint` and the test crate are pinned to the same exact version. Each scenario runs in its own process because Slint allows one event loop per process.
 - The window tests need Slint's debug info, which `build.rs` turns on for debug builds only.
+
+## Remaining technical debt
+
+- `RepositoryController` owns about 40 fields and is extended by 15 `impl` blocks. Every view reaches into it, so views cannot be tested without it. Splitting off sidebar, tasks, fetching and watching as objects of their own would leave it as a coordinator.
+- "Only the newest request counts" is written by hand with a generation counter in about eight places. One small type would replace them.
+- The launcher keeps its state in an `Arc<Mutex<_>>` because its callbacks used to need `Send`. They no longer do, so it could use `Rc<RefCell<_>>` like the repository window.
+- The launcher shows one message at a time with its own code, the repository window uses `Toasts`.
+- Outdated error messages are found by comparing their title text.
+- Window focus is polled every 400 ms because the only window event hook is taken by geometry tracking.
