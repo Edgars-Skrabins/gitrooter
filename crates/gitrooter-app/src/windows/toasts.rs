@@ -7,8 +7,7 @@ use std::time::Duration;
 use gitrooter_git::CommitId;
 use slint::{Model, ModelRc, Timer, VecModel};
 
-use crate::windows::repository::git_action::failure_titles;
-use crate::windows::repository::sync_target::PushTarget;
+use crate::windows::repository::PushTarget;
 use crate::{ToastItem, Tone};
 
 const DISMISS_AFTER: Duration = Duration::from_secs(5);
@@ -43,6 +42,7 @@ impl ToastAction {
 pub struct Toasts {
     model: Rc<VecModel<ToastItem>>,
     actions: RefCell<HashMap<i32, Vec<ToastAction>>>,
+    reported: RefCell<HashMap<i32, String>>,
     next_id: Cell<i32>,
     weak: Weak<Toasts>,
 }
@@ -52,6 +52,7 @@ impl Toasts {
         Rc::new_cyclic(|weak| Toasts {
             model: Rc::new(VecModel::default()),
             actions: RefCell::new(HashMap::new()),
+            reported: RefCell::new(HashMap::new()),
             next_id: Cell::new(0),
             weak: weak.clone(),
         })
@@ -62,23 +63,28 @@ impl Toasts {
     }
 
     pub fn success(&self, title: &str, message: &str) {
-        self.show(Tone::Success, title, message, "", Vec::new());
+        self.show(Tone::Success, false, title, message, "", Vec::new());
     }
 
     pub fn info(&self, title: &str, message: &str) {
-        self.show(Tone::Info, title, message, "", Vec::new());
+        self.show(Tone::Info, false, title, message, "", Vec::new());
     }
 
     pub fn info_with_action(&self, title: &str, message: &str, action: ToastAction) {
-        self.show(Tone::Info, title, message, "", vec![action]);
+        self.show(Tone::Info, false, title, message, "", vec![action]);
+    }
+
+    pub fn notify(&self, tone: Tone, title: &str, message: &str) {
+        let lasting = matches!(tone, Tone::Danger | Tone::Warning);
+        self.show(tone, lasting, title, message, "", Vec::new());
     }
 
     pub fn warning(&self, title: &str, message: &str, details: &str) {
-        self.show(Tone::Warning, title, message, details, Vec::new());
+        self.show(Tone::Warning, false, title, message, details, Vec::new());
     }
 
     pub fn error(&self, title: &str, message: &str, details: &str) {
-        self.show(Tone::Danger, title, message, details, Vec::new());
+        self.show(Tone::Danger, true, title, message, details, Vec::new());
     }
 
     pub fn error_with_action(
@@ -88,20 +94,28 @@ impl Toasts {
         details: &str,
         action: ToastAction,
     ) {
-        self.show(Tone::Danger, title, message, details, vec![action]);
+        self.show(Tone::Danger, true, title, message, details, vec![action]);
     }
 
     pub fn error_with_actions(&self, title: &str, message: &str, actions: Vec<ToastAction>) {
-        self.show(Tone::Danger, title, message, "", actions);
+        self.show(Tone::Danger, true, title, message, "", actions);
     }
 
-    pub fn dismiss_failures(&self, label: &str) {
-        let titles = failure_titles(label);
+    pub fn mark_newest_as_report_of(&self, action: &str) {
+        if let Some(newest) = self.model.iter().last() {
+            self.reported
+                .borrow_mut()
+                .insert(newest.id, action.to_owned());
+        }
+    }
+
+    pub fn dismiss_reports_of(&self, action: &str) {
         let outdated: Vec<i32> = self
-            .model
+            .reported
+            .borrow()
             .iter()
-            .filter(|toast| titles.iter().any(|title| toast.title == title.as_str()))
-            .map(|toast| toast.id)
+            .filter(|(_, reported)| *reported == action)
+            .map(|(id, _)| *id)
             .collect();
         for id in outdated {
             self.dismiss(id);
@@ -110,6 +124,7 @@ impl Toasts {
 
     pub fn dismiss(&self, id: i32) {
         self.actions.borrow_mut().remove(&id);
+        self.reported.borrow_mut().remove(&id);
         if let Some(index) = self.model.iter().position(|toast| toast.id == id) {
             self.model.remove(index);
         }
@@ -128,6 +143,7 @@ impl Toasts {
     fn show(
         &self,
         tone: Tone,
+        lasting: bool,
         title: &str,
         message: &str,
         details: &str,
@@ -159,7 +175,7 @@ impl Toasts {
             action_text: action_text.into(),
             alternative_text: alternative_text.into(),
         });
-        if tone != Tone::Danger {
+        if !lasting {
             let weak = self.weak.clone();
             Timer::single_shot(DISMISS_AFTER, move || {
                 if let Some(toasts) = weak.upgrade() {
@@ -178,8 +194,10 @@ mod tests {
     fn a_later_success_removes_only_its_own_failures() {
         let toasts = Toasts::new();
         toasts.error("Push failed", "rejected", "");
+        toasts.mark_newest_as_report_of("Push");
         toasts.error("Fetch failed", "offline", "");
-        toasts.dismiss_failures("Push");
+        toasts.mark_newest_as_report_of("Fetch");
+        toasts.dismiss_reports_of("Push");
         let titles: Vec<String> = toasts
             .model
             .iter()

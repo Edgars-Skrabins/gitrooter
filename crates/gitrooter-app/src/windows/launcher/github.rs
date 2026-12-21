@@ -3,7 +3,7 @@ use gitrooter_github::{Account, DeviceCode, Error, GitHubClient, GitHubConfig};
 use slint::{ModelRc, SharedString, VecModel};
 use tokio_util::sync::CancellationToken;
 
-use super::launcher_handle::{LauncherHandle, notify};
+use super::launcher_handle::LauncherHandle;
 use super::remote_rows::{RemoteRow, remote_rows};
 use crate::initials::initials;
 use crate::tasks::spawn_ui_future;
@@ -24,8 +24,7 @@ impl LauncherHandle {
                     Ok(account) => launcher.set_account(&window, account),
                     Err(error) => {
                         tracing::warn!(%error, "could not check the GitHub account");
-                        notify(
-                            &window,
+                        launcher.notify(
                             Tone::Warning,
                             "Could not reach GitHub",
                             &error.to_string(),
@@ -82,26 +81,22 @@ impl LauncherHandle {
             move |window, result| match result {
                 Ok(()) => {
                     launcher.set_account(&window, None);
-                    notify(&window, Tone::Success, "Signed out of GitHub", "");
+                    launcher.notify(Tone::Success, "Signed out of GitHub", "");
                 }
-                Err(error) => notify(
-                    &window,
-                    Tone::Danger,
-                    "Could not sign out",
-                    &error.to_string(),
-                ),
+                Err(error) => {
+                    launcher.notify(Tone::Danger, "Could not sign out", &error.to_string())
+                }
             },
         );
     }
 
     pub fn load_remote(&self, window: &LauncherWindow) {
-        let generation = {
-            let mut state = self.state();
+        let request = {
+            let state = self.state();
             if state.account.is_none() {
                 return;
             }
-            state.remote_generation += 1;
-            state.remote_generation
+            state.remote_requests.start()
         };
         window.set_remote_status(LauncherRemoteStatus::Loading);
         let github = self.github.clone();
@@ -116,7 +111,7 @@ impl LauncherHandle {
                     .await
             },
             move |window, repositories| {
-                if launcher.state().remote_generation != generation {
+                if !request.is_latest() {
                     return;
                 }
                 match repositories {
@@ -127,8 +122,7 @@ impl LauncherHandle {
                     }
                     Err(Error::Unauthorized) => {
                         launcher.set_account(&window, None);
-                        notify(
-                            &window,
+                        launcher.notify(
                             Tone::Warning,
                             "GitHub sign-in expired",
                             "Sign in again to see your repositories.",
@@ -166,7 +160,7 @@ impl LauncherHandle {
         {
             let mut state = self.state();
             state.account = account.clone();
-            state.remote_generation += 1;
+            state.remote_requests.outdate();
             state.remote.clear();
         }
         let account = account.as_ref();
@@ -212,8 +206,7 @@ impl LauncherHandle {
                     Ok(account) => {
                         launcher.state().sign_in_cancel = None;
                         window.set_sign_in_open(false);
-                        notify(
-                            &window,
+                        launcher.notify(
                             Tone::Success,
                             &format!("Signed in as {}", account.login),
                             "",

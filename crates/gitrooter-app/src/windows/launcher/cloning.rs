@@ -5,7 +5,7 @@ use gitrooter_store::RepositoryEntry;
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, SharedString};
 
-use super::launcher_handle::{LauncherHandle, notify};
+use super::launcher_handle::LauncherHandle;
 use super::path_display::notice_path;
 use crate::tasks::spawn_ui_future;
 use crate::{
@@ -135,8 +135,7 @@ impl LauncherHandle {
             Ok(entry) => {
                 window.set_clone_open(false);
                 self.reload_repositories(window);
-                notify(
-                    window,
+                self.notify(
                     Tone::Success,
                     &format!("Cloned {}", entry.display_name),
                     &notice_path(&entry.path),

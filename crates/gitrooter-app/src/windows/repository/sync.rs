@@ -10,7 +10,8 @@ use slint::{ComponentHandle, Model};
 use crate::model_index::count;
 use crate::windows::repository::branches::string_model;
 use crate::windows::repository::sync_target::{PushTarget, default_remote, push_target};
-use crate::windows::repository::{Confirmation, RepositoryController, ToastAction};
+use crate::windows::repository::{Confirmation, RepositoryController};
+use crate::windows::toasts::ToastAction;
 use crate::{SyncDialog, SyncState};
 
 use choices::{
@@ -426,6 +427,7 @@ impl RepositoryController {
         }
         self.toasts
             .error_with_actions("Push failed", &message, actions);
+        self.toasts.mark_newest_as_report_of("Push");
     }
 
     pub(super) fn review_force_push(self: &Rc<Self>, target: PushTarget, tags: bool) {

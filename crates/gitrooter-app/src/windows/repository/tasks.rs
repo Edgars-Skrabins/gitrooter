@@ -9,7 +9,7 @@ use crate::model_index::count;
 use crate::tasks::{receive_on_ui, task_failure};
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::git_action::{GitActionContext, failure_notice};
-use crate::windows::repository::toasts::ToastAction;
+use crate::windows::toasts::ToastAction;
 
 pub(super) struct BackgroundTask {
     id: u64,
@@ -79,7 +79,7 @@ impl RepositoryController {
                 let result = result.unwrap_or_else(|error| Err(task_failure(&error)));
                 controller.end_task(task);
                 match &result {
-                    Ok(_) => controller.toasts.dismiss_failures(&label),
+                    Ok(_) => controller.toasts.dismiss_reports_of(&label),
                     Err(error) if reports(error) => controller.report_failure(&label, error),
                     Err(_) => {}
                 }
@@ -196,5 +196,6 @@ impl RepositoryController {
                 .toasts
                 .error(&notice.title, &notice.message, &notice.details),
         }
+        self.toasts.mark_newest_as_report_of(label);
     }
 }

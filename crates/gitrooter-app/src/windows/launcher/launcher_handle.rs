@@ -1,15 +1,18 @@
+use std::cell::{RefCell, RefMut};
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use gitrooter_git::{CancelFlag, GitCli};
 use gitrooter_github::{Account, GitHubAuth, RemoteRepository};
 use gitrooter_store::RepositoryRegistry;
-use slint::SharedString;
 use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::repository_rows::{RepositoryDetails, RepositorySummary};
+use crate::requests::Requests;
+use crate::windows::toasts::Toasts;
 use crate::{LauncherWindow, Tone};
 
 #[derive(Default)]
@@ -21,7 +24,7 @@ pub struct LauncherState {
     pub account: Option<Account>,
     pub remote: Vec<RemoteRepository>,
     pub remote_query: String,
-    pub remote_generation: u64,
+    pub remote_requests: Requests,
     pub clone_remote: Option<RemoteRepository>,
     pub clone_cancel: Option<CancelFlag>,
     pub sign_in_cancel: Option<CancellationToken>,
@@ -31,7 +34,8 @@ pub struct LauncherState {
 #[derive(Clone)]
 pub struct LauncherHandle {
     pub window: slint::Weak<LauncherWindow>,
-    pub state: Arc<Mutex<LauncherState>>,
+    pub state: Rc<RefCell<LauncherState>>,
+    pub toasts: Rc<Toasts>,
     pub runtime: Handle,
     pub git: GitCli,
     pub registry: Arc<Mutex<RepositoryRegistry>>,
@@ -39,8 +43,12 @@ pub struct LauncherHandle {
 }
 
 impl LauncherHandle {
-    pub fn state(&self) -> MutexGuard<'_, LauncherState> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    pub fn state(&self) -> RefMut<'_, LauncherState> {
+        self.state.borrow_mut()
+    }
+
+    pub fn notify(&self, tone: Tone, title: &str, message: &str) {
+        self.toasts.notify(tone, title, message);
     }
 
     pub fn registry(&self) -> MutexGuard<'_, RepositoryRegistry> {
@@ -56,14 +64,6 @@ impl LauncherHandle {
             cancel.cancel();
         }
     }
-}
-
-pub fn notify(window: &LauncherWindow, tone: Tone, title: &str, message: &str) {
-    window.set_toast_open(false);
-    window.set_toast_tone(tone);
-    window.set_toast_title(SharedString::from(title));
-    window.set_toast_message(SharedString::from(message));
-    window.set_toast_open(true);
 }
 
 pub fn parse_id(id: &str) -> Option<Uuid> {

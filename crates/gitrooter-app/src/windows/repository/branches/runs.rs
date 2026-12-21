@@ -5,13 +5,14 @@ use gitrooter_git::{
 };
 
 use crate::WorkspaceTab;
+use crate::windows::repository::RepositoryController;
 use crate::windows::repository::branches::checkout::{
     CheckoutPlan, NextStep, conflict_message, next_step,
 };
 use crate::windows::repository::branches::delete::MergeState;
 use crate::windows::repository::branches::{CheckoutTarget, Deletion, head_name};
 use crate::windows::repository::sync_target::RemoteBranch;
-use crate::windows::repository::{RepositoryController, ToastAction};
+use crate::windows::toasts::ToastAction;
 
 impl RepositoryController {
     pub(super) fn run_create(self: &Rc<Self>, name: String, start: Option<String>) {

@@ -6,7 +6,7 @@ use gitrooter_store::{AddedRepository, RepositoryRegistry};
 use slint::{Model, ModelRc, SharedString, VecModel};
 use uuid::Uuid;
 
-use super::launcher_handle::{LauncherHandle, notify};
+use super::launcher_handle::LauncherHandle;
 use super::local_repository::{initialize, load_details, repository_root};
 use super::path_display::notice_path;
 use super::repository_rows::{
@@ -119,12 +119,9 @@ impl LauncherHandle {
             },
             move |launcher, window, result| match result {
                 Ok(()) => launcher.reload_repositories(window),
-                Err(error) => notify(
-                    window,
-                    Tone::Danger,
-                    "Could not update the repository",
-                    &error,
-                ),
+                Err(error) => {
+                    launcher.notify(Tone::Danger, "Could not update the repository", &error)
+                }
             },
         );
     }
@@ -138,7 +135,7 @@ impl LauncherHandle {
                     launcher.reload_repositories(window);
                     launcher.reveal(window, id);
                 }
-                Err(error) => notify(window, Tone::Danger, "Could not set the group", &error),
+                Err(error) => launcher.notify(Tone::Danger, "Could not set the group", &error),
             },
         );
     }
@@ -150,19 +147,15 @@ impl LauncherHandle {
                 Ok(entry) => {
                     launcher.state().details.remove(&id);
                     launcher.reload_repositories(window);
-                    notify(
-                        window,
+                    launcher.notify(
                         Tone::Success,
                         &format!("Removed {} from the list", entry.display_name),
                         "The folder on disk was not changed.",
                     );
                 }
-                Err(error) => notify(
-                    window,
-                    Tone::Danger,
-                    "Could not remove the repository",
-                    &error,
-                ),
+                Err(error) => {
+                    launcher.notify(Tone::Danger, "Could not remove the repository", &error)
+                }
             },
         );
     }
@@ -170,7 +163,7 @@ impl LauncherHandle {
     fn update_registry<T, E>(
         &self,
         change: impl FnOnce(&mut RepositoryRegistry) -> Result<T, E> + Send + 'static,
-        apply: impl FnOnce(&LauncherHandle, &LauncherWindow, Result<T, String>) + Send + 'static,
+        apply: impl FnOnce(&LauncherHandle, &LauncherWindow, Result<T, String>) + 'static,
     ) where
         T: Send + 'static,
         E: std::fmt::Display,
@@ -188,13 +181,12 @@ impl LauncherHandle {
         );
     }
 
-    pub fn open_folder(&self, window: &LauncherWindow, id: Uuid) {
+    pub fn open_folder(&self, id: Uuid) {
         let Some(path) = self.path_of(id) else {
             return;
         };
         if let Err(error) = open_folder(&path) {
-            notify(
-                window,
+            self.notify(
                 Tone::Danger,
                 "Could not open the folder",
                 &error.to_string(),
@@ -215,8 +207,7 @@ impl LauncherHandle {
                 }
                 Err((path, error)) => {
                     tracing::info!(%error, path = %path.display(), "not a repository");
-                    notify(
-                        &window,
+                    launcher.notify(
                         Tone::Danger,
                         "Not a Git repository",
                         &format!("{} is not inside a Git repository.", notice_path(&path)),
@@ -239,8 +230,7 @@ impl LauncherHandle {
                         window.invoke_open_repository(SharedString::from(id.to_string()));
                     }
                 }
-                Err(error) => notify(
-                    &window,
+                Err(error) => launcher.notify(
                     Tone::Danger,
                     "Could not create the repository",
                     &error.to_string(),
@@ -258,8 +248,7 @@ impl LauncherHandle {
             move || repository_root(&path, &git).map_err(|_| path),
             move |window, root| match root {
                 Ok(root) => launcher.relocate(&window, id, &root),
-                Err(path) => notify(
-                    &window,
+                Err(path) => launcher.notify(
                     Tone::Danger,
                     "Not a Git repository",
                     &format!("{} is not inside a Git repository.", notice_path(&path)),
@@ -275,8 +264,7 @@ impl LauncherHandle {
                 self.state().details.remove(&id);
                 self.reload_repositories(window);
                 self.reveal(window, entry.id);
-                notify(
-                    window,
+                self.notify(
                     Tone::Success,
                     &format!("Found {}", entry.display_name),
                     &notice_path(&entry.path),
@@ -284,15 +272,13 @@ impl LauncherHandle {
             }
             Ok(AddedRepository::Existing(entry)) => {
                 self.reveal(window, entry.id);
-                notify(
-                    window,
+                self.notify(
                     Tone::Info,
                     &format!("{} is already in the list", entry.display_name),
                     "Remove the missing entry if you no longer need it.",
                 );
             }
-            Err(error) => notify(
-                window,
+            Err(error) => self.notify(
                 Tone::Danger,
                 "Could not update the repository",
                 &error.to_string(),
@@ -306,8 +292,7 @@ impl LauncherHandle {
             Ok(AddedRepository::New(entry)) => {
                 self.reload_repositories(window);
                 self.reveal(window, entry.id);
-                notify(
-                    window,
+                self.notify(
                     Tone::Success,
                     &format!("Added {}", entry.display_name),
                     &notice_path(&entry.path),
@@ -316,8 +301,7 @@ impl LauncherHandle {
             }
             Ok(AddedRepository::Existing(entry)) => {
                 self.reveal(window, entry.id);
-                notify(
-                    window,
+                self.notify(
                     Tone::Info,
                     &format!("{} is already in the list", entry.display_name),
                     &notice_path(&entry.path),
@@ -325,8 +309,7 @@ impl LauncherHandle {
                 Some(entry.id)
             }
             Err(error) => {
-                notify(
-                    window,
+                self.notify(
                     Tone::Danger,
                     "Could not add the repository",
                     &error.to_string(),

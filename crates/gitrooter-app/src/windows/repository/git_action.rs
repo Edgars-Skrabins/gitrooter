@@ -132,21 +132,14 @@ pub struct FailureNotice {
     pub details: String,
 }
 
-pub fn failure_titles(label: &str) -> [String; 3] {
-    [
-        format!("{label} failed"),
-        format!("{label} cancelled"),
-        format!("{label} stopped on conflicts"),
-    ]
-}
-
 pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
-    let [failed, cancelled, conflicted] = failure_titles(label);
     let title = match error {
-        Error::Cancelled | Error::CancelledWithLock { .. } => cancelled,
-        Error::Conflict { .. } | Error::StashConflict { .. } => conflicted,
+        Error::Cancelled | Error::CancelledWithLock { .. } => format!("{label} cancelled"),
+        Error::Conflict { .. } | Error::StashConflict { .. } => {
+            format!("{label} stopped on conflicts")
+        }
         Error::StashBranchIncomplete { .. } => "Branch created without all changes".to_owned(),
-        _ => failed,
+        _ => format!("{label} failed"),
     };
     let (message, details) = match error {
         Error::GitFailed { stderr, .. } => {

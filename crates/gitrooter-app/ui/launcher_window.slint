@@ -1,5 +1,5 @@
 import { Theme, Tone } from "theme.slint";
-import { Toast } from "components/toast.slint";
+import { ToastItem, ToastStack } from "components/toast_stack.slint";
 import { LauncherSection, LauncherSignInStage, LauncherRemoteStatus, LauncherRepositoryRow, LauncherRemoteRow, LauncherSettings } from "launcher/launcher_types.slint";
 import { LauncherRail } from "launcher/launcher_rail.slint";
 import { RepositoriesSection } from "launcher/repositories_section.slint";
@@ -61,10 +61,8 @@ export component LauncherWindow inherits Window {
     in-out property <bool> close-confirm-open;
     in property <string> close-confirm-message;
 
-    in-out property <bool> toast-open;
-    in property <Tone> toast-tone: Tone.info;
-    in property <string> toast-title;
-    in property <string> toast-message;
+    in property <[ToastItem]> toasts;
+    callback toast-dismissed(id: int);
 
     callback repository-query-changed(query: string);
     callback add-local();
@@ -250,27 +248,14 @@ export component LauncherWindow inherits Window {
         }
     }
 
-    if root.toast-open: Rectangle {
-        x: parent.width - self.width - Theme.space-16;
-        y: parent.height - self.height - Theme.space-16;
-        width: toast.width;
-        height: toast.height;
-
-        toast := Toast {
-            tone: root.toast-tone;
-            title: root.toast-title;
-            message: root.toast-message;
-            dismissed => {
-                root.toast-open = false;
-            }
-        }
-
-        Timer {
-            interval: 6s;
-            running: root.toast-tone != Tone.danger && root.toast-tone != Tone.warning;
-            triggered => {
-                root.toast-open = false;
-            }
+    ToastStack {
+        x: root.width - self.width - Theme.space-16;
+        y: root.height - self.height - Theme.space-16;
+        width: Theme.toast-width;
+        height: self.preferred-height;
+        toasts: root.toasts;
+        dismissed(id) => {
+            root.toast-dismissed(id);
         }
     }
 

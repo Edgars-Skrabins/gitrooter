@@ -9,9 +9,10 @@ mod repositories;
 mod repository_rows;
 mod settings_form;
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use gitrooter_store::CorruptFile;
@@ -20,13 +21,13 @@ use slint::{ComponentHandle, SharedString, Timer, TimerMode};
 use uuid::Uuid;
 
 use self::file_picker::{pick_file, pick_folder};
-pub use self::launcher_handle::notify;
 use self::launcher_handle::{LauncherHandle, LauncherState, parse_id};
 use self::settings_form::{SettingsInput, apply_input, settings_input};
 use crate::app_context::AppContext;
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
 use crate::windows::system_open::open_address;
+use crate::windows::toasts::Toasts;
 use crate::{LauncherSettings, LauncherWindow, ThemeMode, Tone};
 
 const CLOCK_INTERVAL: Duration = Duration::from_secs(60);
@@ -45,10 +46,11 @@ impl LauncherController {
         window.set_version(SharedString::from(env!("CARGO_PKG_VERSION")));
         let handle = LauncherHandle {
             window: window.as_weak(),
-            state: Arc::new(Mutex::new(LauncherState {
+            state: Rc::new(RefCell::new(LauncherState {
                 path_chars: DEFAULT_PATH_CHARS,
                 ..LauncherState::default()
             })),
+            toasts: Toasts::new(),
             runtime: context.runtime().clone(),
             git: context.git().clone(),
             registry: Arc::clone(context.registry()),
@@ -59,6 +61,10 @@ impl LauncherController {
             handle,
             clock: Timer::default(),
         });
+        controller
+            .window
+            .set_toasts(controller.handle.toasts.model());
+        controller.wire_toasts();
         controller.wire_repositories(Rc::downgrade(context));
         controller.wire_github(Rc::downgrade(context));
         controller.wire_settings(Rc::downgrade(context));
@@ -67,18 +73,13 @@ impl LauncherController {
         controller.handle.reload_repositories(&controller.window);
         controller.handle.check_account(&controller.window);
         if let Some(notice) = recovery_notice(context.recoveries()) {
-            notify(
-                &controller.window,
-                Tone::Warning,
-                "Some settings were reset",
-                &notice,
-            );
+            controller.notify(Tone::Warning, "Some settings were reset", &notice);
         }
         Ok(controller)
     }
 
     pub fn notify(&self, tone: Tone, title: &str, message: &str) {
-        notify(&self.window, tone, title, message);
+        self.handle.notify(tone, title, message);
     }
 
     pub fn repositories_changed(&self) {
@@ -107,6 +108,11 @@ impl LauncherController {
                 false
             }
         }
+    }
+
+    fn wire_toasts(&self) {
+        let toasts = Rc::clone(&self.handle.toasts);
+        self.window.on_toast_dismissed(move |id| toasts.dismiss(id));
     }
 
     fn wire_closing(&self) {
@@ -162,21 +168,16 @@ impl LauncherController {
         });
         let handle = self.handle.clone();
         let open_context = context.clone();
-        window.on_open_repository(with_window(
-            &handle,
-            move |handle, window, id: SharedString| {
-                let Some(context) = open_context.upgrade() else {
-                    return;
-                };
-                open_repository(handle, window, &context, &id);
-            },
-        ));
+        window.on_open_repository(with_window(&handle, move |handle, _, id: SharedString| {
+            let Some(context) = open_context.upgrade() else {
+                return;
+            };
+            open_repository(handle, &context, &id);
+        }));
         let handle = self.handle.clone();
         window.on_toggle_pin(with_id(&handle, |handle, _, id| handle.toggle_pin(id)));
         let handle = self.handle.clone();
-        window.on_open_folder(with_id(&handle, |handle, window, id| {
-            handle.open_folder(window, id)
-        }));
+        window.on_open_folder(with_id(&handle, |handle, _, id| handle.open_folder(id)));
         let handle = self.handle.clone();
         window.on_remove_repository(with_id(&handle, |handle, _, id| handle.remove(id)));
         let handle = self.handle.clone();
@@ -296,8 +297,7 @@ impl LauncherController {
                 return;
             };
             if let Err(error) = open_address(window.get_sign_in_uri().as_str()) {
-                notify(
-                    &window,
+                handle.notify(
                     Tone::Danger,
                     "Could not open the browser",
                     &error.to_string(),
@@ -347,12 +347,13 @@ impl LauncherController {
                 }
             });
         });
+        let handle = self.handle.clone();
         let weak = window.as_weak();
         window.on_save_settings(move |form| {
             let (Some(window), Some(context)) = (weak.upgrade(), context.upgrade()) else {
                 return;
             };
-            save_settings(&window, &context, &form);
+            save_settings(&handle, &window, &context, &form);
         });
     }
 
@@ -410,12 +411,7 @@ fn with_id(
     })
 }
 
-fn open_repository(
-    handle: &LauncherHandle,
-    window: &LauncherWindow,
-    context: &Rc<AppContext>,
-    id: &str,
-) {
+fn open_repository(handle: &LauncherHandle, context: &Rc<AppContext>, id: &str) {
     let Some(id) = parse_id(id) else {
         return;
     };
@@ -424,8 +420,7 @@ fn open_repository(
     };
     if let Err(error) = context.open_repository(&path) {
         tracing::error!(%error, path = %path.display(), "could not open the repository");
-        notify(
-            window,
+        handle.notify(
             Tone::Danger,
             "Could not open the repository",
             &error.to_string(),
@@ -433,7 +428,12 @@ fn open_repository(
     }
 }
 
-fn save_settings(window: &LauncherWindow, context: &AppContext, form: &LauncherSettings) {
+fn save_settings(
+    handle: &LauncherHandle,
+    window: &LauncherWindow,
+    context: &AppContext,
+    form: &LauncherSettings,
+) {
     let previous = context.settings();
     let mut updated = previous.clone();
     if let Err(message) = apply_input(&mut updated, &input_from_view(form)) {
@@ -447,8 +447,7 @@ fn save_settings(window: &LauncherWindow, context: &AppContext, form: &LauncherS
     window.set_settings_open(false);
     window.invoke_focus_content();
     if previous.git_executable != updated.git_executable {
-        notify(
-            window,
+        handle.notify(
             Tone::Info,
             "Settings saved",
             "The new Git executable is used after GitRooter restarts.",
