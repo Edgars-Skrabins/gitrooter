@@ -32,8 +32,8 @@ use diff_load::DiffLoad;
 use external_tool::{diff_tool_args, merge_tool_args, run_tool};
 use file_action::{FileAction, MenuItem, menu_items, toggle_action};
 use file_list::{
-    ChangeArea, ChangeLists, ChangeStatus, FileChange, ListEntry, flat_entries, neighbour,
-    replacement, tree_entries,
+    ChangeArea, ChangeLists, ChangeStatus, ConflictSides, FileChange, ListEntry, flat_entries,
+    neighbour, replacement, tree_entries,
 };
 use ignore::{append_pattern, extension_pattern, file_pattern};
 use patch_action::{PatchOperation, PreparedPatch, hunk_selection, operations};
@@ -622,7 +622,11 @@ impl ChangesView {
         let shown = state.shown.as_ref();
         let file = shown.and_then(|shown| shown.diff.files.first());
         let area = shown.map(|shown| shown.selected.area);
+        let one_sided = shown
+            .filter(|shown| shown.selected.area == ChangeArea::Conflicted)
+            .and_then(|shown| conflict_sides(controller, &shown.selected.path).explanation());
         let notice = match (area, file) {
+            (Some(ChangeArea::Conflicted), _) if one_sided.is_some() => one_sided,
             (Some(area), Some(file)) => patch_action::blocked_reason(area, file),
             _ => None,
         };
@@ -845,26 +849,17 @@ impl ChangesView {
                 "Could not open the diff tool",
             ),
             FileAction::UseOurs | FileAction::UseTheirs => {
-                let (side, name) = if action == FileAction::UseOurs {
-                    (ConflictSide::Ours, "ours")
+                let sides = conflict_sides(controller, &path);
+                let (side, name, exists) = if action == FileAction::UseOurs {
+                    (ConflictSide::Ours, "ours", sides.ours)
                 } else {
-                    (ConflictSide::Theirs, "theirs")
+                    (ConflictSide::Theirs, "theirs", sides.theirs)
                 };
-                controller.confirm(
-                    Confirmation {
-                        title: format!("Use {name}?"),
-                        message: format!(
-                            "Replace {path} with the {name} version and mark it resolved? Edits made to the conflicted file are lost."
-                        ),
-                        confirm_text: format!("Use {name}"),
-                        danger: true,
-                    },
-                    move |controller| {
-                        controller.run_git_action(format!("Use {name}"), move |git| {
-                            git.repository().resolve_with(&path, side)
-                        });
-                    },
-                );
+                controller.confirm(side_confirmation(&path, name, exists), move |controller| {
+                    controller.run_git_action(format!("Use {name}"), move |git| {
+                        git.repository().resolve_with(&path, side)
+                    });
+                });
             }
             FileAction::MarkResolved => mark_resolved(controller, path),
             FileAction::MergeTool => run_external(
@@ -1219,6 +1214,11 @@ fn first_file(lists: &ChangeLists) -> Option<Selected> {
     AREAS.into_iter().find_map(|area| {
         lists.list(area).first().map(|file| Selected {
             area,
+            path: file.path.clone(),
+        })
+    })
+}
+
 fn tree_choice(area: ChangeArea) -> Option<&'static str> {
     match area {
         ChangeArea::Unstaged => Some(UNSTAGED_TREE),
@@ -1261,11 +1261,6 @@ fn side_confirmation(path: &str, name: &str, exists: bool) -> Confirmation {
         confirm_text: "Delete file".to_owned(),
         danger: true,
     }
-}
-
-            path: file.path.clone(),
-        })
-    })
 }
 
 fn mark_resolved(controller: &Rc<RepositoryController>, path: String) {

@@ -19,6 +19,37 @@ pub enum ChangeStatus {
     Conflicted,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConflictSides {
+    pub ours: bool,
+    pub theirs: bool,
+}
+
+impl ConflictSides {
+    pub fn of(file: &FileStatus) -> ConflictSides {
+        let (ours, theirs) = match (file.index, file.work_tree) {
+            (FileState::Deleted, FileState::Deleted) => (false, false),
+            (FileState::Deleted, _) | (FileState::Unmerged, FileState::Added) => (false, true),
+            (_, FileState::Deleted) | (FileState::Added, FileState::Unmerged) => (true, false),
+            _ => (true, true),
+        };
+        ConflictSides { ours, theirs }
+    }
+
+    pub fn explanation(self) -> Option<&'static str> {
+        match (self.ours, self.theirs) {
+            (true, true) => None,
+            (true, false) => {
+                Some("Theirs has no such file. “Use ours” keeps it, “Use theirs” deletes it.")
+            }
+            (false, true) => {
+                Some("Ours has no such file. “Use theirs” keeps it, “Use ours” deletes it.")
+            }
+            (false, false) => Some("Neither side has this file. “Mark resolved” removes it."),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileChange {
     pub path: String,
@@ -264,6 +295,22 @@ mod tests {
             original_path: None,
             status,
         }
+    }
+
+    #[test]
+    fn conflicts_know_which_sides_have_the_file() {
+        let sides = |index, work_tree| {
+            let sides = ConflictSides::of(&file("a", index, work_tree));
+            (sides.ours, sides.theirs)
+        };
+        use FileState::{Added, Deleted, Unmerged};
+        assert_eq!(sides(Unmerged, Unmerged), (true, true));
+        assert_eq!(sides(Added, Added), (true, true));
+        assert_eq!(sides(Unmerged, Deleted), (true, false));
+        assert_eq!(sides(Added, Unmerged), (true, false));
+        assert_eq!(sides(Deleted, Unmerged), (false, true));
+        assert_eq!(sides(Unmerged, Added), (false, true));
+        assert_eq!(sides(Deleted, Deleted), (false, false));
     }
 
     #[test]
