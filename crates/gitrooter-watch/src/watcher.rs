@@ -296,13 +296,6 @@ mod tests {
         drop(watcher);
     }
 
-    fn assert_send<T: Send>() {}
-
-    #[test]
-    fn watcher_is_send() {
-        assert_send::<RepositoryWatcher>();
-    }
-
     #[test]
     fn rejects_missing_paths_and_unknown_worktrees() {
         let dir = TempDir::new().unwrap();

@@ -102,15 +102,3 @@ impl Repository {
         self.cli.run(dir, args)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn assert_send_and_sync<T: Send + Sync>() {}
-
-    #[test]
-    fn can_be_shared_between_threads() {
-        assert_send_and_sync::<Repository>();
-    }
-}

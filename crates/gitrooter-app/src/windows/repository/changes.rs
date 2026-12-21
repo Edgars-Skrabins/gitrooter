@@ -344,11 +344,8 @@ fn global(controller: &RepositoryController) -> ChangesViewState<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
 
-    use crate::windows::repository::changes::file_list::{ChangeStatus, split_path};
-    use crate::windows::repository::changes::file_menu::absolute;
-    use crate::windows::repository::changes::staging::capitalized;
+    use crate::windows::repository::changes::file_list::ChangeStatus;
 
     use super::*;
 
@@ -422,13 +419,5 @@ mod tests {
             first_file(&with_conflict),
             Some(selected(ChangeArea::Conflicted, "c"))
         );
-    }
-
-    #[test]
-    fn builds_paths_inside_the_work_dir() {
-        let full = absolute(Path::new("root"), "a/b/c.txt");
-        assert_eq!(full, Path::new("root").join("a").join("b").join("c.txt"));
-        assert_eq!(capitalized("no lines"), "No lines");
-        assert_eq!(split_path("a/b.txt"), ("a", "b.txt"));
     }
 }

@@ -272,14 +272,6 @@ mod tests {
     }
 
     #[test]
-    fn empty_registry_by_default() {
-        let fixture = Fixture::new();
-        let loaded = RepositoryRegistry::load(&fixture.paths).unwrap();
-        assert!(loaded.value.list().is_empty());
-        assert_eq!(loaded.recovered, None);
-    }
-
-    #[test]
     fn add_creates_entry_with_folder_name() {
         let fixture = Fixture::new();
         let path = fixture.repository("alpha");

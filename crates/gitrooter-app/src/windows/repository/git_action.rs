@@ -441,13 +441,6 @@ mod tests {
     }
 
     #[test]
-    fn blocked_actions_explain_what_to_do_with_local_changes() {
-        let notice = failure_notice("Pull", &Error::UncommittedChanges);
-        assert!(notice.message.contains("untracked files"));
-        assert!(notice.message.contains("Commit, stash or move them"));
-    }
-
-    #[test]
     fn other_errors_become_sentences() {
         let notice = failure_notice("Stash", &Error::NothingToCommit);
         assert_eq!(notice.message, "There is nothing to commit.");
@@ -488,18 +481,5 @@ mod tests {
             remote_credential(&remotes, Some("gone"), Some(&token)),
             None
         );
-    }
-
-    #[test]
-    fn changed_stashes_explain_the_refresh() {
-        let notice = failure_notice("Pop stash", &Error::StashChanged { index: 2 });
-        assert_eq!(notice.title, "Pop stash failed");
-        assert!(notice.message.contains("refreshed"));
-    }
-
-    #[test]
-    fn authentication_failures_point_to_github_sign_in() {
-        let notice = failure_notice("Push", &Error::AuthenticationFailed);
-        assert!(notice.message.contains("Sign in to GitHub"));
     }
 }

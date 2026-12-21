@@ -160,7 +160,7 @@ pub(super) fn actions(items: &[(&str, String, bool)]) -> ModelRc<DiffViewAction>
     ModelRc::from(Rc::new(VecModel::from(actions)) as Rc<dyn Model<Data = DiffViewAction>>)
 }
 
-pub(super) fn capitalized(text: &str) -> String {
+fn capitalized(text: &str) -> String {
     let mut characters = text.chars();
     match characters.next() {
         Some(first) => first.to_uppercase().chain(characters).collect(),

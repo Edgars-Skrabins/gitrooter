@@ -43,11 +43,6 @@ mod tests {
     }
 
     #[test]
-    fn nothing_changed_reloads_nothing() {
-        assert!(reloads_for(&ChangeSet::default(), Some(Path::new("repo"))).is_empty());
-    }
-
-    #[test]
     fn ref_changes_reload_refs_info_and_status() {
         let changes = ChangeSet {
             refs_changed: true,

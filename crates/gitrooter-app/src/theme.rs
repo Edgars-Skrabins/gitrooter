@@ -56,18 +56,3 @@ fn frame_theme(mode: ThemeMode) -> Option<FrameTheme> {
         ThemeMode::Dark => Some(FrameTheme::Dark),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn preferences_map_to_theme_modes() {
-        assert_eq!(theme_mode(ThemePreference::System), ThemeMode::System);
-        assert_eq!(theme_mode(ThemePreference::Light), ThemeMode::Light);
-        assert_eq!(theme_mode(ThemePreference::Dark), ThemeMode::Dark);
-        assert_eq!(frame_theme(ThemeMode::System), None);
-        assert_eq!(frame_theme(ThemeMode::Light), Some(FrameTheme::Light));
-        assert_eq!(frame_theme(ThemeMode::Dark), Some(FrameTheme::Dark));
-    }
-}

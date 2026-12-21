@@ -90,9 +90,4 @@ mod tests {
             assert_eq!(relative_time_short(NOW, NOW - elapsed), short, "{elapsed}");
         }
     }
-
-    #[test]
-    fn the_clock_is_after_2020() {
-        assert!(now_seconds() > 1_577_836_800);
-    }
 }

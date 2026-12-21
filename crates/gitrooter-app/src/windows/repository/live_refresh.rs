@@ -8,8 +8,8 @@ use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, TimerMode};
 use tokio::sync::mpsc::unbounded_channel;
 
+use crate::tasks::receive_on_ui;
 use crate::windows::repository::RepositoryController;
-use crate::windows::repository::background::receive_on_ui;
 use crate::windows::repository::change_routing::reloads_for;
 use crate::windows::repository::reload::ReloadKind;
 use crate::windows::repository::watching::{Watching, canonical, watched_worktrees};

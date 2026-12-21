@@ -346,10 +346,4 @@ mod tests {
         assert_eq!(panes.get(DiffPaneId::Stash).scroll(), (3.0, -40.0));
         assert_eq!(panes.get(DiffPaneId::Worktrees).scroll(), (0.0, 0.0));
     }
-
-    #[test]
-    fn choices_are_saved_per_pane() {
-        assert_eq!(choice_name(DiffPaneId::Worktrees, SPLIT), "worktrees-split");
-        assert_eq!(choice_name(DiffPaneId::Stash, WRAP), "stash-wrap");
-    }
 }

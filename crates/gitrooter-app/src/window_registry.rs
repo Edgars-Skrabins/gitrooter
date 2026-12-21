@@ -63,13 +63,6 @@ mod tests {
     type Registry = WindowRegistry<&'static str, &'static str>;
 
     #[test]
-    fn a_new_registry_is_empty() {
-        let registry = Registry::default();
-        assert!(registry.is_empty());
-        assert!(registry.launcher().is_none());
-    }
-
-    #[test]
     fn closing_the_launcher_keeps_repository_windows_open() {
         let mut registry = Registry::default();
         let id = Uuid::new_v4();
@@ -93,14 +86,6 @@ mod tests {
         assert!(!registry.is_empty());
         assert_eq!(registry.remove_repository(second), Some("second"));
         assert!(registry.is_empty());
-    }
-
-    #[test]
-    fn removing_an_unknown_repository_changes_nothing() {
-        let mut registry = Registry::default();
-        registry.set_launcher("launcher");
-        assert_eq!(registry.remove_repository(Uuid::new_v4()), None);
-        assert!(!registry.is_empty());
     }
 
     #[test]

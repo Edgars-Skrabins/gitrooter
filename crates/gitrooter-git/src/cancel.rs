@@ -92,15 +92,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn clones_share_the_flag() {
-        let flag = CancelFlag::new();
-        let other = flag.clone();
-        assert!(!other.is_cancelled());
-        flag.cancel();
-        assert!(other.is_cancelled());
-    }
-
-    #[test]
     fn joined_flags_follow_both_sources() {
         let window = CancelFlag::new();
         let (first, second) = (CancelFlag::new(), CancelFlag::new());

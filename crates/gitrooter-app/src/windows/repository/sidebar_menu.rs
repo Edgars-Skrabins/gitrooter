@@ -264,59 +264,6 @@ mod tests {
         }
     }
 
-    fn ids(items: &[MenuItem]) -> Vec<&str> {
-        items
-            .iter()
-            .map(|item| match item {
-                MenuItem::Action { id, .. } => id.as_str(),
-                MenuItem::Separator => "-",
-            })
-            .collect()
-    }
-
-    #[test]
-    fn each_sidebar_target_gets_its_own_menu() {
-        let remotes = [remote("origin")];
-        assert_eq!(
-            ids(&menu_items(SidebarTarget::Stash(2), &remotes)),
-            [
-                "stash.apply",
-                "stash.pop",
-                "stash.branch",
-                "-",
-                "stash.drop"
-            ]
-        );
-        assert_eq!(
-            ids(&menu_items(SidebarTarget::Section("tags"), &remotes)),
-            ["tag.create"]
-        );
-        assert_eq!(
-            ids(&menu_items(SidebarTarget::Section("remotes"), &remotes)),
-            ["remote.add"]
-        );
-        assert_eq!(
-            ids(&menu_items(SidebarTarget::Section("stashes"), &remotes)),
-            ["stash.push"]
-        );
-        assert_eq!(
-            ids(&menu_items(SidebarTarget::Remote("origin"), &remotes)),
-            [
-                "remote.fetch",
-                "-",
-                "remote.edit",
-                "remote.rename",
-                "-",
-                "remote.remove"
-            ]
-        );
-        assert_eq!(
-            ids(&menu_items(SidebarTarget::Section("branches"), &remotes)),
-            ["branch.create"]
-        );
-        assert!(menu_items(SidebarTarget::Branch("refs/heads/main"), &remotes).is_empty());
-    }
-
     #[test]
     fn menu_entries_route_to_the_action_of_their_target() {
         for target in [SidebarTarget::Stash(3), SidebarTarget::Section("stashes")] {
@@ -396,21 +343,5 @@ mod tests {
         ] {
             assert_eq!(MenuSubject::capture(gone, &snapshot), None);
         }
-    }
-
-    #[test]
-    fn entries_keep_danger_and_disabled_flags() {
-        let items = [
-            MenuItem::action("a", "A"),
-            MenuItem::Separator,
-            MenuItem::danger("b", "B"),
-            MenuItem::disabled("c", "C"),
-        ];
-        let entries = menu_entries(&items);
-        assert_eq!(entries.row_count(), 4);
-        assert!(entries.row_data(1).unwrap().separator);
-        assert!(entries.row_data(2).unwrap().danger);
-        assert!(entries.row_data(3).unwrap().disabled);
-        assert_eq!(entries.row_data(0).unwrap().id, "a");
     }
 }

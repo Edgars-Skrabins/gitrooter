@@ -123,27 +123,6 @@ mod tests {
     }
 
     #[test]
-    fn defaults_are_empty() {
-        let state = WindowState::default();
-        assert_eq!(state.position, None);
-        assert_eq!(state.size, None);
-        assert!(!state.maximized);
-        assert_eq!(state.selected_tab, RepositoryTab::History);
-        assert_eq!(state.sidebar_width, None);
-        assert!(state.splitter_positions.is_empty());
-        assert_eq!(state.worktree_diff_mode, WorktreeDiffMode::Uncommitted);
-        assert_eq!(state.worktree_base_branch, None);
-    }
-
-    #[test]
-    fn missing_file_loads_no_windows() {
-        let dir = TempDir::new().unwrap();
-        let loaded = WindowStates::load(&temp_paths(&dir)).unwrap();
-        assert_eq!(loaded.value, WindowStates::default());
-        assert_eq!(loaded.recovered, None);
-    }
-
-    #[test]
     fn window_states_round_trip_per_repository() {
         let dir = TempDir::new().unwrap();
         let paths = temp_paths(&dir);

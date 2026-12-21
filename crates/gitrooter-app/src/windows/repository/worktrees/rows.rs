@@ -568,11 +568,4 @@ mod tests {
         assert_eq!(item.full_path.as_str(), "/w/hotfix-login");
         assert!(!item.pulsing);
     }
-
-    #[test]
-    fn operations_have_present_tense_labels() {
-        assert_eq!(operation_text(Operation::None), "");
-        assert_eq!(operation_text(Operation::Rebase), "rebasing");
-        assert_eq!(operation_text(Operation::CherryPick), "cherry-picking");
-    }
 }

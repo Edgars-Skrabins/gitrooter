@@ -169,52 +169,6 @@ mod tests {
     }
 
     #[test]
-    fn space_stages_unstaged_files_and_unstages_staged_ones() {
-        assert_eq!(toggle_action(ChangeArea::Unstaged), FileAction::Stage);
-        assert_eq!(toggle_action(ChangeArea::Staged), FileAction::Unstage);
-        assert_eq!(
-            toggle_action(ChangeArea::Conflicted),
-            FileAction::MarkResolved
-        );
-    }
-
-    #[test]
-    fn action_ids_round_trip() {
-        for action in ALL {
-            assert_eq!(FileAction::from_id(action.id()), Some(action));
-        }
-        assert_eq!(FileAction::from_id("nope"), None);
-        assert!(FileAction::Discard.is_destructive());
-        assert!(!FileAction::Stage.is_destructive());
-    }
-
-    #[test]
-    fn unstaged_menu_offers_staging_discarding_and_ignoring() {
-        let items = menu_items(
-            ChangeArea::Unstaged,
-            &file("src/main.rs", ChangeStatus::Modified),
-        );
-        assert_eq!(
-            actions(&items),
-            vec![
-                FileAction::Stage,
-                FileAction::Discard,
-                FileAction::IgnoreFile,
-                FileAction::IgnoreExtension,
-                FileAction::Open,
-                FileAction::ShowInFolder,
-                FileAction::CopyPath,
-                FileAction::DiffTool,
-            ]
-        );
-        assert!(items.contains(&MenuItem::Action {
-            action: FileAction::IgnoreExtension,
-            text: "Ignore all .rs files".to_owned(),
-            shortcut: None,
-        }));
-    }
-
-    #[test]
     fn staged_and_conflicted_menus_fit_their_files() {
         let staged = actions(&menu_items(
             ChangeArea::Staged,

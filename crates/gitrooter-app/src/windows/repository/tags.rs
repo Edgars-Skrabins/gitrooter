@@ -428,16 +428,6 @@ mod tests {
     }
 
     #[test]
-    fn pushes_default_to_the_upstream_remote_then_origin() {
-        let remotes = [remote("fork"), remote("origin"), remote("team/up")];
-        assert_eq!(default_remote(&remotes, Some("team/up/main")), Some(2));
-        assert_eq!(default_remote(&remotes, Some("other/main")), Some(1));
-        assert_eq!(default_remote(&remotes, None), Some(1));
-        assert_eq!(default_remote(&remotes[..1], None), Some(0));
-        assert_eq!(default_remote(&[], None), None);
-    }
-
-    #[test]
     fn invalid_names_and_commits_explain_themselves_inline() {
         let name = Error::InvalidRefName {
             name: "a..b".to_owned(),

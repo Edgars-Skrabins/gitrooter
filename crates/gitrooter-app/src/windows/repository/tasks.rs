@@ -6,8 +6,8 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::WorkspaceTab;
 use crate::model_index::count;
+use crate::tasks::{receive_on_ui, task_failure};
 use crate::windows::repository::RepositoryController;
-use crate::windows::repository::background::{receive_on_ui, task_failure};
 use crate::windows::repository::git_action::{GitActionContext, failure_notice};
 use crate::windows::repository::toasts::ToastAction;
 

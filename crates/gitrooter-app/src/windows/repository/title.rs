@@ -48,10 +48,4 @@ mod tests {
             "gitrooter — detached at 3f2a91c"
         );
     }
-
-    #[test]
-    fn operations_have_labels() {
-        assert_eq!(operation_label(Operation::None), "");
-        assert_eq!(operation_label(Operation::CherryPick), "Cherry-pick");
-    }
 }

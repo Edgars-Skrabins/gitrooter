@@ -360,7 +360,7 @@ fn menu_entries(items: &[MenuItem]) -> ModelRc<MenuEntry> {
     ModelRc::from(Rc::new(VecModel::from(entries)) as Rc<dyn Model<Data = MenuEntry>>)
 }
 
-pub(super) fn absolute(work_dir: &Path, path: &str) -> PathBuf {
+fn absolute(work_dir: &Path, path: &str) -> PathBuf {
     path.split('/')
         .filter(|part| !part.is_empty())
         .fold(work_dir.to_path_buf(), |full, part| full.join(part))

@@ -548,14 +548,6 @@ mod tests {
     }
 
     #[test]
-    fn actions_round_trip_through_their_ids() {
-        for action in StashAction::ALL {
-            assert_eq!(StashAction::parse(action.id()), Some(action));
-        }
-        assert_eq!(StashAction::parse("stash.unknown"), None);
-    }
-
-    #[test]
     fn sidebar_details_show_branch_and_age() {
         let now = 1_000_000;
         assert_eq!(

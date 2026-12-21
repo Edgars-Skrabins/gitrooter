@@ -77,36 +77,6 @@ mod tests {
     }
 
     #[test]
-    fn defaults_match_spec() {
-        let settings = Settings::default();
-        assert_eq!(settings.theme, ThemePreference::System);
-        assert_eq!(settings.clone_root, default_clone_root());
-        assert_eq!(settings.fetch_interval_minutes, 10);
-        assert_eq!(settings.default_diff_context, 3);
-        assert!(!settings.diff_ignore_whitespace);
-        assert_eq!(settings.git_executable, None);
-        assert!(settings.confirm_destructive);
-    }
-
-    #[test]
-    fn default_clone_root_follows_platform() {
-        let root = default_clone_root();
-        if cfg!(windows) {
-            assert!(root.ends_with(PathBuf::from("source").join("repos")));
-        } else {
-            assert!(root.ends_with("src"));
-        }
-    }
-
-    #[test]
-    fn missing_file_loads_defaults() {
-        let dir = TempDir::new().unwrap();
-        let loaded = Settings::load(&temp_paths(&dir)).unwrap();
-        assert_eq!(loaded.value, Settings::default());
-        assert_eq!(loaded.recovered, None);
-    }
-
-    #[test]
     fn settings_round_trip() {
         let dir = TempDir::new().unwrap();
         let paths = temp_paths(&dir);

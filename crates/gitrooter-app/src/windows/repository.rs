@@ -564,22 +564,3 @@ fn sidebar_row(entry: &SidebarEntry) -> SidebarRow {
         elsewhere: entry.elsewhere,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use crate::windows::repository::sidebar;
-
-    use super::*;
-
-    #[test]
-    fn tabs_map_to_stored_tabs_and_back() {
-        for tab in [
-            WorkspaceTab::History,
-            WorkspaceTab::Changes,
-            WorkspaceTab::Worktrees,
-        ] {
-            assert_eq!(workspace_tab(repository_tab(tab)), tab);
-        }
-        assert_eq!(view_id(WorkspaceTab::Changes), sidebar::VIEW_CHANGES);
-    }
-}

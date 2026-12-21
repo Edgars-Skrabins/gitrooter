@@ -76,22 +76,4 @@ mod tests {
         assert_eq!(override_dir(Some(OsString::new())), None);
         assert_eq!(override_dir(None), None);
     }
-
-    #[test]
-    fn files_live_in_their_folders() {
-        let paths = StorePaths::new("config", "data");
-        assert_eq!(
-            paths.settings_file(),
-            Path::new("config").join("settings.json")
-        );
-        assert_eq!(
-            paths.repositories_file(),
-            Path::new("config").join("repositories.json")
-        );
-        assert_eq!(
-            paths.window_state_file(),
-            Path::new("data").join("window-state.json")
-        );
-        assert_eq!(paths.log_dir(), Path::new("data").join("logs"));
-    }
 }

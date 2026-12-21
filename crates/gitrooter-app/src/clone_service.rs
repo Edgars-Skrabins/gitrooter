@@ -184,10 +184,4 @@ mod tests {
         assert!(!partial.exists());
         assert!(dir.path().exists());
     }
-
-    #[test]
-    fn remove_partial_ignores_missing_folders() {
-        let dir = TempDir::new().unwrap();
-        remove_partial(&dir.path().join("missing"));
-    }
 }

@@ -1,5 +1,6 @@
 use std::future::Future;
 
+use slint::ComponentHandle;
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::task::{JoinError, JoinHandle};
@@ -24,6 +25,39 @@ where
 {
     let task = runtime.spawn_blocking(work);
     spawn_on_ui(settle(task, finish));
+}
+
+pub fn spawn_ui_task<C, T, W, A>(runtime: &Handle, window: slint::Weak<C>, work: W, apply: A)
+where
+    C: ComponentHandle + 'static,
+    T: Send + 'static,
+    W: FnOnce() -> T + Send + 'static,
+    A: FnOnce(C, T) + 'static,
+{
+    spawn_then(runtime, work, move |value| deliver(&window, value, apply));
+}
+
+pub fn spawn_ui_future<C, T, F, A>(runtime: &Handle, window: slint::Weak<C>, work: F, apply: A)
+where
+    C: ComponentHandle + 'static,
+    T: Send + 'static,
+    F: Future<Output = T> + Send + 'static,
+    A: FnOnce(C, T) + 'static,
+{
+    let task = runtime.spawn(work);
+    spawn_on_ui(settle(task, move |result| match result {
+        Ok(value) => deliver(&window, value, apply),
+        Err(error) => tracing::error!(%error, "background task failed"),
+    }));
+}
+
+fn deliver<C, T>(window: &slint::Weak<C>, value: T, apply: impl FnOnce(C, T))
+where
+    C: ComponentHandle + 'static,
+{
+    if let Some(window) = window.upgrade() {
+        apply(window, value);
+    }
 }
 
 pub fn task_failure(error: &JoinError) -> gitrooter_git::Error {

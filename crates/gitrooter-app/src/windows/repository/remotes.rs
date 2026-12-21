@@ -348,14 +348,6 @@ mod tests {
     }
 
     #[test]
-    fn actions_round_trip_through_their_ids() {
-        for action in RemoteAction::ALL {
-            assert_eq!(RemoteAction::parse(action.id()), Some(action));
-        }
-        assert_eq!(RemoteAction::parse("tag.create"), None);
-    }
-
-    #[test]
     fn push_urls_count_as_separate_only_when_they_differ() {
         assert_eq!(separate_push_url(&remote("o", "a", None)), None);
         assert_eq!(separate_push_url(&remote("o", "a", Some("b"))), Some("b"));

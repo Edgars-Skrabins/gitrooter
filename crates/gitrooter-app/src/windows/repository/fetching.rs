@@ -5,9 +5,9 @@ use gitrooter_git::CancelFlag;
 use slint::TimerMode;
 use tokio::sync::mpsc::unbounded_channel;
 
+use crate::tasks::task_failure;
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::auto_fetch::{fetch_interval, rescheduled};
-use crate::windows::repository::background::task_failure;
 use crate::windows::repository::git_action::failure_notice;
 use crate::windows::repository::reload::ReloadKind;
 

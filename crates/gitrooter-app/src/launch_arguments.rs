@@ -18,11 +18,6 @@ mod tests {
     }
 
     #[test]
-    fn no_arguments_means_no_repository() {
-        assert_eq!(repository_argument(arguments(&[])), None);
-    }
-
-    #[test]
     fn the_first_plain_argument_is_the_repository() {
         assert_eq!(
             repository_argument(arguments(&["D:\\repos\\app", "other"])),

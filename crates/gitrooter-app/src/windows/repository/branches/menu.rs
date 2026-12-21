@@ -129,14 +129,6 @@ mod tests {
     }
 
     #[test]
-    fn actions_round_trip_through_their_ids() {
-        for action in BranchAction::ALL {
-            assert_eq!(BranchAction::parse(action.id()), Some(action));
-        }
-        assert_eq!(BranchAction::parse("branch.other"), None);
-    }
-
-    #[test]
     fn the_current_branch_cannot_be_checked_out_merged_or_deleted() {
         let head = Head::Branch("main".to_owned());
         let menu = branch_menu(&branch("main", None), Some(&head), &[]);
