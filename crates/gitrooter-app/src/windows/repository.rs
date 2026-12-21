@@ -58,6 +58,7 @@ use remotes::RemotesState;
 use sidebar::{
     EntryKind, SidebarData, SidebarEntry, SidebarState, sidebar_entries, workspace_badges,
 };
+use sidebar_menu::SidebarMenu;
 use snapshot::load;
 use stashes::StashesView;
 use sync::SyncDialogs;
@@ -135,7 +136,7 @@ pub struct RepositoryController {
     sync_dialogs: SyncDialogs,
     stashes: StashesView,
     remotes: RemotesState,
-    sidebar_menu: RefCell<Option<String>>,
+    sidebar_menu: RefCell<Option<SidebarMenu>>,
 }
 
 impl RepositoryController {

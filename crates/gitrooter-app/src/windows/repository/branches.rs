@@ -269,13 +269,7 @@ impl RepositoryController {
         });
     }
 
-    pub(super) fn branch_command(self: &Rc<Self>, full_ref: Option<&str>, action: BranchAction) {
-        let Some(branch) = full_ref.and_then(|full_ref| self.branch_by_ref(full_ref)) else {
-            if action == BranchAction::Create {
-                self.open_create_branch();
-            }
-            return;
-        };
+    pub(super) fn branch_command(self: &Rc<Self>, branch: &Branch, action: BranchAction) {
         let name = branch.name.as_str();
         match action {
             BranchAction::Checkout if branch.is_local => {
@@ -286,7 +280,7 @@ impl RepositoryController {
                     CheckoutTarget::NewBranch { name, .. } => name,
                     _ => String::new(),
                 };
-                self.open_create_branch_at(Some(StartPoint::branch(&branch)), &suggestion);
+                self.open_create_branch_at(Some(StartPoint::branch(branch)), &suggestion);
             }
             BranchAction::ShowWorktree => {
                 if let Some(path) = &branch.worktree_path {
@@ -296,11 +290,11 @@ impl RepositoryController {
             BranchAction::Merge => self.open_merge(&branch.full_ref),
             BranchAction::Rebase => self.open_rebase(&branch.full_ref),
             BranchAction::Create => {
-                self.open_create_branch_at(Some(StartPoint::branch(&branch)), "")
+                self.open_create_branch_at(Some(StartPoint::branch(branch)), "")
             }
-            BranchAction::Rename => self.open_rename_branch(&branch),
+            BranchAction::Rename => self.open_rename_branch(branch),
             BranchAction::Push => self.open_push(Some(name)),
-            BranchAction::Upstream => self.open_set_upstream(&branch),
+            BranchAction::Upstream => self.open_set_upstream(branch),
             BranchAction::Delete => self.open_delete_branch(name),
             BranchAction::DeleteRemote => self.delete_from_remote(name, branch.target.clone()),
         }

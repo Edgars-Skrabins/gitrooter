@@ -135,19 +135,11 @@ pub struct RemotesState {
 }
 
 impl RepositoryController {
-    pub(super) fn remote_command(self: &Rc<Self>, name: Option<&str>, action: RemoteAction) {
+    pub(super) fn remote_command(self: &Rc<Self>, remote: Option<Remote>, action: RemoteAction) {
         if action == RemoteAction::Add {
             self.open_remote_dialog(None, false);
             return;
         }
-        let remote = name.and_then(|name| {
-            self.snapshot()
-                .remotes
-                .as_deref()?
-                .iter()
-                .find(|remote| remote.name == name)
-                .cloned()
-        });
         let Some(remote) = remote else {
             return;
         };

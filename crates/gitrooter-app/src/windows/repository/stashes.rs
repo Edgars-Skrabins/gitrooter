@@ -98,7 +98,7 @@ pub struct StashRef {
 }
 
 impl StashRef {
-    fn of(stash: &Stash) -> StashRef {
+    pub fn of(stash: &Stash) -> StashRef {
         StashRef {
             index: stash.index,
             id: stash.id.clone(),
@@ -361,14 +361,6 @@ impl RepositoryController {
             self.show_tab(tab);
             self.view(tab).on_shown();
         }
-    }
-
-    pub(super) fn stash_ref(&self, index: usize) -> Option<StashRef> {
-        self.snapshot()
-            .stashes
-            .as_deref()?
-            .get(index)
-            .map(StashRef::of)
     }
 
     fn followed(&self, stash: StashRef) -> StashRef {

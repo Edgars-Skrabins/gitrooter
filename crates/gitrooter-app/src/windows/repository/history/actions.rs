@@ -114,14 +114,14 @@ impl HistoryView {
             "merge" => controller.open_merge(&full_ref(&label)),
             "rebase" => controller.open_rebase(&full_ref(&label)),
             "push" if label.kind == RefKind::LocalBranch => controller.open_push(Some(&name)),
-            "push" if label.kind == RefKind::Tag => push_tag(controller, &name),
+            "push" if label.kind == RefKind::Tag => push_tag(controller, &name, &row.commit.id),
             "delete" => match label.kind {
                 RefKind::LocalBranch => controller.open_delete_branch(&name),
                 RefKind::RemoteBranch => {
                     controller.delete_from_remote(&name, row.commit.id.clone());
                 }
                 RefKind::Tag => {
-                    controller.tag_command(Some(&name), TagAction::Delete);
+                    controller.tag_command(Some((&name, &row.commit.id)), TagAction::Delete);
                 }
                 RefKind::Head => {}
             },
@@ -242,7 +242,7 @@ fn reset(controller: &Rc<RepositoryController>, id: CommitId, mode: ResetMode, h
     );
 }
 
-fn push_tag(controller: &Rc<RepositoryController>, name: &str) {
+fn push_tag(controller: &Rc<RepositoryController>, name: &str, target: &CommitId) {
     let remote = {
         let snapshot = controller.snapshot();
         let remotes = snapshot.remotes.as_deref().unwrap_or_default();
@@ -250,7 +250,7 @@ fn push_tag(controller: &Rc<RepositoryController>, name: &str) {
     };
     match remote {
         Some(remote) => {
-            controller.tag_command(Some(name), TagAction::Push(&remote));
+            controller.tag_command(Some((name, target)), TagAction::Push(&remote));
         }
         None => controller.toasts().error(
             "Push failed",
