@@ -1,5 +1,6 @@
 pub mod launcher;
 pub mod repository;
+mod system_open;
 
 use slint::ComponentHandle;
 use slint::winit_030::WinitWindowAccessor;

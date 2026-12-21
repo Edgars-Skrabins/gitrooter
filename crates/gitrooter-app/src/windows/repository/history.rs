@@ -21,11 +21,11 @@ use slint::{ComponentHandle, Model, ModelRc, Timer, VecModel};
 
 use crate::diff_view::{DiffLayout, DiffViewController};
 use crate::windows::WindowController;
-use crate::windows::repository::system_open::open_folder;
 use crate::windows::repository::{
     ReloadKind, RepositoryController, RepositorySnapshot, RepositoryView,
 };
 use crate::{DiffViewFile, HistoryRow, HistoryViewState, WorkspaceTab};
+use crate::windows::system_open::open_folder;
 
 use actions::RefClick;
 use anchor::{anchor_shift, first_visible, shifted_scroll};

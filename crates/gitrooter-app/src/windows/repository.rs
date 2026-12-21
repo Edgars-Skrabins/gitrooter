@@ -17,7 +17,6 @@ mod snapshot;
 mod stashes;
 mod sync;
 mod sync_target;
-mod system_open;
 mod tags;
 mod title;
 mod toasts;

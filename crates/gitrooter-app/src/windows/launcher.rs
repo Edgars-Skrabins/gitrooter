@@ -9,7 +9,6 @@ mod remote_rows;
 mod repositories;
 mod repository_rows;
 mod settings_form;
-mod system_open;
 
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
@@ -26,10 +25,10 @@ pub use self::launcher_handle::notify;
 use self::launcher_handle::{LauncherHandle, LauncherState, parse_id};
 use self::path_display::notice_path;
 use self::settings_form::{SettingsInput, apply_input, settings_input};
-use self::system_open::open_with_system;
 use crate::app_context::AppContext;
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
+use crate::windows::system_open::open_address;
 use crate::{LauncherSettings, LauncherWindow, ThemeMode, Tone};
 
 const CLOCK_INTERVAL: Duration = Duration::from_secs(60);
@@ -298,7 +297,7 @@ impl LauncherController {
             let Some(window) = handle.window.upgrade() else {
                 return;
             };
-            if let Err(error) = open_with_system(window.get_sign_in_uri().as_str()) {
+            if let Err(error) = open_address(window.get_sign_in_uri().as_str()) {
                 notify(
                     &window,
                     Tone::Danger,

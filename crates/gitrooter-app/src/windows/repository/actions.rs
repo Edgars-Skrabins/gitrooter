@@ -7,9 +7,9 @@ use slint::platform::WindowEvent;
 use crate::windows::repository::sidebar::{
     SidebarTarget, VIEW_CHANGES, VIEW_HISTORY, VIEW_WORKTREES, parse_target,
 };
-use crate::windows::repository::system_open::{open_folder, open_terminal};
 use crate::windows::repository::title::operation_label;
 use crate::windows::repository::{Confirmation, RepositoryController, ToastAction};
+use crate::windows::system_open::{open_folder, open_terminal};
 use crate::{RepositoryDialog, WorkspaceTab};
 
 impl RepositoryController {

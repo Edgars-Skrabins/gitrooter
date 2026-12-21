@@ -52,7 +52,7 @@ pub fn terminal_launch(
 ) -> Launch {
     match platform {
         Platform::Windows if windows_terminal => {
-            Launch::new("wt", &[OsStr::new("-d"), path.as_os_str()])
+            Launch::new("wt", &[OsStr::new("-d"), &escaped_for_wt(path)])
         }
         Platform::Windows => Launch {
             new_console: true,
@@ -71,13 +71,20 @@ pub fn terminal_launch(
     }
 }
 
-pub fn folder_launch(platform: Platform, path: &Path) -> Launch {
+fn escaped_for_wt(path: &Path) -> OsString {
+    path.to_str().map_or_else(
+        || path.as_os_str().to_os_string(),
+        |path| path.replace(';', r"\;").into(),
+    )
+}
+
+fn system_launch(platform: Platform, target: &OsStr) -> Launch {
     let program = match platform {
         Platform::Windows => "explorer",
         Platform::MacOs => "open",
         Platform::Linux => "xdg-open",
     };
-    Launch::new(program, &[path.as_os_str()])
+    Launch::new(program, &[target])
 }
 
 pub fn open_terminal(path: &Path) -> std::io::Result<()> {
@@ -87,21 +94,30 @@ pub fn open_terminal(path: &Path) -> std::io::Result<()> {
         windows_terminal_available(),
         std::env::var_os(TERMINAL_VARIABLE),
     );
-    spawn(&launch, path)
+    spawn(&launch, Some(path))
 }
 
 pub fn open_folder(path: &Path) -> std::io::Result<()> {
-    spawn(&folder_launch(Platform::current(), path), path)
+    spawn(&system_launch(Platform::current(), path.as_os_str()), None)
 }
 
-fn spawn(launch: &Launch, dir: &Path) -> std::io::Result<()> {
+pub fn open_address(address: &str) -> std::io::Result<()> {
+    spawn(
+        &system_launch(Platform::current(), OsStr::new(address)),
+        None,
+    )
+}
+
+fn spawn(launch: &Launch, dir: Option<&Path>) -> std::io::Result<()> {
     let mut command = Command::new(&launch.program);
     command
         .args(&launch.args)
-        .current_dir(dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    if let Some(dir) = dir {
+        command.current_dir(dir);
+    }
     configure_console(&mut command, launch.new_console);
     let mut child = command.spawn()?;
     std::thread::spawn(move || child.wait());
@@ -146,6 +162,8 @@ mod tests {
         assert_eq!(launch.program, "wt");
         assert_eq!(arguments(&launch), ["-d", r"D:\repo"]);
         assert!(!launch.new_console);
+        let launch = terminal_launch(Platform::Windows, Path::new(r"D:\a;b"), true, None);
+        assert_eq!(arguments(&launch), ["-d", r"D:\a\;b"]);
         let launch = terminal_launch(Platform::Windows, path, false, None);
         assert_eq!(launch.program, "cmd");
         assert_eq!(arguments(&launch), ["/K"]);
@@ -172,11 +190,11 @@ mod tests {
     }
 
     #[test]
-    fn folders_open_in_the_file_manager() {
-        let path = Path::new("/repo");
-        assert_eq!(folder_launch(Platform::Windows, path).program, "explorer");
-        assert_eq!(folder_launch(Platform::MacOs, path).program, "open");
-        let launch = folder_launch(Platform::Linux, path);
+    fn folders_and_addresses_open_with_the_system() {
+        let path = OsStr::new("/repo");
+        assert_eq!(system_launch(Platform::Windows, path).program, "explorer");
+        assert_eq!(system_launch(Platform::MacOs, path).program, "open");
+        let launch = system_launch(Platform::Linux, path);
         assert_eq!(launch.program, "xdg-open");
         assert_eq!(arguments(&launch), ["/repo"]);
     }

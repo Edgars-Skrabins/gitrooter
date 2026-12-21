@@ -18,9 +18,9 @@ use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::diff_view::{DiffLayout, DiffViewController, HunkRef, LineSelection};
 use crate::windows::WindowController;
-use crate::windows::repository::system_open::open_folder;
 use crate::windows::repository::{Confirmation, ReloadKind, RepositoryController, RepositoryView};
 use crate::{
+use crate::windows::system_open::open_folder;
     ChangesArea, ChangesRow, ChangesViewState, DiffViewAction, DiffViewSide, MenuEntry, Tone,
 };
 

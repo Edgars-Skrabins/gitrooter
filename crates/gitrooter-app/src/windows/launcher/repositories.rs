@@ -12,8 +12,8 @@ use super::path_display::notice_path;
 use super::repository_rows::{
     RepositoryDetails, RepositoryItem, RepositoryRow, RepositorySummary, repository_rows,
 };
-use super::system_open::open_with_system;
 use crate::tasks::spawn_ui_task;
+use crate::windows::system_open::open_folder;
 use crate::{LauncherRepositoryRow, LauncherWindow, Tone};
 
 const DETAILS_BATCH: usize = 32;
@@ -195,7 +195,7 @@ impl LauncherHandle {
         let Some(path) = self.path_of(id) else {
             return;
         };
-        if let Err(error) = open_with_system(&path) {
+        if let Err(error) = open_folder(&path) {
             notify(
                 window,
                 Tone::Danger,

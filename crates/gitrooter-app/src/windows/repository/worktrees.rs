@@ -22,12 +22,12 @@ use crate::diff_view::DiffLayout;
 use crate::path_display::folder_name;
 use crate::relative_time::{now_seconds, relative_time_short};
 use crate::windows::WindowController;
-use crate::windows::repository::system_open::{open_folder, open_terminal};
 use crate::windows::repository::watching::canonical;
 use crate::windows::repository::{
     Confirmation, ReloadKind, RepositoryController, RepositoryView, failure_notice,
 };
 use crate::{
+use crate::windows::system_open::{open_folder, open_terminal};
     MissingWorktreeItem, WorkspaceTab, WorktreeCommitItem, WorktreeListItem, WorktreesViewState,
 };
 
