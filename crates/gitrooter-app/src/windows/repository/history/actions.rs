@@ -1,7 +1,10 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gitrooter_git::{CommitId, GraphRow, Head, RefKind, RefLabel, ResetMode};
+use gitrooter_git::{
+    BRANCH_PREFIX, CommitId, GraphRow, Head, REMOTE_PREFIX, RefKind, RefLabel, ResetMode,
+    TAG_PREFIX,
+};
 use slint::Model;
 
 use crate::windows::repository::history::rows::history_ref;
@@ -130,8 +133,8 @@ impl HistoryView {
         let name = label.name.clone();
         match action {
             "checkout" => self.checkout_ref(controller, &label, &row),
-            "merge" => controller.open_merge(&name),
-            "rebase" => controller.open_rebase(&name),
+            "merge" => controller.open_merge(&full_ref(&label)),
+            "rebase" => controller.open_rebase(&full_ref(&label)),
             "push" if label.kind == RefKind::LocalBranch => controller.open_push(Some(&name)),
             "push" if label.kind == RefKind::Tag => push_tag(controller, &name),
             "delete" => match label.kind {
@@ -163,6 +166,16 @@ impl HistoryView {
             RefKind::Head => {}
         }
     }
+}
+
+fn full_ref(label: &RefLabel) -> String {
+    let prefix = match label.kind {
+        RefKind::Head => "",
+        RefKind::LocalBranch => BRANCH_PREFIX,
+        RefKind::RemoteBranch => REMOTE_PREFIX,
+        RefKind::Tag => TAG_PREFIX,
+    };
+    format!("{prefix}{}", label.name)
 }
 
 fn reset(controller: &Rc<RepositoryController>, id: CommitId, mode: ResetMode) {
@@ -222,6 +235,18 @@ fn current_name(controller: &RepositoryController) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn labels_resolve_to_their_own_full_ref() {
+        let label = |kind| RefLabel {
+            name: "x".to_owned(),
+            kind,
+            is_head: false,
+        };
+        assert_eq!(full_ref(&label(RefKind::LocalBranch)), "refs/heads/x");
+        assert_eq!(full_ref(&label(RefKind::RemoteBranch)), "refs/remotes/x");
+        assert_eq!(full_ref(&label(RefKind::Tag)), "refs/tags/x");
+    }
 
     #[test]
     fn a_second_click_on_the_same_pill_soon_after_is_a_double_click() {

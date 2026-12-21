@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
-use gitrooter_git::{Branch, CommitId, Error, LocalChanges, Remote, Repository, Result};
+use gitrooter_git::{
+    Branch, CommitId, Error, LocalChanges, REMOTE_PREFIX, Remote, Repository, Result,
+};
 
 use crate::windows::repository::sync_target::split_remote;
 
@@ -37,7 +39,7 @@ impl CheckoutTarget {
         }
         CheckoutTarget::NewBranch {
             name: local,
-            start: Some(remote_branch.to_owned()),
+            start: Some(format!("{REMOTE_PREFIX}{remote_branch}")),
             track: true,
         }
     }
@@ -165,7 +167,7 @@ mod tests {
             CheckoutTarget::for_remote("origin/feat/x", &remotes, &branches),
             CheckoutTarget::NewBranch {
                 name: "feat/x".to_owned(),
-                start: Some("origin/feat/x".to_owned()),
+                start: Some("refs/remotes/origin/feat/x".to_owned()),
                 track: true,
             }
         );

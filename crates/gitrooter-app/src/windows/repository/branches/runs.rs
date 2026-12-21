@@ -1,10 +1,10 @@
 use std::rc::Rc;
 
-use gitrooter_git::{Error, PushOptions};
+use gitrooter_git::{BRANCH_PREFIX, Error, PushOptions, REMOTE_PREFIX};
 
 use crate::windows::repository::RepositoryController;
-use crate::windows::repository::branches::CheckoutTarget;
 use crate::windows::repository::branches::checkout::{CheckoutPlan, NextStep, next_step};
+use crate::windows::repository::branches::{CheckoutTarget, short_name};
 use crate::windows::repository::sync_target::RemoteBranch;
 
 impl RepositoryController {
@@ -60,7 +60,11 @@ impl RepositoryController {
 
     pub(super) fn run_merge(self: &Rc<Self>, source: String, no_ff: bool) {
         self.branches_ui().set_busy(true);
-        let message = format!("{source} was merged into {}.", self.current_head_name());
+        let message = format!(
+            "{} was merged into {}.",
+            short_name(&source),
+            self.current_head_name()
+        );
         self.run_git_action_then(
             "Merge",
             move |action| action.repository().merge(&source, no_ff),
@@ -75,7 +79,11 @@ impl RepositoryController {
 
     pub(super) fn run_rebase(self: &Rc<Self>, onto: String) {
         self.branches_ui().set_busy(true);
-        let message = format!("{} now sits on top of {onto}.", self.current_head_name());
+        let message = format!(
+            "{} now sits on top of {}.",
+            self.current_head_name(),
+            short_name(&onto)
+        );
         self.run_git_action_then(
             "Rebase",
             move |action| action.repository().rebase(&onto),
@@ -173,8 +181,8 @@ impl RepositoryController {
                     credential.as_ref(),
                     action.reporter(),
                 )?;
-                let tracking = format!("refs/remotes/{}", old.name());
-                if !repository.is_merged(&tracking, &name)? {
+                let tracking = format!("{REMOTE_PREFIX}{}", old.name());
+                if !repository.is_merged(&tracking, &format!("{BRANCH_PREFIX}{name}"))? {
                     return Err(Error::Rejected {
                         reason: format!("{} has commits that {name} does not have", old.name()),
                     });
@@ -216,6 +224,7 @@ impl RepositoryController {
         self.run_git_action_then(
             "Set upstream",
             move |action| {
+                let upstream = upstream.map(|name| format!("{REMOTE_PREFIX}{name}"));
                 action
                     .repository()
                     .set_upstream(&branch, upstream.as_deref())

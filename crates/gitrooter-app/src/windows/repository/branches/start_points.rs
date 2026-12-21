@@ -11,7 +11,7 @@ impl StartPoint {
     pub fn branch(branch: &Branch) -> StartPoint {
         StartPoint {
             label: branch.name.clone(),
-            revision: Some(branch.name.clone()),
+            revision: Some(branch.full_ref.clone()),
             remote: !branch.is_local,
         }
     }
@@ -63,6 +63,9 @@ mod tests {
         assert_eq!(starts[0].label, "Current HEAD (main)");
         assert_eq!(starts[0].revision, None);
         assert_eq!(starts[1..], [feature, remote]);
+        assert_eq!(starts[1].label, "feature");
+        assert_eq!(starts[1].revision.as_deref(), Some("refs/heads/feature"));
+        assert_eq!(starts[2].revision.as_deref(), Some("refs/remotes/origin/x"));
         assert!(starts[2].remote);
     }
 

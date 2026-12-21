@@ -1,8 +1,8 @@
 use crate::{CommitId, Error, Repository, Result};
 
-pub(crate) const BRANCH_PREFIX: &str = "refs/heads/";
-pub(crate) const TAG_PREFIX: &str = "refs/tags/";
-pub(crate) const REMOTE_PREFIX: &str = "refs/remotes/";
+pub const BRANCH_PREFIX: &str = "refs/heads/";
+pub const TAG_PREFIX: &str = "refs/tags/";
+pub const REMOTE_PREFIX: &str = "refs/remotes/";
 pub(crate) const STASH_REF: &str = "refs/stash";
 const FORBIDDEN_CHARACTERS: &[char] = &['~', '^', ':', '?', '*', '[', '\\'];
 const LOCK_SUFFIX: &str = ".lock";

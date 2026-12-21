@@ -1,4 +1,4 @@
-use gitrooter_git::{Branch, Repository, Result};
+use gitrooter_git::{Branch, REMOTE_PREFIX, Repository, Result};
 
 const HEAD: &str = "HEAD";
 
@@ -11,7 +11,7 @@ pub struct MergeState {
 impl MergeState {
     pub fn load(repository: &Repository, branch: &Branch) -> Result<MergeState> {
         let in_upstream = branch.upstream.as_ref().and_then(|upstream| {
-            let upstream = format!("refs/remotes/{upstream}");
+            let upstream = format!("{REMOTE_PREFIX}{upstream}");
             repository.is_merged(&branch.full_ref, &upstream).ok()
         });
         Ok(MergeState {

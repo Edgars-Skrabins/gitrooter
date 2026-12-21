@@ -296,3 +296,38 @@ fn upstream_and_remote_changes_show_up_without_reopening() {
         .unwrap();
     assert_eq!(open.remotes().unwrap().len(), 2);
 }
+
+#[test]
+fn full_refs_win_over_tags_with_the_same_name() {
+    let (repo, _origin) = with_origin();
+    let base = repo.head();
+    repo.git(&["checkout", "-q", "-b", "feature"]);
+    let feature = repo.commit_file("f.txt", "f\n", "feature");
+    repo.git(&["push", "-q", "origin", "feature"]);
+    repo.git(&["checkout", "-q", "main"]);
+    repo.git(&["tag", "feature", &base]);
+    repo.git(&["tag", "origin/feature", &base]);
+    let open = repo.open();
+    open.create_branch("copy", Some("refs/heads/feature"), false)
+        .unwrap();
+    assert_eq!(repo.git(&["rev-parse", "refs/heads/copy"]), feature);
+    let remote = Some("refs/remotes/origin/feature");
+    open.switch_new_branch("tracking", remote, true, LocalChanges::Keep)
+        .unwrap();
+    assert_eq!(repo.head(), feature);
+    let upstream = |branch: &str| {
+        repo.git(&[
+            "for-each-ref",
+            "--format=%(upstream)",
+            &format!("refs/heads/{branch}"),
+        ])
+    };
+    assert_eq!(upstream("tracking"), "refs/remotes/origin/feature");
+    open.set_upstream("copy", remote).unwrap();
+    assert_eq!(upstream("copy"), "refs/remotes/origin/feature");
+    assert!(
+        !open
+            .is_merged("refs/heads/feature", "refs/heads/main")
+            .unwrap()
+    );
+}

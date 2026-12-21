@@ -55,7 +55,9 @@ pub use graph::{EdgeKind, GraphEdge};
 pub use info::{Head, Operation, RepositoryInfo, RepositoryPaths};
 pub use log::{CommitSummary, GraphRow, LogPage, LogQuery, RefKind, RefLabel};
 pub use progress::Progress;
-pub use ref_names::{RefNameProblem, branch_name_problem};
+pub use ref_names::{
+    BRANCH_PREFIX, REMOTE_PREFIX, RefNameProblem, TAG_PREFIX, branch_name_problem,
+};
 pub use remotes::Remote;
 pub use repository::Repository;
 pub use reset::ResetMode;

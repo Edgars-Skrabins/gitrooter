@@ -270,3 +270,36 @@ fn integrations_wait_for_another_process_to_release_the_index() {
     while_locked(&|| open.rebase("main").unwrap());
     assert_eq!(repo.parents("HEAD"), [repo.git(&["rev-parse", "main"])]);
 }
+#[test]
+fn merges_the_branch_when_a_tag_has_the_same_name() {
+    let Diverged { repo, feature, .. } = diverged("base\n");
+    repo.git(&["tag", "feature", "main~1"]);
+    repo.git(&["checkout", "-q", "-b", "other"]);
+    let open = repo.open();
+    open.merge("refs/heads/feature", true).unwrap();
+    assert_eq!(repo.parents("HEAD")[1], feature);
+    assert_eq!(repo.subject("HEAD"), "Merge branch 'feature' into other");
+}
+
+#[test]
+fn merge_messages_follow_gits_defaults() {
+    let Diverged { repo, .. } = diverged("base\n");
+    repo.git(&["tag", "v1", "feature"]);
+    repo.git(&["update-ref", "refs/remotes/origin/feature", "feature"]);
+    repo.git(&["checkout", "-q", "-b", "other"]);
+    let open = repo.open();
+    for (source, short) in [
+        ("refs/heads/feature", "feature"),
+        ("refs/remotes/origin/feature", "origin/feature"),
+        ("refs/tags/v1", "v1"),
+    ] {
+        repo.git(&["merge", "-q", "--no-ff", "--no-edit", short]);
+        let expected = repo.subject("HEAD");
+        repo.git(&["reset", "-q", "--hard", "HEAD~1"]);
+        open.merge(source, true).unwrap();
+        assert_eq!(repo.subject("HEAD"), expected);
+        repo.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    }
+    let error = open.merge("refs/heads/gone", false).unwrap_err();
+    assert!(matches!(error, Error::GitFailed { .. }), "{error:?}");
+}

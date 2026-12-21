@@ -10,7 +10,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gitrooter_git::{Branch, Head};
+use gitrooter_git::{BRANCH_PREFIX, Branch, Head, REMOTE_PREFIX, TAG_PREFIX};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::windows::repository::sidebar::{SidebarTarget, parse_target};
@@ -163,7 +163,7 @@ impl RepositoryController {
 
     pub fn open_merge(&self, source: &str) {
         let ui = self.branches_ui();
-        ui.set_subject(source.into());
+        ui.set_subject(short_name(source).into());
         ui.set_target(self.current_head_name().into());
         ui.set_fast_forward(true);
         self.open_branch_dialog(
@@ -176,7 +176,7 @@ impl RepositoryController {
 
     pub fn open_rebase(&self, onto: &str) {
         let ui = self.branches_ui();
-        ui.set_subject(onto.into());
+        ui.set_subject(short_name(onto).into());
         ui.set_target(self.current_head_name().into());
         self.open_branch_dialog(
             BranchDialog::Rebase,
@@ -269,8 +269,8 @@ impl RepositoryController {
                     self.show_worktree(path);
                 }
             }
-            BranchAction::Merge => self.open_merge(name),
-            BranchAction::Rebase => self.open_rebase(name),
+            BranchAction::Merge => self.open_merge(&branch.full_ref),
+            BranchAction::Rebase => self.open_rebase(&branch.full_ref),
             BranchAction::Create => {
                 self.open_create_branch_at(Some(StartPoint::branch(&branch)), "")
             }
@@ -550,10 +550,30 @@ impl RepositoryController {
     }
 }
 
+fn short_name(full_ref: &str) -> &str {
+    [BRANCH_PREFIX, REMOTE_PREFIX, TAG_PREFIX]
+        .into_iter()
+        .find_map(|prefix| full_ref.strip_prefix(prefix))
+        .unwrap_or(full_ref)
+}
+
 fn remote_label(remote: Option<&RemoteBranch>) -> String {
     remote.map_or_else(String::new, RemoteBranch::name)
 }
 
 pub fn string_model<'a>(items: impl Iterator<Item = &'a str>) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from_iter(items.map(SharedString::from)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_drop_the_ref_prefix() {
+        assert_eq!(short_name("refs/heads/feat/x"), "feat/x");
+        assert_eq!(short_name("refs/remotes/origin/x"), "origin/x");
+        assert_eq!(short_name("refs/tags/v1"), "v1");
+        assert_eq!(short_name("HEAD"), "HEAD");
+    }
 }
