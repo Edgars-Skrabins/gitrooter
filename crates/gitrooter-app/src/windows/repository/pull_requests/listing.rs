@@ -14,6 +14,7 @@ use crate::windows::WindowController;
 use crate::windows::repository::pull_requests::PullRequestsView;
 
 const MOST_BRANCHES: usize = 100;
+const MOST_COMPARED: usize = 500;
 
 #[derive(Default)]
 pub struct Listing {
@@ -162,8 +163,7 @@ impl PullRequestsView {
         }
     }
 
-    pub(super) fn load_more(&self) {
-        let scope = self.scope.get();
+    pub(super) fn load_more(&self, scope: PullRequestScope) {
         let listing = self.listing(scope);
         let after = listing.next.borrow().clone();
         let (Some(remote), Some(filter), Some(after), false) = (
@@ -176,7 +176,6 @@ impl PullRequestsView {
         };
         listing.loading_more.set(true);
         self.load_pages(scope, remote.repository, filter, 1, Some(after));
-        self.render();
     }
 
     fn load_pages(
@@ -211,6 +210,7 @@ impl PullRequestsView {
         F: Future<Output = Result<PullRequestPage>> + Send + 'static,
     {
         let request = self.listing(scope).requests.start();
+        let first = !self.listing(scope).is_loaded();
         self.ask_github(work, move |view, result| {
             if !request.is_latest() {
                 return;
@@ -232,8 +232,21 @@ impl PullRequestsView {
                     view.listing(scope).failed(&error);
                 }
             }
+            if first || (scope == PullRequestScope::Open && view.compares_all()) {
+                view.load_more(scope);
+            }
             view.render();
         });
+    }
+
+    fn compares_all(&self) -> bool {
+        self.compare_all.get() && self.open.pull_requests().len() < MOST_COMPARED
+    }
+
+    pub(super) fn compare_with_all(&self) {
+        self.compare_all.set(true);
+        self.load_more(PullRequestScope::Open);
+        self.render();
     }
 
     pub(super) fn ask_github<T, W, F>(

@@ -5,6 +5,7 @@ import { Pill, PillKind } from "../../components/pill.slint";
 import { Button } from "../../components/button.slint";
 import { Tabs } from "../../components/tabs.slint";
 import { Spinner } from "../../components/spinner.slint";
+import { ProgressBar } from "../../components/progress_bar.slint";
 import { EmptyState } from "../../components/empty_state.slint";
 import { Clipboard } from "../../components/clipboard.slint";
 import { DiffPane, DiffPaneId } from "../../diff/diff_pane.slint";
@@ -199,6 +200,28 @@ export component PullRequestDetailPane inherits Rectangle {
                 selected(index) => {
                     PullRequestsViewState.tab-selected(index == 0 ? PullRequestTab.overview : index == 1 ? PullRequestTab.commits : PullRequestTab.files);
                 }
+            }
+        }
+
+        if PullRequestsViewState.diff-progress-text != "" && PullRequestsViewState.tab != PullRequestTab.overview: VerticalLayout {
+            vertical-stretch: 0;
+            padding-left: Theme.space-20;
+            padding-right: Theme.space-20;
+            padding-top: Theme.space-8;
+            padding-bottom: Theme.space-8;
+            spacing: Theme.space-6;
+
+            Text {
+                text: "Downloading the commits from GitHub · " + PullRequestsViewState.diff-progress-text;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+                overflow: elide;
+                accessible-role: AccessibleRole.text;
+            }
+
+            ProgressBar {
+                progress: PullRequestsViewState.diff-progress;
+                label: PullRequestsViewState.diff-progress-text;
             }
         }
 

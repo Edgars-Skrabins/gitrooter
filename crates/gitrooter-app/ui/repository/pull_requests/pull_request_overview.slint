@@ -352,13 +352,27 @@ export component PullRequestOverview inherits Rectangle {
                 }
             }
 
-            if PullRequestsViewState.related.length > 0: Section {
+            if PullRequestsViewState.related.length > 0 || PullRequestsViewState.can-compare-all || PullRequestsViewState.comparing: Section {
                 title: "Related pull requests";
                 detail: PullRequestsViewState.related-notice;
 
                 VerticalLayout {
                     for item in PullRequestsViewState.related: Related {
                         item: item;
+                    }
+                }
+
+                if PullRequestsViewState.can-compare-all || PullRequestsViewState.comparing: HorizontalLayout {
+                    alignment: start;
+
+                    Button {
+                        text: "Compare with all open pull requests";
+                        variant: ButtonVariant.ghost;
+                        size: ControlSize.small;
+                        loading: PullRequestsViewState.comparing;
+                        clicked => {
+                            PullRequestsViewState.compare-all-requested();
+                        }
                     }
                 }
             }

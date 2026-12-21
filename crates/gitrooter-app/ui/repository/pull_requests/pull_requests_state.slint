@@ -7,12 +7,17 @@ export enum PullRequestTab { overview, commits, files }
 
 export enum PullRequestListStatus { loading, no-repository, signed-out, failed, loaded }
 
-export enum MarkdownBlockKind { text, heading, code }
+export enum MarkdownBlockKind { text, heading, code, table }
+
+export struct MarkdownRow {
+    cells: [styled-text],
+}
 
 export struct MarkdownBlock {
     kind: MarkdownBlockKind,
     text: styled-text,
     code: string,
+    rows: [MarkdownRow],
 }
 
 export struct PullRequestItem {
@@ -117,6 +122,10 @@ export global PullRequestsViewState {
     in property <int> checks-hidden;
     in property <[RelatedPullRequestItem]> related;
     in property <string> related-notice;
+    in property <bool> can-compare-all;
+    in property <bool> comparing;
+    in property <string> diff-progress-text;
+    in property <float> diff-progress;
     in property <string> local-branch;
     in property <string> local-status;
     in property <string> local-worktree;
@@ -139,6 +148,7 @@ export global PullRequestsViewState {
     callback tab-selected(tab: PullRequestTab);
     callback commit-selected(index: int);
     callback all-checks-requested();
+    callback compare-all-requested();
     callback link-opened(address: string);
     callback address-copied();
     callback worktree-shown();

@@ -1,20 +1,15 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use gitrooter_git::{CancelFlag, CommitId, Diff, DiffRequest, DiffTarget};
 use gitrooter_github::{
     CheckState, MergeStatus, PullRequest, PullRequestDetails, PullRequestState, Result,
 };
 use slint::{Model, TimerMode};
-use tokio::sync::mpsc::unbounded_channel;
 
 use crate::markdown::{is_web_address, markdown_blocks};
 use crate::model_index::count;
 use crate::path_display::folder_name;
 use crate::relative_time::now_seconds;
-use crate::requests::Request;
-use crate::tasks::task_failure;
-use crate::windows::repository::failure_notice;
 use crate::windows::repository::model_sync::sync_model;
 use crate::windows::repository::pull_requests::PullRequestsView;
 use crate::windows::repository::pull_requests::related::related;
@@ -268,7 +263,8 @@ impl PullRequestsView {
             .iter()
             .filter(|other| other.state == PullRequestState::Open)
             .count();
-        let notice = if compared < self.open.total() {
+        let open = summary.state == PullRequestState::Open;
+        let notice = if open && compared < self.open.total() {
             format!(
                 "Compared with {compared} of {} open ones",
                 self.open.total()
@@ -276,7 +272,12 @@ impl PullRequestsView {
         } else {
             String::new()
         };
-        self.ui(|ui| ui.set_related_notice(notice.into()));
+        let can_compare = open && self.open.has_more() && !self.compare_all.get();
+        self.ui(|ui| {
+            ui.set_related_notice(notice.into());
+            ui.set_can_compare_all(can_compare);
+            ui.set_comparing(self.compare_all.get() && self.open.is_loading_more());
+        });
     }
 
     fn render_local(&self, summary: &PullRequest) {
@@ -355,135 +356,6 @@ impl PullRequestsView {
     pub(super) fn select_commit(&self, position: usize) {
         self.mark_commit(position);
         self.load_diff();
-    }
-
-    fn clear_diff(&self) {
-        self.stop_diff();
-        *self.shown_diff.borrow_mut() = None;
-        self.diff.clear();
-        self.diff.set_loading(false);
-        self.diff.scroll_to(0.0, 0.0);
-    }
-
-    fn stop_diff(&self) {
-        self.diff_requests.outdate();
-        self.diff_cancel.borrow().cancel();
-    }
-
-    pub(super) fn load_diff(&self) {
-        let (Some(controller), Some(remote)) = (self.controller.upgrade(), self.remote()) else {
-            return;
-        };
-        let details = self.details.borrow();
-        let Some(details) = details.as_ref() else {
-            return;
-        };
-        let head = &details.summary.head_commit;
-        let base = &details.base_commit;
-        let target = match self.tab.get() {
-            PullRequestTab::Overview => return,
-            PullRequestTab::Files => DiffTarget::Range {
-                base: base.clone(),
-                head: head.clone(),
-            },
-            PullRequestTab::Commits => {
-                let selected = self.selected_commit.borrow();
-                match selected.as_ref().and_then(|id| id.parse().ok()) {
-                    Some(commit) => DiffTarget::Commit(commit),
-                    None => return,
-                }
-            }
-        };
-        if self.shown_diff.borrow().as_ref() != Some(&target) {
-            self.clear_diff();
-            *self.shown_diff.borrow_mut() = Some(target.clone());
-        }
-        self.stop_diff();
-        let current = self.diff_requests.start();
-        let cancel = CancelFlag::new();
-        *self.diff_cancel.borrow_mut() = cancel.clone();
-        self.diff.set_loading(true);
-        let request = DiffRequest {
-            context_lines: self.diff.context_lines(),
-            ignore_whitespace: self.diff.ignore_whitespace(),
-            ..DiffRequest::new(target)
-        };
-        let commits: Vec<CommitId> = [head, base]
-            .into_iter()
-            .filter_map(|id| id.parse().ok())
-            .collect();
-        let (sender, _) = unbounded_channel();
-        let silent = controller.repository().without_prompts();
-        let action = controller.git_action_context(&silent, cancel, sender);
-        let weak = self.controller.clone();
-        controller.spawn_result(
-            move || {
-                let repository = action.repository();
-                if !repository.has_commits(&commits)? {
-                    let credential = action.credential_for_remote(&remote.remote);
-                    repository.fetch_commits(
-                        &remote.remote,
-                        &commits,
-                        credential.as_ref(),
-                        |_| {},
-                    )?;
-                }
-                repository.diff(&request)
-            },
-            move |result| {
-                if let Some(controller) = weak.upgrade() {
-                    let result = result.unwrap_or_else(|error| Err(task_failure(&error)));
-                    controller.pull_requests.diff_arrived(&current, result);
-                }
-            },
-        );
-    }
-
-    fn diff_arrived(&self, request: &Request, result: gitrooter_git::Result<Diff>) {
-        if !request.is_latest() {
-            return;
-        }
-        match result {
-            Ok(diff) => {
-                self.diff.show(diff);
-                self.diff
-                    .set_empty("No changes", "Git reports no changes here.");
-            }
-            Err(error) => {
-                tracing::warn!(%error, "could not load a pull request's diff");
-                self.diff.clear();
-                self.diff.set_loading(false);
-                self.diff.set_empty(
-                    "Could not load the changes",
-                    &failure_notice("Diff", &error).message,
-                );
-            }
-        }
-    }
-
-    pub(super) fn open_diff_file(&self, file: usize) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
-        let folder = self
-            .details
-            .borrow()
-            .as_ref()
-            .and_then(|details| self.worktree_of(&details.summary))
-            .unwrap_or_else(|| controller.work_dir());
-        controller.open_diff_file(&folder, self.diff.file_path(file));
-    }
-
-    pub(super) fn show_file_history(&self, file: usize) {
-        let revision = match self.shown_diff.borrow().as_ref() {
-            Some(DiffTarget::Commit(commit)) => Some(commit.clone()),
-            Some(DiffTarget::Range { head, .. }) => head.parse().ok(),
-            _ => None,
-        };
-        if let Some(controller) = self.controller.upgrade() {
-            let path = self.diff.file_path(file);
-            controller.show_diff_file_history(&controller.work_dir(), revision, path);
-        }
     }
 }
 

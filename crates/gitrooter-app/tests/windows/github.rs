@@ -74,11 +74,23 @@ impl Stack {
 
     pub async fn serve(&self) -> MockServer {
         let server = MockServer::start().await;
-        let open = json!({
-            "defaultBranchRef": { "name": "main" },
-            "pullRequests": { "totalCount": 2, "nodes": [self.logout(), self.login()] }
-        });
-        answer(&server, "defaultBranchRef", open).await;
+        let page = |pull_request: Value, next: Option<&str>| {
+            json!({
+                "defaultBranchRef": { "name": "main" },
+                "pullRequests": {
+                    "totalCount": 2,
+                    "pageInfo": { "hasNextPage": next.is_some(), "endCursor": next },
+                    "nodes": [pull_request]
+                }
+            })
+        };
+        answer(&server, "\"after\":\"more\"", page(self.login(), None)).await;
+        answer(
+            &server,
+            "defaultBranchRef",
+            page(self.logout(), Some("more")),
+        )
+        .await;
         let local = json!({
             "b0": { "nodes": [self.logout()] }, "b1": { "nodes": [self.login()] }
         });

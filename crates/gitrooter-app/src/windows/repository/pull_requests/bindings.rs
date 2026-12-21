@@ -36,7 +36,7 @@ impl PullRequestsView {
             on(&|controller| controller.pull_requests.set_filter(&text));
         });
         let on = with.clone();
-        ui.on_more_requested(move || on(&|controller| controller.pull_requests.load_more()));
+        ui.on_more_requested(move || on(&|controller| controller.pull_requests.show_more()));
         let on = with.clone();
         ui.on_selected(move |number| {
             on(&|controller| {
@@ -73,6 +73,10 @@ impl PullRequestsView {
         let on = with.clone();
         ui.on_all_checks_requested(move || {
             on(&|controller| controller.pull_requests.show_all_checks());
+        });
+        let on = with.clone();
+        ui.on_compare_all_requested(move || {
+            on(&|controller| controller.pull_requests.compare_with_all());
         });
         let on = with.clone();
         ui.on_link_opened(move |address| {

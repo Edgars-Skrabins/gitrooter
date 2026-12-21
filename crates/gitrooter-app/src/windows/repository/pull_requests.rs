@@ -1,5 +1,6 @@
 mod bindings;
 mod details;
+mod diff;
 #[cfg(test)]
 mod fixtures;
 mod listing;
@@ -71,6 +72,7 @@ pub struct PullRequestsView {
     local: Listing,
     closed: Listing,
     signed_out: Cell<bool>,
+    compare_all: Cell<bool>,
     refreshed_at: Cell<Option<Instant>>,
     scope: Cell<PullRequestScope>,
     filter: RefCell<String>,
@@ -114,6 +116,7 @@ impl PullRequestsView {
             local: Listing::default(),
             closed: Listing::default(),
             signed_out: Cell::new(false),
+            compare_all: Cell::new(false),
             refreshed_at: Cell::new(None),
             scope: Cell::new(PullRequestScope::Open),
             filter: RefCell::new(String::new()),
@@ -296,6 +299,7 @@ impl PullRequestsView {
             listing.clear();
         }
         *self.default_branch.borrow_mut() = None;
+        self.compare_all.set(false);
         self.clear_selection();
     }
 
@@ -388,6 +392,11 @@ impl PullRequestsView {
         if scope == PullRequestScope::Closed && !self.closed.is_loaded() {
             self.load(PullRequestScope::Closed);
         }
+        self.render();
+    }
+
+    fn show_more(&self) {
+        self.load_more(self.scope.get());
         self.render();
     }
 
