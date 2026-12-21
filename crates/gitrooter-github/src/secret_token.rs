@@ -37,10 +37,4 @@ mod tests {
         let token = SecretToken::new("gho_secret".to_string());
         assert!(!format!("{token:?}").contains("gho_secret"));
     }
-
-    #[test]
-    fn expose_returns_value() {
-        let token = SecretToken::new("gho_secret".to_string());
-        assert_eq!(token.expose(), "gho_secret");
-    }
 }

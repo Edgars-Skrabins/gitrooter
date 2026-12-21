@@ -1,12 +1,14 @@
+mod support;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use gitrooter_github::{
-    CLIENT_ID_PLACEHOLDER, Error, GitHubAuth, GitHubConfig, MemoryTokenStore, SecretToken,
-    TokenStore,
+    CLIENT_ID_PLACEHOLDER, Error, GitHubAuth, GitHubConfig, SecretToken, TokenStore,
 };
 use serde_json::json;
+use support::MemoryTokenStore;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use wiremock::matchers::{body_string_contains, header, method, path};

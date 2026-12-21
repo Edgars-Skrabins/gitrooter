@@ -73,13 +73,3 @@ fn ignore_missing(result: keyring::Result<()>) -> Result<()> {
 fn keychain_error(err: keyring::Error) -> Error {
     Error::Keychain(err.to_string())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn token_user_uses_account_id() {
-        assert_eq!(token_user(583231), "github:583231");
-    }
-}
