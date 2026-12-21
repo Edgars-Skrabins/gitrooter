@@ -5,8 +5,8 @@ use chrono::{DateTime, Utc};
 use gitrooter_store::RepositoryEntry;
 use uuid::Uuid;
 
-use super::path_display::middle_truncate;
-use super::relative_time::opened_label;
+use crate::path_display::middle_truncate;
+use crate::relative_time::relative_time;
 
 const PINNED_HEADER: &str = "Pinned";
 const UNGROUPED_HEADER: &str = "Other";
@@ -156,6 +156,13 @@ fn item(
         opened: opened_label(repository.last_opened, now),
         details: details.get(&repository.id).cloned(),
     }
+}
+
+fn opened_label(then: Option<DateTime<Utc>>, now: DateTime<Utc>) -> String {
+    then.map_or_else(
+        || "never".to_owned(),
+        |then| relative_time(now.timestamp(), then.timestamp()),
+    )
 }
 
 #[cfg(test)]

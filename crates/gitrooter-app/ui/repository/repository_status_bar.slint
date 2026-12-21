@@ -1,5 +1,6 @@
-import { Theme } from "../theme.slint";
+import { Theme, ControlSize } from "../theme.slint";
 import { Icons } from "../icons.slint";
+import { IconButton } from "../components/icon_button.slint";
 import { Spinner } from "../components/spinner.slint";
 import { ProgressBar } from "../components/progress_bar.slint";
 
@@ -11,7 +12,9 @@ export component RepositoryStatusBar inherits Rectangle {
     in property <string> task-message;
     in property <float> task-progress: -1;
     in property <int> task-count;
+    in property <bool> task-cancelling;
     in property <string> watching-text;
+    callback cancel-task();
 
     property <bool> busy: root.task-count > 0;
 
@@ -78,6 +81,20 @@ export component RepositoryStatusBar inherits Rectangle {
                 progress: max(0, root.task-progress);
                 indeterminate: root.task-progress < 0;
                 label: root.task-label;
+            }
+        }
+
+        if root.busy: VerticalLayout {
+            alignment: center;
+
+            IconButton {
+                icon: Icons.close;
+                tooltip: "Cancel " + root.task-label;
+                size: ControlSize.small;
+                enabled: !root.task-cancelling;
+                clicked => {
+                    root.cancel-task();
+                }
             }
         }
 

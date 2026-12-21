@@ -7,7 +7,7 @@ use gitrooter_git::{CancelFlag, Error, Head, Progress, Repository};
 
 use crate::support::{TestRepo, file_url, no_progress, with_origin};
 
-fn serve_silently() -> (String, Receiver<()>, Receiver<()>) {
+pub fn serve_silently() -> (String, Receiver<()>, Receiver<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!(
         "http://127.0.0.1:{}/repo.git",

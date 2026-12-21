@@ -1,9 +1,13 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gitrooter_git::{CommitId, GraphRow, Head, RefKind, RefLabel, ResetMode};
+use gitrooter_git::{
+    BRANCH_PREFIX, CommitId, GraphRow, HeadState, REMOTE_PREFIX, RefKind, RefLabel, ResetMode,
+    TAG_PREFIX,
+};
 use slint::Model;
 
+use crate::windows::repository::branches::head_name;
 use crate::windows::repository::history::rows::history_ref;
 use crate::windows::repository::history::{HistoryView, index, state_of};
 use crate::windows::repository::sync_target::default_remote;
@@ -11,6 +15,13 @@ use crate::windows::repository::tags::TagAction;
 use crate::windows::repository::{CheckoutTarget, Confirmation, RepositoryController, StartPoint};
 
 const DOUBLE_CLICK: Duration = Duration::from_millis(500);
+const CHANGES_HEAD: [&str; 5] = [
+    "cherry-pick",
+    "revert",
+    "reset-soft",
+    "reset-mixed",
+    "reset-hard",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct RefClick {
@@ -26,7 +37,9 @@ impl HistoryView {
         if let Some(view) = commit.as_ref().and_then(|_| self.rows.row_data(position)) {
             state_of(controller).set_menu_row(view);
         }
-        self.state.borrow_mut().menu_commit = commit;
+        let mut state = self.state.borrow_mut();
+        state.menu_commit = commit;
+        state.menu_head = controller.snapshot().head_state();
     }
 
     pub(super) fn ref_context(&self, controller: &Rc<RepositoryController>, row: i32, label: i32) {
@@ -75,50 +88,18 @@ impl HistoryView {
         };
         let id = row.commit.id.clone();
         let short = row.commit.short_id.clone();
+        if CHANGES_HEAD.contains(&action) {
+            let head = self.state.borrow().menu_head.clone();
+            if let Some(head) = head.or_else(|| controller.expected_head()) {
+                change_head(controller, action, id, short, head);
+            }
+            return;
+        }
         match action {
             "checkout" => controller.checkout(CheckoutTarget::Commit { id, label: short }),
             "branch" => controller
                 .open_create_branch_at(Some(StartPoint::commit(&id, &row.commit.subject)), ""),
             "tag" => controller.open_create_tag(Some(id)),
-            "cherry-pick" => controller.run_git_action_then(
-                "Cherry-pick",
-                move |context| context.repository().cherry_pick(&[id]),
-                move |controller, result| {
-                    if result.is_ok() {
-                        controller.toasts().success(
-                            "Cherry-picked",
-                            &format!("{short} was applied to the current branch."),
-                        );
-                    }
-                },
-            ),
-            "revert" => controller.run_git_action_then(
-                "Revert",
-                move |context| context.repository().revert(&id),
-                move |controller, result| {
-                    if result.is_ok() {
-                        controller
-                            .toasts()
-                            .success("Reverted", &format!("A commit undoing {short} was added."));
-                    }
-                },
-            ),
-            "reset-soft" => reset(controller, id, ResetMode::Soft),
-            "reset-mixed" => reset(controller, id, ResetMode::Mixed),
-            "reset-hard" => {
-                let target = current_name(controller);
-                let confirmation = Confirmation {
-                    title: format!("Hard reset {target}?"),
-                    message: format!(
-                        "{target} moves to {short} and every uncommitted change in the working copy is discarded. This cannot be undone."
-                    ),
-                    confirm_text: "Reset hard".to_owned(),
-                    danger: true,
-                };
-                controller.confirm(confirmation, move |controller| {
-                    reset(controller, id, ResetMode::Hard);
-                });
-            }
             other => tracing::debug!(action = other, "unknown commit action"),
         }
     }
@@ -130,15 +111,17 @@ impl HistoryView {
         let name = label.name.clone();
         match action {
             "checkout" => self.checkout_ref(controller, &label, &row),
-            "merge" => controller.open_merge(&name),
-            "rebase" => controller.open_rebase(&name),
+            "merge" => controller.open_merge(&full_ref(&label)),
+            "rebase" => controller.open_rebase(&full_ref(&label)),
             "push" if label.kind == RefKind::LocalBranch => controller.open_push(Some(&name)),
-            "push" if label.kind == RefKind::Tag => push_tag(controller, &name),
+            "push" if label.kind == RefKind::Tag => push_tag(controller, &name, &row.commit.id),
             "delete" => match label.kind {
                 RefKind::LocalBranch => controller.open_delete_branch(&name),
-                RefKind::RemoteBranch => controller.delete_from_remote(&name),
+                RefKind::RemoteBranch => {
+                    controller.delete_from_remote(&name, row.commit.id.clone());
+                }
                 RefKind::Tag => {
-                    controller.tag_command(Some(&name), TagAction::Delete);
+                    controller.tag_command(Some((&name, &row.commit.id)), TagAction::Delete);
                 }
                 RefKind::Head => {}
             },
@@ -165,8 +148,77 @@ impl HistoryView {
     }
 }
 
-fn reset(controller: &Rc<RepositoryController>, id: CommitId, mode: ResetMode) {
-    let target = current_name(controller);
+fn change_head(
+    controller: &Rc<RepositoryController>,
+    action: &str,
+    id: CommitId,
+    short: String,
+    head: HeadState,
+) {
+    match action {
+        "cherry-pick" => controller.run_git_action_then(
+            "Cherry-pick",
+            move |context| {
+                let repository = context.repository();
+                repository.expect_head(&head)?;
+                repository.cherry_pick(&[id])
+            },
+            move |controller, result| {
+                if result.is_ok() {
+                    controller.toasts().success(
+                        "Cherry-picked",
+                        &format!("{short} was applied to the current branch."),
+                    );
+                }
+            },
+        ),
+        "revert" => controller.run_git_action_then(
+            "Revert",
+            move |context| {
+                let repository = context.repository();
+                repository.expect_head(&head)?;
+                repository.revert(&id)
+            },
+            move |controller, result| {
+                if result.is_ok() {
+                    controller
+                        .toasts()
+                        .success("Reverted", &format!("A commit undoing {short} was added."));
+                }
+            },
+        ),
+        "reset-soft" => reset(controller, id, ResetMode::Soft, head),
+        "reset-mixed" => reset(controller, id, ResetMode::Mixed, head),
+        "reset-hard" => {
+            let target = head_name(&head);
+            let confirmation = Confirmation {
+                title: format!("Hard reset {target}?"),
+                message: format!(
+                    "{target} moves to {short} and every uncommitted change in the working copy is discarded. This cannot be undone."
+                ),
+                confirm_text: "Reset hard".to_owned(),
+                danger: true,
+            };
+            controller.confirm(confirmation, move |controller| {
+                reset(controller, id, ResetMode::Hard, head);
+            });
+        }
+        other => tracing::debug!(action = other, "unknown commit action"),
+    }
+}
+
+fn full_ref(label: &RefLabel) -> String {
+    let prefix = match label.kind {
+        RefKind::Head => "",
+        RefKind::LocalBranch => BRANCH_PREFIX,
+        RefKind::RemoteBranch => REMOTE_PREFIX,
+        RefKind::Tag => TAG_PREFIX,
+    };
+    format!("{prefix}{}", label.name)
+}
+
+fn reset(controller: &Rc<RepositoryController>, id: CommitId, mode: ResetMode, head: HeadState) {
+    let target = head_name(&head).to_owned();
     let short = id.short().to_owned();
     let label = match mode {
         ResetMode::Soft => "Soft reset",
@@ -175,7 +227,11 @@ fn reset(controller: &Rc<RepositoryController>, id: CommitId, mode: ResetMode) {
     };
     controller.run_git_action_then(
         label,
-        move |context| context.repository().reset(&id, mode),
+        move |context| {
+            let repository = context.repository();
+            repository.expect_head(&head)?;
+            repository.reset(&id, mode)
+        },
         move |controller, result| {
             if result.is_ok() {
                 controller
@@ -186,7 +242,7 @@ fn reset(controller: &Rc<RepositoryController>, id: CommitId, mode: ResetMode) {
     );
 }
 
-fn push_tag(controller: &Rc<RepositoryController>, name: &str) {
+fn push_tag(controller: &Rc<RepositoryController>, name: &str, target: &CommitId) {
     let remote = {
         let snapshot = controller.snapshot();
         let remotes = snapshot.remotes.as_deref().unwrap_or_default();
@@ -194,7 +250,7 @@ fn push_tag(controller: &Rc<RepositoryController>, name: &str) {
     };
     match remote {
         Some(remote) => {
-            controller.tag_command(Some(name), TagAction::Push(&remote));
+            controller.tag_command(Some((name, target)), TagAction::Push(&remote));
         }
         None => controller.toasts().error(
             "Push failed",
@@ -212,16 +268,21 @@ fn is_double_click(previous: Option<&RefClick>, click: &RefClick) -> bool {
     })
 }
 
-fn current_name(controller: &RepositoryController) -> String {
-    match controller.snapshot().info.as_ref().map(|info| &info.head) {
-        Some(Head::Branch(name)) => name.clone(),
-        _ => "HEAD".to_owned(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn labels_resolve_to_their_own_full_ref() {
+        let label = |kind| RefLabel {
+            name: "x".to_owned(),
+            kind,
+            is_head: false,
+        };
+        assert_eq!(full_ref(&label(RefKind::LocalBranch)), "refs/heads/x");
+        assert_eq!(full_ref(&label(RefKind::RemoteBranch)), "refs/remotes/x");
+        assert_eq!(full_ref(&label(RefKind::Tag)), "refs/tags/x");
+    }
 
     #[test]
     fn a_second_click_on_the_same_pill_soon_after_is_a_double_click() {

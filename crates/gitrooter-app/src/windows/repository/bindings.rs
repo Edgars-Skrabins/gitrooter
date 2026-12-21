@@ -15,6 +15,7 @@ impl RepositoryController {
         window.on_stash_requested(self.handler(|controller| controller.open_stash()));
         window.on_open_terminal(self.handler(|controller| controller.open_terminal()));
         window.on_open_folder(self.handler(|controller| controller.open_folder()));
+        window.on_cancel_task(self.handler(|controller| controller.cancel_task()));
         window.on_continue_operation(self.handler(|controller| controller.continue_operation()));
         window.on_abort_operation(self.handler(|controller| controller.abort_operation()));
         window.on_confirm_accepted(self.handler(|controller| controller.confirm_accepted()));

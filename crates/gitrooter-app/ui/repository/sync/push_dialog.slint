@@ -83,8 +83,8 @@ export component PushDialog inherits Dialog {
     }
 
     if SyncState.force: DialogNotice {
-        text: "Force pushing replaces the branch on the remote. It is refused if the remote has commits that were not fetched yet.";
-        tone: Tone.danger;
+        text: SyncState.force-note;
+        tone: SyncState.force-drops > 0 ? Tone.danger : Tone.warning;
     }
 
     HorizontalLayout {
@@ -101,7 +101,7 @@ export component PushDialog inherits Dialog {
         FocusedButton {
             text: SyncState.force ? "Force push" : "Push";
             variant: SyncState.force ? ButtonVariant.danger : ButtonVariant.primary;
-            enabled: SyncState.branches.length > 0 && SyncState.remotes.length > 0;
+            enabled: SyncState.branches.length > 0 && SyncState.remotes.length > 0 && (!SyncState.force || SyncState.force-ready);
             clicked => {
                 SyncState.accepted();
             }

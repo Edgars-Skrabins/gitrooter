@@ -3,7 +3,8 @@ use std::cell::{Cell, RefCell};
 use gitrooter_git::{CommitId, EdgeKind, GraphEdge, GraphRow, RefKind, RefLabel};
 use slint::{Model, ModelNotify, ModelRc, ModelTracker, VecModel};
 
-use crate::windows::repository::history::dates::{absolute_date, now_seconds, relative_date};
+use crate::relative_time::{now_seconds, relative_time};
+use crate::windows::repository::history::dates::absolute_date;
 use crate::windows::repository::history::graph_paths::{GraphScale, lane_count, lane_paths};
 use crate::{HistoryLanePath, HistoryRef, HistoryRow, PillKind};
 
@@ -191,7 +192,7 @@ pub fn commit_row(
         subject: row.commit.subject.as_str().into(),
         author: row.commit.author_name.as_str().into(),
         initials: initials(&row.commit.author_name, &row.commit.author_email).into(),
-        date: relative_date(now, row.commit.author_time.seconds).into(),
+        date: relative_time(now, row.commit.author_time.seconds).into(),
         date_tooltip: absolute_date(row.commit.author_time).into(),
         more_refs: count(refs.len().saturating_sub(MAX_PILLS)),
         refs: ModelRc::new(VecModel::from(shown)),

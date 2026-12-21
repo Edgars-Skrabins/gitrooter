@@ -1,7 +1,9 @@
-use crate::{Error, Repository, Result};
+use crate::{CommitId, Error, Repository, Result};
 
-pub(crate) const BRANCH_PREFIX: &str = "refs/heads/";
-pub(crate) const TAG_PREFIX: &str = "refs/tags/";
+pub const BRANCH_PREFIX: &str = "refs/heads/";
+pub const TAG_PREFIX: &str = "refs/tags/";
+pub const REMOTE_PREFIX: &str = "refs/remotes/";
+pub(crate) const STASH_REF: &str = "refs/stash";
 const FORBIDDEN_CHARACTERS: &[char] = &['~', '^', ':', '?', '*', '[', '\\'];
 const LOCK_SUFFIX: &str = ".lock";
 const COMMIT_ID_LENGTHS: &[usize] = &[40, 64];
@@ -90,7 +92,13 @@ pub fn branch_name_problem(name: &str) -> Option<RefNameProblem> {
     }
     None
 }
-pub(crate) const REMOTE_PREFIX: &str = "refs/remotes/";
+
+pub fn short_ref_name(full_ref: &str) -> &str {
+    [BRANCH_PREFIX, REMOTE_PREFIX, TAG_PREFIX]
+        .into_iter()
+        .find_map(|prefix| full_ref.strip_prefix(prefix))
+        .unwrap_or(full_ref)
+}
 
 pub(crate) fn check_revision(name: &str) -> Result<&str> {
     if name.is_empty() || name.starts_with('-') {
@@ -100,6 +108,27 @@ pub(crate) fn check_revision(name: &str) -> Result<&str> {
 }
 
 impl Repository {
+    pub fn ref_target(&self, full_ref: &str) -> Result<Option<CommitId>> {
+        let repo = self.gix();
+        let Some(mut reference) = repo.try_find_reference(full_ref)? else {
+            return Ok(None);
+        };
+        let target = reference.peel_to_id()?.detach();
+        Ok(Some(CommitId::from_object_id(target)))
+    }
+
+    pub fn expect_ref(&self, full_ref: &str, expected: Option<&CommitId>) -> Result<()> {
+        let actual = self.ref_target(full_ref)?;
+        if actual.as_ref() == expected {
+            return Ok(());
+        }
+        Err(Error::RefMoved {
+            name: short_ref_name(full_ref).to_owned(),
+            expected: expected.cloned(),
+            actual,
+        })
+    }
+
     pub(crate) fn check_new_branch_name<'a>(&self, name: &'a str) -> Result<&'a str> {
         if branch_name_problem(name).is_some() {
             return Err(invalid(name));
@@ -165,6 +194,14 @@ mod tests {
             RefNameProblem::Character('~').to_string(),
             "names cannot contain '~'"
         );
+    }
+
+    #[test]
+    fn short_names_drop_the_ref_prefix() {
+        assert_eq!(short_ref_name("refs/heads/feat/x"), "feat/x");
+        assert_eq!(short_ref_name("refs/remotes/origin/x"), "origin/x");
+        assert_eq!(short_ref_name("refs/tags/v1"), "v1");
+        assert_eq!(short_ref_name("HEAD"), "HEAD");
     }
 
     #[test]

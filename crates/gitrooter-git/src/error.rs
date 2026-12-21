@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::CommitId;
+use crate::{CommitId, HeadState, Operation};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -28,12 +28,28 @@ pub enum Error {
     },
     #[error("the operation stopped on conflicts in {}", paths.join(", "))]
     Conflict { paths: Vec<String> },
+    #[error("the stashed changes conflict with {}", paths.join(", "))]
+    StashConflict { paths: Vec<String> },
+    #[error("{cause}, and the stashed changes stay in the stash {stash:?}")]
+    ChangesInStash { stash: String, cause: Box<Error> },
+    #[error("{branch} was created, but the stash was not applied: {cause}")]
+    StashBranchIncomplete { branch: String, cause: Box<Error> },
     #[error("local changes would be overwritten, commit or stash them first")]
     UncommittedChanges,
     #[error("authentication with the remote failed")]
     AuthenticationFailed,
     #[error("the remote rejected the update: {reason}")]
     Rejected { reason: String },
+    #[error("the branch on the remote has changed since it was last fetched")]
+    RemoteChanged,
+    #[error("{name} {}", moved(.expected.as_ref(), .actual.as_ref()))]
+    RefMoved {
+        name: String,
+        expected: Option<CommitId>,
+        actual: Option<CommitId>,
+    },
+    #[error("{branch} is checked out in {}", path.display())]
+    BranchInUse { branch: String, path: PathBuf },
     #[error("there is nothing to commit")]
     NothingToCommit,
     #[error(
@@ -44,6 +60,16 @@ pub enum Error {
     HeadMoved {
         expected: CommitId,
         actual: CommitId,
+    },
+    #[error("{expected} was checked out when this was started, {actual} is checked out now")]
+    HeadChanged {
+        expected: Box<HeadState>,
+        actual: Box<HeadState>,
+    },
+    #[error("the operation in progress changed since this was started")]
+    OperationChanged {
+        expected: Operation,
+        actual: Operation,
     },
     #[error("{path} is a folder with its own Git repository")]
     NestedRepository { path: String },
@@ -59,6 +85,8 @@ pub enum Error {
     NoOperationInProgress,
     #[error("the operation was cancelled")]
     Cancelled,
+    #[error("the operation was cancelled, but its lock file {} is still there", path.display())]
+    CancelledWithLock { path: PathBuf },
     #[error("credentials were given but no askpass program is configured")]
     AskpassNotConfigured,
     #[error("unexpected git output: {message}")]
@@ -70,3 +98,13 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+fn moved(expected: Option<&CommitId>, actual: Option<&CommitId>) -> String {
+    match (expected, actual) {
+        (Some(expected), Some(actual)) => {
+            format!("moved from {} to {}", expected.short(), actual.short())
+        }
+        (None, Some(actual)) => format!("was created at {}", actual.short()),
+        (_, None) => "no longer exists".to_owned(),
+    }
+}

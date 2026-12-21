@@ -66,7 +66,7 @@ impl TemporaryIndex {
         command
             .env("GIT_INDEX_FILE", &self.path)
             .args(args.iter().map(AsRef::as_ref));
-        let output = run_with_input(command, input)?;
+        let output = run_with_input(command, input, None)?;
         if output.status.success() {
             return Ok(output.stdout);
         }

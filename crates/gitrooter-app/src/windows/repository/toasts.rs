@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
+use gitrooter_git::CommitId;
 use slint::{Model, ModelRc, Timer, VecModel};
 
 use crate::{ToastItem, Tone};
@@ -12,11 +13,13 @@ const DISMISS_AFTER: Duration = Duration::from_secs(5);
 const MAX_TOASTS: usize = 4;
 const SIGN_IN_TEXT: &str = "Sign in to GitHub";
 const SHOW_WORKTREE_TEXT: &str = "Show worktree";
+const SHOW_STASH_TEXT: &str = "Show stash";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToastAction {
     SignIn,
     ShowWorktree(PathBuf),
+    ShowStash(CommitId),
 }
 
 impl ToastAction {
@@ -24,6 +27,7 @@ impl ToastAction {
         match self {
             ToastAction::SignIn => SIGN_IN_TEXT,
             ToastAction::ShowWorktree(_) => SHOW_WORKTREE_TEXT,
+            ToastAction::ShowStash(_) => SHOW_STASH_TEXT,
         }
     }
 }
@@ -59,6 +63,10 @@ impl Toasts {
 
     pub fn info_with_action(&self, title: &str, message: &str, action: ToastAction) {
         self.show(Tone::Info, title, message, "", Some(action));
+    }
+
+    pub fn warning(&self, title: &str, message: &str, details: &str) {
+        self.show(Tone::Warning, title, message, details, None);
     }
 
     pub fn error(&self, title: &str, message: &str, details: &str) {

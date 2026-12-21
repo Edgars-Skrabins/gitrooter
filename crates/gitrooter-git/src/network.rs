@@ -4,6 +4,7 @@ use std::process::Output;
 
 use crate::askpass::configure_credential;
 use crate::progress::run_streaming;
+use crate::write::Failure;
 use crate::{CancelFlag, GitCli, HttpsCredential, Progress, Repository, Result};
 
 impl Repository {
@@ -15,11 +16,12 @@ impl Repository {
     ) -> Result<()> {
         let dir = self.command_dir();
         let args: Vec<OsString> = args.iter().map(|arg| arg.as_ref().to_os_string()).collect();
-        let output = run_transfer(self.cli(), &dir, &args, credential, None, progress)?;
+        let cancel = self.transfer_cancel();
+        let output = run_transfer(self.cli(), &dir, &args, credential, cancel, progress)?;
         if output.status.success() {
             Ok(())
         } else {
-            Err(self.failure(dir, &args, &output))
+            Err(Failure::new(dir, &args, &output).into_error(|_| Vec::new()))
         }
     }
 }

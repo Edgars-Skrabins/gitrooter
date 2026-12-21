@@ -2,14 +2,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
-use gitrooter_git::{CommitId, Diff, Stash};
+use gitrooter_git::{CommitId, Diff, Error, Stash};
 use slint::ComponentHandle;
 
 use crate::diff_view::{DiffLayout, DiffViewController};
+use crate::relative_time::{now_seconds, relative_time, relative_time_short};
 use crate::windows::WindowController;
 use crate::windows::repository::sidebar::stash_id;
 use crate::windows::repository::sidebar_menu::MenuItem;
-use crate::windows::repository::worktrees::relative_time::{now_seconds, relative_time};
 use crate::windows::repository::{Confirmation, ReloadKind, RepositoryController, RepositoryView};
 use crate::{RepositoryDialog, StashViewState, WorkspaceTab};
 
@@ -69,17 +69,10 @@ pub fn stash_name(index: usize) -> String {
 }
 
 pub fn stash_detail(stash: &Stash, now: i64) -> String {
-    let age = relative_time(now, stash.time.seconds);
+    let age = relative_time_short(now, stash.time.seconds);
     match &stash.branch {
         Some(branch) => format!("{branch} · {age}"),
         None => age,
-    }
-}
-
-pub fn stash_age(now: i64, then: i64) -> String {
-    match relative_time(now, then).as_str() {
-        "now" => "just now".to_owned(),
-        age => format!("{age} ago"),
     }
 }
 
@@ -98,7 +91,7 @@ pub struct StashRef {
 }
 
 impl StashRef {
-    fn of(stash: &Stash) -> StashRef {
+    pub fn of(stash: &Stash) -> StashRef {
         StashRef {
             index: stash.index,
             id: stash.id.clone(),
@@ -177,7 +170,7 @@ impl StashesView {
             ui.set_name(stash_name(stash.index).into());
             ui.set_message(stash_title(stash).into());
             ui.set_branch(stash.branch.clone().unwrap_or_default().into());
-            ui.set_time(stash_age(now, stash.time.seconds).into());
+            ui.set_time(relative_time(now, stash.time.seconds).into());
             ui.set_short_id(stash.id.short().into());
         });
     }
@@ -346,6 +339,22 @@ impl RepositoryController {
             .set_sidebar_selected_id(stash_id(stash.index).into());
     }
 
+    pub(super) fn show_stash_by_id(self: &Rc<Self>, id: &CommitId) {
+        let index = self
+            .snapshot()
+            .stashes
+            .iter()
+            .flatten()
+            .find(|stash| stash.id == *id)
+            .map(|stash| stash.index);
+        match index {
+            Some(index) => self.show_stash(index),
+            None => self
+                .toasts
+                .info("Stash not found", "It was applied or dropped already."),
+        }
+    }
+
     pub(super) fn close_stash(&self) -> bool {
         if !self.window.get_stash_shown() {
             return false;
@@ -361,14 +370,6 @@ impl RepositoryController {
             self.show_tab(tab);
             self.view(tab).on_shown();
         }
-    }
-
-    pub(super) fn stash_ref(&self, index: usize) -> Option<StashRef> {
-        self.snapshot()
-            .stashes
-            .as_deref()?
-            .get(index)
-            .map(StashRef::of)
     }
 
     fn followed(&self, stash: StashRef) -> StashRef {
@@ -419,6 +420,7 @@ impl RepositoryController {
                 action
                     .repository()
                     .stash_push(message, include_untracked, keep_index, NO_FILES)
+                    .map(|_| ())
             },
             move |controller, result| {
                 controller.window.set_dialog_busy(false);
@@ -557,6 +559,10 @@ impl RepositoryController {
                         &format!("{created} is checked out with the stashed changes."),
                     );
                     controller.select_tab(WorkspaceTab::Changes);
+                } else if matches!(result, Err(Error::StashBranchIncomplete { .. })) {
+                    controller.stashes.branching.borrow_mut().take();
+                    controller.close_dialog();
+                    controller.select_tab(WorkspaceTab::Changes);
                 }
             },
         );
@@ -623,8 +629,6 @@ mod tests {
             "main · 3h"
         );
         assert_eq!(stash_detail(&stash(0, 'a', None, now - 120), now), "2m");
-        assert_eq!(stash_age(now, now), "just now");
-        assert_eq!(stash_age(now, now - 2 * 86_400), "2d ago");
     }
 
     #[test]

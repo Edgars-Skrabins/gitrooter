@@ -1,6 +1,10 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::thread;
 use std::time::Duration;
 
+use gitrooter_git::CancelFlag;
+
+const RETRY_INTERVAL: Duration = Duration::from_millis(20);
 const SECONDS_PER_MINUTE: u64 = 60;
 const FAILURES_BEFORE_NOTICE: u32 = 2;
 
@@ -29,16 +33,44 @@ impl FetchFailures {
     }
 }
 
+#[derive(Debug, Default)]
+struct Network {
+    busy: Mutex<()>,
+    background: Mutex<Option<CancelFlag>>,
+}
+
 #[derive(Debug, Clone, Default)]
-pub struct NetworkLock(Arc<Mutex<()>>);
+pub struct NetworkLock(Arc<Network>);
 
 impl NetworkLock {
-    pub fn acquire(&self) -> MutexGuard<'_, ()> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    pub fn acquire(&self, cancel: &CancelFlag) -> Option<MutexGuard<'_, ()>> {
+        while !cancel.is_cancelled() {
+            if let Some(guard) = self.try_acquire() {
+                return Some(guard);
+            }
+            if let Some(background) = self.background().take() {
+                background.cancel();
+            }
+            thread::sleep(RETRY_INTERVAL);
+        }
+        None
     }
 
-    pub fn try_acquire(&self) -> Option<MutexGuard<'_, ()>> {
-        match self.0.try_lock() {
+    pub fn try_acquire_background(&self, cancel: &CancelFlag) -> Option<MutexGuard<'_, ()>> {
+        let guard = self.try_acquire()?;
+        *self.background() = Some(cancel.clone());
+        Some(guard)
+    }
+
+    fn background(&self) -> MutexGuard<'_, Option<CancelFlag>> {
+        self.0
+            .background
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn try_acquire(&self) -> Option<MutexGuard<'_, ()>> {
+        match self.0.busy.try_lock() {
             Ok(guard) => Some(guard),
             Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
             Err(TryLockError::WouldBlock) => None,
@@ -49,7 +81,6 @@ impl NetworkLock {
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc;
-    use std::thread;
 
     use super::*;
 
@@ -92,20 +123,44 @@ mod tests {
     #[test]
     fn automatic_fetches_skip_while_a_network_action_runs() {
         let lock = NetworkLock::default();
-        let held = lock.acquire();
-        assert!(lock.try_acquire().is_none());
+        let cancel = CancelFlag::new();
+        let held = lock.acquire(&cancel).unwrap();
+        assert!(lock.try_acquire_background(&cancel).is_none());
         drop(held);
-        assert!(lock.try_acquire().is_some());
+        assert!(lock.try_acquire_background(&cancel).is_some());
+    }
+
+    #[test]
+    fn network_actions_stop_an_automatic_fetch() {
+        let lock = NetworkLock::default();
+        let background = CancelFlag::new();
+        let held = lock.try_acquire_background(&background).unwrap();
+        let waiting = lock.clone();
+        let worker = thread::spawn(move || waiting.acquire(&CancelFlag::new()).is_some());
+        while !background.is_cancelled() {
+            thread::sleep(RETRY_INTERVAL);
+        }
+        drop(held);
+        assert!(worker.join().unwrap());
+    }
+
+    #[test]
+    fn cancelled_network_actions_stop_waiting() {
+        let lock = NetworkLock::default();
+        let _held = lock.acquire(&CancelFlag::new()).unwrap();
+        let cancel = CancelFlag::new();
+        cancel.cancel();
+        assert!(lock.acquire(&cancel).is_none());
     }
 
     #[test]
     fn network_actions_wait_for_each_other() {
         let lock = NetworkLock::default();
-        let held = lock.acquire();
+        let held = lock.acquire(&CancelFlag::new()).unwrap();
         let (sender, receiver) = mpsc::channel();
         let waiting = lock.clone();
         let worker = thread::spawn(move || {
-            let _guard = waiting.acquire();
+            let _guard = waiting.acquire(&CancelFlag::new()).unwrap();
             sender.send(()).unwrap();
         });
         assert!(receiver.recv_timeout(Duration::from_millis(100)).is_err());

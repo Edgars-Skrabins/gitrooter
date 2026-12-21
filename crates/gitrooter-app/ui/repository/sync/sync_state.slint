@@ -12,6 +12,9 @@ export global SyncState {
     in-out property <bool> rebase;
     in-out property <bool> set-upstream;
     in-out property <bool> force;
+    in property <bool> force-ready;
+    in property <string> force-note;
+    in property <int> force-drops;
     in-out property <bool> tags;
     callback remote-selected(index: int);
     callback branch-selected(index: int);

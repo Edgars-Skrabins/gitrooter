@@ -2,7 +2,7 @@ use std::cmp::Reverse;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gitrooter_git::{CommitId, Error, Remote, Tag};
+use gitrooter_git::{CommitId, Error, Remote, TAG_PREFIX, Tag};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, VecModel};
 
 use crate::windows::repository::sidebar::tag_id;
@@ -135,21 +135,24 @@ impl RepositoryController {
 
     pub(super) fn tag_command(
         self: &Rc<Self>,
-        name: Option<&str>,
+        tag: Option<(&str, &CommitId)>,
         action: TagAction<'_>,
     ) -> String {
         if action == TagAction::Create {
             self.open_create_tag(None);
             return String::new();
         }
-        let Some(name) = name else {
+        let Some((name, target)) = tag else {
             return String::new();
         };
         match action {
             TagAction::Create => {}
-            TagAction::Checkout => self.checkout_tag(name),
+            TagAction::Checkout => self.checkout(CheckoutTarget::Commit {
+                id: target.clone(),
+                label: name.to_owned(),
+            }),
             TagAction::Push(remote) => self.push_tag(name.to_owned(), remote.to_owned()),
-            TagAction::Delete => self.delete_tag(name.to_owned()),
+            TagAction::Delete => self.delete_tag(name.to_owned(), target.clone()),
             TagAction::DeleteRemote(remote) => {
                 self.delete_remote_tag(name.to_owned(), remote.to_owned());
             }
@@ -229,28 +232,12 @@ impl RepositoryController {
         );
     }
 
-    fn checkout_tag(self: &Rc<Self>, name: &str) {
-        let target = self
-            .snapshot()
-            .tags
-            .as_deref()
-            .and_then(|tags| tags.iter().find(|tag| tag.name == name))
-            .map(|tag| tag.target.clone());
-        let Some(target) = target else {
-            return;
-        };
-        self.checkout(CheckoutTarget::Commit {
-            id: target,
-            label: name.to_owned(),
-        });
-    }
-
     fn push_tag(self: &Rc<Self>, name: String, remote: String) {
         let message = format!("{name} was pushed to {remote}.");
         self.run_git_action_then(
             "Push tag",
             move |action| {
-                let _guard = action.network_guard();
+                let _guard = action.network_guard()?;
                 let credential = action.credential_for_remote(&remote);
                 action
                     .repository()
@@ -264,7 +251,7 @@ impl RepositoryController {
         );
     }
 
-    fn delete_tag(self: &Rc<Self>, name: String) {
+    fn delete_tag(self: &Rc<Self>, name: String, target: CommitId) {
         let confirmation = Confirmation {
             title: format!("Delete tag {name}?"),
             message: "The tag is deleted from this repository. Copies on remotes are kept."
@@ -276,7 +263,11 @@ impl RepositoryController {
             let message = format!("{name} was deleted.");
             controller.run_git_action_then(
                 "Delete tag",
-                move |action| action.repository().delete_tag(&name),
+                move |action| {
+                    let repository = action.repository();
+                    repository.expect_ref(&format!("{TAG_PREFIX}{name}"), Some(&target))?;
+                    repository.delete_tag(&name)
+                },
                 move |controller, result| {
                     if result.is_ok() {
                         controller.toasts.info("Tag deleted", &message);
@@ -300,7 +291,7 @@ impl RepositoryController {
             controller.run_git_action_then(
                 "Delete remote tag",
                 move |action| {
-                    let _guard = action.network_guard();
+                    let _guard = action.network_guard()?;
                     let credential = action.credential_for_remote(&remote);
                     action
                         .repository()
@@ -365,6 +356,7 @@ mod tests {
             name: name.to_owned(),
             fetch_url: None,
             push_url: None,
+            has_own_push_url: false,
         }
     }
 

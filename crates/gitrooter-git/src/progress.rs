@@ -48,11 +48,11 @@ pub(crate) fn run_streaming(
     let stderr = child.stderr.take();
     let finished = AtomicBool::new(false);
     let (stdout, stderr) = std::thread::scope(|scope| {
-        if let Some(cancel) = cancel {
+        let killer = cancel.map(|cancel| {
             let child = &mut child;
             let finished = &finished;
-            scope.spawn(move || kill_when_cancelled(child, cancel, finished));
-        }
+            scope.spawn(move || kill_when_cancelled(child, cancel, finished))
+        });
         let reader = scope.spawn(move || {
             let mut buffer = Vec::new();
             if let Some(mut stdout) = stdout {
@@ -68,10 +68,13 @@ pub(crate) fn run_streaming(
             .join()
             .unwrap_or_else(|_| Err(std::io::Error::other("stdout reader panicked")));
         finished.store(true, Ordering::SeqCst);
+        if let Some(killer) = killer {
+            killer.thread().unpark();
+        }
         (stdout, stderr)
     });
     let status = child.wait()?;
-    if cancel.is_some_and(CancelFlag::is_cancelled) {
+    if !status.success() && cancel.is_some_and(CancelFlag::is_cancelled) {
         return Err(Error::Cancelled);
     }
     Ok(Output {

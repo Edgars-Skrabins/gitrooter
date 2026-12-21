@@ -1879,6 +1879,7 @@ dependencies = [
  "gix",
  "tempfile",
  "thiserror 2.0.21",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 
@@ -1917,6 +1918,7 @@ name = "gitrooter-watch"
 version = "0.1.0"
 dependencies = [
  "dunce",
+ "file-id",
  "ignore",
  "notify",
  "notify-debouncer-full",

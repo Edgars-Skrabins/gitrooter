@@ -19,6 +19,7 @@ fn adds_renames_updates_and_removes_remotes() {
             name: "origin".to_owned(),
             fetch_url: Some("https://example.com/one.git".to_owned()),
             push_url: Some("https://example.com/one.git".to_owned()),
+            has_own_push_url: false,
         }]
     );
     open.rename_remote("origin", "upstream").unwrap();
@@ -61,6 +62,28 @@ fn sets_and_clears_separate_push_urls() {
         remote.push_url.as_deref(),
         Some("https://example.com/fetch.git")
     );
+}
+
+#[test]
+fn tells_whether_a_push_url_is_configured() {
+    let repo = TestRepo::new();
+    let open = repo.open();
+    let url = "https://example.com/old.git";
+    open.add_remote("team.fork", url).unwrap();
+    assert!(!remotes(&repo)[0].has_own_push_url);
+    open.set_remote_push_url("team.fork", Some(url)).unwrap();
+    let remote = remotes(&repo).remove(0);
+    assert_eq!(remote.push_url, remote.fetch_url);
+    assert!(remote.has_own_push_url);
+    open.set_remote_url("team.fork", "https://example.com/new.git")
+        .unwrap();
+    open.set_remote_push_url("team.fork", None).unwrap();
+    let remote = remotes(&repo).remove(0);
+    assert_eq!(
+        remote.push_url.as_deref(),
+        Some("https://example.com/new.git")
+    );
+    assert!(!remote.has_own_push_url);
 }
 
 #[test]

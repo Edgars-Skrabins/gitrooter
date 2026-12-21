@@ -1,4 +1,4 @@
-use gitrooter_git::{Branch, Remote};
+use gitrooter_git::{Branch, ForcePush, Remote};
 
 use crate::windows::repository::sidebar::ahead_behind_text;
 use crate::windows::repository::sync_target::split_remote;
@@ -37,8 +37,49 @@ pub fn push_note(branch: &Branch) -> String {
     }
 }
 
+pub fn force_note(push: &ForcePush, remote: &str, branch: &str) -> String {
+    let refused = "It is refused if the remote branch has moved since.";
+    let Some(commit) = &push.lease.remote else {
+        return format!(
+            "{remote} has no {branch} as far as this repository knows, so nothing is replaced. The push is refused if the branch exists there after all."
+        );
+    };
+    let short = commit.short();
+    match push.dropped {
+        0 => format!(
+            "A force push replaces {remote}/{branch} at {short}. It has no commits that {branch} lacks, so nothing is dropped. {refused}"
+        ),
+        count => format!(
+            "A force push replaces {remote}/{branch} at {short} and drops {} that {branch} does not have. {refused}",
+            commits(count)
+        ),
+    }
+}
+
+pub fn force_confirmation(push: &ForcePush, remote: &str, branch: &str) -> String {
+    match push.dropped {
+        0 => format!(
+            "{branch} on {remote} is replaced with your local branch. No commits are dropped."
+        ),
+        count => format!(
+            "{branch} on {remote} is replaced with your local branch. {} that exist only on {remote}/{branch} are dropped.",
+            commits(count)
+        ),
+    }
+}
+
+fn commits(count: usize) -> String {
+    if count == 1 {
+        "1 commit".to_owned()
+    } else {
+        format!("{count} commits")
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use gitrooter_git::Lease;
+
     use crate::windows::repository::sync_target::fixtures::{branch, remote, remote_branch};
 
     use super::*;
@@ -70,6 +111,28 @@ mod tests {
             Some(1)
         );
         assert_eq!(default_pull_branch("other", None, "origin", &choices), None);
+    }
+
+    #[test]
+    fn the_force_note_counts_the_dropped_commits() {
+        let push = |remote: Option<char>, dropped| ForcePush {
+            lease: Lease {
+                local: "a".repeat(40).parse().unwrap(),
+                remote: remote.map(|digit| digit.to_string().repeat(40).parse().unwrap()),
+            },
+            dropped,
+        };
+        let note = force_note(&push(Some('b'), 2), "origin", "main");
+        assert!(note.contains("origin/main at bbbbbbb"), "{note}");
+        assert!(note.contains("drops 2 commits that main"), "{note}");
+        let note = force_note(&push(Some('b'), 1), "origin", "main");
+        assert!(note.contains("drops 1 commit that main"), "{note}");
+        let note = force_note(&push(Some('b'), 0), "origin", "main");
+        assert!(note.contains("nothing is dropped"), "{note}");
+        let note = force_note(&push(None, 0), "origin", "main");
+        assert!(note.contains("nothing is replaced"), "{note}");
+        let message = force_confirmation(&push(Some('b'), 3), "origin", "main");
+        assert!(message.contains("3 commits that exist only on origin/main"));
     }
 
     #[test]

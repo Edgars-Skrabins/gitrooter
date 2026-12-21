@@ -7,4 +7,5 @@ mod watcher;
 
 pub use change_set::ChangeSet;
 pub use error::{Error, Result};
-pub use watcher::RepositoryWatcher;
+pub use file_id::FileId;
+pub use watcher::{RepositoryWatcher, folder_id};

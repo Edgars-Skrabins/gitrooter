@@ -31,18 +31,21 @@ use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use gitrooter_git::{Head, Operation, Progress, Repository, RepositoryPaths};
+use gitrooter_git::{
+    CancelFlag, Head, HeadState, Operation, Progress, Repository, RepositoryPaths,
+};
 use gitrooter_github::GitHubAuth;
 use gitrooter_store::{RepositoryEntry, RepositoryTab, Settings, WindowState};
 use gitrooter_watch::ChangeSet;
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
 use tokio::runtime::Handle;
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::task::JoinError;
 use uuid::Uuid;
 
 use crate::app_context::{AppContext, OpenedRepository};
+use crate::relative_time::now_seconds;
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
 use crate::{
@@ -58,11 +61,12 @@ use remotes::RemotesState;
 use sidebar::{
     EntryKind, SidebarData, SidebarEntry, SidebarState, sidebar_entries, workspace_badges,
 };
+use sidebar_menu::SidebarMenu;
 use snapshot::load;
 use stashes::StashesView;
+use sync::SyncDialogs;
 use title::{head_label, operation_label, window_title};
 use watching::{WatchGenerations, Watching, canonical, watched_worktrees};
-use worktrees::relative_time::now_seconds;
 
 pub use background::{receive_on_ui, spawn_result, spawn_then, task_failure};
 pub use branches::{CheckoutTarget, StartPoint};
@@ -91,6 +95,7 @@ struct BackgroundTask {
     id: u64,
     label: String,
     progress: Option<Progress>,
+    cancel: CancelFlag,
 }
 
 type Confirmed = Box<dyn FnOnce(&Rc<RepositoryController>)>;
@@ -124,6 +129,7 @@ pub struct RepositoryController {
     auto_fetch_running: Cell<bool>,
     network: NetworkLock,
     actions: ActionQueue,
+    closing: CancelFlag,
     focus_timer: Timer,
     focused: Cell<bool>,
     opened_at: Instant,
@@ -131,9 +137,10 @@ pub struct RepositoryController {
     changes: ChangesView,
     worktrees: WorktreesView,
     branch_dialogs: BranchDialogs,
+    sync_dialogs: SyncDialogs,
     stashes: StashesView,
     remotes: RemotesState,
-    sidebar_menu: RefCell<Option<String>>,
+    sidebar_menu: RefCell<Option<SidebarMenu>>,
 }
 
 impl RepositoryController {
@@ -182,6 +189,7 @@ impl RepositoryController {
             auto_fetch_running: Cell::new(false),
             network: NetworkLock::default(),
             actions: ActionQueue::default(),
+            closing: CancelFlag::new(),
             focus_timer: Timer::default(),
             focused: Cell::new(true),
             opened_at,
@@ -189,6 +197,7 @@ impl RepositoryController {
             changes: ChangesView::new(weak.clone()),
             worktrees: WorktreesView::new(weak.clone()),
             branch_dialogs: BranchDialogs::default(),
+            sync_dialogs: SyncDialogs::default(),
             stashes: StashesView::new(weak.clone()),
             remotes: RemotesState::default(),
             sidebar_menu: RefCell::new(None),
@@ -362,15 +371,10 @@ impl RepositoryController {
         F: FnOnce(&Rc<Self>, gitrooter_git::Result<T>) + 'static,
     {
         let label = label.into();
-        let task = self.begin_task(&label);
+        let cancel = CancelFlag::new();
+        let task = self.begin_task(&label, &cancel);
         let (sender, receiver) = unbounded_channel();
-        let action = GitActionContext::new(
-            Arc::clone(&self.repository),
-            Arc::clone(&self.github),
-            self.snapshot().remotes.clone().unwrap_or_default(),
-            self.network.clone(),
-            sender,
-        );
+        let action = self.git_action_context(&self.repository, cancel, sender);
         let weak = Rc::downgrade(self);
         receive_on_ui(receiver, {
             let weak = weak.clone();
@@ -383,7 +387,7 @@ impl RepositoryController {
         let turn = self.actions.reserve();
         self.spawn_result(
             move || {
-                action.wait_for_turn(turn);
+                action.wait_for_turn(turn)?;
                 work(&action)
             },
             move |result| {
@@ -401,6 +405,35 @@ impl RepositoryController {
                 finished(&controller, result);
             },
         );
+    }
+
+    fn git_action_context(
+        &self,
+        repository: &Repository,
+        cancel: CancelFlag,
+        progress: UnboundedSender<Progress>,
+    ) -> GitActionContext {
+        let stopped = cancel.or(&self.closing);
+        GitActionContext::new(
+            repository.cancelled_by(cancel, stopped.clone()),
+            stopped,
+            Arc::clone(&self.github),
+            self.snapshot().remotes.clone().unwrap_or_default(),
+            self.network.clone(),
+            self.actions.clone(),
+            progress,
+        )
+    }
+
+    pub fn expected_head(&self) -> Option<HeadState> {
+        let head = self.snapshot().head_state();
+        if head.is_none() {
+            self.toasts.info(
+                "Still loading",
+                "The current branch is being read. Try again in a moment.",
+            );
+        }
+        head
     }
 
     fn views(&self) -> [&dyn RepositoryView; 4] {
@@ -641,13 +674,14 @@ impl RepositoryController {
         }
     }
 
-    fn begin_task(&self, label: &str) -> u64 {
+    fn begin_task(&self, label: &str, cancel: &CancelFlag) -> u64 {
         let id = self.next_task.get();
         self.next_task.set(id + 1);
         self.tasks.borrow_mut().push(BackgroundTask {
             id,
             label: label.to_owned(),
             progress: None,
+            cancel: cancel.clone(),
         });
         self.show_tasks();
         id
@@ -665,6 +699,13 @@ impl RepositoryController {
         self.show_tasks();
     }
 
+    pub fn cancel_task(&self) {
+        if let Some(task) = self.tasks.borrow().first() {
+            task.cancel.cancel();
+        }
+        self.show_tasks();
+    }
+
     fn end_task(&self, id: u64) {
         self.tasks.borrow_mut().retain(|task| task.id != id);
         self.show_tasks();
@@ -673,11 +714,17 @@ impl RepositoryController {
     fn show_tasks(&self) {
         let tasks = self.tasks.borrow();
         self.window.set_task_count(count(tasks.len()));
-        let Some(task) = tasks.last() else {
+        let Some(task) = tasks.first() else {
             return;
         };
         self.window.set_task_label(task.label.clone().into());
+        let cancelling = task.cancel.is_cancelled();
+        self.window.set_task_cancelling(cancelling);
         match &task.progress {
+            _ if cancelling => {
+                self.window.set_task_message("cancelling…".into());
+                self.window.set_task_progress(-1.0);
+            }
             Some(progress) => {
                 self.window
                     .set_task_message(format!("{} {}%", progress.phase, progress.percent).into());
@@ -695,10 +742,16 @@ impl RepositoryController {
         tracing::warn!(%error, label, "git action failed");
         let notice = failure_notice(label, error);
         match error {
-            gitrooter_git::Error::Conflict { .. } => {
+            gitrooter_git::Error::Cancelled => self.toasts.info(&notice.title, &notice.message),
+            gitrooter_git::Error::StashConflict { .. } => {
                 self.select_tab(WorkspaceTab::Changes);
                 self.toasts
                     .error(&notice.title, &notice.message, &notice.details);
+            }
+            gitrooter_git::Error::Conflict { .. } => {
+                self.select_tab(WorkspaceTab::Changes);
+                self.toasts
+                    .warning(&notice.title, &notice.message, &notice.details);
             }
             gitrooter_git::Error::AuthenticationFailed => self.toasts.error_with_action(
                 &notice.title,
@@ -756,13 +809,8 @@ impl RepositoryController {
         }
         self.auto_fetch_running.set(true);
         let (sender, _) = unbounded_channel();
-        let action = GitActionContext::new(
-            Arc::clone(&self.repository),
-            Arc::clone(&self.github),
-            self.snapshot().remotes.clone().unwrap_or_default(),
-            self.network.clone(),
-            sender,
-        );
+        let silent = self.repository.without_prompts();
+        let action = self.git_action_context(&silent, CancelFlag::new(), sender);
         let weak = Rc::downgrade(self);
         self.spawn_result(
             move || {
@@ -779,8 +827,8 @@ impl RepositoryController {
                 };
                 controller.auto_fetch_running.set(false);
                 let result = match result {
+                    Ok(None | Some(Err(gitrooter_git::Error::Cancelled))) => return,
                     Ok(Some(result)) => result,
-                    Ok(None) => return,
                     Err(error) => Err(task_failure(&error)),
                 };
                 if let Err(error) = &result {
@@ -838,6 +886,12 @@ impl RepositoryController {
                 "repository window shown"
             );
         });
+    }
+}
+
+impl Drop for RepositoryController {
+    fn drop(&mut self) {
+        self.closing.cancel();
     }
 }
 

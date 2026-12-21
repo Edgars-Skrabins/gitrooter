@@ -1,15 +1,15 @@
 use std::rc::Rc;
 
-use gitrooter_git::Remote;
+use gitrooter_git::{Branch, Remote, Tag};
 use slint::{Image, Model, ModelRc, VecModel};
 
 use crate::MenuEntry;
-use crate::windows::repository::RepositoryController;
 use crate::windows::repository::branches::{BranchAction, branch_menu, branches_header_menu};
 use crate::windows::repository::remotes::{RemoteAction, remote_menu, remotes_header_menu};
 use crate::windows::repository::sidebar::{SidebarTarget, parse_target};
-use crate::windows::repository::stashes::{StashAction, stash_menu, stashes_header_menu};
+use crate::windows::repository::stashes::{StashAction, StashRef, stash_menu, stashes_header_menu};
 use crate::windows::repository::tags::{TagAction, tag_menu, tags_header_menu};
+use crate::windows::repository::{RepositoryController, RepositorySnapshot};
 
 pub const SECTION_BRANCHES: &str = "branches";
 pub const SECTION_REMOTES: &str = "remotes";
@@ -58,10 +58,71 @@ impl MenuItem {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuCommand<'a> {
-    Branch(Option<&'a str>, BranchAction),
-    Stash(Option<usize>, StashAction),
-    Tag(Option<&'a str>, TagAction<'a>),
-    Remote(Option<&'a str>, RemoteAction),
+    Branch(BranchAction),
+    Stash(StashAction),
+    Tag(TagAction<'a>),
+    Remote(RemoteAction),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuSubject {
+    Section,
+    Branch(Branch),
+    Stash(StashRef),
+    Tag(Tag),
+    Remote(Remote),
+}
+
+impl MenuSubject {
+    fn capture(target: SidebarTarget<'_>, snapshot: &RepositorySnapshot) -> Option<MenuSubject> {
+        match target {
+            SidebarTarget::Branch(full_ref) | SidebarTarget::RemoteBranch(full_ref) => snapshot
+                .branches
+                .iter()
+                .flatten()
+                .find(|branch| branch.full_ref == full_ref)
+                .cloned()
+                .map(MenuSubject::Branch),
+            SidebarTarget::Stash(index) => snapshot
+                .stashes
+                .iter()
+                .flatten()
+                .find(|stash| stash.index == index)
+                .map(|stash| MenuSubject::Stash(StashRef::of(stash))),
+            SidebarTarget::Tag(name) => snapshot
+                .tags
+                .iter()
+                .flatten()
+                .find(|tag| tag.name == name)
+                .cloned()
+                .map(MenuSubject::Tag),
+            SidebarTarget::Remote(name) => snapshot
+                .remotes
+                .iter()
+                .flatten()
+                .find(|remote| remote.name == name)
+                .cloned()
+                .map(MenuSubject::Remote),
+            SidebarTarget::Section(_) => Some(MenuSubject::Section),
+            SidebarTarget::Folder(_) | SidebarTarget::View(_) => None,
+        }
+    }
+
+    fn items(&self, target: SidebarTarget<'_>, snapshot: &RepositorySnapshot) -> Vec<MenuItem> {
+        let remotes = snapshot.remotes.as_deref().unwrap_or_default();
+        match self {
+            MenuSubject::Branch(branch) => {
+                let head = snapshot.info.as_ref().map(|info| &info.head);
+                branch_menu(branch, head, remotes)
+            }
+            _ => menu_items(target, remotes),
+        }
+    }
+}
+
+pub struct SidebarMenu {
+    id: String,
+    subject: MenuSubject,
 }
 
 pub fn menu_items(target: SidebarTarget<'_>, remotes: &[Remote]) -> Vec<MenuItem> {
@@ -77,31 +138,19 @@ pub fn menu_items(target: SidebarTarget<'_>, remotes: &[Remote]) -> Vec<MenuItem
     }
 }
 
-pub fn route<'a>(target: SidebarTarget<'a>, action: &'a str) -> Option<MenuCommand<'a>> {
+pub fn route<'a>(target: SidebarTarget<'_>, action: &'a str) -> Option<MenuCommand<'a>> {
     match target {
-        SidebarTarget::Section(SECTION_BRANCHES) => {
-            BranchAction::parse(action).map(|action| MenuCommand::Branch(None, action))
+        SidebarTarget::Section(SECTION_BRANCHES)
+        | SidebarTarget::Branch(_)
+        | SidebarTarget::RemoteBranch(_) => BranchAction::parse(action).map(MenuCommand::Branch),
+        SidebarTarget::Section(SECTION_STASHES) | SidebarTarget::Stash(_) => {
+            StashAction::parse(action).map(MenuCommand::Stash)
         }
-        SidebarTarget::Branch(full_ref) | SidebarTarget::RemoteBranch(full_ref) => {
-            BranchAction::parse(action).map(|action| MenuCommand::Branch(Some(full_ref), action))
+        SidebarTarget::Section(SECTION_TAGS) | SidebarTarget::Tag(_) => {
+            TagAction::parse(action).map(MenuCommand::Tag)
         }
-        SidebarTarget::Section(SECTION_STASHES) => {
-            StashAction::parse(action).map(|action| MenuCommand::Stash(None, action))
-        }
-        SidebarTarget::Section(SECTION_TAGS) => {
-            TagAction::parse(action).map(|action| MenuCommand::Tag(None, action))
-        }
-        SidebarTarget::Section(SECTION_REMOTES) => {
-            RemoteAction::parse(action).map(|action| MenuCommand::Remote(None, action))
-        }
-        SidebarTarget::Stash(index) => {
-            StashAction::parse(action).map(|action| MenuCommand::Stash(Some(index), action))
-        }
-        SidebarTarget::Tag(name) => {
-            TagAction::parse(action).map(|action| MenuCommand::Tag(Some(name), action))
-        }
-        SidebarTarget::Remote(name) => {
-            RemoteAction::parse(action).map(|action| MenuCommand::Remote(Some(name), action))
+        SidebarTarget::Section(SECTION_REMOTES) | SidebarTarget::Remote(_) => {
+            RemoteAction::parse(action).map(MenuCommand::Remote)
         }
         _ => None,
     }
@@ -148,57 +197,62 @@ impl RepositoryController {
     }
 
     pub(super) fn sidebar_context_requested(self: &Rc<Self>, id: &str) {
-        let items = match parse_target(id) {
-            Some(SidebarTarget::Branch(full_ref) | SidebarTarget::RemoteBranch(full_ref)) => {
-                let snapshot = self.snapshot();
-                self.branch_by_ref(full_ref)
-                    .map_or_else(Vec::new, |branch| {
-                        branch_menu(
-                            &branch,
-                            snapshot.info.as_ref().map(|info| &info.head),
-                            snapshot.remotes.as_deref().unwrap_or_default(),
-                        )
-                    })
+        let snapshot = self.snapshot();
+        let opened = parse_target(id).and_then(|target| {
+            let subject = MenuSubject::capture(target, &snapshot)?;
+            let items = subject.items(target, &snapshot);
+            (!items.is_empty()).then_some((subject, items))
+        });
+        drop(snapshot);
+        let (menu, items) = match opened {
+            Some((subject, items)) => {
+                let id = id.to_owned();
+                (Some(SidebarMenu { id, subject }), items)
             }
-            Some(target) => {
-                let snapshot = self.snapshot();
-                menu_items(target, snapshot.remotes.as_deref().unwrap_or_default())
-            }
-            None => Vec::new(),
+            None => (None, Vec::new()),
         };
-        *self.sidebar_menu.borrow_mut() = (!items.is_empty()).then(|| id.to_owned());
+        *self.sidebar_menu.borrow_mut() = menu;
         self.window.set_sidebar_menu_entries(menu_entries(&items));
     }
 
     pub(super) fn sidebar_menu_activated(self: &Rc<Self>, action: &str) -> String {
-        let Some(target) = self.sidebar_menu.borrow_mut().take() else {
+        let Some(menu) = self.sidebar_menu.borrow_mut().take() else {
             return String::new();
         };
-        let Some(command) = parse_target(&target).and_then(|target| route(target, action)) else {
-            tracing::debug!(target, action, "unknown sidebar menu entry");
+        let id = &menu.id;
+        let Some(command) = parse_target(id).and_then(|target| route(target, action)) else {
+            tracing::debug!(id, action, "unknown sidebar menu entry");
             return String::new();
         };
-        match command {
-            MenuCommand::Branch(full_ref, action) => {
-                self.branch_command(full_ref, action);
-                String::new()
+        match (command, menu.subject) {
+            (MenuCommand::Branch(action), MenuSubject::Branch(branch)) => {
+                self.branch_command(&branch, action);
             }
-            MenuCommand::Stash(index, action) => {
-                let stash = index.and_then(|index| self.stash_ref(index));
-                self.stash_command(stash, action);
-                String::new()
+            (MenuCommand::Branch(BranchAction::Create), _) => self.open_create_branch(),
+            (MenuCommand::Stash(action), MenuSubject::Stash(stash)) => {
+                self.stash_command(Some(stash), action);
             }
-            MenuCommand::Tag(name, action) => self.tag_command(name, action),
-            MenuCommand::Remote(name, action) => {
-                self.remote_command(name, action);
-                String::new()
+            (MenuCommand::Stash(action), _) => self.stash_command(None, action),
+            (MenuCommand::Tag(action), MenuSubject::Tag(tag)) => {
+                return self.tag_command(Some((&tag.name, &tag.target)), action);
             }
+            (MenuCommand::Tag(action), _) => return self.tag_command(None, action),
+            (MenuCommand::Remote(action), MenuSubject::Remote(remote)) => {
+                self.remote_command(Some(remote), action);
+            }
+            (MenuCommand::Remote(action), _) => self.remote_command(None, action),
+            (MenuCommand::Branch(_), _) => {}
         }
+        String::new()
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use gitrooter_git::{Stash, Timestamp};
+
+    use crate::windows::repository::sync_target::fixtures::branch;
+
     use super::*;
 
     fn remote(name: &str) -> Remote {
@@ -206,6 +260,7 @@ mod tests {
             name: name.to_owned(),
             fetch_url: Some(format!("https://example.com/{name}.git")),
             push_url: None,
+            has_own_push_url: false,
         }
     }
 
@@ -263,44 +318,84 @@ mod tests {
     }
 
     #[test]
-    fn menu_entries_route_back_to_their_target() {
-        assert_eq!(
-            route(SidebarTarget::Stash(3), "stash.drop"),
-            Some(MenuCommand::Stash(Some(3), StashAction::Drop))
-        );
-        assert_eq!(
-            route(SidebarTarget::Section("stashes"), "stash.push"),
-            Some(MenuCommand::Stash(None, StashAction::Push))
-        );
-        assert_eq!(
-            route(SidebarTarget::Tag("v1"), "tag.push:origin"),
-            Some(MenuCommand::Tag(Some("v1"), TagAction::Push("origin")))
-        );
-        assert_eq!(
-            route(SidebarTarget::Section("tags"), "tag.create"),
-            Some(MenuCommand::Tag(None, TagAction::Create))
-        );
-        assert_eq!(
-            route(SidebarTarget::Remote("up"), "remote.rename"),
-            Some(MenuCommand::Remote(Some("up"), RemoteAction::Rename))
-        );
-        assert_eq!(
-            route(SidebarTarget::Section("remotes"), "remote.add"),
-            Some(MenuCommand::Remote(None, RemoteAction::Add))
-        );
-        assert_eq!(
-            route(SidebarTarget::Branch("refs/heads/x"), "branch.delete"),
-            Some(MenuCommand::Branch(
-                Some("refs/heads/x"),
-                BranchAction::Delete
-            ))
-        );
-        assert_eq!(
-            route(SidebarTarget::Section("branches"), "branch.create"),
-            Some(MenuCommand::Branch(None, BranchAction::Create))
-        );
+    fn menu_entries_route_to_the_action_of_their_target() {
+        for target in [SidebarTarget::Stash(3), SidebarTarget::Section("stashes")] {
+            assert_eq!(
+                route(target, "stash.drop"),
+                Some(MenuCommand::Stash(StashAction::Drop))
+            );
+        }
+        for target in [SidebarTarget::Tag("v1"), SidebarTarget::Section("tags")] {
+            assert_eq!(
+                route(target, "tag.push:origin"),
+                Some(MenuCommand::Tag(TagAction::Push("origin")))
+            );
+        }
+        for target in [
+            SidebarTarget::Remote("up"),
+            SidebarTarget::Section("remotes"),
+        ] {
+            assert_eq!(
+                route(target, "remote.rename"),
+                Some(MenuCommand::Remote(RemoteAction::Rename))
+            );
+        }
+        for target in [
+            SidebarTarget::Branch("refs/heads/x"),
+            SidebarTarget::RemoteBranch("refs/remotes/origin/x"),
+            SidebarTarget::Section("branches"),
+        ] {
+            assert_eq!(
+                route(target, "branch.delete"),
+                Some(MenuCommand::Branch(BranchAction::Delete))
+            );
+        }
         assert_eq!(route(SidebarTarget::Stash(0), "tag.create"), None);
         assert_eq!(route(SidebarTarget::Branch("x"), "stash.pop"), None);
+    }
+
+    fn stash(index: usize, digit: char) -> Stash {
+        Stash {
+            index,
+            message: format!("work {digit}"),
+            id: digit.to_string().repeat(40).parse().unwrap(),
+            branch: None,
+            time: Timestamp {
+                seconds: 0,
+                offset_seconds: 0,
+            },
+        }
+    }
+
+    #[test]
+    fn menus_keep_the_item_they_were_opened_for() {
+        let mut snapshot = RepositorySnapshot {
+            stashes: Some(vec![stash(0, 'a'), stash(1, 'b')]),
+            branches: Some(vec![branch("feat", None)]),
+            remotes: Some(vec![remote("origin")]),
+            ..RepositorySnapshot::default()
+        };
+        let opened = MenuSubject::capture(SidebarTarget::Stash(1), &snapshot).unwrap();
+        snapshot.stashes = Some(vec![stash(0, 'c'), stash(1, 'a'), stash(2, 'b')]);
+        let MenuSubject::Stash(opened) = opened else {
+            panic!("expected a stash");
+        };
+        assert_eq!(opened.id, stash(1, 'b').id);
+        assert_eq!(
+            MenuSubject::capture(SidebarTarget::Branch("refs/heads/feat"), &snapshot),
+            Some(MenuSubject::Branch(branch("feat", None)))
+        );
+        assert_eq!(
+            MenuSubject::capture(SidebarTarget::Remote("origin"), &snapshot),
+            Some(MenuSubject::Remote(remote("origin")))
+        );
+        for gone in [
+            SidebarTarget::Stash(9),
+            SidebarTarget::Tag("v1"),
+            SidebarTarget::Branch("refs/heads/gone"),
+        ] {
+            assert_eq!(MenuSubject::capture(gone, &snapshot), None);
+        }
     }
 
     #[test]

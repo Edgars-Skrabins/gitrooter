@@ -4,9 +4,9 @@ use std::path::PathBuf;
 
 use gitrooter_git::{Head, Operation, Worktree, WorktreeState, WorktreeSummary};
 
+use crate::path_display::{folder_name, middle_truncate};
+use crate::relative_time::{relative_time, relative_time_short};
 use crate::windows::repository::title::head_label;
-use crate::windows::repository::worktrees::path_display::{folder_name, middle_truncate};
-use crate::windows::repository::worktrees::relative_time::{relative_time, relative_time_label};
 use crate::{MissingWorktreeItem, WorktreeActivity, WorktreeListItem};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -222,10 +222,12 @@ pub fn list_item(entry: &WorktreeEntry, context: &RowContext) -> WorktreeListIte
             .map_or_else(String::new, |s| ahead_behind_text(s, entry.branch_name()))
             .into(),
         activity: activity
-            .map_or_else(String::new, |then| relative_time(context.now, then))
+            .map_or_else(String::new, |then| relative_time_short(context.now, then))
             .into(),
         activity_label: activity
-            .map_or_else(String::new, |then| relative_time_label(context.now, then))
+            .map_or_else(String::new, |then| {
+                format!("Changed {}", relative_time(context.now, then))
+            })
             .into(),
         state: activity_state(summary),
         is_main: worktree.is_main,

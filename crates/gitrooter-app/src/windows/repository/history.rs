@@ -14,7 +14,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gitrooter_git::{
-    CommitDetails, CommitId, Diff, DiffRequest, DiffTarget, GraphRow, Head, LogPage, RefLabel,
+    CommitDetails, CommitId, Diff, DiffRequest, DiffTarget, GraphRow, Head, HeadState, LogPage,
+    RefLabel,
 };
 use slint::{ComponentHandle, Model, ModelRc, Timer, VecModel};
 
@@ -65,6 +66,7 @@ struct HistoryState {
     file: Option<usize>,
     diff_generation: u64,
     menu_commit: Option<GraphRow>,
+    menu_head: Option<HeadState>,
     menu_ref: Option<(RefLabel, GraphRow)>,
     ref_click: Option<RefClick>,
 }

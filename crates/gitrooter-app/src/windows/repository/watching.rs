@@ -1,10 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use gitrooter_git::{Worktree, WorktreeState};
-use gitrooter_watch::{ChangeSet, RepositoryWatcher};
+use gitrooter_watch::{ChangeSet, FileId, RepositoryWatcher, folder_id};
 
 const GIT_FILE: &str = ".git";
 const GIT_DIR_PREFIX: &str = "gitdir:";
@@ -33,29 +33,48 @@ pub fn worktree_git_dir(worktree: &Worktree, common_dir: &Path) -> Option<PathBu
     })
 }
 
-pub fn watched_worktrees(worktrees: &[Worktree], common_dir: &Path) -> BTreeMap<PathBuf, PathBuf> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WatchedFolder {
+    git_dir: PathBuf,
+    folder: Option<FileId>,
+}
+
+impl WatchedFolder {
+    fn at(work_dir: &Path, git_dir: PathBuf) -> WatchedFolder {
+        WatchedFolder {
+            git_dir,
+            folder: folder_id(work_dir),
+        }
+    }
+}
+
+pub type WatchedFolders = BTreeMap<PathBuf, WatchedFolder>;
+
+pub fn watched_worktrees(worktrees: &[Worktree], common_dir: &Path) -> WatchedFolders {
     worktrees
         .iter()
         .filter_map(|worktree| {
             let git_dir = worktree_git_dir(worktree, common_dir)?;
-            Some((canonical(&worktree.path), canonical(&git_dir)))
+            let work_dir = canonical(&worktree.path);
+            let watched = WatchedFolder::at(&work_dir, canonical(&git_dir));
+            Some((work_dir, watched))
         })
         .collect()
 }
 
 pub fn watch_plan(
-    current: &BTreeSet<PathBuf>,
-    wanted: &BTreeMap<PathBuf, PathBuf>,
-) -> (Vec<PathBuf>, Vec<(PathBuf, PathBuf)>) {
+    current: &WatchedFolders,
+    wanted: &WatchedFolders,
+) -> (Vec<PathBuf>, WatchedFolders) {
     let removed = current
         .iter()
-        .filter(|path| !wanted.contains_key(*path))
-        .cloned()
+        .filter(|(path, watched)| wanted.get(*path) != Some(watched))
+        .map(|(path, _)| path.clone())
         .collect();
     let added = wanted
         .iter()
-        .filter(|(path, _)| !current.contains(*path))
-        .map(|(path, git_dir)| (path.clone(), git_dir.clone()))
+        .filter(|(path, watched)| current.get(*path) != Some(watched))
+        .map(|(path, watched)| (path.clone(), watched.clone()))
         .collect();
     (removed, added)
 }
@@ -75,7 +94,7 @@ impl WatchGenerations {
 
 pub struct Watching {
     watcher: RepositoryWatcher,
-    worktrees: BTreeSet<PathBuf>,
+    worktrees: WatchedFolders,
 }
 
 impl Watching {
@@ -88,15 +107,16 @@ impl Watching {
         watcher.watch_repository(common_dir)?;
         let mut watching = Watching {
             watcher,
-            worktrees: BTreeSet::new(),
+            worktrees: WatchedFolders::new(),
         };
         if let Some((work_dir, git_dir)) = current {
-            watching.add(work_dir, &git_dir);
+            let watched = WatchedFolder::at(&work_dir, git_dir);
+            watching.add(work_dir, watched);
         }
         Ok(watching)
     }
 
-    pub fn sync(&mut self, wanted: &BTreeMap<PathBuf, PathBuf>) -> usize {
+    pub fn sync(&mut self, wanted: &WatchedFolders) -> usize {
         let (removed, added) = watch_plan(&self.worktrees, wanted);
         for path in removed {
             if let Err(error) = self.watcher.unwatch_worktree(&path) {
@@ -104,16 +124,16 @@ impl Watching {
             }
             self.worktrees.remove(&path);
         }
-        for (work_dir, git_dir) in added {
-            self.add(work_dir, &git_dir);
+        for (work_dir, watched) in added {
+            self.add(work_dir, watched);
         }
         self.worktrees.len()
     }
 
-    fn add(&mut self, work_dir: PathBuf, git_dir: &Path) {
-        match self.watcher.watch_worktree(&work_dir, git_dir) {
+    fn add(&mut self, work_dir: PathBuf, watched: WatchedFolder) {
+        match self.watcher.watch_worktree(&work_dir, &watched.git_dir) {
             Ok(()) => {
-                self.worktrees.insert(work_dir);
+                self.worktrees.insert(work_dir, watched);
             }
             Err(error) => {
                 tracing::warn!(%error, path = %work_dir.display(), "could not watch a worktree");
@@ -125,6 +145,8 @@ impl Watching {
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
 
     use gitrooter_git::Head;
     use tempfile::TempDir;
@@ -215,15 +237,79 @@ mod tests {
 
     #[test]
     fn plans_only_the_differences() {
-        let current: BTreeSet<PathBuf> = ["a", "b"].into_iter().map(PathBuf::from).collect();
-        let wanted: BTreeMap<PathBuf, PathBuf> = [("b", "gb"), ("c", "gc")]
-            .into_iter()
-            .map(|(path, git)| (PathBuf::from(path), PathBuf::from(git)))
-            .collect();
+        let folders = |folders: &[(&str, &str, u64)]| -> WatchedFolders {
+            folders
+                .iter()
+                .map(|(path, git_dir, id)| {
+                    let watched = WatchedFolder {
+                        git_dir: PathBuf::from(git_dir),
+                        folder: Some(FileId::new_inode(1, *id)),
+                    };
+                    (PathBuf::from(path), watched)
+                })
+                .collect()
+        };
+        let current = folders(&[("a", "ga", 1), ("b", "gb", 2)]);
+        let wanted = folders(&[("b", "gb", 2), ("c", "gc", 3)]);
         let (removed, added) = watch_plan(&current, &wanted);
         assert_eq!(removed, [PathBuf::from("a")]);
-        assert_eq!(added, [(PathBuf::from("c"), PathBuf::from("gc"))]);
-        let (removed, added) = watch_plan(&wanted.keys().cloned().collect(), &wanted);
+        assert_eq!(added, folders(&[("c", "gc", 3)]));
+        let (removed, added) = watch_plan(&wanted, &wanted);
         assert!(removed.is_empty() && added.is_empty());
+        for changed in [
+            folders(&[("b", "gb", 9), ("c", "gc", 3)]),
+            folders(&[("b", "gb2", 2), ("c", "gc", 3)]),
+        ] {
+            let (removed, added) = watch_plan(&wanted, &changed);
+            assert_eq!(removed, [PathBuf::from("b")]);
+            assert_eq!(added.into_keys().collect::<Vec<_>>(), [PathBuf::from("b")]);
+        }
+    }
+
+    fn git(dir: &Path, args: &[&str]) {
+        let status = std::process::Command::new("git")
+            .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
+            .args(args)
+            .current_dir(dir)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    }
+
+    #[test]
+    fn a_worktree_added_again_at_the_same_path_is_watched_again() {
+        let dir = TempDir::new().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        let repo = root.join("repo");
+        let linked = root.join("linked");
+        fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        git(
+            &repo,
+            &["worktree", "add", "-q", "-b", "agent", "../linked"],
+        );
+        let common = repo.join(".git");
+        let wanted = || watched_worktrees(&[worktree(&linked, false)], &common);
+        let (sender, receiver) = mpsc::channel();
+        let mut watching = Watching::start(&common, None, move |changes| {
+            let _ = sender.send(changes);
+        })
+        .unwrap();
+        assert_eq!(watching.sync(&wanted()), 1);
+        git(&repo, &["worktree", "remove", "--force", "../linked"]);
+        git(&repo, &["worktree", "add", "-q", "../linked", "agent"]);
+        assert_eq!(watching.sync(&wanted()), 1);
+        while receiver.recv_timeout(Duration::from_secs(1)).is_ok() {}
+        fs::write(linked.join("file.txt"), "content\n").unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let changes = receiver
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .expect("the change was not reported");
+            if changes.files_changed.contains(&linked) {
+                break;
+            }
+        }
     }
 }

@@ -1,3 +1,4 @@
+use crate::ref_names::STASH_REF;
 use crate::text::lossy;
 use crate::{CommitId, Error, Repository, Result, Timestamp};
 
@@ -13,7 +14,7 @@ pub struct Stash {
 impl Repository {
     pub fn stashes(&self) -> Result<Vec<Stash>> {
         let repo = self.gix();
-        let Some(reference) = repo.try_find_reference("refs/stash")? else {
+        let Some(reference) = repo.try_find_reference(STASH_REF)? else {
             return Ok(Vec::new());
         };
         let mut log = reference.log_iter();

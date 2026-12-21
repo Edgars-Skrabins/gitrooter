@@ -506,6 +506,7 @@ mod tests {
             name: name.to_owned(),
             fetch_url: Some(format!("https://example.com/{name}.git")),
             push_url: None,
+            has_own_push_url: false,
         }
     }
 

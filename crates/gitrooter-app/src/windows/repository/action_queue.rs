@@ -1,5 +1,10 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use gitrooter_git::CancelFlag;
+
+const CANCEL_CHECK_INTERVAL: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Default)]
 struct Turns {
@@ -42,15 +47,20 @@ pub struct ActionTurn {
 }
 
 impl ActionTurn {
-    pub fn wait(&self) {
+    pub fn wait(&self, cancel: &CancelFlag) -> bool {
         let mut turns = self.shared.turns();
-        while turns.serving < self.number {
+        while !cancel.is_cancelled() {
+            if turns.serving >= self.number {
+                return true;
+            }
             turns = self
                 .shared
                 .changed
-                .wait(turns)
-                .unwrap_or_else(PoisonError::into_inner);
+                .wait_timeout(turns, CANCEL_CHECK_INTERVAL)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
         }
+        false
     }
 }
 
@@ -90,7 +100,7 @@ mod tests {
             .map(|(index, turn)| {
                 let sender = sender.clone();
                 thread::spawn(move || {
-                    turn.wait();
+                    assert!(turn.wait(&CancelFlag::new()));
                     sender.send((index, "start")).unwrap();
                     thread::sleep(Duration::from_millis(5));
                     sender.send((index, "end")).unwrap();
@@ -115,8 +125,24 @@ mod tests {
         let last = queue.reserve();
         drop(abandoned);
         drop(first);
-        last.wait();
+        assert!(last.wait(&CancelFlag::new()));
         drop(last);
-        queue.reserve().wait();
+        assert!(queue.reserve().wait(&CancelFlag::new()));
+    }
+
+    #[test]
+    fn cancelled_actions_leave_the_queue_without_running() {
+        let queue = ActionQueue::default();
+        let running = queue.reserve();
+        let waiting = queue.reserve();
+        let last = queue.reserve();
+        let cancel = CancelFlag::new();
+        let flag = cancel.clone();
+        let worker = thread::spawn(move || waiting.wait(&flag));
+        thread::sleep(Duration::from_millis(20));
+        cancel.cancel();
+        assert!(!worker.join().unwrap());
+        drop(running);
+        assert!(last.wait(&CancelFlag::new()));
     }
 }

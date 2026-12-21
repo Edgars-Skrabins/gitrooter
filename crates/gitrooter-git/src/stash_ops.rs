@@ -11,7 +11,8 @@ impl Repository {
         include_untracked: bool,
         keep_index: bool,
         paths: &[S],
-    ) -> Result<()> {
+    ) -> Result<CommitId> {
+        let before = self.stashes()?;
         let mut args = Vec::new();
         if paths.is_empty() {
             args.push("--no-literal-pathspecs".to_owned());
@@ -34,6 +35,28 @@ impl Repository {
         if lossy(&output).contains("No local changes to save") {
             return Err(Error::NothingToCommit);
         }
+        let mut added = self.stashes()?;
+        added.retain(|stash| !before.iter().any(|earlier| earlier.id == stash.id));
+        let own = added
+            .iter()
+            .position(|stash| message == Some(stash.message.as_str()))
+            .unwrap_or(0);
+        if added.is_empty() {
+            return Err(Error::UnexpectedOutput {
+                message: "the new stash is missing from the stash list".to_owned(),
+            });
+        }
+        Ok(added.swap_remove(own).id)
+    }
+
+    pub fn stash_restore(&self, id: &CommitId) -> Result<()> {
+        let index = self
+            .stashes()?
+            .iter()
+            .position(|stash| stash.id == *id)
+            .ok_or(Error::StashChanged { index: 0 })?;
+        let name = self.check_stash(index, id)?;
+        self.write_git(["stash", "pop", "--index", "-q", &name])?;
         Ok(())
     }
 
@@ -54,8 +77,21 @@ impl Repository {
     pub fn stash_branch(&self, name: &str, index: usize, id: &CommitId) -> Result<()> {
         let name = self.check_ref_name(BRANCH_PREFIX, name)?;
         let stash = self.check_stash(index, id)?;
-        self.write_git(["stash", "branch", name, &stash])?;
-        Ok(())
+        let full_ref = format!("{BRANCH_PREFIX}{name}");
+        let existed = self.ref_target(&full_ref)?.is_some();
+        self.write_git(["stash", "branch", name, &stash])
+            .map(|_| ())
+            .map_err(|cause| {
+                let created = !existed && self.ref_target(&full_ref).is_ok_and(|id| id.is_some());
+                if created {
+                    Error::StashBranchIncomplete {
+                        branch: name.to_owned(),
+                        cause: Box::new(cause),
+                    }
+                } else {
+                    cause
+                }
+            })
     }
 
     pub fn stash_diff(&self, id: &CommitId) -> Result<Diff> {

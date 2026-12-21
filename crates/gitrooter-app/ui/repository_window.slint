@@ -62,6 +62,7 @@ export component RepositoryWindow inherits Window {
     in property <string> task-message;
     in property <float> task-progress: -1;
     in property <int> task-count;
+    in property <bool> task-cancelling;
     in property <string> watching-text;
     in property <[ToastItem]> toasts;
     in property <RepositoryDialog> dialog;
@@ -88,6 +89,7 @@ export component RepositoryWindow inherits Window {
     callback sidebar-add-requested(row: SidebarRow);
     callback sidebar-menu-activated(id: string) -> string;
     callback sidebar-resized(width: length);
+    callback cancel-task();
     callback continue-operation();
     callback abort-operation();
     callback toast-dismissed(id: int);
@@ -243,16 +245,20 @@ export component RepositoryWindow inherits Window {
                 }
             }
 
-            if root.operation != "": OperationBanner {
-                operation: root.operation;
-                conflicts: root.operation-conflicts;
-                busy: root.operation-busy;
-                can-continue: root.operation-can-continue;
-                continue-operation => {
-                    root.continue-operation();
-                }
-                abort-operation => {
-                    root.abort-operation();
+            banner-slot := VerticalLayout {
+                vertical-stretch: 0;
+
+                if root.operation != "": OperationBanner {
+                    operation: root.operation;
+                    conflicts: root.operation-conflicts;
+                    busy: root.operation-busy;
+                    can-continue: root.operation-can-continue;
+                    continue-operation => {
+                        root.continue-operation();
+                    }
+                    abort-operation => {
+                        root.abort-operation();
+                    }
                 }
             }
 
@@ -264,7 +270,11 @@ export component RepositoryWindow inherits Window {
                 task-message: root.task-message;
                 task-progress: root.task-progress;
                 task-count: root.task-count;
+                task-cancelling: root.task-cancelling;
                 watching-text: root.watching-text;
+                cancel-task => {
+                    root.cancel-task();
+                }
             }
         }
     }
@@ -301,7 +311,7 @@ export component RepositoryWindow inherits Window {
 
     toast-stack := ToastStack {
         x: root.width - self.width - Theme.space-16;
-        y: root.height - self.height - status.height - Theme.space-16;
+        y: root.height - self.height - status.height - banner-slot.height - Theme.space-16;
         width: Theme.toast-width;
         height: self.preferred-height;
         toasts: root.toasts;

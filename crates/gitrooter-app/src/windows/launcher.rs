@@ -5,7 +5,6 @@ mod initials;
 mod launcher_handle;
 mod local_repository;
 mod path_display;
-mod relative_time;
 mod remote_rows;
 mod repositories;
 mod repository_rows;

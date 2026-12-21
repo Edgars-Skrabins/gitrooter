@@ -2,6 +2,7 @@ mod support;
 
 mod askpass;
 mod branches;
+mod cancel;
 mod clone;
 mod commit;
 mod conflicts;

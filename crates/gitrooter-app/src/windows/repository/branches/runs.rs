@@ -1,15 +1,22 @@
 use std::rc::Rc;
 
-use gitrooter_git::{Error, PushOptions};
+use gitrooter_git::{
+    BRANCH_PREFIX, CommitId, Error, HeadState, PushOptions, REMOTE_PREFIX, Switched, short_ref_name,
+};
 
-use crate::windows::repository::RepositoryController;
-use crate::windows::repository::branches::CheckoutTarget;
-use crate::windows::repository::branches::checkout::{CheckoutPlan, NextStep, next_step};
+use crate::WorkspaceTab;
+use crate::windows::repository::branches::checkout::{
+    CheckoutPlan, NextStep, conflict_message, next_step,
+};
+use crate::windows::repository::branches::delete::MergeState;
+use crate::windows::repository::branches::{CheckoutTarget, Deletion, head_name};
 use crate::windows::repository::sync_target::RemoteBranch;
+use crate::windows::repository::{RepositoryController, ToastAction};
 
 impl RepositoryController {
     pub(super) fn run_create(self: &Rc<Self>, name: String, start: Option<String>) {
         self.branches_ui().set_busy(true);
+        let opened = self.branch_dialogs.opened.get();
         let message = format!("{name} was created.");
         self.run_git_action_then(
             "Create branch",
@@ -19,9 +26,8 @@ impl RepositoryController {
                     .create_branch(&name, start.as_deref(), false)
             },
             move |controller, result| {
-                controller.branches_ui().set_busy(false);
+                controller.settle_branch_dialog(opened, result.is_ok());
                 if result.is_ok() {
-                    controller.close_branch_dialog();
                     controller.toasts.success("Branch created", &message);
                 }
             },
@@ -34,38 +40,67 @@ impl RepositoryController {
             return;
         }
         ui.set_busy(true);
+        let opened = self.branch_dialogs.opened.get();
         let work = target.clone();
         self.run_git_action_filtered(
             "Check out",
             move |action| plan.run(action.repository(), &work),
             move |error| plan.reports(error),
             move |controller, result| {
-                controller.branches_ui().set_busy(false);
-                match next_step(plan, &result) {
-                    NextStep::Finish => {
-                        controller.close_branch_dialog();
+                let next = next_step(plan, &result);
+                let shown = controller.settle_branch_dialog(opened, next != NextStep::KeepDialog);
+                match (next, result) {
+                    (NextStep::Finish, Ok(checkout)) => {
                         let (title, mut message) = target.success();
-                        if plan.stashes() {
+                        if checkout.stashed {
                             message.push_str(" Your changes are in the newest stash.");
                         }
                         controller.toasts.success(title, &message);
                     }
-                    NextStep::Ask => controller.open_checkout_changes(target),
-                    NextStep::KeepDialog => {}
-                    NextStep::CloseDialog => controller.close_branch_dialog(),
+                    (NextStep::Resolve, Ok(checkout)) => {
+                        controller.report_checkout_conflicts(&target, &checkout.switched);
+                    }
+                    (NextStep::Ask, _) if shown => controller.open_checkout_changes(target),
+                    (NextStep::Ask, Err(error)) => controller.report_failure("Check out", &error),
+                    _ => {}
                 }
             },
         );
     }
 
-    pub(super) fn run_merge(self: &Rc<Self>, source: String, no_ff: bool) {
+    fn report_checkout_conflicts(self: &Rc<Self>, target: &CheckoutTarget, switched: &Switched) {
+        self.select_tab(WorkspaceTab::Changes);
+        let title = "Checked out with conflicts";
+        let message = conflict_message(target.name(), switched);
+        let details = switched.conflicts.join("\n");
+        match &switched.autostash {
+            Some(stash) => self.toasts.error_with_action(
+                title,
+                &message,
+                &details,
+                ToastAction::ShowStash(stash.id.clone()),
+            ),
+            None => self.toasts.error(title, &message, &details),
+        }
+    }
+
+    pub(super) fn run_merge(self: &Rc<Self>, source: String, head: HeadState, no_ff: bool) {
         self.branches_ui().set_busy(true);
-        let message = format!("{source} was merged into {}.", self.current_head_name());
+        let opened = self.branch_dialogs.opened.get();
+        let message = format!(
+            "{} was merged into {}.",
+            short_ref_name(&source),
+            head_name(&head)
+        );
         self.run_git_action_then(
             "Merge",
-            move |action| action.repository().merge(&source, no_ff),
+            move |action| {
+                let repository = action.repository();
+                repository.expect_head(&head)?;
+                repository.merge(&source, no_ff)
+            },
             move |controller, result| {
-                controller.close_branch_dialog();
+                controller.settle_branch_dialog(opened, true);
                 if result.is_ok() {
                     controller.toasts.success("Merged", &message);
                 }
@@ -73,14 +108,23 @@ impl RepositoryController {
         );
     }
 
-    pub(super) fn run_rebase(self: &Rc<Self>, onto: String) {
+    pub(super) fn run_rebase(self: &Rc<Self>, onto: String, head: HeadState) {
         self.branches_ui().set_busy(true);
-        let message = format!("{} now sits on top of {onto}.", self.current_head_name());
+        let opened = self.branch_dialogs.opened.get();
+        let message = format!(
+            "{} now sits on top of {}.",
+            head_name(&head),
+            short_ref_name(&onto)
+        );
         self.run_git_action_then(
             "Rebase",
-            move |action| action.repository().rebase(&onto),
+            move |action| {
+                let repository = action.repository();
+                repository.expect_head(&head)?;
+                repository.rebase(&onto)
+            },
             move |controller, result| {
-                controller.close_branch_dialog();
+                controller.settle_branch_dialog(opened, true);
                 if result.is_ok() {
                     controller.toasts.success("Rebased", &message);
                 }
@@ -88,42 +132,75 @@ impl RepositoryController {
         );
     }
 
-    pub(super) fn run_delete(
-        self: &Rc<Self>,
-        branch: String,
-        force: bool,
-        remote: Option<RemoteBranch>,
-    ) {
+    pub(super) fn run_delete(self: &Rc<Self>, deletion: Deletion, force: bool) {
         self.branches_ui().set_busy(true);
-        let message = format!("{branch} was deleted.");
+        let opened = self.branch_dialogs.opened.get();
+        let Deletion {
+            branch,
+            tip,
+            upstream,
+            remote,
+        } = deletion;
+        let deletes_remote = remote.is_some();
+        let deleted = branch.clone();
         self.run_git_action_then(
             "Delete branch",
-            move |action| action.repository().delete_branch(&branch, force),
-            move |controller, result| {
-                controller.branches_ui().set_busy(false);
-                if result.is_err() {
-                    return;
+            move |action| {
+                let repository = action.repository();
+                let state = MergeState::load(repository, &tip, upstream.as_deref())?;
+                if state.at_risk(deletes_remote) && !force {
+                    return Ok(false);
                 }
-                controller.close_branch_dialog();
-                controller.toasts.success("Branch deleted", &message);
-                if let Some(remote) = remote {
-                    controller.run_delete_remote(remote);
+                match repository.delete_branch(&branch, &tip) {
+                    Err(Error::RefMoved {
+                        actual: Some(_), ..
+                    }) => Ok(false),
+                    result => result.map(|()| true),
+                }
+            },
+            move |controller, result| {
+                let shown = controller.settle_branch_dialog(opened, result.is_ok());
+                match result {
+                    Ok(true) => {
+                        controller
+                            .toasts
+                            .success("Branch deleted", &format!("{deleted} was deleted."));
+                        if let Some((remote, tip)) = remote {
+                            controller.run_delete_remote(remote, tip);
+                        }
+                    }
+                    Ok(false) => {
+                        controller.toasts.warning(
+                            "Branch not deleted",
+                            &format!(
+                                "{deleted} or the current branch changed while the dialog was open. Check it again."
+                            ),
+                            "",
+                        );
+                        if shown {
+                            controller.open_delete_branch(&deleted);
+                        }
+                    }
+                    Err(_) => {}
                 }
             },
         );
     }
 
-    pub(super) fn run_delete_remote(self: &Rc<Self>, target: RemoteBranch) {
+    pub(super) fn run_delete_remote(self: &Rc<Self>, target: RemoteBranch, tip: CommitId) {
         let RemoteBranch { remote, branch } = target;
         let message = format!("{branch} was deleted from {remote}.");
         self.run_git_action_then(
             "Delete remote branch",
             move |action| {
-                let _guard = action.network_guard();
+                let _guard = action.network_guard()?;
                 let credential = action.credential_for_remote(&remote);
-                action
-                    .repository()
-                    .delete_remote_branch(&remote, &branch, credential.as_ref())
+                action.repository().delete_remote_branch(
+                    &remote,
+                    &branch,
+                    &tip,
+                    credential.as_ref(),
+                )
             },
             move |controller, result| {
                 if result.is_ok() {
@@ -140,17 +217,17 @@ impl RepositoryController {
         remote: Option<RemoteBranch>,
     ) {
         self.branches_ui().set_busy(true);
+        let opened = self.branch_dialogs.opened.get();
         let message = format!("{branch} is now {name}.");
         let renamed = name.clone();
         self.run_git_action_then(
             "Rename branch",
             move |action| action.repository().rename_branch(&branch, &name),
             move |controller, result| {
-                controller.branches_ui().set_busy(false);
+                controller.settle_branch_dialog(opened, result.is_ok());
                 if result.is_err() {
                     return;
                 }
-                controller.close_branch_dialog();
                 controller.toasts.success("Branch renamed", &message);
                 if let Some(remote) = remote {
                     controller.run_rename_remote(remote, renamed);
@@ -164,7 +241,7 @@ impl RepositoryController {
         self.run_git_action_then(
             "Rename remote branch",
             move |action| {
-                let _guard = action.network_guard();
+                let _guard = action.network_guard()?;
                 let repository = action.repository();
                 let credential = action.credential_for_remote(&old.remote);
                 repository.fetch(
@@ -173,8 +250,11 @@ impl RepositoryController {
                     credential.as_ref(),
                     action.reporter(),
                 )?;
-                let tracking = format!("refs/remotes/{}", old.name());
-                if !repository.is_merged(&tracking, &name)? {
+                let tracking = format!("{REMOTE_PREFIX}{}", old.name());
+                let tip = repository.ref_target(&tracking)?;
+                if let Some(tip) = &tip
+                    && !repository.is_merged(tip.as_str(), &format!("{BRANCH_PREFIX}{name}"))?
+                {
                     return Err(Error::Rejected {
                         reason: format!("{} has commits that {name} does not have", old.name()),
                     });
@@ -190,7 +270,15 @@ impl RepositoryController {
                     credential.as_ref(),
                     action.reporter(),
                 )?;
-                repository.delete_remote_branch(&old.remote, &old.branch, credential.as_ref())
+                match tip {
+                    Some(tip) => repository.delete_remote_branch(
+                        &old.remote,
+                        &old.branch,
+                        &tip,
+                        credential.as_ref(),
+                    ),
+                    None => Ok(()),
+                }
             },
             move |controller, result| {
                 if result.is_ok() {
@@ -209,6 +297,7 @@ impl RepositoryController {
             return;
         }
         self.branches_ui().set_busy(true);
+        let opened = self.branch_dialogs.opened.get();
         let message = match &upstream {
             Some(upstream) => format!("{branch} now tracks {upstream}."),
             None => format!("{branch} no longer tracks a remote branch."),
@@ -216,14 +305,14 @@ impl RepositoryController {
         self.run_git_action_then(
             "Set upstream",
             move |action| {
+                let upstream = upstream.map(|name| format!("{REMOTE_PREFIX}{name}"));
                 action
                     .repository()
                     .set_upstream(&branch, upstream.as_deref())
             },
             move |controller, result| {
-                controller.branches_ui().set_busy(false);
+                controller.settle_branch_dialog(opened, result.is_ok());
                 if result.is_ok() {
-                    controller.close_branch_dialog();
                     controller.toasts.success("Upstream changed", &message);
                 }
             },

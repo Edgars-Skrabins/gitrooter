@@ -12,10 +12,13 @@ mod conflicts;
 mod diff;
 mod error;
 mod graph;
+mod head_state;
 mod info;
 mod integrate;
 mod log;
 mod network;
+#[cfg(windows)]
+mod process_tree;
 mod progress;
 mod ref_names;
 mod remote_ops;
@@ -41,7 +44,7 @@ mod worktree_summary;
 mod write;
 
 pub use askpass::{ASKPASS_ARGUMENT, HttpsCredential, is_askpass_invocation, run_askpass};
-pub use branch_ops::LocalChanges;
+pub use branch_ops::{LocalChanges, Switched};
 pub use branches::Branch;
 pub use cancel::CancelFlag;
 pub use change_kind::ChangeKind;
@@ -52,17 +55,20 @@ pub use conflicts::ConflictSide;
 pub use diff::{Diff, DiffLine, DiffLineKind, DiffRequest, DiffTarget, FileDiff, Hunk};
 pub use error::{Error, Result};
 pub use graph::{EdgeKind, GraphEdge};
+pub use head_state::HeadState;
 pub use info::{Head, Operation, RepositoryInfo, RepositoryPaths};
 pub use log::{CommitSummary, GraphRow, LogPage, LogQuery, RefKind, RefLabel};
 pub use progress::Progress;
-pub use ref_names::{RefNameProblem, branch_name_problem};
+pub use ref_names::{
+    BRANCH_PREFIX, REMOTE_PREFIX, RefNameProblem, TAG_PREFIX, branch_name_problem, short_ref_name,
+};
 pub use remotes::Remote;
 pub use repository::Repository;
 pub use reset::ResetMode;
 pub use signature::{Signature, Timestamp};
 pub use stashes::Stash;
 pub use status::{FileState, FileStatus, WorkingStatus};
-pub use sync::PushOptions;
+pub use sync::{ForcePush, Lease, PushOptions};
 pub use tags::Tag;
 pub use worktree::{HeadCommit, Worktree, WorktreeState};
 pub use worktree_diff::{SkippedFile, WorktreeDiff, WorktreeDiffMode};

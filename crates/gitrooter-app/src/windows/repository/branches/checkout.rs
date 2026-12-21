@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
-use gitrooter_git::{Branch, CommitId, Error, LocalChanges, Remote, Repository, Result};
+use gitrooter_git::{
+    Branch, CommitId, Error, LocalChanges, REMOTE_PREFIX, Remote, Repository, Result, Switched,
+};
 
 use crate::windows::repository::sync_target::split_remote;
 
@@ -37,7 +39,7 @@ impl CheckoutTarget {
         }
         CheckoutTarget::NewBranch {
             name: local,
-            start: Some(remote_branch.to_owned()),
+            start: Some(format!("{REMOTE_PREFIX}{remote_branch}")),
             track: true,
         }
     }
@@ -74,7 +76,7 @@ impl CheckoutTarget {
         }
     }
 
-    fn run(&self, repository: &Repository, changes: LocalChanges) -> Result<()> {
+    fn run(&self, repository: &Repository, changes: LocalChanges) -> Result<Switched> {
         match self {
             CheckoutTarget::Branch(name) => repository.switch_branch(name, changes),
             CheckoutTarget::NewBranch { name, start, track } => {
@@ -116,31 +118,80 @@ impl CheckoutPlan {
         self != CheckoutPlan::Try || !matches!(error, Error::UncommittedChanges)
     }
 
-    pub fn run(self, repository: &Repository, target: &CheckoutTarget) -> Result<()> {
+    pub fn run(self, repository: &Repository, target: &CheckoutTarget) -> Result<Checkout> {
         let changes = match self {
             CheckoutPlan::Try | CheckoutPlan::Stash => LocalChanges::Keep,
             CheckoutPlan::Merge => LocalChanges::Merge,
             CheckoutPlan::Discard => LocalChanges::Discard,
         };
-        if self.stashes() {
-            let message = format!("Before checking out {}", target.name());
-            repository.stash_push(Some(&message), true, false, ALL_PATHS)?;
+        if !self.stashes() {
+            return target.run(repository, changes).map(|switched| Checkout {
+                switched,
+                stashed: false,
+            });
         }
-        target.run(repository, changes)
+        let message = format!("Before checking out {}", target.name());
+        let stash = match repository.stash_push(Some(&message), true, false, ALL_PATHS) {
+            Ok(stash) => Some(stash),
+            Err(Error::NothingToCommit) => None,
+            Err(error) => return Err(error),
+        };
+        match (target.run(repository, changes), &stash) {
+            (Ok(switched), _) => Ok(Checkout {
+                switched,
+                stashed: stash.is_some(),
+            }),
+            (Err(cause), Some(stash)) => Err(put_back(repository, stash, message, cause)),
+            (Err(cause), None) => Err(cause),
+        }
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Checkout {
+    pub switched: Switched,
+    pub stashed: bool,
+}
+
+fn put_back(repository: &Repository, stash: &CommitId, message: String, cause: Error) -> Error {
+    match repository.uncancellable().stash_restore(stash) {
+        Ok(()) => cause,
+        Err(error) => {
+            tracing::warn!(%error, "could not put the stashed changes back");
+            Error::ChangesInStash {
+                stash: message,
+                cause: Box::new(cause),
+            }
+        }
+    }
+}
+
+pub fn conflict_message(target: &str, switched: &Switched) -> String {
+    let mut message = format!(
+        "{target} is checked out, but some of your changes conflict with it. Resolve them in Changes."
+    );
+    if let Some(stash) = &switched.autostash {
+        message.push_str(&format!(
+            " A copy of your changes is in the stash “{}”; drop it when you no longer need it.",
+            stash.message
+        ));
+    }
+    message
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NextStep {
     Finish,
+    Resolve,
     Ask,
     KeepDialog,
     CloseDialog,
 }
 
-pub fn next_step(plan: CheckoutPlan, result: &Result<()>) -> NextStep {
+pub fn next_step(plan: CheckoutPlan, result: &Result<Checkout>) -> NextStep {
     match (plan, result) {
-        (_, Ok(())) => NextStep::Finish,
+        (_, Ok(checkout)) if !checkout.switched.conflicts.is_empty() => NextStep::Resolve,
+        (_, Ok(_)) => NextStep::Finish,
         (CheckoutPlan::Try, Err(Error::UncommittedChanges)) => NextStep::Ask,
         (CheckoutPlan::Try, Err(_)) => NextStep::KeepDialog,
         (_, Err(_)) => NextStep::CloseDialog,
@@ -149,6 +200,12 @@ pub fn next_step(plan: CheckoutPlan, result: &Result<()>) -> NextStep {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+    use std::process::Command;
+
+    use gitrooter_git::{Stash, Timestamp};
+    use tempfile::TempDir;
+
     use crate::windows::repository::sync_target::fixtures::{branch, remote, remote_branch};
 
     use super::*;
@@ -165,7 +222,7 @@ mod tests {
             CheckoutTarget::for_remote("origin/feat/x", &remotes, &branches),
             CheckoutTarget::NewBranch {
                 name: "feat/x".to_owned(),
-                start: Some("origin/feat/x".to_owned()),
+                start: Some("refs/remotes/origin/feat/x".to_owned()),
                 track: true,
             }
         );
@@ -196,7 +253,7 @@ mod tests {
             let plan = CheckoutPlan::for_choice(choice).unwrap();
             assert_eq!(next_step(plan, &blocked), NextStep::CloseDialog);
             assert!(plan.reports(&Error::UncommittedChanges));
-            assert_eq!(next_step(plan, &Ok(())), NextStep::Finish);
+            assert_eq!(next_step(plan, &Ok(Checkout::default())), NextStep::Finish);
             assert_eq!(plan.discards(), choice == "discard");
             assert_eq!(plan.stashes(), choice == "stash");
         }
@@ -205,5 +262,83 @@ mod tests {
             next_step(CheckoutPlan::Try, &Err(Error::NothingToCommit)),
             NextStep::KeepDialog
         );
+    }
+
+    #[test]
+    fn conflicts_after_a_checkout_point_to_the_leftover_stash() {
+        let mut switched = Switched {
+            conflicts: vec!["a.txt".to_owned()],
+            autostash: None,
+        };
+        let checkout = Checkout {
+            switched: switched.clone(),
+            stashed: false,
+        };
+        assert_eq!(
+            next_step(CheckoutPlan::Merge, &Ok(checkout)),
+            NextStep::Resolve
+        );
+        assert!(!conflict_message("feat", &switched).contains("stash"));
+        switched.autostash = Some(Stash {
+            index: 0,
+            message: "autostash while switching to 'feat'".to_owned(),
+            id: "a".repeat(40).parse().unwrap(),
+            branch: None,
+            time: Timestamp {
+                seconds: 0,
+                offset_seconds: 0,
+            },
+        });
+        let message = conflict_message("feat", &switched);
+        assert!(message.contains("autostash while switching to 'feat'"));
+    }
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let output = Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    fn dirty_repository() -> (TempDir, Repository) {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path();
+        git(path, &["init", "-q", "-b", "main"]);
+        git(path, &["config", "user.name", "T"]);
+        git(path, &["config", "user.email", "t@example.com"]);
+        git(path, &["config", "core.autocrlf", "false"]);
+        std::fs::write(path.join("a.txt"), "a\n").unwrap();
+        git(path, &["add", "-A"]);
+        git(path, &["commit", "-q", "-m", "first"]);
+        std::fs::write(path.join("a.txt"), "local\n").unwrap();
+        std::fs::write(path.join("new.txt"), "new\n").unwrap();
+        let repository = Repository::open(path).unwrap();
+        (dir, repository)
+    }
+
+    #[test]
+    fn a_failed_checkout_puts_the_stashed_changes_back() {
+        let (dir, repository) = dirty_repository();
+        let before = git(dir.path(), &["status", "--porcelain"]);
+        let gone = CheckoutTarget::Branch("gone".to_owned());
+        let error = CheckoutPlan::Stash.run(&repository, &gone).unwrap_err();
+        assert!(matches!(error, Error::GitFailed { .. }), "{error:?}");
+        assert_eq!(git(dir.path(), &["status", "--porcelain"]), before);
+        assert!(repository.stashes().unwrap().is_empty());
+    }
+
+    #[test]
+    fn stashing_before_a_checkout_keeps_the_stash() {
+        let (dir, repository) = dirty_repository();
+        git(dir.path(), &["branch", "feat"]);
+        let feat = CheckoutTarget::Branch("feat".to_owned());
+        let checkout = CheckoutPlan::Stash.run(&repository, &feat).unwrap();
+        assert!(checkout.stashed);
+        assert_eq!(repository.stashes().unwrap().len(), 1);
+        let main = CheckoutTarget::Branch("main".to_owned());
+        let checkout = CheckoutPlan::Stash.run(&repository, &main).unwrap();
+        assert!(!checkout.stashed);
     }
 }
