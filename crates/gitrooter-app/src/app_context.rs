@@ -14,7 +14,7 @@ use slint::{CloseRequestResponse, ComponentHandle, Timer};
 use tokio::runtime::Handle;
 use uuid::Uuid;
 
-use crate::tasks::spawn_ui_task;
+use crate::tasks::{spawn_then, spawn_ui_task};
 use crate::theme::{apply_frame_theme_when_shown, theme_mode};
 use crate::window_geometry::{
     keep_on_screen, record_geometry, restore_geometry, restore_maximized, track_geometry,
@@ -22,7 +22,7 @@ use crate::window_geometry::{
 use crate::window_registry::WindowRegistry;
 use crate::window_state_store::WindowStateStore;
 use crate::windows::launcher::{LauncherController, notify};
-use crate::windows::repository::{RepositoryController, spawn_then};
+use crate::windows::repository::RepositoryController;
 use crate::windows::{WindowController, focus_window};
 use crate::{ThemeMode, Tone};
 
@@ -275,7 +275,7 @@ impl AppContext {
         drop(windows);
     }
 
-    fn launcher(&self) -> Option<Rc<LauncherController>> {
+    pub fn launcher(&self) -> Option<Rc<LauncherController>> {
         self.windows.borrow().launcher().cloned()
     }
 

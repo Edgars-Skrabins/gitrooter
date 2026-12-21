@@ -5,6 +5,7 @@ mod clone_service;
 mod clone_source;
 pub mod diff_view;
 pub mod gallery;
+mod initials;
 pub mod launch_arguments;
 pub mod logging;
 mod model_index;

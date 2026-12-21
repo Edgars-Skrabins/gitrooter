@@ -3,6 +3,7 @@ mod diffs;
 mod driver;
 mod fixture;
 mod keyboard;
+mod launcher;
 mod layout;
 mod runner;
 
@@ -24,6 +25,10 @@ const SCENARIOS: &[Scenario] = &[
         "narrow_diffs_move_options_into_a_menu",
         layout::diff_options,
     ),
+    (
+        "a_folder_that_came_back_can_be_opened",
+        launcher::restored_folder,
+    ),
     ("hunks_can_be_staged_from_the_diff", changes::stage_hunk),
     ("files_can_be_committed", changes::commit),
     (
@@ -34,6 +39,7 @@ const SCENARIOS: &[Scenario] = &[
     ("diff_lines_can_be_selected", diffs::line_selection),
     ("diffs_keep_their_scroll_position", diffs::scroll_position),
     ("files_can_be_collapsed", diffs::collapsed_files),
+    ("copied_paths_reach_the_clipboard", diffs::copied_path),
 ];
 
 fn main() -> std::process::ExitCode {

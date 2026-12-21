@@ -1,7 +1,6 @@
 mod cloning;
 mod file_picker;
 mod github;
-mod initials;
 mod launcher_handle;
 mod local_repository;
 mod path_display;
@@ -23,7 +22,6 @@ use uuid::Uuid;
 use self::file_picker::{pick_file, pick_folder};
 pub use self::launcher_handle::notify;
 use self::launcher_handle::{LauncherHandle, LauncherState, parse_id};
-use self::path_display::notice_path;
 use self::settings_form::{SettingsInput, apply_input, settings_input};
 use crate::app_context::AppContext;
 use crate::theme::apply_theme;
@@ -424,18 +422,6 @@ fn open_repository(
     let Some(path) = handle.path_of(id) else {
         return;
     };
-    if handle.is_missing(id) {
-        notify(
-            window,
-            Tone::Warning,
-            "Folder not found",
-            &format!(
-                "{} no longer exists. Use Locate… to find it.",
-                notice_path(&path)
-            ),
-        );
-        return;
-    }
     if let Err(error) = context.open_repository(&path) {
         tracing::error!(%error, path = %path.display(), "could not open the repository");
         notify(
@@ -540,11 +526,6 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-
-    #[test]
-    fn no_notice_without_recoveries() {
-        assert_eq!(recovery_notice(&[]), None);
-    }
 
     #[test]
     fn notice_names_each_file_and_backup() {

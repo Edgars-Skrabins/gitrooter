@@ -29,11 +29,15 @@ impl LauncherHandle {
         let pending: Vec<(Uuid, PathBuf)> = {
             let mut state = self.state();
             state.repositories = summaries;
-            let known = state.details.clone();
+            let details = state.details.clone();
             state
                 .repositories
                 .iter()
-                .filter(|repository| !known.contains_key(&repository.id))
+                .filter(|repository| {
+                    details
+                        .get(&repository.id)
+                        .is_none_or(|known| known.missing)
+                })
                 .map(|repository| (repository.id, repository.path.clone()))
                 .collect()
         };
@@ -105,13 +109,6 @@ impl LauncherHandle {
             .iter()
             .find(|repository| repository.id == id)
             .map(|repository| repository.path.clone())
-    }
-
-    pub fn is_missing(&self, id: Uuid) -> bool {
-        self.state()
-            .details
-            .get(&id)
-            .is_some_and(|details| details.missing)
     }
 
     pub fn toggle_pin(&self, id: Uuid) {

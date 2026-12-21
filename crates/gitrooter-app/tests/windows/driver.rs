@@ -37,16 +37,21 @@ impl App {
         })
     }
 
-    pub async fn open(&self) -> Window {
+    pub fn load(&self) -> Rc<AppContext> {
         let context =
             AppContext::load(self.fixture.store(), self.runtime.handle().clone()).unwrap();
+        *self.context.borrow_mut() = Some(Rc::clone(&context));
+        context
+    }
+
+    pub async fn open(&self) -> Window {
+        let context = self.load();
         context.open_repository(&self.fixture.repository()).unwrap();
         until("the repository window opens", || {
             !context.repository_windows().is_empty()
         })
         .await;
         let controller = context.repository_windows().remove(0);
-        *self.context.borrow_mut() = Some(context);
         let window = Window { controller };
         window.resize(DEFAULT_SIZE.width, DEFAULT_SIZE.height).await;
         until("the repository is loaded", || {

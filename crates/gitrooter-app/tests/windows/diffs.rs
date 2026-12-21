@@ -110,6 +110,18 @@ pub fn scroll_position(app: Rc<App>) -> Finished {
     })
 }
 
+pub fn copied_path(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.edit_notes();
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.click("Copy file path").await;
+        window.control("f").await;
+        window.control("v").await;
+        window.wait_for("Nothing matches “notes.txt”").await;
+    })
+}
+
 pub fn collapsed_files(app: Rc<App>) -> Finished {
     Box::pin(async move {
         app.fixture.edit_notes();
