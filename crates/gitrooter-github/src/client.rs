@@ -26,10 +26,14 @@ pub struct GitHubClient {
 
 impl GitHubClient {
     pub fn new(config: GitHubConfig, token: SecretToken) -> Self {
+        Self::with_http(config, token, http::client())
+    }
+
+    pub(crate) fn with_http(config: GitHubConfig, token: SecretToken, http: Client) -> Self {
         Self {
             config,
             token,
-            http: Client::new(),
+            http,
             pages: Mutex::new(HashMap::new()),
         }
     }

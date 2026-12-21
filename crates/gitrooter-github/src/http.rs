@@ -11,9 +11,20 @@ const API_VERSION: &str = "2022-11-28";
 const RATE_LIMIT_REMAINING: &str = "x-ratelimit-remaining";
 const RATE_LIMIT_RESET: &str = "x-ratelimit-reset";
 
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+
 #[derive(Deserialize)]
 struct ApiErrorBody {
     message: String,
+}
+
+pub(crate) fn client() -> Client {
+    Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(REQUEST_TIMEOUT)
+        .build()
+        .unwrap_or_default()
 }
 
 pub(crate) fn api_post(

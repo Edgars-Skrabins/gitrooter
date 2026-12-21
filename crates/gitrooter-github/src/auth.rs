@@ -13,7 +13,7 @@ impl GitHubAuth {
         Self {
             config,
             store,
-            http: Client::new(),
+            http: http::client(),
         }
     }
 
@@ -43,7 +43,11 @@ impl GitHubAuth {
 
     pub fn client(&self) -> Result<GitHubClient> {
         let token = self.token()?.ok_or(Error::Unauthorized)?;
-        Ok(GitHubClient::new(self.config.clone(), token))
+        Ok(GitHubClient::with_http(
+            self.config.clone(),
+            token,
+            self.http.clone(),
+        ))
     }
 
     pub fn token(&self) -> Result<Option<SecretToken>> {
