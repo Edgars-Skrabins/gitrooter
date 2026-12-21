@@ -3,9 +3,9 @@ use gitrooter_github::{Account, DeviceCode, Error, GitHubClient, GitHubConfig};
 use slint::{ModelRc, SharedString, VecModel};
 use tokio_util::sync::CancellationToken;
 
-use super::initials::initials;
 use super::launcher_handle::{LauncherHandle, notify};
 use super::remote_rows::{RemoteRow, remote_rows};
+use crate::initials::initials;
 use crate::tasks::spawn_ui_future;
 use crate::{LauncherRemoteRow, LauncherRemoteStatus, LauncherSignInStage, LauncherWindow, Tone};
 
@@ -179,11 +179,7 @@ impl LauncherHandle {
         window.set_signed_in(signed_in);
         window.set_account_login(SharedString::from(login));
         window.set_account_name(SharedString::from(name));
-        window.set_account_initials(SharedString::from(initials(if name.is_empty() {
-            login
-        } else {
-            name
-        })));
+        window.set_account_initials(SharedString::from(initials(name, login)));
         window.set_remote_status(LauncherRemoteStatus::Idle);
         self.render_remote(window);
         if signed_in {

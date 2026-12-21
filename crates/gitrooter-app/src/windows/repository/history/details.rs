@@ -1,8 +1,9 @@
 use gitrooter_git::{ChangeKind, ChangedFile, CommitDetails, GraphRow};
 use slint::{ModelRc, VecModel};
 
+use crate::initials::initials;
 use crate::windows::repository::history::dates::absolute_date;
-use crate::windows::repository::history::rows::{history_ref, initials, visible_refs};
+use crate::windows::repository::history::rows::{history_ref, visible_refs};
 use crate::{DiffViewFile, DiffViewFileStatus, HistoryCommit, HistoryParent, HistoryRef};
 
 pub fn commit_view(

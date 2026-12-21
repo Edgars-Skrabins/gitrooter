@@ -3,6 +3,7 @@ use std::cell::{Cell, RefCell};
 use gitrooter_git::{CommitId, EdgeKind, GraphEdge, GraphRow, RefKind, RefLabel};
 use slint::{Model, ModelNotify, ModelRc, ModelTracker, VecModel};
 
+use crate::initials::initials;
 use crate::model_index::count;
 use crate::relative_time::{now_seconds, relative_time};
 use crate::windows::repository::history::dates::absolute_date;
@@ -265,16 +266,6 @@ pub fn history_ref(label: &RefLabel) -> HistoryRef {
     }
 }
 
-pub fn initials(name: &str, email: &str) -> String {
-    let words: Vec<&str> = name.split_whitespace().collect();
-    let letters: String = match words.as_slice() {
-        [] => email.chars().take(1).collect(),
-        [only] => only.chars().take(1).collect(),
-        [first, .., last] => first.chars().take(1).chain(last.chars().take(1)).collect(),
-    };
-    letters.to_uppercase()
-}
-
 fn kind_order(kind: RefKind) -> u8 {
     match kind {
         RefKind::Head => 0,
@@ -410,15 +401,6 @@ mod tests {
         );
         assert!(!hidden.merge);
         assert!(!hidden.head);
-    }
-
-    #[test]
-    fn initials_come_from_the_first_and_last_names() {
-        assert_eq!(initials("Ada Lovelace", "a@x"), "AL");
-        assert_eq!(initials("grace brewster murray hopper", "g@x"), "GH");
-        assert_eq!(initials("linus", "l@x"), "L");
-        assert_eq!(initials("  ", "zed@x"), "Z");
-        assert_eq!(initials("", ""), "");
     }
 
     #[test]
