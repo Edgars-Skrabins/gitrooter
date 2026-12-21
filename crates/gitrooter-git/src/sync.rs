@@ -72,6 +72,45 @@ impl Repository {
         })
     }
 
+    pub fn fetch_commits(
+        &self,
+        remote: &str,
+        commits: &[CommitId],
+        credential: Option<&HttpsCredential>,
+        mut progress: impl FnMut(Progress),
+    ) -> Result<()> {
+        let missing = self.missing_commits(commits)?;
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let mut args = vec![
+            "fetch",
+            "--progress",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--no-recurse-submodules",
+            "--",
+            remote,
+        ];
+        args.extend(missing.iter().map(|commit| commit.as_str()));
+        self.transfer(&args, credential, &mut progress)
+    }
+
+    pub fn has_commits(&self, commits: &[CommitId]) -> Result<bool> {
+        Ok(self.missing_commits(commits)?.is_empty())
+    }
+
+    fn missing_commits<'a>(&self, commits: &'a [CommitId]) -> Result<Vec<&'a CommitId>> {
+        let repo = self.fresh_gix()?;
+        let mut missing = Vec::new();
+        for commit in commits {
+            if !repo.has_object(commit.to_object_id()?) {
+                missing.push(commit);
+            }
+        }
+        Ok(missing)
+    }
+
     pub fn integrate_fetched(
         &self,
         remote: &str,

@@ -1,6 +1,6 @@
 use gitrooter_git::{
-    Error, ForcePush, HeadState, HttpsCredential, Operation, Progress, PushOptions, Repository,
-    Result,
+    CommitId, Error, ForcePush, HeadState, HttpsCredential, Operation, Progress, PushOptions,
+    Repository, Result,
 };
 
 use crate::support::{TestRepo, no_progress, with_origin};
@@ -67,6 +67,22 @@ fn fetches_one_remote_or_all_with_pruning() {
     let remaining = repo.refs("refs/remotes/origin");
     assert!(!remaining.contains(&stale));
     assert!(remaining.contains(&"refs/remotes/origin/main".to_owned()));
+}
+
+#[test]
+fn fetches_commits_by_id_without_leaving_refs() {
+    let (repo, origin) = with_origin();
+    let commit: CommitId = push_from_peer(&origin, "b.txt", "b\n").parse().unwrap();
+    let commits = [commit.clone(), repo.id("HEAD")];
+    let before = repo.refs("refs");
+    let open = repo.open();
+    for _ in 0..2 {
+        open.fetch_commits("origin", &commits, None, no_progress)
+            .unwrap();
+    }
+    assert_eq!(repo.subject(commit.as_str()), "peer change");
+    assert_eq!(repo.refs("refs"), before);
+    assert!(!repo.exists(".git/FETCH_HEAD"));
 }
 
 #[test]
