@@ -97,14 +97,20 @@ pub fn scope_items(branch_names: &[String]) -> Vec<String> {
         .collect()
 }
 
-pub fn scope_at(index: usize, branch_names: &[String]) -> Scope {
-    match index {
-        0 => Scope::All,
-        1 => Scope::Current,
-        index => branch_names
-            .get(index - FIXED_SCOPES)
-            .map_or(Scope::All, |name| Scope::Branch(name.clone())),
+pub fn scope_named(name: &str) -> Scope {
+    match name {
+        ALL_BRANCHES => Scope::All,
+        CURRENT_BRANCH => Scope::Current,
+        name => Scope::Branch(name.to_owned()),
     }
+}
+
+pub fn matching_scopes(branch_names: &[String], filter: &str) -> Vec<String> {
+    let filter = filter.trim().to_lowercase();
+    scope_items(branch_names)
+        .into_iter()
+        .filter(|item| item.to_lowercase().contains(&filter))
+        .collect()
 }
 
 pub fn scope_index(scope: &Scope, branch_names: &[String]) -> Option<usize> {
@@ -245,10 +251,12 @@ mod tests {
             scope_items(&names),
             [ALL_BRANCHES, CURRENT_BRANCH, "Develop", "main"]
         );
-        assert_eq!(scope_at(0, &names), Scope::All);
-        assert_eq!(scope_at(1, &names), Scope::Current);
-        assert_eq!(scope_at(3, &names), Scope::Branch("main".to_owned()));
-        assert_eq!(scope_at(9, &names), Scope::All);
+        assert_eq!(scope_named("All branches"), Scope::All);
+        assert_eq!(scope_named("Current branch"), Scope::Current);
+        assert_eq!(scope_named("main"), Scope::Branch("main".to_owned()));
+        assert_eq!(matching_scopes(&names, " MAI"), ["main"]);
+        assert_eq!(matching_scopes(&names, ""), scope_items(&names));
+        assert!(matching_scopes(&names, "zzz").is_empty());
         assert_eq!(
             scope_index(&Scope::Branch("main".to_owned()), &names),
             Some(3)

@@ -17,10 +17,18 @@ export component HistoryFilterBar inherits Toolbar {
         icon: Icons.git-branch;
         label: "Show";
         items: HistoryViewState.scope-items;
-        current-index <=> HistoryViewState.scope-index;
+        current-index: HistoryViewState.scope-index;
+        searchable: true;
+        matches: HistoryViewState.scope-matches;
+        filter <=> HistoryViewState.scope-filter;
+        filter-placeholder: "Filter branches";
+        empty-text: "No matching branches";
+        filter-edited(text) => {
+            HistoryViewState.scope-filter-edited(text);
+        }
         min-width: Theme.pane-min-size + Theme.space-32;
         selected(index, value) => {
-            HistoryViewState.scope-selected(index);
+            HistoryViewState.scope-selected(value);
         }
     }
 

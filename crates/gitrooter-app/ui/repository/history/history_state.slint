@@ -56,7 +56,10 @@ export global HistoryViewState {
     in-out property <HistoryRef> menu-ref;
     in property <int> reveal-serial;
 
-    callback scope-selected(index: int);
+    in property <[string]> scope-matches;
+    in-out property <string> scope-filter;
+    callback scope-selected(name: string);
+    callback scope-filter-edited(text: string);
     callback search-edited(text: string);
     callback remotes-toggled(show: bool);
     callback row-selected(index: int);

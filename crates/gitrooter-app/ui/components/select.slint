@@ -1,6 +1,70 @@
+import { ListView } from "std-widgets.slint";
 import { Theme, ControlSize } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Motion } from "../motion.slint";
+import { SearchField } from "search_field.slint";
+
+component SelectOption inherits Rectangle {
+    in property <string> text;
+    in property <bool> chosen;
+    in property <bool> active;
+    in property <int> index;
+    in property <int> count;
+    callback hovered();
+    callback clicked();
+
+    height: Theme.menu-item-height;
+    border-radius: Theme.radius-sm;
+    background: root.active ? Theme.selection : transparent;
+    accessible-role: list-item;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.chosen;
+    accessible-item-index: root.index;
+    accessible-item-count: root.count;
+
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        changed has-hover => {
+            if self.has-hover {
+                root.hovered();
+            }
+        }
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-8;
+        padding-right: Theme.space-8;
+        spacing: Theme.space-8;
+
+        Text {
+            text: root.text;
+            color: root.chosen ? Theme.text-strong : Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-md;
+            font-weight: root.chosen ? Theme.font-weight-medium : Theme.font-weight-regular;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        Rectangle {
+            width: Theme.icon-size-sm;
+
+            if root.chosen: Image {
+                source: Icons.check;
+                colorize: Theme.accent;
+                width: Theme.icon-size-sm;
+                height: Theme.icon-size-sm;
+                accessible-role: none;
+            }
+        }
+    }
+}
 
 export component Select inherits Rectangle {
     in property <[string]> items;
@@ -11,23 +75,51 @@ export component Select inherits Rectangle {
     in property <image> icon;
     in property <bool> enabled: true;
     in property <ControlSize> size: ControlSize.medium;
+    in property <bool> searchable;
+    in property <[string]> matches;
+    in-out property <string> filter;
+    in property <string> filter-placeholder;
+    in property <string> empty-text;
     out property <bool> has-focus: focus-scope.has-focus;
     callback selected(index: int, value: string);
+    callback filter-edited(text: string);
+
+    property <[string]> shown: root.searchable ? root.matches : root.items;
 
     property <length> control-height: root.size == ControlSize.small ? Theme.control-height-xs : root.size == ControlSize.large ? Theme.control-height-md : Theme.control-height-sm;
     property <int> highlighted: -1;
 
     function choose(index: int) {
-        if index >= 0 && index < root.items.length {
-            if index != root.current-index {
-                root.current-index = index;
-                root.selected(index, root.items[index]);
-            }
+        if index < 0 || index >= root.shown.length {
+            return;
         }
+        if root.searchable {
+            if root.shown[index] != root.current-value {
+                root.selected(index, root.shown[index]);
+            }
+        } else if index != root.current-index {
+            root.current-index = index;
+            root.selected(index, root.items[index]);
+        }
+    }
+
+    function step(delta: int) {
+        if !root.searchable {
+            root.choose(root.current-index + delta);
+        }
+    }
+
+    function search(text: string) {
+        root.filter-edited(text);
+        root.highlighted = 0;
     }
 
     public function open() {
         if root.enabled && root.items.length > 0 {
+            if root.searchable {
+                root.filter = "";
+                root.filter-edited("");
+            }
             root.highlighted = root.current-index;
             popup.show();
         }
@@ -77,11 +169,11 @@ export component Select inherits Rectangle {
                 return accept;
             }
             if event.text == Key.DownArrow {
-                root.choose(root.current-index + 1);
+                root.step(1);
                 return accept;
             }
             if event.text == Key.UpArrow {
-                root.choose(root.current-index - 1);
+                root.step(-1);
                 return accept;
             }
             reject
@@ -166,18 +258,20 @@ export component Select inherits Rectangle {
 
             FocusScope {
                 init => {
-                    self.focus();
+                    if !root.searchable {
+                        self.focus();
+                    }
                 }
                 key-pressed(event) => {
                     if event.text == Key.DownArrow {
-                        root.highlighted = Math.min(root.highlighted + 1, root.items.length - 1);
+                        root.highlighted = Math.min(root.highlighted + 1, root.shown.length - 1);
                         return accept;
                     }
                     if event.text == Key.UpArrow {
                         root.highlighted = Math.max(root.highlighted - 1, 0);
                         return accept;
                     }
-                    if event.text == Key.Return || event.text == " " {
+                    if event.text == Key.Return || (event.text == " " && !root.searchable) {
                         root.choose(root.highlighted);
                         popup.close();
                         return accept;
@@ -188,63 +282,98 @@ export component Select inherits Rectangle {
                     }
                     reject
                 }
-            }
 
-            VerticalLayout {
-                padding: Theme.space-4;
+                VerticalLayout {
+                    padding: Theme.space-4;
+                    spacing: root.searchable ? Theme.space-4 : 0px;
 
-                for item[index] in root.items: option := Rectangle {
-                    property <bool> active: index == root.highlighted;
-
-                    height: Theme.menu-item-height;
-                    border-radius: Theme.radius-sm;
-                    background: self.active ? Theme.selection : transparent;
-                    accessible-role: list-item;
-                    accessible-label: item;
-                    accessible-item-selectable: true;
-                    accessible-item-selected: index == root.current-index;
-                    accessible-item-index: index;
-                    accessible-item-count: root.items.length;
-
-                    TouchArea {
-                        mouse-cursor: MouseCursor.pointer;
-                        changed has-hover => {
-                            if self.has-hover {
-                                root.highlighted = index;
+                    if root.searchable: search := SearchField {
+                        text <=> root.filter;
+                        placeholder: root.filter-placeholder;
+                        size: ControlSize.small;
+                        key-pressed(event) => {
+                            if event.text == Key.DownArrow {
+                                root.highlighted = Math.min(root.highlighted + 1, root.shown.length - 1);
+                                return accept;
                             }
+                            if event.text == Key.UpArrow {
+                                root.highlighted = Math.max(root.highlighted - 1, 0);
+                                return accept;
+                            }
+                            if event.text == Key.Escape {
+                                popup.close();
+                                return accept;
+                            }
+                            reject
                         }
-                        clicked => {
-                            root.choose(index);
+                        edited(text) => {
+                            root.search(text);
+                        }
+                        cleared => {
+                            root.search("");
+                        }
+                        accepted => {
+                            root.choose(max(0, root.highlighted));
                             popup.close();
+                        }
+
+                        Timer {
+                            interval: 1ms;
+                            triggered => {
+                                self.running = false;
+                                search.focus();
+                            }
                         }
                     }
 
-                    HorizontalLayout {
-                        padding-left: Theme.space-8;
-                        padding-right: Theme.space-8;
-                        spacing: Theme.space-8;
+                    if root.searchable && root.shown.length == 0: Text {
+                        height: Theme.menu-item-height;
+                        text: root.empty-text;
+                        color: Theme.text-faint;
+                        font-size: Theme.font-size-sm;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
 
-                        Text {
-                            text: item;
-                            color: index == root.current-index ? Theme.text-strong : Theme.text;
-                            font-family: Theme.font-ui;
-                            font-size: Theme.font-size-md;
-                            font-weight: index == root.current-index ? Theme.font-weight-medium : Theme.font-weight-regular;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                            accessible-role: none;
+                    if root.searchable: list := ListView {
+                        property <int> highlighted: root.highlighted;
+
+                        height: min(root.shown.length, 10) * Theme.menu-item-height;
+                        changed highlighted => {
+                            if self.highlighted >= 0 && self.highlighted < root.shown.length {
+                                list.ensure-row-visible(self.highlighted, ScrollBehavior.instant);
+                            }
                         }
 
-                        Rectangle {
-                            width: Theme.icon-size-sm;
+                        for item[index] in root.shown: SelectOption {
+                            text: item;
+                            index: index;
+                            count: root.shown.length;
+                            chosen: item == root.current-value;
+                            active: index == root.highlighted;
+                            hovered => {
+                                root.highlighted = index;
+                            }
+                            clicked => {
+                                root.choose(index);
+                                popup.close();
+                            }
+                        }
+                    }
 
-                            if index == root.current-index: Image {
-                                source: Icons.check;
-                                colorize: Theme.accent;
-                                width: Theme.icon-size-sm;
-                                height: Theme.icon-size-sm;
-                                accessible-role: none;
+                    if !root.searchable: VerticalLayout {
+                        for item[index] in root.shown: SelectOption {
+                            text: item;
+                            index: index;
+                            count: root.shown.length;
+                            chosen: index == root.current-index;
+                            active: index == root.highlighted;
+                            hovered => {
+                                root.highlighted = index;
+                            }
+                            clicked => {
+                                root.choose(index);
+                                popup.close();
                             }
                         }
                     }

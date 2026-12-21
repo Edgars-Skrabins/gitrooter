@@ -32,7 +32,8 @@ use anchor::{anchor_shift, first_visible, shifted_scroll};
 use details::{commit_view, file_view};
 use graph_paths::GraphScale;
 use query::{
-    HistoryFilter, RefSource, Scope, local_branch_names, scope_at, scope_index, scope_items,
+    HistoryFilter, RefSource, Scope, local_branch_names, matching_scopes, scope_index, scope_items,
+    scope_named,
 };
 use rows::HistoryRows;
 
@@ -44,11 +45,11 @@ const RELOAD_DELAY: Duration = Duration::from_millis(100);
 const DETAILS_DELAY: Duration = Duration::from_millis(60);
 const MIN_LANES: usize = 6;
 const MAX_LANES: usize = 12;
-const SPLITTER_PREFIX: &str = "history-";
 const SPLIT: &str = "history-split";
 const WRAP: &str = "history-wrap";
 const DETAILS: &str = "history-details";
 const DETAILS_RIGHT: &str = "history-details-right";
+const SPLITTER_PREFIX: &str = "history-";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Selection {
@@ -114,9 +115,18 @@ impl HistoryView {
     fn bind(&self, controller: &Rc<RepositoryController>) {
         let ui = state_of(controller);
         let weak = &self.controller;
-        ui.on_scope_selected(handler(weak, |view, controller, index: i32| {
-            view.scope_selected(controller, index);
-        }));
+        ui.on_scope_selected(handler(
+            weak,
+            |view, controller, name: slint::SharedString| {
+                view.scope_selected(controller, &name);
+            },
+        ));
+        ui.on_scope_filter_edited(handler(
+            weak,
+            |view, controller, _text: slint::SharedString| {
+                view.show_scope_matches(controller);
+            },
+        ));
         ui.on_search_edited(handler(
             weak,
             |view, controller, _text: slint::SharedString| {
@@ -275,6 +285,12 @@ impl HistoryView {
                 set(value);
             }
         }
+        let split = state.view_choice(SPLIT).unwrap_or_default();
+        ui.set_diff_side_by_side(split);
+        self.diff.set_layout(DiffLayout::for_split(split));
+        ui.set_diff_wrap(state.view_choice(WRAP).unwrap_or_default());
+        ui.set_details_right(state.view_choice(DETAILS_RIGHT).unwrap_or_default());
+        ui.set_details_visible(state.view_choice(DETAILS).unwrap_or(true));
     }
 
     fn fit_graph(&self, controller: &Rc<RepositoryController>) {
@@ -285,12 +301,6 @@ impl HistoryView {
         if resized {
             return;
         }
-        let split = state.view_choice(SPLIT).unwrap_or_default();
-        ui.set_diff_side_by_side(split);
-        self.diff.set_layout(DiffLayout::for_split(split));
-        ui.set_diff_wrap(state.view_choice(WRAP).unwrap_or_default());
-        ui.set_details_right(state.view_choice(DETAILS_RIGHT).unwrap_or_default());
-        ui.set_details_visible(state.view_choice(DETAILS).unwrap_or(true));
         let lanes = self.rows.lane_count().clamp(MIN_LANES, MAX_LANES);
         let ui = state_of(controller);
         ui.set_graph_width(lanes as f32 * ui.get_lane_width());
@@ -886,20 +896,25 @@ impl HistoryView {
         }
     }
 
-    fn scope_selected(&self, controller: &Rc<RepositoryController>, index: i32) {
-        let scope = {
-            let state = self.state.borrow();
-            scope_at(
-                usize::try_from(index).unwrap_or_default(),
-                &state.branch_names,
-            )
-        };
-        {
+    fn scope_selected(&self, controller: &Rc<RepositoryController>, name: &str) {
+        let index = {
             let mut state = self.state.borrow_mut();
-            state.filter.scope = scope;
+            state.filter.scope = scope_named(name);
             state.pending = None;
-        }
+            scope_index(&state.filter.scope, &state.branch_names)
+        };
+        state_of(controller).set_scope_index(count(index.unwrap_or_default()));
         self.restart(controller);
+    }
+
+    fn show_scope_matches(&self, controller: &Rc<RepositoryController>) {
+        let ui = state_of(controller);
+        let items: Vec<slint::SharedString> =
+            matching_scopes(&self.state.borrow().branch_names, &ui.get_scope_filter())
+                .into_iter()
+                .map(Into::into)
+                .collect();
+        ui.set_scope_matches(ModelRc::new(VecModel::from(items)));
     }
 
     fn search_edited(&self, controller: &Rc<RepositoryController>) {
@@ -931,6 +946,7 @@ impl HistoryView {
     }
 
     fn details_toggled(&self, controller: &Rc<RepositoryController>, visible: bool) {
+        controller.save_view_choice(DETAILS, visible);
         if !visible {
             return;
         }
@@ -946,7 +962,6 @@ impl HistoryView {
         {
             self.load_details(controller, id);
         }
-        controller.save_view_choice(DETAILS, visible);
     }
 
     fn branches_reloaded(&self, controller: &Rc<RepositoryController>) {
@@ -971,6 +986,7 @@ impl HistoryView {
             scope_items(&names).into_iter().map(Into::into).collect();
         ui.set_scope_items(ModelRc::new(VecModel::from(items)));
         ui.set_scope_index(count(index));
+        self.show_scope_matches(controller);
         if scope_lost {
             self.restart(controller);
         }
