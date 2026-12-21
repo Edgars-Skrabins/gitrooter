@@ -248,8 +248,18 @@ Decisions made while fixing the QA findings:
 
 Known gaps:
 
-- Conflicts have no side-by-side or per-block resolution.
 - Not tested: the default renderer on a real screen, signing in with a real GitHub token, Linux and macOS.
+
+## Conflict view
+
+- Selecting a conflicted file in Changes shows its conflicts with both sides. Each one takes ours, theirs, both or an edited text. Nothing is written before "Save and mark resolved", and nothing at all if the file changed on disk meanwhile.
+- The markers in the working file decide what is a conflict, so a file edited in another program shows what is left. Files over 5 MB, binary files and files without markers keep the buttons for the whole file.
+- Choices live in memory. Closing the window drops the ones that were not saved; the file still has its markers then.
+- The lines both sides started from come from the markers or from `git merge-file --diff3`. They are hidden until asked for.
+- Two sides with the same number of lines have their differing parts marked. Otherwise lines are not matched up.
+- Conflicts in other worktrees are resolved in that worktree's own window; the Worktrees tab stays view only.
+- Marker sizes other than seven, set with `conflict-marker-size`, are not recognised.
+- A saved resolution cannot be undone in the app. `git checkout -m -- <file>` brings the conflict back until the merge is finished.
 
 ## File history and blame
 
