@@ -20,11 +20,11 @@ import { StashBranchDialog } from "repository/stashes/stash_branch_dialog.slint"
 import { StashView } from "repository/stashes/stash_view.slint";
 import { CreateTagDialog } from "repository/tags/create_tag_dialog.slint";
 import { RemoteDialog } from "repository/remotes/remote_dialog.slint";
-import { HistoryView } from "repository/history_view.slint";
+import { HistoryView, HistoryViewState } from "repository/history_view.slint";
 import { ChangesView } from "repository/changes_view.slint";
 import { WorktreesView } from "repository/worktrees_view.slint";
 
-export { HistoryViewState } from "repository/history_view.slint";
+export { HistoryViewState }
 export { ChangesViewState } from "repository/changes_view.slint";
 export { WorktreesViewState } from "repository/worktrees_view.slint";
 export { StashViewState } from "repository/stashes/stash_view_state.slint";
@@ -113,6 +113,8 @@ export component RepositoryWindow inherits Window {
 
     property <BranchDialog> branch-dialog: BranchesState.dialog;
     property <SyncDialog> sync-dialog: SyncState.dialog;
+    property <bool> details-right: HistoryViewState.details-right;
+    property <bool> details-visible: HistoryViewState.details-visible;
 
     function restore-focus() {
         keys.focus();
@@ -137,6 +139,12 @@ export component RepositoryWindow inherits Window {
         }
     }
     changed selected-tab => {
+        keys.focus();
+    }
+    changed details-right => {
+        keys.focus();
+    }
+    changed details-visible => {
         keys.focus();
     }
     changed stash-shown => {
