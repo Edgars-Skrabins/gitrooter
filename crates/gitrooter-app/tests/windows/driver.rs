@@ -81,7 +81,7 @@ pub struct Window {
 }
 
 impl Window {
-    fn component(&self) -> &gitrooter_app::RepositoryWindow {
+    pub fn component(&self) -> &gitrooter_app::RepositoryWindow {
         self.controller.component()
     }
 
@@ -170,8 +170,11 @@ impl Window {
     }
 
     pub async fn click_at(&self, x: f32, y: f32) {
+        self.press_at(x, y, PointerEventButton::Left).await;
+    }
+
+    pub async fn press_at(&self, x: f32, y: f32, button: PointerEventButton) {
         let position = LogicalPosition::new(x, y);
-        let button = PointerEventButton::Left;
         self.send(WindowEvent::PointerMoved { position });
         self.send(WindowEvent::PointerPressed { position, button });
         self.send(WindowEvent::PointerReleased { position, button });

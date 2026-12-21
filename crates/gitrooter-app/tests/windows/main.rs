@@ -1,6 +1,7 @@
 mod changes;
 mod diffs;
 mod driver;
+mod files;
 mod fixture;
 mod keyboard;
 mod launcher;
@@ -10,6 +11,22 @@ mod runner;
 use runner::Scenario;
 
 const SCENARIOS: &[Scenario] = &[
+    (
+        "blame_keeps_its_place_between_versions",
+        files::blame_keeps_its_place,
+    ),
+    (
+        "file_history_and_blame_lead_to_each_other",
+        files::history_and_blame,
+    ),
+    (
+        "blame_goes_back_before_a_commit",
+        files::blame_before_a_commit,
+    ),
+    (
+        "blame_follows_the_working_copy",
+        files::blame_follows_the_working_copy,
+    ),
     ("shortcuts_work_after_changing_tabs", keyboard::after_tabs),
     ("shortcuts_work_after_dialogs", keyboard::after_dialogs),
     (
