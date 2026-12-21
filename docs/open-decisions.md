@@ -27,8 +27,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 - Focusing an already open window and watching window moves and resizes use Slint's `unstable-winit-030` feature. The alternative is platform code through raw window handles, or polling the window geometry.
 - Opening a repository window, including `gitrooter <path>`, adds the repository to the registry and marks it opened. The alternative is opening unregistered repositories without saving them.
-- Repository window position is saved in physical screen pixels and size in logical pixels; positions on a disconnected monitor are not corrected yet.
-- If Git cannot be found the app logs the error and exits; there is no startup error window yet.
+- Repository window position is saved in physical screen pixels and size in logical pixels; a window that would open mostly off screen is centred on the main monitor.
 - Log files rotate daily and the last 14 are kept; the default level is `info`, overridable with `RUST_LOG`.
 - Slint code is compiled into the `gitrooter-app` library (`slint::include_modules!` in `lib.rs`) so windows, controllers and `AppContext` are a public API; the binary only parses arguments and starts the event loop.
 - `spawn_ui_task` hands results back with `slint::invoke_from_event_loop` as spec 00 says, so the apply closure must be `Send`. The alternative is `slint::spawn_local`, which would allow closures that capture `Rc` state.
@@ -36,7 +35,6 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Known gaps
 
-- Scrollbars and other standard widgets follow the system theme, so a light theme on a dark system shows dark scrollbars when hovered.
 - Staging, unstaging or discarding single lines at the end of a file without a final newline never joins two lines: when a chosen line ends up after the unterminated one, the missing newline is added with it (a removed and an added line that differ only in the final newline count as one change). Removing only the final newline while keeping the lines after it is refused with a message, because no such file exists.
 
 ## Git credentials
@@ -65,6 +63,8 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Repository window
 
+- The window is at least 900 px wide; below that the toolbars do not fit.
+- When reading the repository fails, one message stays until a later refresh works.
 - The History badge shows unpushed commits (`↑2`), Changes the number of changed files, Worktrees the number of worktrees. Alternatives: incoming commits for History, or no History badge.
 - Window focus is detected by polling winit's `has_focus` every 400 ms, because `track_geometry` already owns the window's single winit event hook. Alternative: let `track_geometry` forward focus events.
 - Menu → Settings opens the launcher's settings dialog through `AppContext::open_settings`.
@@ -79,6 +79,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Launcher
 
+- If the Git chosen in Settings cannot be used, the one on the PATH is used and a notice says so.
 - The store reads `GITROOTER_CONFIG_DIR` and, when set, keeps every store file (settings, registry, window state, logs) in that one folder. It exists for testing with a throwaway store; there is no command-line flag for it.
 - "Locate…" uses a new `RepositoryRegistry::relocate`, which keeps the entry's id, pin, group and last-opened time. Locating onto a folder that is already listed shows that entry instead and leaves the missing one in place.
 - Groups can be set from the row's context menu ("Set group…"); spec 09 lists grouping but no way to set a group. Pinned repositories form their own "Pinned" section regardless of group; ungrouped ones go under "Other", and headers are hidden when nothing is pinned or grouped.
@@ -88,7 +89,6 @@ Questions and choices collected while building, for the owner to settle. Each en
 - File and folder pickers use `rfd::AsyncFileDialog` driven by `slint::spawn_local`, without a parent window (Slint's `raw-window-handle-06` feature is not enabled), so the dialog is not modal to the launcher.
 - Paths are middle-truncated in Rust to a character budget the list computes from its width and an estimated monospace character width (0.56 em); Slint has no middle elision.
 - "Copy code" copies through a hidden read-only `TextInput` (`select-all` + `copy`), so no clipboard crate was added.
-- The "not configured" sign-in message names the README section and the build variable; there is no link because the repository has no public URL yet.
 - The About tab uses Slint's `AboutSlint` widget on a card with Slint's own palette background, because its logo follows the OS colour scheme rather than the app theme.
 - Launcher-specific sizes (rail width, row heights, column widths) live in `ui/launcher/launcher_metrics.slint` instead of `theme.slint`, to avoid editing the shared theme while the repository window was built in parallel. They could move into `Theme`.
 - The launcher uses the same toast stack as the repository window. Its success and info messages close after 5 s, warnings and errors stay until dismissed.
@@ -146,7 +146,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Fetch, Pull, Push and automatic fetch share one lock per window: manual actions wait for each other, automatic fetch is skipped while any of them runs. Changing the fetch interval reschedules every open window at once.
 - Live refresh starts from the repository paths found when the window opens, independent of the first Info load; if watching fails it is retried every 30 s and the toast is shown once.
 - A saved window position that is less than half visible on the connected monitors is dropped: the window is centred on the primary monitor and shrunk to fit it.
-- Closing the launcher during a clone or GitHub sign-in asks first; after confirming, a clone is cancelled and the launcher stays open (showing "Cancelling…") until the partial folder is removed. Quitting waits up to 8 s for background tasks (was 2 s) so partial-folder cleanup can finish.
+- Closing the launcher during a clone asks first; after confirming, a clone is cancelled and the launcher stays open (showing "Cancelling…") until the partial folder is removed. Quitting waits up to 8 s for background tasks (was 2 s) so partial-folder cleanup can finish.
 - A background task that panics finishes its reload or action with "The background task stopped unexpectedly." so buttons and reloads are released; a panicking reload also shows an error toast.
 - Startup failures (Git missing or too old, store not readable) show a native message box and exit with a failure code.
 - Amend remembers the commit it was turned on for. When the last commit changes (an agent committed), Amend turns off with a notice that stays until dismissed; the earlier draft comes back, or the message stays if it was edited. Right before amending, HEAD is read again and the amend is refused if it moved; a commit landing in the few milliseconds between that check and `git commit --amend` is still possible. Closing that gap means building the commit with `commit-tree` and `update-ref` with the expected old value, which skips commit hooks.
@@ -247,7 +247,7 @@ Decisions made while fixing the QA findings:
 Known gaps:
 
 - Conflicts have no side-by-side or per-block resolution.
-- Not tested: the default renderer on a real screen, GitHub sign-in, Linux and macOS.
+- Not tested: the default renderer on a real screen, signing in with a real GitHub token, Linux and macOS.
 
 ## File history and blame
 
@@ -257,7 +257,6 @@ Known gaps:
 - Clicking a commit in blame shows it in the file's history. "Blame before this commit" opens the version before it at the same scroll position, and Back returns.
 - Blame of the working copy reloads when its worktree's files, index or refs change. One blame runs at a time and nothing is cancelled when the view closes.
 - Files above 20,000 lines are shown without syntax colours.
-- A staged but uncommitted rename has no history under its new name until it is committed. Blame does follow it.
 
 ## Structure
 
