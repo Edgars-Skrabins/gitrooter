@@ -6,8 +6,8 @@ use serde_json::{Map, Value, json};
 
 use crate::pull_request::{PullRequest, PullRequestDetails, PullRequestFilter, PullRequestPage};
 use crate::pull_request_response::{
-    BranchesResponse, CommitsResponse, DetailsResponse, ListResponse, PullRequestAnswer,
-    RequestedReviewers,
+    BranchesResponse, CommitsResponse, DetailsResponse, FilesResponse, ListResponse,
+    PullRequestAnswer, RequestedReviewers,
 };
 use crate::{Error, GitHubClient, RepositoryName, Result, http};
 
@@ -25,14 +25,14 @@ fragment summary on PullRequest {
   reviewDecision
   statusCheckRollup { state }
   labels(first: 10) { nodes { name } }
-  files(first: 100) { nodes { path } }
+  files(first: 100) { pageInfo { hasNextPage endCursor } nodes { path } }
 }";
 
 const LIST: &str = "
 query($owner: String!, $name: String!, $states: [PullRequestState!], $after: String) {
   repository(owner: $owner, name: $name) {
     defaultBranchRef { name }
-    pullRequests(first: 50, after: $after, states: $states, orderBy: { field: UPDATED_AT, direction: DESC }) {
+    pullRequests(first: 25, after: $after, states: $states, orderBy: { field: UPDATED_AT, direction: DESC }) {
       totalCount
       pageInfo { hasNextPage endCursor }
       nodes { ...summary }
@@ -85,6 +85,18 @@ query($owner: String!, $name: String!, $number: Int!, $after: String) {
       commits(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
         nodes { ...commit }
+      }
+    }
+  }
+}";
+
+const MORE_FILES: &str = "
+query($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      files(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { path }
       }
     }
   }
@@ -143,7 +155,8 @@ impl GitHubClient {
             .query_pull_request(repository, number, &query, None)
             .await?;
         let requested = self.requested_reviewers(repository, number).await?;
-        let (mut details, mut after) = response.into_details(requested);
+        let (mut details, more) = response.into_details(requested);
+        let mut after = more.commits;
         let query = format!("{MORE_COMMITS}{COMMIT}");
         while let Some(cursor) = after {
             let response: CommitsResponse = self
@@ -151,6 +164,15 @@ impl GitHubClient {
                 .await?;
             let (commits, next) = response.into_page();
             details.commits.extend(commits);
+            after = next.filter(|next| *next != cursor);
+        }
+        let mut after = more.files;
+        while let Some(cursor) = after {
+            let response: FilesResponse = self
+                .query_pull_request(repository, number, MORE_FILES, Some(&cursor))
+                .await?;
+            let (paths, next) = response.into_page();
+            details.summary.paths.extend(paths);
             after = next.filter(|next| *next != cursor);
         }
         Ok(details)

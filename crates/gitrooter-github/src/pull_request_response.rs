@@ -328,6 +328,24 @@ pub(crate) struct RequestedReviewers {
     teams: Vec<Named>,
 }
 
+pub(crate) struct NextPages {
+    pub(crate) commits: Option<String>,
+    pub(crate) files: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct FilesResponse {
+    files: Nodes<ChangedPath>,
+}
+
+impl FilesResponse {
+    pub(crate) fn into_page(self) -> (Vec<String>, Option<String>) {
+        let next = self.files.page_info.next();
+        let paths = self.files.into_items();
+        (paths.into_iter().map(|file| file.path).collect(), next)
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct CommitsResponse {
     commits: Nodes<CommitNode>,
@@ -349,10 +367,15 @@ impl DetailsResponse {
     pub(crate) fn into_details(
         self,
         requested: RequestedReviewers,
-    ) -> (PullRequestDetails, Option<String>) {
+    ) -> (PullRequestDetails, NextPages) {
+        let next_files = self
+            .summary
+            .files
+            .as_ref()
+            .and_then(|files| files.page_info.next());
         let summary = PullRequest::from(self.summary);
         let total_commits = self.commits.total_count;
-        let (commits, next) = commit_page(self.commits);
+        let (commits, next_commits) = commit_page(self.commits);
         let older_reviews = self
             .reviews
             .as_ref()
@@ -378,6 +401,10 @@ impl DetailsResponse {
             comments,
             has_older_comments,
             summary,
+        };
+        let next = NextPages {
+            commits: next_commits,
+            files: next_files,
         };
         (details, next)
     }

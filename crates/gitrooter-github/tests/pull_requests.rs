@@ -295,7 +295,7 @@ async fn conflicts_win_over_other_merge_states() {
 }
 
 #[tokio::test]
-async fn long_pull_requests_load_all_commits() {
+async fn long_pull_requests_load_all_commits_and_files() {
     let server = MockServer::start().await;
     let next = repository(json!({ "pullRequest": { "commits": {
         "pageInfo": { "hasNextPage": false, "endCursor": "two" },
@@ -308,7 +308,19 @@ async fn long_pull_requests_load_all_commits() {
         .respond_with(ResponseTemplate::new(200).set_body_json(next))
         .mount(&server)
         .await;
+    let next = repository(json!({ "pullRequest": { "files": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": [{ "path": "src/last.rs" }]
+    }}}));
+    Mock::given(method("POST"))
+        .and(body_partial_json(
+            json!({ "variables": { "after": "files" } }),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(next))
+        .mount(&server)
+        .await;
     let mut pull_request = details();
+    pull_request["files"]["pageInfo"] = json!({ "hasNextPage": true, "endCursor": "files" });
     pull_request["commits"]["pageInfo"] = json!({ "hasNextPage": true, "endCursor": "one" });
     Mock::given(method("POST"))
         .and(body_string_contains("mergeStateStatus"))
@@ -329,6 +341,7 @@ async fn long_pull_requests_load_all_commits() {
         .map(|commit| commit.subject.as_str())
         .collect();
     assert_eq!(subjects, ["first", "second"]);
+    assert_eq!(details.summary.paths, ["src/main.rs", "src/last.rs"]);
 }
 
 #[tokio::test]
