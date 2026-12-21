@@ -1,5 +1,10 @@
+use std::fs::File;
+use std::io::{BufRead, BufReader, ErrorKind};
+
 use crate::write::split_nul;
 use crate::{Repository, Result};
+
+const MARKERS: [&[u8]; 2] = [b"<<<<<<< ", b">>>>>>> "];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ConflictSide {
@@ -42,6 +47,23 @@ impl Repository {
             self.write_git(["rm", "-q", "--", path])?;
             Ok(())
         }
+    }
+
+    pub fn has_conflict_markers(&self, path: &str) -> Result<bool> {
+        let file = match File::open(self.work_dir()?.join(path)) {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        let mut reader = BufReader::new(file);
+        let mut line = Vec::new();
+        while reader.read_until(b'\n', &mut line)? > 0 {
+            if MARKERS.iter().any(|marker| line.starts_with(marker)) {
+                return Ok(true);
+            }
+            line.clear();
+        }
+        Ok(false)
     }
 
     pub fn mark_resolved(&self, path: &str) -> Result<()> {

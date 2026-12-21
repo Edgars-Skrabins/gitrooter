@@ -841,9 +841,7 @@ impl ChangesView {
                     },
                 );
             }
-            FileAction::MarkResolved => controller.run_git_action("Mark resolved", move |git| {
-                git.repository().mark_resolved(&path)
-            }),
+            FileAction::MarkResolved => mark_resolved(controller, path),
             FileAction::MergeTool => run_external(
                 controller,
                 work_dir,
@@ -1199,6 +1197,45 @@ fn first_file(lists: &ChangeLists) -> Option<Selected> {
             path: file.path.clone(),
         })
     })
+}
+
+fn mark_resolved(controller: &Rc<RepositoryController>, path: String) {
+    let repository = Arc::clone(controller.repository());
+    let checked = path.clone();
+    let weak = Rc::downgrade(controller);
+    controller.spawn(
+        move || repository.has_conflict_markers(&checked),
+        move |result| {
+            let Some(controller) = weak.upgrade() else {
+                return;
+            };
+            if !matches!(result, Ok(false)) {
+                let message = match result {
+                    Err(error) => format!("{path} could not be checked for conflict markers: {error}"),
+                    _ => format!(
+                        "{path} still contains conflict markers such as <<<<<<<. They would become part of the commit."
+                    ),
+                };
+                controller.confirm(
+                    Confirmation {
+                        title: "Mark as resolved anyway?".to_owned(),
+                        message,
+                        confirm_text: "Mark resolved".to_owned(),
+                        danger: true,
+                    },
+                    move |controller| run_mark_resolved(controller, path),
+                );
+                return;
+            }
+            run_mark_resolved(&controller, path);
+        },
+    );
+}
+
+fn run_mark_resolved(controller: &Rc<RepositoryController>, path: String) {
+    controller.run_git_action("Mark resolved", move |git| {
+        git.repository().mark_resolved(&path)
+    });
 }
 
 fn file_actions(area: ChangeArea) -> Vec<(&'static str, String, bool)> {

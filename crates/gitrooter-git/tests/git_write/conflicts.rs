@@ -60,6 +60,17 @@ fn resolves_with_a_deleted_side() {
 }
 
 #[test]
+fn finds_leftover_conflict_markers() {
+    let repo = conflicted(Some("feature\n"));
+    let open = repo.open();
+    assert!(open.has_conflict_markers("a.txt").unwrap());
+    repo.write("a.txt", "title\n=======\nboth\n");
+    assert!(!open.has_conflict_markers("a.txt").unwrap());
+    std::fs::remove_file(repo.path.join("a.txt")).unwrap();
+    assert!(!open.has_conflict_markers("a.txt").unwrap());
+}
+
+#[test]
 fn marks_manual_resolutions() {
     let repo = conflicted(Some("feature\n"));
     repo.write("a.txt", "both\n");
