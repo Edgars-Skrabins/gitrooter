@@ -10,7 +10,6 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 - OAuth App client ID not registered yet; sign-in shows a "not configured" message until `GITROOTER_GITHUB_CLIENT_ID` is set at build time.
 - Private `gitrooter` repository on GitHub not created yet; everything is local on `main`.
-- `search_repositories` searches all of GitHub; the launcher filters the user's own list locally instead.
 
 ## Performance targets missed
 
@@ -103,7 +102,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Discarding a staged file unstages and then discards it (staged and unstaged changes); for a staged rename both paths are restored.
 - Ignore file adds an anchored, escaped pattern (`/path`), Ignore extension adds `*.ext`; both append to the work tree's root `.gitignore`, keep its line endings and skip patterns already present. They are offered for tracked files too, even though ignoring does not untrack them.
 - Copy path copies the repository-relative path; Open file and Show in folder use the system opener (Show in folder opens the containing folder without selecting the file).
-- External diff and merge tools run `git difftool --no-prompt` / `git mergetool --no-prompt` without a console, so terminal-based tools do not work; failures show Git's message in a toast.
+- External diff and merge tools run `git difftool --no-prompt` / `git mergetool --no-prompt` without a console; terminal-based tools are refused with a message.
 - The flat/tree choice per list, unified/split and wrap are saved per repository in `view_choices`; context lines and ignore whitespace last for the session only and start from the settings.
 - Amend saves the current draft and fills in the last commit's message; turning Amend off restores the draft. If the last commit changes while Amend is on, Amend turns itself off with a notice (see Review fixes).
 - Commit is disabled while conflicts remain; Commit and push pushes the committed branch after a successful commit and needs a remote.
@@ -239,9 +238,17 @@ Decisions made while fixing the QA findings:
 - A push rejected because the remote is ahead offers Pull and Force push. Force push fetches first, then opens the Push dialog with the number of commits it would drop.
 - When an action succeeds, earlier error messages of the same action are removed.
 - The sidebar filter always keeps the Workspace entries visible.
+- An external diff or merge tool only starts when one is configured and has its own window. Without this check Git falls back to vim in a hidden window that never closes. Merge tools leave no `.orig` file unless `mergetool.keepBackup` is set.
+- New repositories use `init.defaultBranch` when Git has one, otherwise `main`.
 
 Known gaps:
 
 - Worktree rows are tall and there is no compact mode.
 - Conflicts have no side-by-side or per-block resolution.
-- Not tested: the default renderer on a real screen, external diff and merge tools, GitHub sign-in, Terminal and Open folder, creating a repository, pruning all stale worktrees, Linux and macOS.
+- Not tested: the default renderer on a real screen, GitHub sign-in, Linux and macOS.
+
+## Structure
+
+- `changes.rs`, `worktrees.rs` and `history.rs` are each more than 1,000 lines before tests and mix loading, UI binding and actions.
+- History, Changes, Worktrees and Stashes each declare the same 20 or so diff properties in their own Slint global and bind the same callbacks. Sharing them needs one diff global with the active view as its owner, because Slint has no way to pass a group of properties.
+- No test opens a window, so layout, focus and keyboard behaviour are only checked by hand.
