@@ -1,8 +1,66 @@
 use slint::{ModelRc, StyledText, VecModel};
 
-use crate::{MarkdownBlock, MarkdownBlockKind};
+use crate::{MarkdownBlock, MarkdownBlockKind, MarkdownRow};
 
 const FENCES: [&str; 2] = ["```", "~~~"];
+const EMOJI: [(&str, &str); 56] = [
+    ("100", "💯"),
+    ("+1", "👍"),
+    ("-1", "👎"),
+    ("thumbsup", "👍"),
+    ("thumbsdown", "👎"),
+    ("tada", "🎉"),
+    ("rocket", "🚀"),
+    ("sparkles", "✨"),
+    ("bug", "🐛"),
+    ("fire", "🔥"),
+    ("heart", "❤️"),
+    ("eyes", "👀"),
+    ("white_check_mark", "✅"),
+    ("heavy_check_mark", "✔️"),
+    ("x", "❌"),
+    ("warning", "⚠️"),
+    ("construction", "🚧"),
+    ("memo", "📝"),
+    ("books", "📚"),
+    ("book", "📖"),
+    ("lock", "🔒"),
+    ("key", "🔑"),
+    ("zap", "⚡"),
+    ("recycle", "♻️"),
+    ("wrench", "🔧"),
+    ("hammer", "🔨"),
+    ("gear", "⚙️"),
+    ("package", "📦"),
+    ("arrow_up", "⬆️"),
+    ("arrow_down", "⬇️"),
+    ("arrow_right", "➡️"),
+    ("arrow_left", "⬅️"),
+    ("red_circle", "🔴"),
+    ("green_circle", "🟢"),
+    ("yellow_circle", "🟡"),
+    ("large_blue_circle", "🔵"),
+    ("question", "❓"),
+    ("exclamation", "❗"),
+    ("bulb", "💡"),
+    ("mag", "🔍"),
+    ("robot", "🤖"),
+    ("art", "🎨"),
+    ("lipstick", "💄"),
+    ("ambulance", "🚑"),
+    ("boom", "💥"),
+    ("pray", "🙏"),
+    ("clap", "👏"),
+    ("smile", "😄"),
+    ("thinking", "🤔"),
+    ("pushpin", "📌"),
+    ("link", "🔗"),
+    ("calendar", "📆"),
+    ("chart_with_upwards_trend", "📈"),
+    ("information_source", "ℹ️"),
+    ("no_entry", "⛔"),
+    ("star", "⭐"),
+];
 const DROPPED_TAGS: [&str; 41] = [
     "a",
     "b",
@@ -52,6 +110,7 @@ enum Block {
     Text(String),
     Heading(String),
     Code(String),
+    Table(Vec<Vec<String>>),
 }
 
 pub fn markdown_blocks(markdown: &str) -> ModelRc<MarkdownBlock> {
@@ -66,22 +125,39 @@ pub fn is_web_address(address: &str) -> bool {
 }
 
 fn view(block: Block) -> MarkdownBlock {
+    let empty = MarkdownBlock::default();
     match block {
         Block::Text(text) => MarkdownBlock {
             kind: MarkdownBlockKind::Text,
             text: styled(&text),
-            code: "".into(),
+            ..empty
         },
         Block::Heading(text) => MarkdownBlock {
             kind: MarkdownBlockKind::Heading,
             text: styled(&text),
-            code: "".into(),
+            ..empty
         },
         Block::Code(code) => MarkdownBlock {
             kind: MarkdownBlockKind::Code,
-            text: StyledText::default(),
             code: code.into(),
+            ..empty
         },
+        Block::Table(rows) => {
+            let rows: Vec<MarkdownRow> = rows
+                .iter()
+                .map(|cells| {
+                    let cells: Vec<StyledText> = cells.iter().map(|cell| styled(cell)).collect();
+                    MarkdownRow {
+                        cells: ModelRc::new(VecModel::from(cells)),
+                    }
+                })
+                .collect();
+            MarkdownBlock {
+                kind: MarkdownBlockKind::Table,
+                rows: ModelRc::new(VecModel::from(rows)),
+                ..empty
+            }
+        }
     }
 }
 
@@ -94,7 +170,7 @@ fn split(markdown: &str) -> Vec<Block> {
     let markdown = without_comments(&markdown.replace("\r\n", "\n"));
     let mut blocks = Vec::new();
     let mut text = String::new();
-    let mut lines = markdown.lines();
+    let mut lines = markdown.lines().peekable();
     while let Some(line) = lines.next() {
         let trimmed = line.trim();
         if let Some(fence) = FENCES.iter().find(|fence| trimmed.starts_with(**fence)) {
@@ -104,6 +180,18 @@ fn split(markdown: &str) -> Vec<Block> {
                 .take_while(|line| !line.trim().starts_with(fence))
                 .collect();
             blocks.push(Block::Code(code.join("\n")));
+        } else if trimmed.contains('|') && lines.peek().is_some_and(|next| is_table_rule(next)) {
+            finish(&mut text, &mut blocks);
+            lines.next();
+            let mut rows = vec![table_cells(trimmed)];
+            while let Some(row) = lines.next_if(|line| line.contains('|')) {
+                rows.push(table_cells(row));
+            }
+            let columns = rows[0].len();
+            for row in &mut rows {
+                row.resize(columns, String::new());
+            }
+            blocks.push(Block::Table(rows));
         } else if let Some(heading) = heading(trimmed) {
             finish(&mut text, &mut blocks);
             blocks.push(Block::Heading(heading.to_owned()));
@@ -136,6 +224,25 @@ fn heading(line: &str) -> Option<&str> {
         .filter(|text| !text.is_empty())
 }
 
+fn is_table_rule(line: &str) -> bool {
+    let line = line.trim();
+    line.contains('-')
+        && line.contains('|')
+        && line
+            .chars()
+            .all(|character| matches!(character, '|' | '-' | ':' | ' '))
+}
+
+fn table_cells(line: &str) -> Vec<String> {
+    let line = line.trim();
+    let line = line.strip_prefix('|').unwrap_or(line);
+    let line = line.strip_suffix('|').unwrap_or(line);
+    line.replace("\\|", "\u{0}")
+        .split('|')
+        .map(|cell| cell.trim().replace('\u{0}', "|"))
+        .collect()
+}
+
 fn is_rule(line: &str) -> bool {
     line.len() >= 3
         && ['-', '*', '_', '=']
@@ -161,10 +268,12 @@ fn supported(text: &str) -> String {
         .lines()
         .map(|line| {
             let line = without_quote(line)
-                .replacen("- [ ] ", "- ☐ ", 1)
-                .replacen("- [x] ", "- ☑ ", 1)
-                .replacen("- [X] ", "- ☑ ", 1);
-            outside_code(&line, |part| without_tags(&part.replace("![", "[")))
+                .replacen("- [ ] ", "- ⬜ ", 1)
+                .replacen("- [x] ", "- ✅ ", 1)
+                .replacen("- [X] ", "- ✅ ", 1);
+            outside_code(&line, |part| {
+                with_emoji(&without_tags(&with_image_links(part)))
+            })
         })
         .collect();
     lines.join("\n")
@@ -193,6 +302,46 @@ fn outside_code(line: &str, change: impl Fn(&str) -> String) -> String {
     parts.join("`")
 }
 
+fn with_image_links(text: &str) -> String {
+    let mut kept = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("![") {
+        kept.push_str(&rest[..start]);
+        let image = &rest[start + 2..];
+        let Some(end) = image.find(']') else {
+            break;
+        };
+        kept.push_str(&format!("[{}]", image_label(&image[..end])));
+        rest = &image[end + 1..];
+    }
+    kept.push_str(rest);
+    kept
+}
+
+fn image_label(description: &str) -> String {
+    if description.is_empty() {
+        "Image".to_owned()
+    } else {
+        format!("Image: {description}")
+    }
+}
+
+fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let start = tag.find(&format!("{name}=\""))? + name.len() + 2;
+    let length = tag[start..].find('"')?;
+    Some(&tag[start..start + length])
+}
+
+fn with_emoji(text: &str) -> String {
+    let mut text = text.to_owned();
+    for (code, emoji) in EMOJI {
+        if text.contains(':') {
+            text = text.replace(&format!(":{code}:"), emoji);
+        }
+    }
+    text
+}
+
 fn without_tags(text: &str) -> String {
     let mut kept = String::with_capacity(text.len());
     let mut rest = text;
@@ -205,7 +354,15 @@ fn without_tags(text: &str) -> String {
                 kept.push_str(&format!("[{address}]({address})"));
                 rest = &tag[end + 1..];
             }
-            Some(end) if is_dropped(&tag[..end]) => rest = &tag[end + 1..],
+            Some(end) if is_dropped(&tag[..end]) => {
+                if tag.starts_with("img ")
+                    && let Some(address) = attribute(&tag[..end], "src")
+                {
+                    let label = image_label(attribute(&tag[..end], "alt").unwrap_or_default());
+                    kept.push_str(&format!("[{label}]({address})"));
+                }
+                rest = &tag[end + 1..];
+            }
             _ => {
                 kept.push_str("\\<");
                 rest = tag;
@@ -249,8 +406,14 @@ mod tests {
     fn unsupported_markdown_is_rewritten() {
         let cases = [
             ("> quoted", "quoted"),
-            ("- [x] done", "- ☑ done"),
-            ("![shot](https://a/b.png)", "[shot](https://a/b.png)"),
+            ("- [x] done", "- ✅ done"),
+            ("![shot](https://a/b.png)", "[Image: shot](https://a/b.png)"),
+            ("![](https://a/b.png)", "[Image](https://a/b.png)"),
+            (
+                "<img width=\"9\" src=\"https://a/b.png\">",
+                "[Image](https://a/b.png)",
+            ),
+            (":tada: `:tada:` 10:30:00", "🎉 `:tada:` 10:30:00"),
             ("<details>More</details>", "More"),
             ("<sub>Small</sub>", "Small"),
             ("Vec<String> and `Vec<u8>`", "Vec\\<String> and `Vec<u8>`"),
@@ -260,6 +423,25 @@ mod tests {
             assert_eq!(supported(markdown), expected);
             assert!(StyledText::from_markdown(&supported(markdown)).is_ok());
         }
+    }
+
+    #[test]
+    fn tables_become_rows_of_the_same_length() {
+        let markdown = "Before\n| A | B |\n|---|:-:|\n| 1 | x \\| y |\n| 2 |\nAfter";
+        let row = |cells: &[&str]| cells.iter().map(|cell| (*cell).to_owned()).collect();
+        assert_eq!(
+            split(markdown),
+            [
+                Block::Text("Before".to_owned()),
+                Block::Table(vec![
+                    row(&["A", "B"]),
+                    row(&["1", "x | y"]),
+                    row(&["2", ""])
+                ]),
+                Block::Text("After".to_owned()),
+            ]
+        );
+        assert_eq!(split("a | b"), [Block::Text("a | b".to_owned())]);
     }
 
     #[test]

@@ -8,7 +8,7 @@ export component MarkdownView inherits VerticalLayout {
     spacing: Theme.space-8;
 
     for block in root.blocks: VerticalLayout {
-        if block.kind != MarkdownBlockKind.code: StyledText {
+        if block.kind == MarkdownBlockKind.text || block.kind == MarkdownBlockKind.heading: StyledText {
             text: block.text;
             default-color: block.kind == MarkdownBlockKind.heading ? Theme.text-strong : Theme.text-secondary;
             default-font-size: block.kind == MarkdownBlockKind.heading ? Theme.font-size-lg : Theme.font-size-md;
@@ -16,6 +16,44 @@ export component MarkdownView inherits VerticalLayout {
             selectable: true;
             link-clicked(address) => {
                 root.link-clicked(address);
+            }
+        }
+
+        if block.kind == MarkdownBlockKind.table: Rectangle {
+            border-radius: Theme.radius-md;
+            border-width: Theme.border-width;
+            border-color: Theme.border;
+            clip: true;
+
+            VerticalLayout {
+                for row[index] in block.rows: Rectangle {
+                    background: index == 0 ? Theme.surface-sunken : transparent;
+
+                    if index > 0: Rectangle {
+                        y: 0px;
+                        height: Theme.border-width;
+                        background: Theme.border-subtle;
+                    }
+
+                    HorizontalLayout {
+                        padding: Theme.space-6;
+                        padding-left: Theme.space-8;
+                        padding-right: Theme.space-8;
+                        spacing: Theme.space-12;
+
+                        for cell in row.cells: StyledText {
+                            width: (parent.width - 2 * Theme.space-8 - (row.cells.length - 1) * Theme.space-12) / max(1, row.cells.length);
+                            text: cell;
+                            default-color: index == 0 ? Theme.text-strong : Theme.text-secondary;
+                            default-font-size: Theme.font-size-sm;
+                            link-color: Theme.accent;
+                            selectable: true;
+                            link-clicked(address) => {
+                                root.link-clicked(address);
+                            }
+                        }
+                    }
+                }
             }
         }
 
