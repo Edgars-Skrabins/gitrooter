@@ -188,6 +188,21 @@ pub fn view_cell(
     }
 }
 
+pub fn view_syntax(text: &str, spans: &[HighlightSpan]) -> Vec<DiffViewSegment> {
+    if is_long_line(text) {
+        return Vec::new();
+    }
+    let decoration = LineDecoration {
+        syntax: spans.to_vec(),
+        ..LineDecoration::default()
+    };
+    let segments = view_segments(text, &decoration);
+    if segments.len() > MAX_SEGMENTS {
+        return Vec::new();
+    }
+    segments
+}
+
 pub fn view_segments(text: &str, decoration: &LineDecoration) -> Vec<DiffViewSegment> {
     let mut bounds: Vec<usize> = decoration
         .syntax
@@ -306,7 +321,11 @@ pub fn view_line_kind(kind: DiffLineKind) -> DiffViewLineKind {
 }
 
 pub fn display_text(line: &DiffLine) -> String {
-    let (shown, total) = displayed_part(&line.text);
+    display_line(&line.text)
+}
+
+pub fn display_line(text: &str) -> String {
+    let (shown, total) = displayed_part(text);
     let mut text = expand_tabs(shown, &mut 0);
     if let Some(total) = total {
         text.push_str(&truncation_marker(total));
@@ -324,7 +343,7 @@ pub fn max_columns(diff: &Diff) -> usize {
         .unwrap_or(0)
 }
 
-fn line_columns(text: &str) -> usize {
+pub fn line_columns(text: &str) -> usize {
     match displayed_part(text) {
         (shown, Some(total)) => display_width(shown) + truncation_marker(total).chars().count(),
         (shown, None) => display_width(shown),

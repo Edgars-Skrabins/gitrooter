@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
-import { DiffViewCell, DiffViewLineKind, DiffViewToken } from "diff_types.slint";
+import { DiffViewCell, DiffViewLineKind } from "diff_types.slint";
+import { CodeText } from "code_text.slint";
 
 export component DiffCell inherits Rectangle {
     in property <DiffViewCell> cell;
@@ -18,46 +19,6 @@ export component DiffCell inherits Rectangle {
     property <bool> is-note: root.cell.kind == DiffViewLineKind.no-newline;
     property <color> kind-background: root.cell.kind == DiffViewLineKind.added ? Theme.diff-added-bg : root.cell.kind == DiffViewLineKind.removed ? Theme.diff-removed-bg : root.cell.kind == DiffViewLineKind.none ? Theme.surface-sunken : transparent;
     property <color> marker-color: root.cell.kind == DiffViewLineKind.added ? Theme.diff-added-text : Theme.diff-removed-text;
-
-    pure function token-color(token: DiffViewToken) -> color {
-        if token == DiffViewToken.keyword {
-            return Theme.syntax-keyword;
-        }
-        if token == DiffViewToken.string {
-            return Theme.syntax-string;
-        }
-        if token == DiffViewToken.comment {
-            return Theme.syntax-comment;
-        }
-        if token == DiffViewToken.number {
-            return Theme.syntax-number;
-        }
-        if token == DiffViewToken.constant {
-            return Theme.syntax-constant;
-        }
-        if token == DiffViewToken.type {
-            return Theme.syntax-type;
-        }
-        if token == DiffViewToken.function {
-            return Theme.syntax-function;
-        }
-        if token == DiffViewToken.variable {
-            return Theme.syntax-variable;
-        }
-        if token == DiffViewToken.operator {
-            return Theme.syntax-operator;
-        }
-        if token == DiffViewToken.punctuation {
-            return Theme.syntax-punctuation;
-        }
-        if token == DiffViewToken.tag {
-            return Theme.syntax-tag;
-        }
-        if token == DiffViewToken.attribute {
-            return Theme.syntax-attribute;
-        }
-        Theme.syntax-plain
-    }
 
     background: root.kind-background;
     min-height: root.row-height;
@@ -150,42 +111,14 @@ export component DiffCell inherits Rectangle {
             accessible-role: none;
         }
 
-        if !root.wrap: Rectangle {
+        if !root.wrap: CodeText {
             horizontal-stretch: 1;
-            clip: true;
-
-            if root.cell.segments.length == 0: Text {
-                x: root.text-offset + Theme.space-4;
-                height: root.row-height;
-                text: root.cell.text;
-                color: root.is-note ? Theme.text-faint : Theme.syntax-plain;
-                font-family: Theme.font-mono;
-                font-size: Theme.font-size-sm;
-                font-italic: root.is-note;
-                vertical-alignment: center;
-                accessible-role: none;
-            }
-
-            if root.cell.segments.length > 0: HorizontalLayout {
-                x: root.text-offset + Theme.space-4;
-                width: self.preferred-width;
-                height: root.row-height;
-
-                for segment in root.cell.segments: Rectangle {
-                    width: segment-text.preferred-width;
-                    background: segment.changed ? (root.cell.kind == DiffViewLineKind.added ? Theme.diff-added-strong-bg : Theme.diff-removed-strong-bg) : transparent;
-                    border-radius: segment.changed ? Theme.radius-sm / 2 : 0px;
-
-                    segment-text := Text {
-                        text: segment.text;
-                        color: root.token-color(segment.token);
-                        font-family: Theme.font-mono;
-                        font-size: Theme.font-size-sm;
-                        vertical-alignment: center;
-                        accessible-role: none;
-                    }
-                }
-            }
+            text: root.cell.text;
+            segments: root.cell.segments;
+            offset: root.text-offset;
+            row-height: root.row-height;
+            changed-background: root.cell.kind == DiffViewLineKind.added ? Theme.diff-added-strong-bg : Theme.diff-removed-strong-bg;
+            note: root.is-note;
         }
     }
 }

@@ -5,9 +5,13 @@ use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use gitrooter_git::{Diff, Hunk};
 
-use crate::diff_view::{Highlighter, HunkDecorations, HunkRef, decorate_hunk};
+use crate::diff_view::{HighlightSpan, Highlighter, HunkDecorations, HunkRef, decorate_hunk};
 
 static HIGHLIGHTER: LazyLock<Highlighter> = LazyLock::new(Highlighter::new);
+
+pub fn highlight_lines(path: &str, lines: &[&str]) -> Vec<Vec<HighlightSpan>> {
+    HIGHLIGHTER.highlight_lines(path, lines)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecoratedHunk {
