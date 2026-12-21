@@ -143,22 +143,34 @@ pub fn keep_on_screen(window: &slint::Window) {
     }
 }
 
-pub fn track_geometry<C>(component: &C, on_change: impl Fn(WindowGeometry) + 'static)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowChange {
+    Geometry(WindowGeometry),
+    Focus(bool),
+}
+
+pub fn track_window<C>(component: &C, on_change: impl Fn(WindowChange) + 'static)
 where
     C: ComponentHandle + 'static,
 {
     let weak = component.as_weak();
     let on_change = Rc::new(on_change);
     component.window().on_winit_window_event(move |_, event| {
-        if matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
-            let weak = weak.clone();
-            let on_change = Rc::clone(&on_change);
-            Timer::single_shot(Duration::ZERO, move || {
-                if let Some(component) = weak.upgrade() {
-                    on_change(capture_geometry(component.window()));
-                }
-            });
-        }
+        let focus = match event {
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => None,
+            WindowEvent::Focused(focused) => Some(*focused),
+            _ => return EventResult::Propagate,
+        };
+        let weak = weak.clone();
+        let on_change = Rc::clone(&on_change);
+        Timer::single_shot(Duration::ZERO, move || {
+            if let Some(component) = weak.upgrade() {
+                on_change(match focus {
+                    Some(focused) => WindowChange::Focus(focused),
+                    None => WindowChange::Geometry(capture_geometry(component.window())),
+                });
+            }
+        });
         EventResult::Propagate
     });
 }

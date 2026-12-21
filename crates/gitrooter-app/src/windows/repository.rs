@@ -128,7 +128,6 @@ pub struct RepositoryController {
     network: NetworkLock,
     actions: ActionQueue,
     closing: CancelFlag,
-    focus_timer: Timer,
     focused: Cell<bool>,
     opened_at: Instant,
     diff_panes: DiffPanes,
@@ -193,7 +192,6 @@ impl RepositoryController {
             network: NetworkLock::default(),
             actions: ActionQueue::default(),
             closing: CancelFlag::new(),
-            focus_timer: Timer::default(),
             focused: Cell::new(true),
             opened_at,
             history: HistoryView::new(weak.clone(), diff_panes.get(DiffPaneId::History)),
@@ -223,7 +221,6 @@ impl RepositoryController {
         controller.reload_all();
         controller.start_watching();
         controller.schedule_auto_fetch();
-        controller.track_focus();
         for view in controller.views() {
             view.start();
         }

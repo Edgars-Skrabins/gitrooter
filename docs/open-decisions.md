@@ -282,4 +282,3 @@ Known gaps:
 ## Remaining technical debt
 
 - `RepositoryController` owns about 40 fields and is extended by 15 `impl` blocks. Every view reaches into it, so views cannot be tested without it. Splitting off sidebar, tasks, fetching and watching as objects of their own would leave it as a coordinator.
-- Window focus is polled every 400 ms because the only window event hook is taken by geometry tracking.

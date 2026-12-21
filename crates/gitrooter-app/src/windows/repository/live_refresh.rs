@@ -4,8 +4,7 @@ use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use gitrooter_watch::ChangeSet;
-use slint::winit_030::WinitWindowAccessor;
-use slint::{ComponentHandle, TimerMode};
+use slint::TimerMode;
 use tokio::sync::mpsc::unbounded_channel;
 
 use crate::tasks::receive_on_ui;
@@ -14,7 +13,6 @@ use crate::windows::repository::change_routing::reloads_for;
 use crate::windows::repository::reload::ReloadKind;
 use crate::windows::repository::watching::{Watching, canonical, watched_worktrees};
 
-const FOCUS_POLL_INTERVAL: Duration = Duration::from_millis(400);
 const WATCH_RETRY_INTERVAL: Duration = Duration::from_secs(30);
 
 impl RepositoryController {
@@ -124,22 +122,7 @@ impl RepositoryController {
         }
     }
 
-    pub(super) fn track_focus(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        self.focus_timer
-            .start(TimerMode::Repeated, FOCUS_POLL_INTERVAL, move || {
-                if let Some(controller) = weak.upgrade() {
-                    controller.poll_focus();
-                }
-            });
-    }
-
-    fn poll_focus(self: &Rc<Self>) {
-        let focused = self
-            .window
-            .window()
-            .with_winit_window(|window| window.has_focus())
-            .unwrap_or(false);
+    pub fn focus_changed(self: &Rc<Self>, focused: bool) {
         if focused && !self.focused.get() {
             self.reload(ReloadKind::Status);
             for view in self.views() {

@@ -18,7 +18,8 @@ use crate::requests::OrderedWrites;
 use crate::tasks::spawn_then;
 use crate::theme::{apply_frame_theme_when_shown, theme_mode};
 use crate::window_geometry::{
-    keep_on_screen, record_geometry, restore_geometry, restore_maximized, track_geometry,
+    WindowChange, keep_on_screen, record_geometry, restore_geometry, restore_maximized,
+    track_window,
 };
 use crate::window_registry::WindowRegistry;
 use crate::window_state_store::WindowStateStore;
@@ -271,11 +272,20 @@ impl AppContext {
         }
         restore_maximized(repository.window(), &state);
         let context = Rc::downgrade(self);
-        track_geometry(repository.component(), move |geometry| {
-            if let Some(context) = context.upgrade() {
-                context
+        track_window(repository.component(), move |change| {
+            let Some(context) = context.upgrade() else {
+                return;
+            };
+            match change {
+                WindowChange::Geometry(geometry) => context
                     .window_states
-                    .update(id, |state| record_geometry(state, geometry));
+                    .update(id, |state| record_geometry(state, geometry)),
+                WindowChange::Focus(focused) => {
+                    let repository = context.windows.borrow().repository(id).cloned();
+                    if let Some(repository) = repository {
+                        repository.focus_changed(focused);
+                    }
+                }
             }
         });
         self.windows.borrow_mut().insert_repository(id, repository);
