@@ -11,6 +11,11 @@ mod runner;
 use runner::Scenario;
 
 const SCENARIOS: &[Scenario] = &[
+    ("buttons_fit_in_the_smallest_window", layout::narrow_window),
+    (
+        "failed_refreshes_are_reported_until_they_work",
+        layout::broken_repository,
+    ),
     ("signing_in_needs_a_token", launcher::token_sign_in),
     ("github_clones_can_use_ssh", launcher::clone_protocol),
     (

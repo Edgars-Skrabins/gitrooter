@@ -83,3 +83,35 @@ pub fn diff_options(app: Rc<App>) -> Finished {
         window.wait_for("Diff options").await;
     })
 }
+
+pub fn broken_repository(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        const NOTICE: &str = "Could not refresh the repository";
+        let window = app.open().await;
+        window.wait_for("feature").await;
+        let config = app.fixture.repository().join(".git").join("config");
+        let working = std::fs::read(&config).unwrap();
+        std::fs::write(&config, "[broken").unwrap();
+        app.fixture.write("notes.txt", "changed\n");
+        window.wait_for(NOTICE).await;
+        std::fs::write(&config, working).unwrap();
+        app.fixture.write("notes.txt", "changed again\n");
+        window.wait_until_gone(NOTICE).await;
+    })
+}
+
+pub fn narrow_window(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.edit_notes();
+        let window = app.open().await;
+        window.resize(900.0, 480.0).await;
+        for tab in [
+            WorkspaceTab::History,
+            WorkspaceTab::Changes,
+            WorkspaceTab::Worktrees,
+        ] {
+            window.show(tab).await;
+            assert_buttons_fit(&window, tab);
+        }
+    })
+}
