@@ -13,6 +13,8 @@ use crate::{
 };
 
 const PERCENT: f32 = 100.0;
+const INVALID_URL: &str =
+    "Enter the address of a Git repository, such as https://github.com/owner/repository.git.";
 
 impl LauncherHandle {
     pub fn show_clone(&self, window: &LauncherWindow, url: &str, destination: &Path) {
@@ -42,7 +44,9 @@ impl LauncherHandle {
         let source = self.clone_source(window.get_clone_url().as_str());
         let destination = window.get_clone_destination();
         let destination = destination.trim();
-        let target = match source.folder_name() {
+        let valid = source.is_valid();
+        window.set_clone_url_valid(valid);
+        let target = match source.folder_name().filter(|_| valid) {
             Some(name) if !destination.is_empty() => {
                 unique_destination(Path::new(destination), &name)
                     .display()
@@ -60,8 +64,8 @@ impl LauncherHandle {
         let url = window.get_clone_url().trim().to_string();
         let destination = window.get_clone_destination().trim().to_string();
         let source = self.clone_source(&url);
-        if url.is_empty() || source.folder_name().is_none() {
-            window.set_clone_error(SharedString::from("Enter the URL of a Git repository."));
+        if !source.is_valid() {
+            window.set_clone_error(SharedString::from(INVALID_URL));
             return;
         }
         if destination.is_empty() {

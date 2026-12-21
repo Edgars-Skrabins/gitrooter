@@ -34,6 +34,7 @@ export component LauncherWindow inherits Window {
     in-out property <string> clone-url;
     in-out property <string> clone-destination;
     in property <string> clone-target;
+    in property <bool> clone-url-valid;
     in property <bool> clone-running;
     in property <float> clone-progress;
     in property <bool> clone-progress-known;
@@ -277,6 +278,7 @@ export component LauncherWindow inherits Window {
         url <=> root.clone-url;
         destination <=> root.clone-destination;
         target: root.clone-target;
+        url-valid: root.clone-url-valid;
         running: root.clone-running;
         progress: root.clone-progress;
         progress-known: root.clone-progress-known;

@@ -9,6 +9,7 @@ export component CloneDialog inherits Dialog {
     in-out property <string> url;
     in-out property <string> destination;
     in property <string> target;
+    in property <bool> url-valid;
     in property <bool> running;
     in property <float> progress;
     in property <bool> progress-known;
@@ -97,7 +98,7 @@ export component CloneDialog inherits Dialog {
         }
 
         Text {
-            text: root.target != "" ? "Creates " + root.target : "Enter a URL to see where the repository goes.";
+            text: root.target != "" ? "Creates " + root.target : root.url != "" && !root.url-valid ? "That is not the address of a Git repository yet." : "Enter a URL to see where the repository goes.";
             color: Theme.text-muted;
             font-size: Theme.font-size-xs;
             overflow: elide;
@@ -167,7 +168,7 @@ export component CloneDialog inherits Dialog {
             icon: Icons.download;
             variant: ButtonVariant.primary;
             loading: root.running;
-            enabled: root.url != "" && root.destination != "";
+            enabled: root.url-valid && root.destination != "";
             clicked => {
                 root.submit();
             }
