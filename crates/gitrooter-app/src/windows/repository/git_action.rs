@@ -115,6 +115,12 @@ pub struct FailureNotice {
 }
 
 pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
+    let title = match error {
+        Error::Conflict { .. } | Error::StashConflict { .. } => {
+            format!("{label} stopped on conflicts")
+        }
+        _ => format!("{label} failed"),
+    };
     let (message, details) = match error {
         Error::GitFailed { stderr, .. } => {
             let summary = stderr
@@ -134,6 +140,14 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
             "Resolve the conflicts, then continue or abort.".to_owned(),
             paths.join("\n"),
         ),
+        Error::StashConflict { paths } => (
+            "The stashed changes were applied, but some of them conflict with your files. Resolve the conflicts in Changes. The stash is kept; drop it when you no longer need it.".to_owned(),
+            paths.join("\n"),
+        ),
+        Error::UncommittedChanges => (
+            "Uncommitted changes or untracked files would be overwritten. Commit, stash or move them, then try again.".to_owned(),
+            String::new(),
+        ),
         Error::StashChanged { .. } => (
             "The stash list changed since it was shown, for example because another tool or agent stashed or dropped something. The list has been refreshed; check the stash and try again.".to_owned(),
             String::new(),
@@ -145,7 +159,7 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
         other => (sentence(&other.to_string()), String::new()),
     };
     FailureNotice {
-        title: format!("{label} failed"),
+        title,
         message,
         details,
     }
@@ -190,8 +204,28 @@ mod tests {
             paths: vec!["a.txt".to_owned(), "b.txt".to_owned()],
         };
         let notice = failure_notice("Merge", &error);
+        assert_eq!(notice.title, "Merge stopped on conflicts");
         assert_eq!(notice.details, "a.txt\nb.txt");
-        assert!(notice.message.contains("Resolve"));
+        assert!(notice.message.contains("continue or abort"));
+    }
+
+    #[test]
+    fn stash_conflicts_do_not_mention_continuing() {
+        let error = Error::StashConflict {
+            paths: vec!["a.txt".to_owned()],
+        };
+        let notice = failure_notice("Pop stash", &error);
+        assert_eq!(notice.title, "Pop stash stopped on conflicts");
+        assert_eq!(notice.details, "a.txt");
+        assert!(notice.message.contains("The stash is kept"));
+        assert!(!notice.message.contains("abort"));
+    }
+
+    #[test]
+    fn blocked_actions_explain_what_to_do_with_local_changes() {
+        let notice = failure_notice("Pull", &Error::UncommittedChanges);
+        assert!(notice.message.contains("untracked files"));
+        assert!(notice.message.contains("Commit, stash or move them"));
     }
 
     #[test]

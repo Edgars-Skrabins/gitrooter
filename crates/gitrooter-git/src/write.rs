@@ -4,8 +4,9 @@ use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
+use crate::ref_names::STASH_REF;
 use crate::text::lossy;
-use crate::{Error, Repository, Result};
+use crate::{CommitId, Error, Operation, Repository, Result};
 
 const NOT_A_REPOSITORY: &[&str] = &["not a git repository"];
 const AUTHENTICATION_FAILED: &[&str] = &[
@@ -36,9 +37,13 @@ const NOTHING_TO_COMMIT: &[&str] = &[
 const REJECTED_MARKERS: &[&str] = &["[rejected]", "[remote rejected]"];
 const PUSH_FAILED: &str = "failed to push some refs";
 const INDEX_LOCKED: &str = "index.lock': File exists";
+const CONFLICT_MARKER: &str = "CONFLICT";
+const STASH: &str = "stash";
 const INDEX_COMMANDS: &[&str] = &[
     "add", "apply", "checkout", "commit", "reset", "rm", "switch",
 ];
+const INTEGRATION_COMMANDS: &[&str] =
+    &["cherry-pick", "merge", "rebase", "revert", STASH, "switch"];
 const INDEX_LOCK_RETRIES: usize = 10;
 const INDEX_LOCK_DELAY: Duration = Duration::from_millis(60);
 
@@ -64,7 +69,7 @@ impl Failure {
         }
     }
 
-    pub(crate) fn into_error(self, conflicts: impl FnOnce() -> Vec<String>) -> Error {
+    pub(crate) fn into_error(self, conflicts: impl FnOnce(&str) -> Vec<String>) -> Error {
         let text = format!("{}\n{}", self.stderr, self.stdout);
         if contains_any(&text, NOT_A_REPOSITORY) {
             return Error::NotARepository { path: self.dir };
@@ -75,9 +80,13 @@ impl Failure {
         if let Some(reason) = rejection(&self.stderr) {
             return Error::Rejected { reason };
         }
-        let paths = conflicts();
+        let paths = conflicts(&text);
         if !paths.is_empty() {
-            return Error::Conflict { paths };
+            return if command_name(&self.args) == Some(STASH) {
+                Error::StashConflict { paths }
+            } else {
+                Error::Conflict { paths }
+            };
         }
         if contains_any(&text, UNCOMMITTED_CHANGES) {
             return Error::UncommittedChanges;
@@ -91,6 +100,14 @@ impl Failure {
             stderr: self.stderr,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Integration {
+    unmerged: Vec<String>,
+    operation: Option<Operation>,
+    head: Option<CommitId>,
+    stash: Option<CommitId>,
 }
 
 impl Repository {
@@ -123,26 +140,56 @@ impl Repository {
             .into_iter()
             .map(|arg| arg.as_ref().to_os_string())
             .collect();
+        let name = command_name(&args).unwrap_or_default().to_owned();
+        let integrates = INTEGRATION_COMMANDS.contains(&name.as_str());
+        let waits_for_index = integrates || INDEX_COMMANDS.contains(&name.as_str());
+        let before = integrates.then(|| self.integration());
         let mut retries = 0;
         let output = loop {
             let mut command = self.cli().command(&dir);
             command.env("GIT_EDITOR", "true").args(&args);
             let output = run_with_input(command, input)?;
-            if retries == INDEX_LOCK_RETRIES || !index_was_locked(&args, &output) {
+            let retry = waits_for_index
+                && retries < INDEX_LOCK_RETRIES
+                && index_was_locked(&output)
+                && before
+                    .as_ref()
+                    .is_none_or(|before| *before == self.integration());
+            if !retry {
                 break output;
             }
             retries += 1;
             std::thread::sleep(INDEX_LOCK_DELAY);
         };
         if output.status.success() {
-            Ok(output.stdout)
-        } else {
-            Err(self.failure(dir, &args, &output))
+            return Ok(output.stdout);
+        }
+        let failure = Failure::new(dir, &args, &output);
+        Err(failure.into_error(|text| match &before {
+            Some(before) => self.new_conflicts(&before.unmerged, text),
+            None => Vec::new(),
+        }))
+    }
+
+    fn integration(&self) -> Integration {
+        let repo = self.gix();
+        Integration {
+            unmerged: self.unmerged_paths().unwrap_or_default(),
+            operation: self.info().ok().map(|info| info.operation),
+            head: repo
+                .head_id()
+                .ok()
+                .map(|id| CommitId::from_object_id(id.detach())),
+            stash: self.ref_target(STASH_REF).ok().flatten(),
         }
     }
 
-    pub(crate) fn failure(&self, dir: PathBuf, args: &[OsString], output: &Output) -> Error {
-        Failure::new(dir, args, output).into_error(|| self.unmerged_paths().unwrap_or_default())
+    pub(crate) fn new_conflicts(&self, before: &[String], text: &str) -> Vec<String> {
+        let paths = self.unmerged_paths().unwrap_or_default();
+        if paths == before && !text.contains(CONFLICT_MARKER) {
+            return Vec::new();
+        }
+        paths
     }
 
     pub(crate) fn unmerged_paths(&self) -> Result<Vec<String>> {
@@ -191,13 +238,14 @@ pub(crate) fn run_with_input(mut command: Command, input: Option<&[u8]>) -> Resu
     })
 }
 
-fn index_was_locked(args: &[OsString], output: &Output) -> bool {
-    !output.status.success()
-        && args
-            .first()
-            .and_then(|arg| arg.to_str())
-            .is_some_and(|name| INDEX_COMMANDS.contains(&name))
-        && lossy(&output.stderr).contains(INDEX_LOCKED)
+fn index_was_locked(output: &Output) -> bool {
+    !output.status.success() && lossy(&output.stderr).contains(INDEX_LOCKED)
+}
+
+fn command_name<S: AsRef<OsStr>>(args: &[S]) -> Option<&str> {
+    args.iter()
+        .filter_map(|arg| arg.as_ref().to_str())
+        .find(|arg| !arg.starts_with('-'))
 }
 
 fn contains_any(text: &str, needles: &[&str]) -> bool {
@@ -237,7 +285,7 @@ mod tests {
     }
 
     fn classify(stdout: &str, stderr: &str) -> Error {
-        failure(stdout, stderr).into_error(Vec::new)
+        failure(stdout, stderr).into_error(|_| Vec::new())
     }
 
     #[test]
@@ -286,8 +334,26 @@ mod tests {
     #[test]
     fn prefers_conflicts_reported_by_the_index() {
         let error = failure("CONFLICT (content): Merge conflict in a.txt", "")
-            .into_error(|| vec!["a.txt".to_owned()]);
+            .into_error(|_| vec!["a.txt".to_owned()]);
         assert!(matches!(error, Error::Conflict { paths } if paths == ["a.txt"]));
+    }
+
+    #[test]
+    fn stash_conflicts_have_their_own_error() {
+        let mut failure = failure("CONFLICT (content): Merge conflict in a.txt", "");
+        failure.args = vec!["stash".to_owned(), "pop".to_owned()];
+        let error = failure.into_error(|_| vec!["a.txt".to_owned()]);
+        assert!(matches!(error, Error::StashConflict { paths } if paths == ["a.txt"]));
+    }
+
+    #[test]
+    fn command_names_skip_leading_options() {
+        assert_eq!(
+            command_name(&["--no-literal-pathspecs", "stash", "push"]),
+            Some("stash")
+        );
+        assert_eq!(command_name(&["merge", "--abort"]), Some("merge"));
+        assert_eq!(command_name::<&str>(&[]), None);
     }
 
     #[test]

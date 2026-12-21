@@ -695,6 +695,11 @@ impl RepositoryController {
         tracing::warn!(%error, label, "git action failed");
         let notice = failure_notice(label, error);
         match error {
+            gitrooter_git::Error::StashConflict { .. } => {
+                self.select_tab(WorkspaceTab::Changes);
+                self.toasts
+                    .error(&notice.title, &notice.message, &notice.details);
+            }
             gitrooter_git::Error::Conflict { .. } => {
                 self.select_tab(WorkspaceTab::Changes);
                 self.toasts

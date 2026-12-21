@@ -4,6 +4,7 @@ use std::process::Output;
 
 use crate::askpass::configure_credential;
 use crate::progress::run_streaming;
+use crate::write::Failure;
 use crate::{CancelFlag, GitCli, HttpsCredential, Progress, Repository, Result};
 
 impl Repository {
@@ -19,7 +20,15 @@ impl Repository {
         if output.status.success() {
             Ok(())
         } else {
-            Err(self.failure(dir, &args, &output))
+            let failure = Failure::new(dir, &args, &output);
+            let pulls = args.first().is_some_and(|arg| arg == "pull");
+            Err(failure.into_error(|text| {
+                if pulls {
+                    self.new_conflicts(&[], text)
+                } else {
+                    Vec::new()
+                }
+            }))
         }
     }
 }

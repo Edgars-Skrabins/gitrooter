@@ -90,7 +90,7 @@ fn reports_conflicts_when_popping() {
         .stash_pop(0, &open.stashes().unwrap()[0].id)
         .unwrap_err();
     assert!(
-        matches!(&error, Error::Conflict { paths } if paths == &["a.txt"]),
+        matches!(&error, Error::StashConflict { paths } if paths == &["a.txt"]),
         "{error:?}"
     );
     assert_eq!(open.stashes().unwrap().len(), 1);

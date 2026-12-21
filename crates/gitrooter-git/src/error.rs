@@ -28,6 +28,8 @@ pub enum Error {
     },
     #[error("the operation stopped on conflicts in {}", paths.join(", "))]
     Conflict { paths: Vec<String> },
+    #[error("the stashed changes conflict with {}", paths.join(", "))]
+    StashConflict { paths: Vec<String> },
     #[error("local changes would be overwritten, commit or stash them first")]
     UncommittedChanges,
     #[error("authentication with the remote failed")]

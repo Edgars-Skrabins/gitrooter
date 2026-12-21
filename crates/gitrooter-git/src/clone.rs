@@ -68,7 +68,7 @@ fn clone_into(
     ];
     let output = run_transfer(&cli, &parent, &args, credential, cancel, &mut progress)?;
     if !output.status.success() {
-        return Err(Failure::new(parent, &args, &output).into_error(Vec::new));
+        return Err(Failure::new(parent, &args, &output).into_error(|_| Vec::new()));
     }
     Repository::open_with_cli(&dest, cli)
 }

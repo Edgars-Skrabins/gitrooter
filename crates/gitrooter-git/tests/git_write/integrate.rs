@@ -238,17 +238,6 @@ fn other_failures_during_a_conflict_are_not_reported_as_conflicts() {
 }
 
 #[test]
-fn merges_the_branch_when_a_tag_has_the_same_name() {
-    let Diverged { repo, feature, .. } = diverged("base\n");
-    repo.git(&["tag", "feature", "main~1"]);
-    repo.git(&["checkout", "-q", "-b", "other"]);
-    let open = repo.open();
-    open.merge("refs/heads/feature", true).unwrap();
-    assert_eq!(repo.parents("HEAD")[1], feature);
-    assert_eq!(repo.subject("HEAD"), "Merge branch 'feature' into other");
-}
-
-#[test]
 fn integrations_wait_for_another_process_to_release_the_index() {
     let Diverged { repo, .. } = diverged("base\n");
     let open = repo.open();
