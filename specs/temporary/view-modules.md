@@ -12,9 +12,11 @@ Move code, do not redesign it. Each view keeps its struct, its `RepositoryView` 
 
 | View | Main file keeps | New modules |
 | --- | --- | --- |
-| Changes | state, lists, selection | `bindings`, `diff` (load and show), `staging` (hunks and lines), `actions` (file menu, conflicts, tools), `commit` |
-| Worktrees | state, entries, selection, rows | `bindings`, `summaries`, `diff` (diff and commits), `cleanup` (locate and prune), `opening` (folder, terminal, window) |
-| History | state, rows, selection | `bindings`, `loading` (pages and reloads), `details` (commit and file diff), `navigation` (parents, jumps, menus) |
+| Changes | state, lists, selection | `bindings`, `diff` (load and show), `staging` (hunks and lines), `file_menu` (file actions, conflicts, tools), `commit` |
+| Worktrees | state, entries, selection, rows | `bindings`, `summaries`, `activity` (live changes), `diff` (diff and commits), `base` (base branch), `cleanup` (locate and prune), `opening` (folder, terminal, window) |
+| History | state, rows, selection | `bindings`, `loading` (pages and reloads), `commit_details` (commit and file diff), `navigation` (parents, jumps, scope and search) |
+| Repository window | the controller, sidebar, reloads | `tasks` (running Git actions), `fetching`, `live_refresh` (watching and focus) |
+| Branches | dialogs | `lookups` |
 
 Rules:
 

@@ -19,7 +19,6 @@ Questions and choices collected while building, for the owner to settle. Each en
 ## Design system
 
 - Fonts are system fonts (Segoe UI / Consolas on Windows) until Inter and JetBrains Mono are bundled.
-- No Slint UI tests: they would need the `i-slint-backend-testing` crate as a dev-dependency.
 
 ## App foundation
 
@@ -249,6 +248,8 @@ Known gaps:
 
 ## Structure
 
-- `changes.rs`, `worktrees.rs` and `history.rs` are each more than 1,000 lines before tests and mix loading, UI binding and actions.
-- History, Changes, Worktrees and Stashes each declare the same 20 or so diff properties in their own Slint global and bind the same callbacks. Sharing them needs one diff global with the active view as its owner, because Slint has no way to pass a group of properties.
-- No test opens a window, so layout, focus and keyboard behaviour are only checked by hand.
+- The four diff panes share one Slint global (`DiffPanes`) indexed by pane; `diff_panes.rs` binds its callbacks once and passes what a screen has to react to through `RepositoryView::on_diff`.
+- "Open file" in a diff opens the worktree's file in Worktrees and the file in the working copy for a stash.
+- Files in `windows/repository` stay below about 600 lines before their tests; larger views are split into child modules that extend the view's own type.
+- `tests/windows` drives real windows without a screen through `i-slint-backend-testing`. That crate is not covered by Slint's version guarantees, so `slint` and the test crate are pinned to the same exact version. Each scenario runs in its own process because Slint allows one event loop per process.
+- The window tests need Slint's debug info, which `build.rs` turns on for debug builds only.
