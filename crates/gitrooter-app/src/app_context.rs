@@ -200,17 +200,8 @@ impl AppContext {
             &self.runtime,
             move || open_and_register(&registry, &git, &path).map_err(|error| (path, error)),
             move |opened| {
-                let Some(context) = context.upgrade() else {
-                    return;
-                };
-                let shown = opened.and_then(|opened| {
-                    let path = opened.entry.path.clone();
-                    context
-                        .show_repository(opened)
-                        .map_err(|error| (path, error))
-                });
-                if let Err((path, error)) = shown {
-                    context.report_open_failure(&path, &error);
+                if let Some(context) = context.upgrade() {
+                    context.show_or_report(opened);
                 }
             },
         );
@@ -231,21 +222,22 @@ impl AppContext {
                 opened.map_err(|error| (entry.path, error))
             },
             move |opened| {
-                let Some(context) = context.upgrade() else {
-                    return;
-                };
-                let shown = opened.and_then(|opened| {
-                    let path = opened.entry.path.clone();
-                    context
-                        .show_repository(opened)
-                        .map_err(|error| (path, error))
-                });
-                if let Err((path, error)) = shown {
-                    context.report_open_failure(&path, &error);
+                if let Some(context) = context.upgrade() {
+                    context.show_or_report(opened);
                 }
             },
         );
         Ok(())
+    }
+
+    fn show_or_report(self: &Rc<Self>, opened: Result<OpenedRepository, (PathBuf, anyhow::Error)>) {
+        let shown = opened.and_then(|opened| {
+            let path = opened.entry.path.clone();
+            self.show_repository(opened).map_err(|error| (path, error))
+        });
+        if let Err((path, error)) = shown {
+            self.report_open_failure(&path, &error);
+        }
     }
 
     fn show_repository(self: &Rc<Self>, opened: OpenedRepository) -> anyhow::Result<()> {
