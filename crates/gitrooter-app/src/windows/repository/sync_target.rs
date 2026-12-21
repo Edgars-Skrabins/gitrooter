@@ -130,6 +130,7 @@ pub mod fixtures {
             name: name.to_owned(),
             fetch_url: None,
             push_url: None,
+            has_own_push_url: false,
         }
     }
 }

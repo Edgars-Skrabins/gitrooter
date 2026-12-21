@@ -453,6 +453,7 @@ mod tests {
             name: name.to_owned(),
             fetch_url: Some(fetch_url.to_owned()),
             push_url: push_url.map(str::to_owned),
+            has_own_push_url: push_url.is_some(),
         }
     }
 

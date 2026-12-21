@@ -1,5 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use gitrooter_git::{Error, Remote, Repository};
 use slint::ComponentHandle;
@@ -62,7 +64,7 @@ pub fn separate_push_url(remote: &Remote) -> Option<&str> {
     remote
         .push_url
         .as_deref()
-        .filter(|push| Some(*push) != remote.fetch_url.as_deref())
+        .filter(|push| remote.has_own_push_url && Some(*push) != remote.fetch_url.as_deref())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,13 +103,38 @@ pub fn remote_changes(original: Option<&Remote>, form: &RemoteForm) -> Vec<Remot
     if original.fetch_url.as_deref() != Some(form.url.as_str()) {
         changes.push(RemoteChange::SetUrl(form.name.clone(), form.url.clone()));
     }
-    if separate_push_url(original) != form.push_url.as_deref() {
+    let leftover = original.has_own_push_url && form.push_url.is_none();
+    if leftover || separate_push_url(original) != form.push_url.as_deref() {
         changes.push(RemoteChange::SetPushUrl(
             form.name.clone(),
             form.push_url.clone(),
         ));
     }
     changes
+}
+
+pub fn after_changes(original: Option<&Remote>, applied: &[RemoteChange]) -> Option<Remote> {
+    let mut remote = original.cloned();
+    for change in applied {
+        match (change, &mut remote) {
+            (RemoteChange::Add(name, url), _) => {
+                remote = Some(Remote {
+                    name: name.clone(),
+                    fetch_url: Some(url.clone()),
+                    push_url: None,
+                    has_own_push_url: false,
+                });
+            }
+            (RemoteChange::Rename(_, name), Some(remote)) => remote.name.clone_from(name),
+            (RemoteChange::SetUrl(_, url), Some(remote)) => remote.fetch_url = Some(url.clone()),
+            (RemoteChange::SetPushUrl(_, url), Some(remote)) => {
+                remote.push_url.clone_from(url);
+                remote.has_own_push_url = url.is_some();
+            }
+            (_, None) => {}
+        }
+    }
+    remote
 }
 
 fn apply_change(repository: &Repository, change: &RemoteChange) -> gitrooter_git::Result<()> {
@@ -191,12 +218,17 @@ impl RepositoryController {
             None => ("Add remote", format!("{} was added.", form.name)),
         };
         self.window.set_dialog_busy(true);
+        let applied = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&applied);
+        let work = changes.clone();
         self.run_git_action_then(
             label,
             move |action| {
-                changes
-                    .iter()
-                    .try_for_each(|change| apply_change(action.repository(), change))
+                work.iter().try_for_each(|change| {
+                    apply_change(action.repository(), change)?;
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                })
             },
             move |controller, result| {
                 controller.window.set_dialog_busy(false);
@@ -207,6 +239,13 @@ impl RepositoryController {
                         controller.toasts.success("Remote saved", &message);
                     }
                     Err(error) => {
+                        let applied = &changes[..applied.load(Ordering::SeqCst)];
+                        let remote = after_changes(original.as_ref(), applied);
+                        controller
+                            .window
+                            .global::<RemoteDialogState>()
+                            .set_editing(remote.is_some());
+                        *controller.remotes.editing.borrow_mut() = remote;
                         if let Some(text) = remote_error(&error) {
                             controller
                                 .window
@@ -296,6 +335,7 @@ mod tests {
             name: name.to_owned(),
             fetch_url: Some(url.to_owned()),
             push_url: Some(push.unwrap_or(url).to_owned()),
+            has_own_push_url: push.is_some(),
         }
     }
 
@@ -319,6 +359,39 @@ mod tests {
     fn push_urls_count_as_separate_only_when_they_differ() {
         assert_eq!(separate_push_url(&remote("o", "a", None)), None);
         assert_eq!(separate_push_url(&remote("o", "a", Some("b"))), Some("b"));
+        let rewritten = Remote {
+            push_url: Some("ssh://a".to_owned()),
+            ..remote("o", "a", None)
+        };
+        assert_eq!(separate_push_url(&rewritten), None);
+    }
+
+    #[test]
+    fn a_push_url_equal_to_the_old_url_is_removed_when_the_url_changes() {
+        let original = remote("origin", "a", Some("a"));
+        assert_eq!(
+            remote_changes(Some(&original), &form("origin", "b", None)),
+            [
+                RemoteChange::SetUrl("origin".to_owned(), "b".to_owned()),
+                RemoteChange::SetPushUrl("origin".to_owned(), None),
+            ]
+        );
+    }
+
+    #[test]
+    fn retries_start_from_the_changes_that_were_applied() {
+        let original = remote("origin", "a", None);
+        let wanted = form("upstream", "c", Some("p"));
+        let changes = remote_changes(Some(&original), &wanted);
+        let renamed = after_changes(Some(&original), &changes[..1]).unwrap();
+        assert_eq!(renamed.name, "upstream");
+        assert_eq!(remote_changes(Some(&renamed), &wanted), changes[1..]);
+        let done = after_changes(Some(&original), &changes).unwrap();
+        assert!(remote_changes(Some(&done), &wanted).is_empty());
+        let added = remote_changes(None, &wanted);
+        let known = after_changes(None, &added[..1]).unwrap();
+        assert_eq!(remote_changes(Some(&known), &wanted), added[1..]);
+        assert_eq!(after_changes(None, &[]), None);
     }
 
     #[test]
