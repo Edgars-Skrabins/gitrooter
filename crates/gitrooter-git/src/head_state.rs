@@ -44,8 +44,8 @@ impl Repository {
             return Ok(());
         }
         Err(Error::HeadChanged {
-            expected: expected.clone(),
-            actual,
+            expected: Box::new(expected.clone()),
+            actual: Box::new(actual),
         })
     }
 

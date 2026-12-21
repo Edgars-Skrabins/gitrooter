@@ -322,16 +322,16 @@ mod tests {
     #[test]
     fn a_changed_checkout_names_both_branches() {
         let error = Error::HeadChanged {
-            expected: head(Some("main"), 'a'),
-            actual: head(Some("feat"), 'b'),
+            expected: Box::new(head(Some("main"), 'a')),
+            actual: Box::new(head(Some("feat"), 'b')),
         };
         assert_eq!(
             failure_notice("Pull", &error).message,
             "main was checked out when you chose to pull; you're now on feat. Your files were not changed."
         );
         let error = Error::HeadChanged {
-            expected: head(Some("main"), 'a'),
-            actual: head(Some("main"), 'b'),
+            expected: Box::new(head(Some("main"), 'a')),
+            actual: Box::new(head(Some("main"), 'b')),
         };
         let message = failure_notice("Hard reset", &error).message;
         assert!(
@@ -339,8 +339,8 @@ mod tests {
             "{message}"
         );
         let error = Error::HeadChanged {
-            expected: head(None, 'a'),
-            actual: head(None, 'b'),
+            expected: Box::new(head(None, 'a')),
+            actual: Box::new(head(None, 'b')),
         };
         let message = failure_notice("Merge", &error).message;
         assert!(message.contains("a detached HEAD at aaaaaaa"), "{message}");

@@ -63,8 +63,8 @@ pub enum Error {
     },
     #[error("{expected} was checked out when this was started, {actual} is checked out now")]
     HeadChanged {
-        expected: HeadState,
-        actual: HeadState,
+        expected: Box<HeadState>,
+        actual: Box<HeadState>,
     },
     #[error("the operation in progress changed since this was started")]
     OperationChanged {
