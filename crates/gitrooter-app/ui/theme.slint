@@ -7,16 +7,17 @@ export enum ControlSize { small, medium, large }
 export enum Tone { neutral, accent, success, warning, danger, info }
 
 export global Theme {
-    in-out property <ThemeMode> mode: ThemeMode.system;
-    out property <bool> system-dark: Palette.color-scheme != ColorScheme.light;
+    out property <ThemeMode> mode: ThemeMode.system;
+    property <color> system-text: Palette.foreground;
+    out property <bool> system-dark: system-text.to-hsv().value > 0.5;
     out property <bool> dark: mode == ThemeMode.system ? system-dark : mode == ThemeMode.dark;
 
-    out property <color> background: dark ? #0f1115 : #f6f7f9;
     public function choose(mode: ThemeMode) {
         root.mode = mode;
         Palette.color-scheme = mode == ThemeMode.light ? ColorScheme.light : mode == ThemeMode.dark ? ColorScheme.dark : ColorScheme.unknown;
     }
 
+    out property <color> background: dark ? #0f1115 : #f6f7f9;
     out property <color> surface: dark ? #111418 : #ffffff;
     out property <color> surface-sidebar: dark ? #121519 : #f0f2f5;
     out property <color> surface-chrome: dark ? #13161b : #fbfbfc;
@@ -194,6 +195,7 @@ export global Theme {
     out property <length> window-width: 1100px;
     out property <length> window-height: 720px;
     out property <length> window-min-width: 720px;
+    out property <length> repository-min-width: 900px;
     out property <length> window-min-height: 480px;
     out property <length> launcher-width: 960px;
     out property <length> launcher-height: 640px;

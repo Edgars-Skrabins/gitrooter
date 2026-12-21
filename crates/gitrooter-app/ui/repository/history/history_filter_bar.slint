@@ -35,7 +35,7 @@ export component HistoryFilterBar inherits Toolbar {
     search := SearchField {
         placeholder: "Search message, author or SHA";
         text <=> HistoryViewState.search;
-        min-width: Theme.field-width;
+        min-width: Theme.pane-min-size;
         horizontal-stretch: 1;
         max-width: Theme.field-width * 1.5;
         edited(text) => {
