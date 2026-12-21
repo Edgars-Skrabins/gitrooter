@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use gitrooter_git::{Head, Operation, Worktree, WorktreeState, WorktreeSummary};
 
+use crate::model_index::count;
 use crate::natural_order::natural_order;
 use crate::path_display::{folder_name, middle_truncate};
 use crate::relative_time::{relative_time, relative_time_short};
@@ -144,48 +145,53 @@ fn compare(left: &WorktreeEntry, right: &WorktreeEntry, sort: SortOrder, now: i6
     main_first.then(order).then_with(by_name)
 }
 
-pub fn staged_text(count: usize) -> String {
-    counted(count, "staged")
-}
-
-pub fn unstaged_text(count: usize) -> String {
-    counted(count, "modified")
-}
-
-pub fn untracked_text(count: usize) -> String {
-    counted(count, "new")
-}
-
-pub fn conflicts_text(count: usize) -> String {
-    match count {
-        0 => String::new(),
-        1 => "1 conflict".to_owned(),
-        count => format!("{count} conflicts"),
-    }
-}
-
-fn counted(count: usize, word: &str) -> String {
-    if count == 0 {
-        String::new()
+fn changes_text(summary: &WorktreeSummary) -> String {
+    let conflicts = if summary.conflicted == 1 {
+        "conflict"
     } else {
-        format!("{count} {word}")
-    }
+        "conflicts"
+    };
+    [
+        (summary.conflicted, conflicts),
+        (summary.staged, "staged"),
+        (summary.unstaged, "modified"),
+        (summary.untracked, "new"),
+    ]
+    .into_iter()
+    .filter(|(count, _)| *count > 0)
+    .map(|(count, kind)| format!("{count} {kind}"))
+    .collect::<Vec<_>>()
+    .join(", ")
 }
 
-pub fn ahead_behind_text(summary: &WorktreeSummary, branch: Option<&str>) -> String {
-    let Some(base) = summary.base_branch.as_deref() else {
-        return String::new();
-    };
-    if branch == Some(base) {
+fn ahead_behind_counts(summary: &WorktreeSummary, branch: Option<&str>) -> String {
+    if summary.base_branch.is_none() || summary.base_branch.as_deref() == branch {
         return String::new();
     }
-    let counts = match (summary.base_ahead, summary.base_behind) {
-        (0, 0) => return String::new(),
+    match (summary.base_ahead, summary.base_behind) {
+        (0, 0) => String::new(),
         (ahead, 0) => format!("↑{ahead}"),
         (0, behind) => format!("↓{behind}"),
         (ahead, behind) => format!("↑{ahead} ↓{behind}"),
-    };
-    format!("{counts} vs {base}")
+    }
+}
+
+fn tooltip(entry: &WorktreeEntry, changes: &str, counts: &str) -> String {
+    let base = entry
+        .summary
+        .as_ref()
+        .and_then(|summary| summary.base_branch.as_deref())
+        .filter(|_| !counts.is_empty())
+        .map(|base| format!("{counts} compared with {base}"));
+    [
+        Some(entry.worktree.path.display().to_string()),
+        Some(changes.to_owned()).filter(|changes| !changes.is_empty()),
+        base,
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join("\n")
 }
 
 pub fn operation_text(operation: Operation) -> &'static str {
@@ -216,28 +222,23 @@ pub fn list_item(entry: &WorktreeEntry, context: &RowContext) -> WorktreeListIte
     let summary = entry.summary.as_ref();
     let path = worktree.path.display().to_string();
     let activity = entry.last_activity();
+    let changes = summary.map(changes_text).unwrap_or_default();
+    let counts = summary
+        .map(|summary| ahead_behind_counts(summary, entry.branch_name()))
+        .unwrap_or_default();
+    let changed = |field: fn(&WorktreeSummary) -> usize| count(summary.map_or(0, field));
     WorktreeListItem {
-        id: path.clone().into(),
+        id: path.into(),
         name: entry.name().into(),
         branch: head_label(&worktree.head).into(),
         detached: matches!(worktree.head, Head::Detached(_)),
-        path: middle_truncate(&path, context.path_chars).into(),
-        full_path: path.into(),
-        staged: summary
-            .map_or_else(String::new, |s| staged_text(s.staged))
-            .into(),
-        unstaged: summary
-            .map_or_else(String::new, |s| unstaged_text(s.unstaged))
-            .into(),
-        untracked: summary
-            .map_or_else(String::new, |s| untracked_text(s.untracked))
-            .into(),
-        conflicts: summary
-            .map_or_else(String::new, |s| conflicts_text(s.conflicted))
-            .into(),
-        ahead_behind: summary
-            .map_or_else(String::new, |s| ahead_behind_text(s, entry.branch_name()))
-            .into(),
+        staged: changed(|summary| summary.staged),
+        unstaged: changed(|summary| summary.unstaged),
+        untracked: changed(|summary| summary.untracked),
+        conflicts: changed(|summary| summary.conflicted),
+        tooltip: tooltip(entry, &changes, &counts).into(),
+        changes: changes.into(),
+        ahead_behind: counts.into(),
         activity: activity
             .map_or_else(String::new, |then| relative_time_short(context.now, then))
             .into(),
@@ -474,29 +475,35 @@ mod tests {
     }
 
     #[test]
-    fn badges_count_each_kind_of_change() {
-        assert_eq!(staged_text(0), "");
-        assert_eq!(staged_text(3), "3 staged");
-        assert_eq!(unstaged_text(5), "5 modified");
-        assert_eq!(untracked_text(2), "2 new");
-        assert_eq!(conflicts_text(1), "1 conflict");
-        assert_eq!(conflicts_text(4), "4 conflicts");
-        assert_eq!(conflicts_text(0), "");
+    fn changes_name_each_kind_that_is_present() {
+        let counts = |conflicted, staged, unstaged, untracked| WorktreeSummary {
+            conflicted,
+            staged,
+            unstaged,
+            untracked,
+            ..summary()
+        };
+        assert_eq!(changes_text(&counts(0, 0, 0, 0)), "");
+        assert_eq!(
+            changes_text(&counts(1, 3, 5, 2)),
+            "1 conflict, 3 staged, 5 modified, 2 new"
+        );
+        assert_eq!(changes_text(&counts(4, 0, 0, 1)), "4 conflicts, 1 new");
     }
 
     #[test]
-    fn ahead_and_behind_name_the_base_branch() {
+    fn ahead_and_behind_are_hidden_on_the_base_branch() {
         let mut counts = summary();
-        assert_eq!(ahead_behind_text(&counts, Some("feat")), "");
+        assert_eq!(ahead_behind_counts(&counts, Some("feat")), "");
         counts.base_ahead = 4;
-        assert_eq!(ahead_behind_text(&counts, Some("feat")), "↑4 vs develop");
+        assert_eq!(ahead_behind_counts(&counts, Some("feat")), "↑4");
         counts.base_behind = 2;
-        assert_eq!(ahead_behind_text(&counts, None), "↑4 ↓2 vs develop");
+        assert_eq!(ahead_behind_counts(&counts, None), "↑4 ↓2");
         counts.base_ahead = 0;
-        assert_eq!(ahead_behind_text(&counts, None), "↓2 vs develop");
-        assert_eq!(ahead_behind_text(&counts, Some("develop")), "");
+        assert_eq!(ahead_behind_counts(&counts, None), "↓2");
+        assert_eq!(ahead_behind_counts(&counts, Some("develop")), "");
         counts.base_branch = None;
-        assert_eq!(ahead_behind_text(&counts, None), "");
+        assert_eq!(ahead_behind_counts(&counts, None), "");
     }
 
     #[test]
@@ -517,7 +524,7 @@ mod tests {
         assert_eq!(pending.name.as_str(), "agent-git-read");
         assert_eq!(pending.branch.as_str(), "feat/02-git-read");
         assert_eq!(pending.activity.as_str(), "1m");
-        assert_eq!(pending.staged.as_str(), "");
+        assert_eq!(pending.staged, 0);
         assert_eq!(pending.state, WorktreeActivity::Clean);
         assert!(pending.is_current && pending.locked && !pending.is_main);
         assert_eq!(pending.lock_reason.as_str(), "agent running");
@@ -535,10 +542,10 @@ mod tests {
         });
         let loaded = list_item(&item_entry, &context);
         assert!(loaded.loaded);
-        assert_eq!(loaded.staged.as_str(), "3 staged");
-        assert_eq!(loaded.unstaged.as_str(), "5 modified");
-        assert_eq!(loaded.untracked.as_str(), "2 new");
-        assert_eq!(loaded.ahead_behind.as_str(), "↑4 vs develop");
+        assert_eq!(loaded.staged, 3);
+        assert_eq!(loaded.unstaged, 5);
+        assert_eq!(loaded.untracked, 2);
+        assert_eq!(loaded.ahead_behind.as_str(), "↑4");
         assert_eq!(loaded.activity.as_str(), "now");
         assert_eq!(loaded.state, WorktreeActivity::Changed);
     }
@@ -560,12 +567,11 @@ mod tests {
         let item = list_item(&item_entry, &context);
         assert!(item.detached);
         assert_eq!(item.branch.as_str(), "detached at 3f2a91c");
-        assert_eq!(item.conflicts.as_str(), "1 conflict");
+        assert_eq!(item.conflicts, 1);
         assert_eq!(item.operation.as_str(), "merging");
         assert_eq!(item.state, WorktreeActivity::Conflicted);
         assert_eq!(item.activity.as_str(), "1h");
-        assert_eq!(item.path.chars().count(), 10);
-        assert_eq!(item.full_path.as_str(), "/w/hotfix-login");
+        assert!(item.tooltip.starts_with("/w/hotfix-login\n1 conflict"));
         assert!(!item.pulsing);
     }
 }

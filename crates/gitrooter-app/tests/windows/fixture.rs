@@ -73,6 +73,20 @@ impl Fixture {
         .unwrap();
     }
 
+    pub fn add_worktrees(&self, count: usize) {
+        for number in 1..=count {
+            let branch = format!("agent-{number}");
+            self.git(&[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                &branch,
+                &format!("../{branch}"),
+            ]);
+        }
+    }
+
     pub fn add_remote(&self) {
         let remote = self.dir.path().join("origin.git");
         run_git(

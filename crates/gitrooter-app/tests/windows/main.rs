@@ -29,6 +29,7 @@ const SCENARIOS: &[Scenario] = &[
         "a_folder_that_came_back_can_be_opened",
         launcher::restored_folder,
     ),
+    ("eight_worktrees_fit_on_the_screen", layout::many_worktrees),
     ("hunks_can_be_staged_from_the_diff", changes::stage_hunk),
     ("files_can_be_committed", changes::commit),
     (

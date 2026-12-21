@@ -97,6 +97,11 @@ impl Window {
         window.size().to_logical(window.scale_factor()).width
     }
 
+    pub fn height(&self) -> f32 {
+        let window = self.controller.window();
+        window.size().to_logical(window.scale_factor()).height
+    }
+
     pub fn tab(&self) -> WorkspaceTab {
         self.component().get_selected_tab()
     }
@@ -171,6 +176,14 @@ impl Window {
         self.send(WindowEvent::PointerPressed { position, button });
         self.send(WindowEvent::PointerReleased { position, button });
         settle().await;
+    }
+
+    pub async fn hover(&self, x: f32, y: f32) {
+        for step in 0..2 {
+            let position = LogicalPosition::new(x + step as f32, y);
+            self.send(WindowEvent::PointerMoved { position });
+        }
+        pause(Duration::from_secs(2)).await;
     }
 
     pub async fn press(&self, text: impl Into<SharedString>) {

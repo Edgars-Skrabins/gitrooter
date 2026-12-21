@@ -3,6 +3,7 @@ import { Icons } from "../../icons.slint";
 import { Motion } from "../../motion.slint";
 import { Badge } from "../../components/badge.slint";
 import { Pill, PillKind } from "../../components/pill.slint";
+import { TooltipBubble } from "../../components/tooltip_bubble.slint";
 import { SkeletonBar } from "skeleton_bar.slint";
 import { WorktreeListItem, WorktreeActivity } from "worktree_types.slint";
 
@@ -11,7 +12,8 @@ export component WorktreeRowItem inherits Rectangle {
     in property <bool> selected;
     callback clicked();
 
-    property <bool> clean: root.item.loaded && !root.item.failed && root.item.staged == "" && root.item.unstaged == "" && root.item.untracked == "" && root.item.conflicts == "";
+    property <bool> clean: root.item.loaded && !root.item.failed && root.item.changes == "";
+    property <length> indent: Theme.dot-size + Theme.space-8;
 
     background: root.selected ? Theme.selection-subtle : touch.has-hover ? Theme.hover : transparent;
     border-radius: Theme.radius-lg;
@@ -19,7 +21,7 @@ export component WorktreeRowItem inherits Rectangle {
     border-color: root.selected ? Theme.selection-border : transparent;
     accessible-role: list-item;
     accessible-label: root.item.name;
-    accessible-description: root.item.branch + (root.item.loaded ? "" : ", loading") + (root.item.staged != "" ? ", " + root.item.staged : "") + (root.item.unstaged != "" ? ", " + root.item.unstaged : "") + (root.item.untracked != "" ? ", " + root.item.untracked : "") + (root.item.conflicts != "" ? ", " + root.item.conflicts : "") + (root.item.activity-label != "" ? ", " + root.item.activity-label : "");
+    accessible-description: root.item.branch + (root.item.loaded ? "" : ", loading") + (root.item.changes != "" ? ", " + root.item.changes : "") + (root.item.activity-label != "" ? ", " + root.item.activity-label : "");
     accessible-item-selectable: true;
     accessible-item-selected: root.selected;
     accessible-action-default => {
@@ -39,10 +41,11 @@ export component WorktreeRowItem inherits Rectangle {
     }
 
     VerticalLayout {
-        padding: Theme.space-8;
+        padding-top: Theme.space-6;
+        padding-bottom: Theme.space-6;
         padding-left: Theme.space-12;
         padding-right: Theme.space-12;
-        spacing: Theme.space-6;
+        spacing: Theme.space-4;
 
         HorizontalLayout {
             spacing: Theme.space-8;
@@ -86,7 +89,7 @@ export component WorktreeRowItem inherits Rectangle {
             }
 
             if root.item.is-main: Text {
-                text: "main";
+                text: "main worktree";
                 color: Theme.text-faint;
                 font-size: Theme.font-size-xs;
                 vertical-alignment: center;
@@ -138,14 +141,20 @@ export component WorktreeRowItem inherits Rectangle {
         }
 
         HorizontalLayout {
-            padding-left: Theme.dot-size + Theme.space-8;
+            padding-left: root.indent;
             spacing: Theme.space-6;
 
-            Pill {
-                text: root.item.branch;
-                kind: root.item.detached ? PillKind.head : PillKind.branch;
-                show-icon: root.item.detached;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
                 min-width: 0px;
+
+                Pill {
+                    text: root.item.branch;
+                    kind: root.item.detached ? PillKind.head : PillKind.branch;
+                    show-icon: root.item.detached;
+                    min-width: 0px;
+                }
             }
 
             Text {
@@ -153,58 +162,40 @@ export component WorktreeRowItem inherits Rectangle {
                 color: Theme.text-muted;
                 font-size: Theme.font-size-xs;
                 vertical-alignment: center;
+                horizontal-stretch: 0;
+                accessible-role: none;
+            }
+
+            Rectangle {
                 horizontal-stretch: 1;
-                overflow: elide;
-                accessible-role: none;
-            }
-        }
-
-        HorizontalLayout {
-            padding-left: Theme.dot-size + Theme.space-8;
-
-            Text {
-                text: root.item.path;
-                color: Theme.text-faint;
-                font-family: Theme.font-mono;
-                font-size: Theme.font-size-xs;
-                vertical-alignment: center;
-                overflow: elide;
-                accessible-role: none;
-            }
-        }
-
-        HorizontalLayout {
-            padding-left: Theme.dot-size + Theme.space-8;
-            spacing: Theme.space-4;
-            min-height: Theme.control-height-xs - Theme.space-4;
-
-            if !root.item.loaded: SkeletonBar {
-                width: Theme.space-32 * 2;
-                height: Theme.space-12;
             }
 
             if !root.item.loaded: SkeletonBar {
-                width: Theme.space-32 + Theme.space-16;
+                width: Theme.space-32;
                 height: Theme.space-12;
             }
 
-            if root.item.conflicts != "": Badge {
+            if root.item.conflicts > 0: Badge {
                 text: root.item.conflicts;
+                icon: Icons.warning;
                 tone: Tone.danger;
             }
 
-            if root.item.staged != "": Badge {
+            if root.item.staged > 0: Badge {
                 text: root.item.staged;
+                icon: Icons.check;
                 tone: Tone.success;
             }
 
-            if root.item.unstaged != "": Badge {
+            if root.item.unstaged > 0: Badge {
                 text: root.item.unstaged;
+                icon: Icons.file-modified;
                 tone: Tone.warning;
             }
 
-            if root.item.untracked != "": Badge {
+            if root.item.untracked > 0: Badge {
                 text: root.item.untracked;
+                icon: Icons.file-untracked;
                 tone: Tone.neutral;
             }
 
@@ -215,10 +206,12 @@ export component WorktreeRowItem inherits Rectangle {
                 vertical-alignment: center;
                 accessible-role: none;
             }
+        }
+    }
 
-            Rectangle {
-                horizontal-stretch: 1;
-            }
+    Tooltip {
+        TooltipBubble {
+            text: root.item.tooltip;
         }
     }
 }

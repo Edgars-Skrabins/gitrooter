@@ -46,6 +46,29 @@ pub fn buttons_fit(app: Rc<App>) -> Finished {
     })
 }
 
+pub fn many_worktrees(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.add_worktrees(8);
+        let window = app.open().await;
+        window.show(WorkspaceTab::Worktrees).await;
+        window.wait_for("agent-8").await;
+        let row = window.elements().into_iter().rfind(|element| {
+            element.accessible_role() == Some(AccessibleRole::ListItem)
+                && element
+                    .accessible_label()
+                    .is_some_and(|label| label == "agent-8")
+        });
+        let row = row.unwrap();
+        let bottom = row.absolute_position().y + row.size().height;
+        assert!(bottom <= window.height(), "the last row ends at {bottom}");
+        window
+            .hover(row.absolute_position().x + 60.0, bottom - 20.0)
+            .await;
+        let path = app.fixture.repository().with_file_name("agent-8");
+        window.wait_for(&path.display().to_string()).await;
+    })
+}
+
 pub fn diff_options(app: Rc<App>) -> Finished {
     Box::pin(async move {
         app.fixture.edit_notes();
