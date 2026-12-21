@@ -1,7 +1,5 @@
 mod diff_mode;
 mod model_sync;
-mod path_display;
-pub(super) mod relative_time;
 mod rows;
 mod summary_queue;
 
@@ -20,6 +18,8 @@ use rfd::AsyncFileDialog;
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use uuid::Uuid;
 
+use crate::path_display::folder_name;
+use crate::relative_time::{now_seconds, relative_time_short};
 use crate::windows::WindowController;
 use crate::windows::repository::system_open::{open_folder, open_terminal};
 use crate::windows::repository::watching::canonical;
@@ -34,7 +34,6 @@ use diff_mode::{
     DiffMode, branch_choices, filter_choices, resolve_base, save_base, save_mode, saved_choice,
 };
 use model_sync::sync_model;
-use relative_time::{now_seconds, relative_time};
 use rows::{
     RowContext, SortOrder, WorktreeEntry, can_prune, list_item, missing_entries, missing_item,
     visible_entries,
@@ -948,7 +947,7 @@ impl WorktreesState {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
-        let name = path_display::folder_name(&path);
+        let name = folder_name(&path);
         controller.run_git_action_then(
             "Locate worktree",
             move |action| action.repository().relocate_worktree(&missing, &path),
@@ -1105,11 +1104,7 @@ impl WorktreesState {
             Some(main) if canonical(&main.path) != canonical(&path) => {
                 let mut entry = main;
                 entry.id = worktree_window_id(entry.id, &canonical(&path));
-                entry.display_name = format!(
-                    "{} · {}",
-                    entry.display_name,
-                    path_display::folder_name(&path)
-                );
+                entry.display_name = format!("{} · {}", entry.display_name, folder_name(&path));
                 entry.path = path.clone();
                 context.open_repository_entry(entry)
             }
@@ -1295,7 +1290,7 @@ fn commit_item(commit: &CommitSummary, now: i64) -> WorktreeCommitItem {
         short_id: commit.short_id.as_str().into(),
         subject: commit.subject.as_str().into(),
         author: commit.author_name.as_str().into(),
-        when: relative_time(now, commit.author_time.seconds).into(),
+        when: relative_time_short(now, commit.author_time.seconds).into(),
     }
 }
 

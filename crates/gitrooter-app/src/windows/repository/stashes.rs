@@ -6,10 +6,10 @@ use gitrooter_git::{CommitId, Diff, Error, Stash};
 use slint::ComponentHandle;
 
 use crate::diff_view::{DiffLayout, DiffViewController};
+use crate::relative_time::{now_seconds, relative_time, relative_time_short};
 use crate::windows::WindowController;
 use crate::windows::repository::sidebar::stash_id;
 use crate::windows::repository::sidebar_menu::MenuItem;
-use crate::windows::repository::worktrees::relative_time::{now_seconds, relative_time};
 use crate::windows::repository::{Confirmation, ReloadKind, RepositoryController, RepositoryView};
 use crate::{RepositoryDialog, StashViewState, WorkspaceTab};
 
@@ -69,17 +69,10 @@ pub fn stash_name(index: usize) -> String {
 }
 
 pub fn stash_detail(stash: &Stash, now: i64) -> String {
-    let age = relative_time(now, stash.time.seconds);
+    let age = relative_time_short(now, stash.time.seconds);
     match &stash.branch {
         Some(branch) => format!("{branch} · {age}"),
         None => age,
-    }
-}
-
-pub fn stash_age(now: i64, then: i64) -> String {
-    match relative_time(now, then).as_str() {
-        "now" => "just now".to_owned(),
-        age => format!("{age} ago"),
     }
 }
 
@@ -177,7 +170,7 @@ impl StashesView {
             ui.set_name(stash_name(stash.index).into());
             ui.set_message(stash_title(stash).into());
             ui.set_branch(stash.branch.clone().unwrap_or_default().into());
-            ui.set_time(stash_age(now, stash.time.seconds).into());
+            ui.set_time(relative_time(now, stash.time.seconds).into());
             ui.set_short_id(stash.id.short().into());
         });
     }
@@ -636,8 +629,6 @@ mod tests {
             "main · 3h"
         );
         assert_eq!(stash_detail(&stash(0, 'a', None, now - 120), now), "2m");
-        assert_eq!(stash_age(now, now), "just now");
-        assert_eq!(stash_age(now, now - 2 * 86_400), "2d ago");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use gitrooter_github::RemoteRepository;
 
-use super::relative_time::relative_time;
+use crate::relative_time::relative_time;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteRow {
@@ -43,7 +43,12 @@ pub fn remote_rows(
             language: repository.language.clone().unwrap_or_default(),
             updated: repository
                 .pushed_at
-                .map(|pushed| format!("Updated {}", relative_time(pushed, now)))
+                .map(|pushed| {
+                    format!(
+                        "Updated {}",
+                        relative_time(now.timestamp(), pushed.timestamp())
+                    )
+                })
                 .unwrap_or_default(),
             is_private: repository.is_private,
             is_fork: repository.is_fork,

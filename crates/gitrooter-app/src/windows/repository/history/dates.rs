@@ -1,42 +1,8 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use gitrooter_git::Timestamp;
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
-const WEEK: i64 = 7 * DAY;
-const MONTH: i64 = 30 * DAY;
-const YEAR: i64 = 365 * DAY;
-
-pub fn now_seconds() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
-        })
-}
-
-pub fn relative_date(now: i64, then: i64) -> String {
-    let elapsed = now.saturating_sub(then);
-    if elapsed < MINUTE {
-        "just now".to_owned()
-    } else if elapsed < HOUR {
-        ago(elapsed / MINUTE, "minute")
-    } else if elapsed < DAY {
-        ago(elapsed / HOUR, "hour")
-    } else if elapsed < 2 * DAY {
-        "yesterday".to_owned()
-    } else if elapsed < 2 * WEEK {
-        ago(elapsed / DAY, "day")
-    } else if elapsed < 2 * MONTH {
-        ago(elapsed / WEEK, "week")
-    } else if elapsed < YEAR {
-        ago(elapsed / MONTH, "month")
-    } else {
-        ago(elapsed / YEAR, "year")
-    }
-}
 
 pub fn absolute_date(time: Timestamp) -> String {
     let offset = i64::from(time.offset_seconds);
@@ -52,14 +18,6 @@ pub fn absolute_date(time: Timestamp) -> String {
         offset_minutes / 60,
         offset_minutes % 60
     )
-}
-
-fn ago(count: i64, unit: &str) -> String {
-    if count == 1 {
-        format!("1 {unit} ago")
-    } else {
-        format!("{count} {unit}s ago")
-    }
 }
 
 fn civil_date(days: i64) -> (i64, i64, i64) {
@@ -83,32 +41,6 @@ fn civil_date(days: i64) -> (i64, i64, i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const NOW: i64 = 1_750_000_000;
-
-    #[test]
-    fn recent_times_read_as_minutes_and_hours() {
-        assert_eq!(relative_date(NOW, NOW), "just now");
-        assert_eq!(relative_date(NOW, NOW + 300), "just now");
-        assert_eq!(relative_date(NOW, NOW - 59), "just now");
-        assert_eq!(relative_date(NOW, NOW - 60), "1 minute ago");
-        assert_eq!(relative_date(NOW, NOW - 59 * MINUTE), "59 minutes ago");
-        assert_eq!(relative_date(NOW, NOW - HOUR), "1 hour ago");
-        assert_eq!(relative_date(NOW, NOW - 23 * HOUR), "23 hours ago");
-    }
-
-    #[test]
-    fn older_times_read_as_days_weeks_months_and_years() {
-        assert_eq!(relative_date(NOW, NOW - DAY - HOUR), "yesterday");
-        assert_eq!(relative_date(NOW, NOW - 2 * DAY), "2 days ago");
-        assert_eq!(relative_date(NOW, NOW - 13 * DAY), "13 days ago");
-        assert_eq!(relative_date(NOW, NOW - 2 * WEEK), "2 weeks ago");
-        assert_eq!(relative_date(NOW, NOW - 59 * DAY), "8 weeks ago");
-        assert_eq!(relative_date(NOW, NOW - 2 * MONTH), "2 months ago");
-        assert_eq!(relative_date(NOW, NOW - 364 * DAY), "12 months ago");
-        assert_eq!(relative_date(NOW, NOW - YEAR), "1 year ago");
-        assert_eq!(relative_date(NOW, NOW - 10 * YEAR), "10 years ago");
-    }
 
     #[test]
     fn absolute_dates_use_the_commit_offset() {

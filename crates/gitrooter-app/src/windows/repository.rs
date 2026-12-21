@@ -45,6 +45,7 @@ use tokio::task::JoinError;
 use uuid::Uuid;
 
 use crate::app_context::{AppContext, OpenedRepository};
+use crate::relative_time::now_seconds;
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
 use crate::{
@@ -66,7 +67,6 @@ use stashes::StashesView;
 use sync::SyncDialogs;
 use title::{head_label, operation_label, window_title};
 use watching::{WatchGenerations, Watching, canonical, watched_worktrees};
-use worktrees::relative_time::now_seconds;
 
 pub use background::{receive_on_ui, spawn_result, spawn_then, task_failure};
 pub use branches::{CheckoutTarget, StartPoint};
