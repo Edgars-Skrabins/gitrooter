@@ -1,6 +1,8 @@
 use gitrooter_git::Branch;
 use gitrooter_store::{WindowState, WorktreeDiffMode as StoredDiffMode};
 
+use crate::natural_order::natural_order;
+
 const FALLBACK_BASE: &str = "main";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -56,10 +58,15 @@ pub fn save_base(state: &mut WindowState, base_branch: &str) {
 }
 
 pub fn branch_choices(branches: &[Branch]) -> Vec<String> {
-    let local = branches.iter().filter(|branch| branch.is_local);
-    let remote = branches.iter().filter(|branch| !branch.is_local);
-    local
-        .chain(remote)
+    let mut sorted: Vec<&Branch> = branches.iter().collect();
+    sorted.sort_by(|left, right| {
+        right
+            .is_local
+            .cmp(&left.is_local)
+            .then_with(|| natural_order(&left.name, &right.name))
+    });
+    sorted
+        .into_iter()
         .map(|branch| branch.name.clone())
         .collect()
 }
@@ -169,7 +176,7 @@ mod tests {
         ];
         assert_eq!(
             branch_choices(&branches),
-            names(&["main", "develop", "origin/main"])
+            names(&["develop", "main", "origin/main"])
         );
         assert_eq!(
             filter_choices(&branch_choices(&branches), " MAIN"),

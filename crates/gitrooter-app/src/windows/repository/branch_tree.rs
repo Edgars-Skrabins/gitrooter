@@ -1,5 +1,7 @@
 use std::cmp::Ordering;
 
+use crate::natural_order::natural_order;
+
 const SEPARATOR: char = '/';
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,8 +93,7 @@ fn compare<T>(left: &TreeNode<T>, right: &TreeNode<T>) -> Ordering {
     let rank = |node: &TreeNode<T>| matches!(node, TreeNode::Leaf { .. });
     rank(left)
         .cmp(&rank(right))
-        .then_with(|| left.name().to_lowercase().cmp(&right.name().to_lowercase()))
-        .then_with(|| left.name().cmp(right.name()))
+        .then_with(|| natural_order(left.name(), right.name()))
 }
 
 #[cfg(test)]

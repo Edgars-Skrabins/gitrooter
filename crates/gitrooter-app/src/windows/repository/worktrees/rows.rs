@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use gitrooter_git::{Head, Operation, Worktree, WorktreeState, WorktreeSummary};
 
+use crate::natural_order::natural_order;
 use crate::path_display::{folder_name, middle_truncate};
 use crate::relative_time::{relative_time, relative_time_short};
 use crate::windows::repository::title::head_label;
@@ -128,16 +129,16 @@ pub fn any_moved(folders: &[PathBuf]) -> bool {
 
 fn compare(left: &WorktreeEntry, right: &WorktreeEntry, sort: SortOrder, now: i64) -> Ordering {
     let main_first = right.worktree.is_main.cmp(&left.worktree.is_main);
-    let by_name = || left.name().to_lowercase().cmp(&right.name().to_lowercase());
+    let by_name = || natural_order(&left.name(), &right.name());
     let order = match sort {
         SortOrder::Activity => settled_activity(right, now).cmp(&settled_activity(left, now)),
         SortOrder::Name => Ordering::Equal,
         SortOrder::Branch => {
-            let branch = |entry: &WorktreeEntry| head_label(&entry.worktree.head).to_lowercase();
+            let branch = |entry: &WorktreeEntry| head_label(&entry.worktree.head);
             let detached = |entry: &WorktreeEntry| entry.branch_name().is_none();
             detached(left)
                 .cmp(&detached(right))
-                .then_with(|| branch(left).cmp(&branch(right)))
+                .then_with(|| natural_order(&branch(left), &branch(right)))
         }
     };
     main_first.then(order).then_with(by_name)

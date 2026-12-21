@@ -1,5 +1,7 @@
 use gitrooter_git::{Branch, LogQuery, Tag};
 
+use crate::natural_order::natural_order;
+
 pub const ALL_BRANCHES: &str = "All branches";
 pub const CURRENT_BRANCH: &str = "Current branch";
 const FIXED_SCOPES: usize = 2;
@@ -84,7 +86,7 @@ pub fn local_branch_names(branches: &[Branch]) -> Vec<String> {
         .filter(|branch| branch.is_local)
         .map(|branch| branch.name.clone())
         .collect();
-    names.sort_by_key(|name| name.to_lowercase());
+    names.sort_by(|left, right| natural_order(left, right));
     names
 }
 

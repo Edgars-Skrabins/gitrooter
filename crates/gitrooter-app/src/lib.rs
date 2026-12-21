@@ -7,6 +7,7 @@ pub mod diff_view;
 pub mod gallery;
 pub mod launch_arguments;
 pub mod logging;
+mod natural_order;
 mod path_display;
 mod relative_time;
 pub mod tasks;

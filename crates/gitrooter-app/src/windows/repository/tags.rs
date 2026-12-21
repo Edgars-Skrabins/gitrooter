@@ -5,6 +5,7 @@ use std::time::Duration;
 use gitrooter_git::{CommitId, Error, Remote, TAG_PREFIX, Tag};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, VecModel};
 
+use crate::natural_order::natural_order;
 use crate::windows::repository::sidebar::tag_id;
 use crate::windows::repository::sidebar_menu::MenuItem;
 use crate::windows::repository::sync_target::default_remote;
@@ -87,7 +88,7 @@ pub fn newest_first<'a>(tags: impl IntoIterator<Item = &'a Tag>) -> Vec<&'a Tag>
         let newest = Reverse(a.time.map(|time| time.seconds));
         newest
             .cmp(&Reverse(b.time.map(|time| time.seconds)))
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| natural_order(&a.name, &b.name))
     });
     tags
 }
