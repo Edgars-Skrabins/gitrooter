@@ -1,9 +1,16 @@
 use crate::ref_names::{BRANCH_PREFIX, check_revision};
 use crate::sync::lease_option;
 use crate::text::lossy;
-use crate::{CommitId, Error, HttpsCredential, Repository, Result};
+use crate::{CommitId, Error, HttpsCredential, Repository, Result, Stash};
 
 const NO_SECTION: &str = "no such section";
+const AUTOSTASH: &str = "autostash";
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Switched {
+    pub conflicts: Vec<String>,
+    pub autostash: Option<Stash>,
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LocalChanges {
@@ -31,7 +38,8 @@ impl Repository {
         checkout: bool,
     ) -> Result<()> {
         if checkout {
-            return self.switch_new_branch(name, start_point, false, LocalChanges::Keep);
+            self.switch_new_branch(name, start_point, false, LocalChanges::Keep)?;
+            return Ok(());
         }
         let name = self.check_new_branch_name(name)?;
         let start_point = start_point.map(check_revision).transpose()?;
@@ -42,32 +50,53 @@ impl Repository {
     }
 
     pub fn checkout_branch(&self, name: &str) -> Result<()> {
-        self.switch_branch(name, LocalChanges::Keep)
+        self.switch_branch(name, LocalChanges::Keep).map(|_| ())
     }
 
     pub fn checkout_commit(&self, commit: &CommitId) -> Result<()> {
-        self.switch_detached(commit, LocalChanges::Keep)
+        self.switch_detached(commit, LocalChanges::Keep).map(|_| ())
     }
 
     pub fn checkout_remote_branch(&self, remote_branch: &str, local_name: &str) -> Result<()> {
         self.switch_new_branch(local_name, Some(remote_branch), true, LocalChanges::Keep)
+            .map(|_| ())
     }
 
-    pub fn switch_branch(&self, name: &str, changes: LocalChanges) -> Result<()> {
+    pub fn switch_branch(&self, name: &str, changes: LocalChanges) -> Result<Switched> {
         let name = check_revision(name)?;
         let mut args = vec!["switch", "-q"];
         args.extend(changes.option());
         args.extend(["--end-of-options", name]);
-        self.write_git(args)?;
-        Ok(())
+        self.switch(args, changes)
     }
 
-    pub fn switch_detached(&self, commit: &CommitId, changes: LocalChanges) -> Result<()> {
+    pub fn switch_detached(&self, commit: &CommitId, changes: LocalChanges) -> Result<Switched> {
         let mut args = vec!["switch", "-q", "--detach"];
         args.extend(changes.option());
         args.extend(["--end-of-options", commit.as_str()]);
+        self.switch(args, changes)
+    }
+
+    fn switch(&self, args: Vec<&str>, changes: LocalChanges) -> Result<Switched> {
+        if changes != LocalChanges::Merge {
+            self.write_git(args)?;
+            return Ok(Switched::default());
+        }
+        let before = self.stashes()?;
         self.write_git(args)?;
-        Ok(())
+        let conflicts = self.unmerged_paths().unwrap_or_default();
+        let autostash = self
+            .stashes()
+            .unwrap_or_default()
+            .into_iter()
+            .find(|stash| {
+                stash.message.starts_with(AUTOSTASH)
+                    && !before.iter().any(|earlier| earlier.id == stash.id)
+            });
+        Ok(Switched {
+            conflicts,
+            autostash,
+        })
     }
 
     pub fn switch_new_branch(
@@ -76,7 +105,7 @@ impl Repository {
         start_point: Option<&str>,
         track: bool,
         changes: LocalChanges,
-    ) -> Result<()> {
+    ) -> Result<Switched> {
         let name = self.check_new_branch_name(name)?;
         let start_point = start_point.map(check_revision).transpose()?;
         let mut args = vec!["switch", "-q", "-c", name];
@@ -86,8 +115,7 @@ impl Repository {
         args.extend(changes.option());
         args.push("--end-of-options");
         args.extend(start_point);
-        self.write_git(args)?;
-        Ok(())
+        self.switch(args, changes)
     }
 
     pub fn is_merged(&self, branch: &str, into: &str) -> Result<bool> {

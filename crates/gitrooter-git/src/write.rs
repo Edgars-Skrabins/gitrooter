@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use crate::ref_names::STASH_REF;
 use crate::text::lossy;
-use crate::{CommitId, Error, Operation, Repository, Result};
+use crate::{CommitId, Error, HeadState, Operation, Repository, Result};
 
 const NOT_A_REPOSITORY: &[&str] = &["not a git repository"];
 const AUTHENTICATION_FAILED: &[&str] = &[
@@ -111,7 +111,7 @@ impl Failure {
 struct Integration {
     unmerged: Vec<String>,
     operation: Option<Operation>,
-    head: Option<CommitId>,
+    head: Option<HeadState>,
     stash: Option<CommitId>,
 }
 
@@ -177,14 +177,10 @@ impl Repository {
     }
 
     fn integration(&self) -> Integration {
-        let repo = self.gix();
         Integration {
             unmerged: self.unmerged_paths().unwrap_or_default(),
             operation: self.info().ok().map(|info| info.operation),
-            head: repo
-                .head_id()
-                .ok()
-                .map(|id| CommitId::from_object_id(id.detach())),
+            head: self.head_state().ok(),
             stash: self.ref_target(STASH_REF).ok().flatten(),
         }
     }

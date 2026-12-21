@@ -130,6 +130,7 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
         Error::Conflict { .. } | Error::StashConflict { .. } => {
             format!("{label} stopped on conflicts")
         }
+        Error::StashBranchIncomplete { .. } => "Branch created without all changes".to_owned(),
         _ => format!("{label} failed"),
     };
     let (message, details) = match error {
@@ -155,6 +156,26 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
             "The stashed changes were applied, but some of them conflict with your files. Resolve the conflicts in Changes. The stash is kept; drop it when you no longer need it.".to_owned(),
             paths.join("\n"),
         ),
+        Error::ChangesInStash { stash, cause } => {
+            let cause = failure_notice(label, cause);
+            (
+                format!(
+                    "{} Your changes could not be put back; they are in the stash “{stash}”.",
+                    sentence(&cause.message)
+                ),
+                cause.details,
+            )
+        }
+        Error::StashBranchIncomplete { branch, cause } => {
+            let cause = failure_notice(label, cause);
+            (
+                format!(
+                    "{branch} was created and is checked out, but the stash could not be applied completely. The stash is kept. {}",
+                    sentence(&cause.message)
+                ),
+                cause.details,
+            )
+        }
         Error::UncommittedChanges => (
             "Uncommitted changes or untracked files would be overwritten. Commit, stash or move them, then try again.".to_owned(),
             String::new(),
@@ -349,6 +370,34 @@ mod tests {
         assert_eq!(notice.details, "a.txt");
         assert!(notice.message.contains("The stash is kept"));
         assert!(!notice.message.contains("abort"));
+    }
+
+    #[test]
+    fn changes_left_in_a_stash_are_named_with_the_cause() {
+        let cause = || {
+            Box::new(Error::GitFailed {
+                args: vec!["switch".to_owned()],
+                code: Some(128),
+                stderr: "fatal: invalid reference: feat".to_owned(),
+            })
+        };
+        let error = Error::ChangesInStash {
+            stash: "Before checking out feat".to_owned(),
+            cause: cause(),
+        };
+        let notice = failure_notice("Check out", &error);
+        assert_eq!(notice.title, "Check out failed");
+        assert_eq!(
+            notice.message,
+            "Invalid reference: feat. Your changes could not be put back; they are in the stash “Before checking out feat”."
+        );
+        let error = Error::StashBranchIncomplete {
+            branch: "feat".to_owned(),
+            cause: cause(),
+        };
+        let notice = failure_notice("Create branch from stash", &error);
+        assert_eq!(notice.title, "Branch created without all changes");
+        assert!(notice.message.contains("The stash is kept"));
     }
 
     #[test]

@@ -42,7 +42,7 @@ mod worktree_summary;
 mod write;
 
 pub use askpass::{ASKPASS_ARGUMENT, HttpsCredential, is_askpass_invocation, run_askpass};
-pub use branch_ops::LocalChanges;
+pub use branch_ops::{LocalChanges, Switched};
 pub use branches::Branch;
 pub use cancel::CancelFlag;
 pub use change_kind::ChangeKind;

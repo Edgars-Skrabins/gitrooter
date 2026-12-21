@@ -150,6 +150,7 @@ impl RepositoryController {
         match self.toasts.action(id) {
             Some(ToastAction::SignIn) => self.show_launcher(),
             Some(ToastAction::ShowWorktree(path)) => self.show_worktree(&path),
+            Some(ToastAction::ShowStash(id)) => self.show_stash_by_id(&id),
             None => {}
         }
     }

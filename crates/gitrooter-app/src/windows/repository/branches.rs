@@ -522,6 +522,18 @@ impl RepositoryController {
         ui.set_dialog(BranchDialog::None);
     }
 
+    fn settle_branch_dialog(&self, opened: u64, close: bool) -> bool {
+        if self.branch_dialogs.opened.get() != opened {
+            return false;
+        }
+        if close {
+            self.close_branch_dialog();
+        } else {
+            self.branches_ui().set_busy(false);
+        }
+        true
+    }
+
     fn branches_ui(&self) -> BranchesState<'_> {
         self.window.global::<BranchesState>()
     }

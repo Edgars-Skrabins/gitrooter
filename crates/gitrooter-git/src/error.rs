@@ -30,6 +30,10 @@ pub enum Error {
     Conflict { paths: Vec<String> },
     #[error("the stashed changes conflict with {}", paths.join(", "))]
     StashConflict { paths: Vec<String> },
+    #[error("{cause}, and the stashed changes stay in the stash {stash:?}")]
+    ChangesInStash { stash: String, cause: Box<Error> },
+    #[error("{branch} was created, but the stash was not applied: {cause}")]
+    StashBranchIncomplete { branch: String, cause: Box<Error> },
     #[error("local changes would be overwritten, commit or stash them first")]
     UncommittedChanges,
     #[error("authentication with the remote failed")]

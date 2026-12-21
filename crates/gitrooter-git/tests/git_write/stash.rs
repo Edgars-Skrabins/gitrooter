@@ -209,6 +209,48 @@ fn refuses_invalid_branch_names_and_moved_stashes_for_stash_branches() {
 }
 
 #[test]
+fn reports_a_stash_branch_that_was_created_without_all_changes() {
+    let repo = with_changes();
+    let open = repo.open();
+    let none: [&str; 0] = [];
+    open.stash_push(Some("work"), true, false, &none).unwrap();
+    repo.write("new.txt", "in the way\n");
+    let stash = open.stashes().unwrap().remove(0);
+    let error = open
+        .stash_branch("from-stash", stash.index, &stash.id)
+        .unwrap_err();
+    assert!(
+        matches!(&error, Error::StashBranchIncomplete { branch, .. } if branch == "from-stash"),
+        "{error:?}"
+    );
+    assert_eq!(repo.git(&["branch", "--show-current"]), "from-stash");
+    assert_eq!(open.stashes().unwrap()[0].id, stash.id);
+    let error = open
+        .stash_branch("from-stash", stash.index, &stash.id)
+        .unwrap_err();
+    assert!(matches!(error, Error::GitFailed { .. }), "{error:?}");
+}
+
+#[test]
+fn restores_a_stash_with_its_staged_changes() {
+    let repo = with_changes();
+    let open = repo.open();
+    let none: [&str; 0] = [];
+    repo.git(&["add", "a.txt"]);
+    let before = repo.git(&["status", "--porcelain"]);
+    let mine = open.stash_push(Some("mine"), true, false, &none).unwrap();
+    repo.write("a.txt", "other agent\n");
+    repo.git(&["stash", "push", "-q", "-m", "other agent"]);
+    open.stash_restore(&mine).unwrap();
+    assert_eq!(repo.git(&["status", "--porcelain"]), before);
+    let left = open.stashes().unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].message, "other agent");
+    let error = open.stash_restore(&mine).unwrap_err();
+    assert!(matches!(error, Error::StashChanged { .. }), "{error:?}");
+}
+
+#[test]
 fn stash_diffs_include_untracked_files() {
     let repo = with_changes();
     let open = repo.open();

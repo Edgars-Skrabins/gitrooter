@@ -2,7 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
-use gitrooter_git::{CommitId, Diff, Stash};
+use gitrooter_git::{CommitId, Diff, Error, Stash};
 use slint::ComponentHandle;
 
 use crate::diff_view::{DiffLayout, DiffViewController};
@@ -346,6 +346,22 @@ impl RepositoryController {
             .set_sidebar_selected_id(stash_id(stash.index).into());
     }
 
+    pub(super) fn show_stash_by_id(self: &Rc<Self>, id: &CommitId) {
+        let index = self
+            .snapshot()
+            .stashes
+            .iter()
+            .flatten()
+            .find(|stash| stash.id == *id)
+            .map(|stash| stash.index);
+        match index {
+            Some(index) => self.show_stash(index),
+            None => self
+                .toasts
+                .info("Stash not found", "It was applied or dropped already."),
+        }
+    }
+
     pub(super) fn close_stash(&self) -> bool {
         if !self.window.get_stash_shown() {
             return false;
@@ -411,6 +427,7 @@ impl RepositoryController {
                 action
                     .repository()
                     .stash_push(message, include_untracked, keep_index, NO_FILES)
+                    .map(|_| ())
             },
             move |controller, result| {
                 controller.window.set_dialog_busy(false);
@@ -548,6 +565,10 @@ impl RepositoryController {
                         "Branch created",
                         &format!("{created} is checked out with the stashed changes."),
                     );
+                    controller.select_tab(WorkspaceTab::Changes);
+                } else if matches!(result, Err(Error::StashBranchIncomplete { .. })) {
+                    controller.stashes.branching.borrow_mut().take();
+                    controller.close_dialog();
                     controller.select_tab(WorkspaceTab::Changes);
                 }
             },

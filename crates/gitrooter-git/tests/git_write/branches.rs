@@ -1,4 +1,4 @@
-use gitrooter_git::{Error, Head, LocalChanges, branch_name_problem};
+use gitrooter_git::{Error, Head, LocalChanges, Switched, branch_name_problem};
 
 use crate::support::{TestRepo, with_origin};
 
@@ -310,9 +310,26 @@ fn brings_local_changes_along_with_a_merge() {
         .switch_branch("feature", LocalChanges::Keep)
         .unwrap_err();
     assert!(matches!(error, Error::UncommittedChanges), "{error:?}");
-    open.switch_branch("feature", LocalChanges::Merge).unwrap();
+    let switched = open.switch_branch("feature", LocalChanges::Merge).unwrap();
+    assert_eq!(switched, Switched::default());
     assert_eq!(current_head(&repo), Head::Branch("feature".to_owned()));
     assert_eq!(repo.read("a.txt"), "ONE\ntwo\nthree\n");
+    assert!(open.stashes().unwrap().is_empty());
+}
+
+#[test]
+fn reports_conflicts_when_bringing_changes_along() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "one\n", "first");
+    repo.git(&["branch", "feature"]);
+    repo.commit_file("a.txt", "two\n", "second");
+    repo.write("a.txt", "local\n");
+    let open = repo.open();
+    let switched = open.switch_branch("feature", LocalChanges::Merge).unwrap();
+    assert_eq!(current_head(&repo), Head::Branch("feature".to_owned()));
+    assert_eq!(switched.conflicts, ["a.txt"]);
+    let stashes = open.stashes().unwrap();
+    assert_eq!(switched.autostash.as_ref(), stashes.first());
 }
 
 #[test]
