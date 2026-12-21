@@ -7,6 +7,7 @@ use slint::{ComponentHandle, Global};
 
 use crate::{Theme, ThemeMode};
 
+const FRAME_ATTEMPTS: u32 = 100;
 const FRAME_DELAY: Duration = Duration::from_millis(20);
 
 pub fn theme_mode(preference: ThemePreference) -> ThemeMode {
@@ -27,12 +28,17 @@ where
 }
 
 pub fn apply_frame_theme_when_shown<C: ComponentHandle + 'static>(component: &C, mode: ThemeMode) {
+    retry_frame_theme(component, mode, FRAME_ATTEMPTS);
+}
+
+fn retry_frame_theme<C: ComponentHandle + 'static>(component: &C, mode: ThemeMode, attempts: u32) {
     let weak = component.as_weak();
     slint::Timer::single_shot(FRAME_DELAY, move || {
         if let Some(component) = weak.upgrade()
             && !apply_frame_theme(component.window(), mode)
+            && attempts > 1
         {
-            apply_frame_theme_when_shown(&component, mode);
+            retry_frame_theme(&component, mode, attempts - 1);
         }
     });
 }
