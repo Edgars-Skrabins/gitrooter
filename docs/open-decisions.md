@@ -33,6 +33,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Known gaps
 
+- Scrollbars and other standard widgets follow the system theme, so a light theme on a dark system shows dark scrollbars when hovered.
 - Staging, unstaging or discarding single lines at the end of a file without a final newline never joins two lines: when a chosen line ends up after the unterminated one, the missing newline is added with it (a removed and an added line that differ only in the final newline count as one change). Removing only the final newline while keeping the lines after it is refused with a message, because no such file exists.
 
 ## Git credentials
@@ -180,7 +181,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - The "Uncommitted changes" row is shown for All branches and Current branch without a search, joined to the HEAD lane when HEAD is the newest commit shown.
 - Search waits 250 ms after typing; while searching the graph is a single lane, as `log` lays out filtered results linearly.
 - The details pane opens below the list by default and can move to the right; its splitter sizes and the column widths are saved in window state (`history-*` keys in `splitter_positions`). Whether it is shown and where is saved in `view_choices`.
-- The diff in the details pane shows one file at a time (selected in the changed-files list), starts from the `default_diff_context` and `diff_ignore_whitespace` settings, and saves unified/split and wrap in `view_choices`. Line selection stays on so lines can be copied; there are no hunk actions. A renamed file's diff is requested by its new path, so it can show as added.
+- The diff in the details pane shows one file at a time (selected in the changed-files list), starts from the `default_diff_context` and `diff_ignore_whitespace` settings, and saves unified/split and wrap in `view_choices`. Line selection stays on so lines can be copied; there are no hunk actions.
 - Clicking a parent outside the loaded pages keeps loading pages until it is found.
 - Context menus use short labels ("Reset branch here: Soft") because the shared menu does not grow with its text. Push on a tag pushes to the remote of the current upstream, then `origin`, then the first remote; deleting a tag deletes only the local tag; Push is disabled on remote branch pills.
 - Double-clicking a remote branch pill checks out the local branch of the same name, or creates one tracking it.
@@ -245,9 +246,19 @@ Known gaps:
 - Conflicts have no side-by-side or per-block resolution.
 - Not tested: the default renderer on a real screen, GitHub sign-in, Linux and macOS.
 
+## File history and blame
+
+- A file opens from the clock button in any diff's file header, or from the file menu in Changes. It covers the main area like a stash; Back, Escape or a Workspace entry leaves it.
+- From History the file opens at the selected commit; from Changes, Worktrees and stashes it opens as the working copy, in the worktree's own folder for Worktrees.
+- History follows renames through `git log --follow` and loads 200 commits first. Commits that only change the file while merging are not listed.
+- Clicking a commit in blame shows it in the file's history. "Blame before this commit" opens the version before it at the same scroll position, and Back returns.
+- Blame of the working copy reloads when its worktree's files, index or refs change. One blame runs at a time and nothing is cancelled when the view closes.
+- Files above 20,000 lines are shown without syntax colours.
+- A staged but uncommitted rename has no history under its new name until it is committed. Blame does follow it.
+
 ## Structure
 
-- The four diff panes share one Slint global (`DiffPanes`) indexed by pane; `diff_panes.rs` binds its callbacks once and passes what a screen has to react to through `RepositoryView::on_diff`.
+- The five diff panes share one Slint global (`DiffPanes`) indexed by pane; `diff_panes.rs` binds its callbacks once and passes what a screen has to react to through `RepositoryView::on_diff`.
 - "Open file" in a diff opens the worktree's file in Worktrees and the file in the working copy for a stash.
 - Files in `windows/repository` stay below about 600 lines before their tests; larger views are split into child modules that extend the view's own type.
 - `tests/windows` drives real windows without a screen through `i-slint-backend-testing`. That crate is not covered by Slint's version guarantees, so `slint` and the test crate are pinned to the same exact version. Each scenario runs in its own process because Slint allows one event loop per process.
