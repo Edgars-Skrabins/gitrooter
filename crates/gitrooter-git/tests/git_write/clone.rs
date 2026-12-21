@@ -129,6 +129,11 @@ fn initializes_a_repository() {
     let fresh = Repository::init_with_cli(&path, repo.cli()).unwrap();
     let info = fresh.info().unwrap();
     assert!(!info.is_bare);
-    assert!(matches!(info.head, Head::Unborn(_)));
+    let configured = repo
+        .cli()
+        .config_value(&path, "init.defaultBranch")
+        .unwrap();
+    let branch = configured.unwrap_or_else(|| "main".to_owned());
+    assert_eq!(info.head, Head::Unborn(branch));
     assert!(path.join(".git").is_dir());
 }

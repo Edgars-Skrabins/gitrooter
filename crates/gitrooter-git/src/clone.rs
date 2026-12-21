@@ -5,6 +5,8 @@ use crate::network::run_transfer;
 use crate::write::Failure;
 use crate::{CancelFlag, Error, GitCli, HttpsCredential, Progress, Repository, Result};
 
+const FALLBACK_BRANCH: &str = "main";
+
 impl Repository {
     pub fn clone(
         url: &str,
@@ -43,7 +45,11 @@ impl Repository {
     pub fn init_with_cli(path: &Path, cli: GitCli) -> Result<Repository> {
         let path = std::path::absolute(path)?;
         std::fs::create_dir_all(&path)?;
-        cli.run(&path, ["init", "-q"])?;
+        let branch = match cli.config_value(&path, "init.defaultBranch")? {
+            Some(branch) => branch,
+            None => FALLBACK_BRANCH.to_owned(),
+        };
+        cli.run(&path, ["init", "-q", "-b", &branch])?;
         Repository::open_with_cli(&path, cli)
     }
 }
