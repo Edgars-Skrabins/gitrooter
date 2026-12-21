@@ -61,8 +61,10 @@ impl WorktreesView {
 
 impl RepositoryView for WorktreesView {
     fn on_diff(&self, event: DiffEvent) {
-        if let DiffEvent::OpenFile(file) = event {
-            self.state.open_diff_file(file);
+        match event {
+            DiffEvent::OpenFile(file) => self.state.open_diff_file(file),
+            DiffEvent::ShowHistory(file) => self.state.show_file_history(file),
+            _ => {}
         }
     }
 

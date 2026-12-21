@@ -1,0 +1,111 @@
+import { Theme } from "../../theme.slint";
+import { TooltipBubble } from "../../components/tooltip_bubble.slint";
+import { CodeText } from "../../diff/code_text.slint";
+import { BlameRow } from "file_view_state.slint";
+
+export component BlameLine inherits Rectangle {
+    in property <BlameRow> line;
+    in property <bool> labelled;
+    in property <length> info-width;
+    in property <length> number-width;
+    in property <length> offset;
+    callback clicked();
+    callback menu-requested(x: length, y: length);
+
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.line.text;
+    accessible-description: root.line.tooltip;
+
+    HorizontalLayout {
+        info := Rectangle {
+            width: root.info-width;
+            background: touch.has-hover ? Theme.hover : Theme.surface-chrome;
+
+            Rectangle {
+                x: 0px;
+                width: Theme.space-4;
+                background: root.line.uncommitted ? Theme.warning : Theme.accent.with-alpha(0.12 + 0.88 * root.line.heat);
+            }
+
+            touch := TouchArea {
+                mouse-cursor: root.line.uncommitted ? MouseCursor.default : MouseCursor.pointer;
+                clicked => {
+                    root.clicked();
+                }
+                pointer-event(event) => {
+                    if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                        root.menu-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                    }
+                }
+            }
+
+            if root.labelled: HorizontalLayout {
+                padding-left: Theme.space-12;
+                padding-right: Theme.space-8;
+                spacing: Theme.space-8;
+
+                if !root.line.uncommitted: Text {
+                    text: root.line.short-id;
+                    color: Theme.text-faint;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+
+                Text {
+                    text: root.line.author;
+                    color: root.line.uncommitted ? Theme.warning : Theme.text-secondary;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+
+                Text {
+                    text: root.line.age;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    accessible-role: none;
+                }
+            }
+
+            Tooltip {
+                TooltipBubble {
+                    text: root.line.tooltip;
+                }
+            }
+        }
+
+        Text {
+            width: root.number-width;
+            text: root.line.number;
+            color: Theme.diff-gutter-text;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-size-xs;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+
+        Rectangle {
+            width: Theme.space-8;
+        }
+
+        CodeText {
+            horizontal-stretch: 1;
+            text: root.line.text;
+            segments: root.line.segments;
+            offset: root.offset;
+        }
+    }
+
+    if root.line.starts-block: Rectangle {
+        y: 0px;
+        height: Theme.border-width;
+        background: Theme.border-subtle;
+    }
+}

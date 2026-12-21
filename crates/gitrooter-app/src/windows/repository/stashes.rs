@@ -268,8 +268,18 @@ impl RepositoryView for StashesView {
     }
 
     fn on_diff(&self, event: DiffEvent) {
-        if let (Some(controller), DiffEvent::OpenFile(file)) = (self.controller.upgrade(), event) {
-            controller.open_diff_file(&controller.work_dir(), self.diff.file_path(file));
+        let Some(controller) = self.controller.upgrade() else {
+            return;
+        };
+        let work_dir = controller.work_dir();
+        match event {
+            DiffEvent::OpenFile(file) => {
+                controller.open_diff_file(&work_dir, self.diff.file_path(file));
+            }
+            DiffEvent::ShowHistory(file) => {
+                controller.show_diff_file_history(&work_dir, None, self.diff.file_path(file));
+            }
+            _ => {}
         }
     }
 }
@@ -284,6 +294,7 @@ impl RepositoryController {
         let Some(stash) = stash else {
             return;
         };
+        self.close_file();
         self.stashes.show(&stash);
         self.window.set_stash_shown(true);
         self.window

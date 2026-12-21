@@ -35,6 +35,8 @@ use crate::windows::repository::{
 };
 use crate::{HistoryRow, HistoryViewState, WorkspaceTab};
 
+pub use dates::absolute_date;
+
 const RELOAD_DELAY: Duration = Duration::from_millis(100);
 const DETAILS_DELAY: Duration = Duration::from_millis(60);
 const DETAILS: &str = "history-details";
@@ -336,6 +338,11 @@ impl RepositoryView for HistoryView {
             DiffEvent::OpenFile(file) => {
                 controller.open_diff_file(&controller.work_dir(), self.diff.file_path(file));
             }
+            DiffEvent::ShowHistory(file) => controller.show_diff_file_history(
+                &controller.work_dir(),
+                self.selected_commit(),
+                self.diff.file_path(file),
+            ),
             DiffEvent::SelectionChanged | DiffEvent::HunkAction { .. } => {}
         }
     }

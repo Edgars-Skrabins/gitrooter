@@ -1,0 +1,103 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, ControlSize } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { EmptyState } from "../../components/empty_state.slint";
+import { Spinner } from "../../components/spinner.slint";
+import { SplitView } from "../../components/split_view.slint";
+import { DiffPane, DiffPaneId } from "../../diff/diff_pane.slint";
+import { FileViewState } from "file_view_state.slint";
+import { FileCommitRow } from "file_commit_row.slint";
+
+export component FileHistoryPane inherits Rectangle {
+    property <length> row-height: Theme.row-height-lg;
+
+    if FileViewState.commits-error != "": EmptyState {
+        icon: Icons.error;
+        title: "Could not load the file's history";
+        message: FileViewState.commits-error;
+    }
+
+    if FileViewState.commits-error == "" && FileViewState.commits.length == 0 && !FileViewState.commits-loading: EmptyState {
+        icon: Icons.history;
+        title: "No commits yet";
+        message: "No commit contains this file.";
+    }
+
+    if FileViewState.commits.length == 0 && FileViewState.commits-loading: VerticalLayout {
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+
+            Spinner {
+                size: Theme.icon-size-lg;
+            }
+        }
+    }
+
+    if FileViewState.commits-error == "" && FileViewState.commits.length > 0: split := SplitView {
+        first-size <=> FileViewState.list-width;
+        min-first-size: Theme.pane-min-size + Theme.space-32 * 2;
+        min-second-size: Theme.pane-min-size * 2;
+        resized(size) => {
+            FileViewState.list-resized(size);
+        }
+
+        keys := FocusScope {
+            width: split.pane-size;
+            accessible-role: AccessibleRole.list;
+            accessible-label: "Commits of this file";
+
+            VerticalLayout {
+                list := ListView {
+                    property <int> reveal-serial: FileViewState.reveal-serial;
+
+                    vertical-stretch: 1;
+                    changed reveal-serial => {
+                        if FileViewState.selected-commit >= 0 {
+                            list.ensure-row-visible(FileViewState.selected-commit, ScrollBehavior.instant);
+                        }
+                    }
+
+                    for commit[index] in FileViewState.commits: HorizontalLayout {
+                        height: root.row-height;
+                        padding-left: Theme.space-6;
+                        padding-right: Theme.space-6;
+                        padding-top: Theme.space-2;
+
+                        FileCommitRow {
+                            item: commit;
+                            selected: index == FileViewState.selected-commit;
+                            clicked => {
+                                keys.focus();
+                                FileViewState.commit-selected(index);
+                            }
+                        }
+                    }
+                }
+
+                if FileViewState.has-more: HorizontalLayout {
+                    padding: Theme.space-8;
+                    alignment: center;
+
+                    Button {
+                        text: "Show more";
+                        size: ControlSize.small;
+                        variant: ButtonVariant.ghost;
+                        loading: FileViewState.commits-loading;
+                        clicked => {
+                            FileViewState.more-requested();
+                        }
+                    }
+                }
+            }
+        }
+
+        DiffPane {
+            horizontal-stretch: 1;
+            pane: DiffPaneId.file;
+            show-file-list: false;
+        }
+    }
+}

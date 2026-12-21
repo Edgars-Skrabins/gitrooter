@@ -15,6 +15,7 @@ export component DiffRowItem inherits Rectangle {
     in property <length> text-offset;
     in property <bool> selectable: true;
     in property <bool> show-hunk-actions;
+    in property <bool> show-history-button;
     in property <[DiffViewAction]> hunk-actions;
     in property <length> row-height: Theme.diff-row-height;
     callback gutter-pressed(row: int, side: DiffViewSide, extend: bool);
@@ -22,6 +23,7 @@ export component DiffRowItem inherits Rectangle {
     callback file-toggled(file: int);
     callback copy-path(path: string);
     callback open-file(file: int);
+    callback show-history(file: int);
     callback hunk-action(id: string, file: int, hunk: int);
 
     property <length> unified-gutter: 2 * root.number-width + Theme.space-16;
@@ -88,6 +90,18 @@ export component DiffRowItem inherits Rectangle {
                 DiffStat {
                     additions: root.diff-row.additions;
                     deletions: root.diff-row.deletions;
+                }
+
+                if root.show-history-button: VerticalLayout {
+                    alignment: center;
+
+                    DiffActionButton {
+                        icon: Icons.history;
+                        tooltip: "File history and blame";
+                        clicked => {
+                            root.show-history(root.diff-row.file);
+                        }
+                    }
                 }
 
                 VerticalLayout {

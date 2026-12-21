@@ -13,11 +13,12 @@ use crate::{
     DiffPaneData, DiffPaneId, DiffPaneScroll, DiffPanes as DiffPanesState, DiffViewAction,
 };
 
-const PANES: [DiffPaneId; 4] = [
+const PANES: [DiffPaneId; 5] = [
     DiffPaneId::History,
     DiffPaneId::Changes,
     DiffPaneId::Worktrees,
     DiffPaneId::Stash,
+    DiffPaneId::File,
 ];
 const DEFAULT_CONTEXT_LINES: usize = 3;
 
@@ -26,6 +27,7 @@ pub enum DiffEvent {
     SelectionChanged,
     OptionsChanged,
     OpenFile(usize),
+    ShowHistory(usize),
     HunkAction { id: String, hunk: HunkRef },
 }
 
@@ -177,6 +179,7 @@ impl DiffPanes {
             DiffPaneId::Changes => 1,
             DiffPaneId::Worktrees => 2,
             DiffPaneId::Stash => 3,
+            DiffPaneId::File => 4,
         }]
     }
 }
@@ -187,6 +190,7 @@ fn choice_name(id: DiffPaneId, choice: &str) -> String {
         DiffPaneId::Changes => "changes",
         DiffPaneId::Worktrees => "worktrees",
         DiffPaneId::Stash => "stash",
+        DiffPaneId::File => "file",
     };
     format!("{pane}-{choice}")
 }
@@ -284,6 +288,12 @@ impl RepositoryController {
         ui.on_open_file(move |id, file| {
             if let Some(controller) = weak.upgrade() {
                 controller.diff_event(id, DiffEvent::OpenFile(index(file)));
+            }
+        });
+        let weak = Rc::downgrade(self);
+        ui.on_show_history(move |id, file| {
+            if let Some(controller) = weak.upgrade() {
+                controller.diff_event(id, DiffEvent::ShowHistory(index(file)));
             }
         });
         let weak = Rc::downgrade(self);

@@ -289,6 +289,9 @@ impl RepositoryView for ChangesView {
             DiffEvent::OpenFile(_) => {
                 self.file_action(&controller, FileAction::Open);
             }
+            DiffEvent::ShowHistory(_) => {
+                self.file_action(&controller, FileAction::History);
+            }
             DiffEvent::HunkAction { id, hunk } => {
                 if let Some(operation) = PatchOperation::from_id(&id) {
                     self.hunk_action(&controller, operation, hunk);

@@ -33,6 +33,7 @@ export component DiffViewer inherits Rectangle {
     in property <bool> show-diff-options: true;
     in property <bool> selectable: true;
     in property <bool> show-hunk-actions;
+    in property <bool> show-history-button;
     in property <[DiffViewAction]> hunk-actions;
     in-out property <int> context-lines: 3;
     in-out property <bool> ignore-whitespace;
@@ -50,6 +51,7 @@ export component DiffViewer inherits Rectangle {
     callback copy-selection() -> string;
     callback hunk-action(id: string, file: int, hunk: int);
     callback open-file(file: int);
+    callback show-history(file: int);
     callback context-lines-changed(lines: int);
     callback ignore-whitespace-changed(ignore: bool);
     callback rows-shown(first: int, count: int);
@@ -313,6 +315,7 @@ export component DiffViewer inherits Rectangle {
                             text-offset: list.content-x;
                             selectable: root.selectable;
                             show-hunk-actions: root.show-hunk-actions;
+                            show-history-button: root.show-history-button;
                             hunk-actions: root.hunk-actions;
                             gutter-pressed(row, side, extend) => {
                                 keys.focus();
@@ -329,6 +332,9 @@ export component DiffViewer inherits Rectangle {
                             }
                             open-file(file) => {
                                 root.open-file(file);
+                            }
+                            show-history(file) => {
+                                root.show-history(file);
                             }
                             hunk-action(id, file, hunk) => {
                                 root.hunk-action(id, file, hunk);

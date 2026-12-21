@@ -28,6 +28,14 @@ impl WorktreesState {
         }
     }
 
+    pub(super) fn show_file_history(&self, file: usize) {
+        if let (Some(controller), Some(entry)) = (self.controller.upgrade(), self.selected_entry())
+        {
+            let path = self.diff.file_path(file);
+            controller.show_diff_file_history(&entry.worktree.path, None, path);
+        }
+    }
+
     pub(super) fn request_diff(&self, reset: bool) {
         let mut load = self.diff_load.borrow_mut();
         if reset {

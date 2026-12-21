@@ -1,0 +1,90 @@
+import { Theme, ControlSize } from "../../theme.slint";
+import { Avatar } from "../../components/avatar.slint";
+import { TooltipBubble } from "../../components/tooltip_bubble.slint";
+import { FileCommitItem } from "file_view_state.slint";
+
+export component FileCommitRow inherits Rectangle {
+    in property <FileCommitItem> item;
+    in property <bool> selected;
+    callback clicked();
+
+    background: root.selected ? Theme.selection-subtle : touch.has-hover ? Theme.hover : transparent;
+    border-radius: Theme.radius-md;
+    border-width: Theme.border-width;
+    border-color: root.selected ? Theme.selection-border : transparent;
+    accessible-role: list-item;
+    accessible-label: root.item.subject;
+    accessible-description: root.item.author + ", " + root.item.date + ", " + root.item.short-id;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        padding: Theme.space-6;
+        padding-left: Theme.space-8;
+        padding-right: Theme.space-8;
+        spacing: Theme.space-8;
+
+        VerticalLayout {
+            alignment: center;
+
+            Avatar {
+                initials: root.item.initials;
+                name: root.item.author;
+                size: ControlSize.small;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Theme.space-2;
+
+            Text {
+                text: root.item.subject;
+                color: root.selected ? Theme.text-strong : Theme.text;
+                font-size: Theme.font-size-md;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-6;
+
+                Text {
+                    text: root.item.author + " · " + root.item.date + (root.item.renamed-from != "" ? " · renamed from " + root.item.renamed-from : "");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+
+                Text {
+                    text: root.item.short-id;
+                    color: Theme.text-faint;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+
+    Tooltip {
+        TooltipBubble {
+            text: root.item.date-tooltip + (root.item.renamed-from != "" ? "\nRenamed from " + root.item.renamed-from : "");
+        }
+    }
+}

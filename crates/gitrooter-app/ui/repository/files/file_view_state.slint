@@ -1,0 +1,55 @@
+import { DiffViewSegment } from "../../diff/diff_types.slint";
+
+export enum FileViewMode { history, blame }
+
+export struct FileCommitItem {
+    short-id: string,
+    subject: string,
+    author: string,
+    initials: string,
+    date: string,
+    date-tooltip: string,
+    renamed-from: string,
+}
+
+export struct BlameRow {
+    number: int,
+    text: string,
+    segments: [DiffViewSegment],
+    starts-block: bool,
+    uncommitted: bool,
+    short-id: string,
+    author: string,
+    age: string,
+    tooltip: string,
+    heat: float,
+    has-previous: bool,
+}
+
+export global FileViewState {
+    in property <string> name;
+    in property <string> directory;
+    in property <string> version;
+    in property <FileViewMode> mode;
+    in property <[FileCommitItem]> commits;
+    in property <int> selected-commit: -1;
+    in property <bool> commits-loading;
+    in property <string> commits-error;
+    in property <bool> has-more;
+    in property <int> reveal-serial;
+    in property <[BlameRow]> lines;
+    in property <bool> blame-loading;
+    in property <string> blame-title;
+    in property <string> blame-message;
+    in property <int> max-columns;
+    in-out property <length> list-width: 340px;
+    in-out property <length> blame-scroll;
+    callback back();
+    callback open-file();
+    callback mode-selected(mode: FileViewMode);
+    callback commit-selected(index: int);
+    callback more-requested();
+    callback list-resized(width: length);
+    callback line-clicked(row: int);
+    callback line-action(row: int, id: string) -> string;
+}

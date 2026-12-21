@@ -1,7 +1,7 @@
 import { DiffViewer } from "diff_viewer.slint";
 import { DiffViewRow, DiffViewFile, DiffViewSide, DiffViewAction } from "diff_types.slint";
 
-export enum DiffPaneId { history, changes, worktrees, stash }
+export enum DiffPaneId { history, changes, worktrees, stash, file }
 
 export struct DiffPaneData {
     rows: [DiffViewRow],
@@ -43,13 +43,14 @@ export global DiffPanes {
     callback copy-selection(pane: DiffPaneId) -> string;
     callback rows-shown(pane: DiffPaneId, first: int, count: int);
     callback open-file(pane: DiffPaneId, file: int);
+    callback show-history(pane: DiffPaneId, file: int);
     callback hunk-action(pane: DiffPaneId, id: string, file: int, hunk: int);
 }
 
 export component DiffPane inherits DiffViewer {
     in property <DiffPaneId> pane;
 
-    property <int> position: root.pane == DiffPaneId.history ? 0 : root.pane == DiffPaneId.changes ? 1 : root.pane == DiffPaneId.worktrees ? 2 : 3;
+    property <int> position: root.pane == DiffPaneId.history ? 0 : root.pane == DiffPaneId.changes ? 1 : root.pane == DiffPaneId.worktrees ? 2 : root.pane == DiffPaneId.stash ? 3 : 4;
     property <DiffPaneData> data: DiffPanes.panes[root.position];
     property <int> scroll-serial: root.data.scroll-serial;
 
@@ -71,6 +72,7 @@ export component DiffPane inherits DiffViewer {
     empty-message: root.data.empty-message;
     show-hunk-actions: root.data.hunk-actions.length > 0;
     hunk-actions: root.data.hunk-actions;
+    show-history-button: root.pane != DiffPaneId.file;
     side-by-side: root.data.side-by-side;
     wrap: root.data.wrap;
     context-lines: root.data.context-lines;
@@ -123,6 +125,9 @@ export component DiffPane inherits DiffViewer {
     }
     open-file(file) => {
         DiffPanes.open-file(root.pane, file);
+    }
+    show-history(file) => {
+        DiffPanes.show-history(root.pane, file);
     }
     hunk-action(id, file, hunk) => {
         DiffPanes.hunk-action(root.pane, id, file, hunk);

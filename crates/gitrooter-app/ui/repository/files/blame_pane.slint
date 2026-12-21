@@ -1,0 +1,89 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Clipboard } from "../../components/clipboard.slint";
+import { EmptyState } from "../../components/empty_state.slint";
+import { Menu } from "../../components/menu.slint";
+import { Spinner } from "../../components/spinner.slint";
+import { FileViewState } from "file_view_state.slint";
+import { BlameLine } from "blame_line.slint";
+
+export component BlamePane inherits Rectangle {
+    property <int> menu-row: -1;
+    property <bool> menu-uncommitted: root.menu-row >= 0 && FileViewState.lines[root.menu-row].uncommitted;
+    property <bool> menu-has-previous: root.menu-row >= 0 && FileViewState.lines[root.menu-row].has-previous;
+    property <int> top-row: ceil(-FileViewState.blame-scroll / Theme.diff-row-height);
+    property <length> char-width: measure.preferred-width / 10;
+    property <length> info-width: min(Theme.pane-min-size * 1.6, root.width * 0.35);
+    property <length> number-width: root.char-width * 6;
+    property <length> text-area: list.visible-width - root.info-width - root.number-width - Theme.space-16;
+    property <length> overflow: max(0px, FileViewState.max-columns * root.char-width + Theme.space-16 - root.text-area);
+
+    accessible-role: groupbox;
+    accessible-label: "Blame";
+
+    clipboard := Clipboard { }
+
+    measure := Text {
+        visible: false;
+        text: "0000000000";
+        font-family: Theme.font-mono;
+        font-size: Theme.font-size-sm;
+    }
+
+    list := ListView {
+        content-width: self.visible-width + root.overflow;
+        content-y <=> FileViewState.blame-scroll;
+
+        for line[index] in FileViewState.lines: BlameLine {
+            x: -list.content-x;
+            width: list.visible-width;
+            height: Theme.diff-row-height;
+            line: line;
+            labelled: line.starts-block || index == root.top-row;
+            info-width: root.info-width;
+            number-width: root.number-width;
+            offset: list.content-x;
+            clicked => {
+                FileViewState.line-clicked(index);
+            }
+            menu-requested(x, y) => {
+                root.menu-row = index;
+                menu.open(x - root.absolute-position.x, y - root.absolute-position.y);
+            }
+        }
+    }
+
+    if FileViewState.blame-loading && FileViewState.lines.length == 0: VerticalLayout {
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+
+            Spinner {
+                size: Theme.icon-size-lg;
+            }
+        }
+    }
+
+    if !FileViewState.blame-loading && FileViewState.lines.length == 0: EmptyState {
+        icon: Icons.history;
+        title: FileViewState.blame-title;
+        message: FileViewState.blame-message;
+    }
+
+    menu := Menu {
+        x: 0px;
+        y: 0px;
+        entries: [
+            { id: "file-history", text: "Show in file history", icon: Icons.history, disabled: root.menu-uncommitted },
+            { id: "history", text: "Show in History", icon: Icons.git-commit, disabled: root.menu-uncommitted },
+            { id: "before", text: "Blame before this commit", icon: Icons.chevron-left, disabled: !root.menu-has-previous },
+            { separator: true },
+            { id: "copy-sha", text: "Copy SHA", icon: Icons.copy, disabled: root.menu-uncommitted },
+        ];
+        activated(index, id) => {
+            clipboard.copy(FileViewState.line-action(root.menu-row, id));
+        }
+    }
+}

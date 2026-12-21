@@ -8,6 +8,7 @@ mod change_routing;
 mod changes;
 mod diff_panes;
 mod fetching;
+mod files;
 mod git_action;
 mod history;
 mod live_refresh;
@@ -51,6 +52,7 @@ use crate::windows::repository::action_queue::ActionQueue;
 use crate::windows::repository::auto_fetch::{FetchFailures, NetworkLock};
 use crate::windows::repository::branches::BranchDialogs;
 use crate::windows::repository::diff_panes::DiffPanes;
+use crate::windows::repository::files::FilesView;
 use crate::windows::repository::reload::ReloadScheduler;
 use crate::windows::repository::remotes::RemotesState;
 use crate::windows::repository::sidebar::{
@@ -130,6 +132,7 @@ pub struct RepositoryController {
     branch_dialogs: BranchDialogs,
     sync_dialogs: SyncDialogs,
     stashes: StashesView,
+    files: FilesView,
     remotes: RemotesState,
     sidebar_menu: RefCell<Option<SidebarMenu>>,
 }
@@ -191,6 +194,7 @@ impl RepositoryController {
             branch_dialogs: BranchDialogs::default(),
             sync_dialogs: SyncDialogs::default(),
             stashes: StashesView::new(weak.clone(), diff_panes.get(DiffPaneId::Stash)),
+            files: FilesView::new(weak.clone(), diff_panes.get(DiffPaneId::File)),
             remotes: RemotesState::default(),
             diff_panes,
             sidebar_menu: RefCell::new(None),
@@ -291,8 +295,9 @@ impl RepositoryController {
     }
 
     pub fn select_tab(self: &Rc<Self>, tab: WorkspaceTab) {
+        let left_file = self.close_file();
         let left_stash = self.close_stash();
-        if self.window.get_selected_tab() == tab && !left_stash {
+        if self.window.get_selected_tab() == tab && !left_stash && !left_file {
             self.window.set_sidebar_selected_id(view_id(tab).into());
             return;
         }
@@ -346,8 +351,14 @@ impl RepositoryController {
         head
     }
 
-    fn views(&self) -> [&dyn RepositoryView; 4] {
-        [&self.history, &self.changes, &self.worktrees, &self.stashes]
+    fn views(&self) -> [&dyn RepositoryView; 5] {
+        [
+            &self.history,
+            &self.changes,
+            &self.worktrees,
+            &self.stashes,
+            &self.files,
+        ]
     }
 
     fn view(&self, tab: WorkspaceTab) -> &dyn RepositoryView {
@@ -364,6 +375,7 @@ impl RepositoryController {
             DiffPaneId::Changes => &self.changes,
             DiffPaneId::Worktrees => &self.worktrees,
             DiffPaneId::Stash => &self.stashes,
+            DiffPaneId::File => &self.files,
         }
     }
 

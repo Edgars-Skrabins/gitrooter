@@ -5,6 +5,7 @@ use std::sync::Arc;
 use gitrooter_git::ConflictSide;
 use slint::{Image, Model, ModelRc, SharedString, VecModel};
 
+use crate::FileViewMode;
 use crate::windows::repository::changes::external_tool::{Tool, run_tool};
 use crate::windows::repository::changes::file_action::{
     FileAction, MenuItem, menu_items, toggle_action,
@@ -16,6 +17,7 @@ use crate::windows::repository::changes::ignore::{
     append_pattern, extension_pattern, file_pattern,
 };
 use crate::windows::repository::changes::{ChangesView, MenuTarget, global};
+use crate::windows::repository::files::FileTarget;
 use crate::windows::repository::{Confirmation, ReloadKind, RepositoryController};
 use crate::windows::system_open::open_folder;
 use crate::{ChangesRow, MenuEntry};
@@ -139,6 +141,14 @@ impl ChangesView {
                 });
             }
             FileAction::MarkResolved => mark_resolved(controller, path),
+            FileAction::History | FileAction::Blame => {
+                let mode = if action == FileAction::Blame {
+                    FileViewMode::Blame
+                } else {
+                    FileViewMode::History
+                };
+                controller.show_file(FileTarget::working_copy(&work_dir, path), mode);
+            }
             FileAction::MergeTool => run_external(
                 controller,
                 work_dir,

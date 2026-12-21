@@ -15,9 +15,11 @@ pub enum FileAction {
     UseTheirs,
     MarkResolved,
     MergeTool,
+    History,
+    Blame,
 }
 
-const ALL: [FileAction; 13] = [
+const ALL: [FileAction; 15] = [
     FileAction::Stage,
     FileAction::Unstage,
     FileAction::Discard,
@@ -31,6 +33,8 @@ const ALL: [FileAction; 13] = [
     FileAction::UseTheirs,
     FileAction::MarkResolved,
     FileAction::MergeTool,
+    FileAction::History,
+    FileAction::Blame,
 ];
 
 impl FileAction {
@@ -49,6 +53,8 @@ impl FileAction {
             FileAction::UseTheirs => "use-theirs",
             FileAction::MarkResolved => "mark-resolved",
             FileAction::MergeTool => "merge-tool",
+            FileAction::History => "history",
+            FileAction::Blame => "blame",
         }
     }
 
@@ -126,6 +132,11 @@ pub fn menu_items(area: ChangeArea, file: &FileChange) -> Vec<MenuItem> {
         ));
     }
     items.push(MenuItem::Separator);
+    if !matches!(file.status, ChangeStatus::Untracked | ChangeStatus::Added) {
+        items.push(MenuItem::action(FileAction::History, "File history"));
+        items.push(MenuItem::action(FileAction::Blame, "Blame"));
+        items.push(MenuItem::Separator);
+    }
     if file.status != ChangeStatus::Deleted {
         items.push(MenuItem::action(FileAction::Open, "Open file"));
     }
@@ -182,6 +193,8 @@ mod tests {
             &file("notes.txt", ChangeStatus::Untracked),
         ));
         assert!(!untracked.contains(&FileAction::DiffTool));
+        assert!(!untracked.contains(&FileAction::History));
+        assert!(staged.contains(&FileAction::History));
         let conflicted = actions(&menu_items(
             ChangeArea::Conflicted,
             &file("shared.txt", ChangeStatus::Conflicted),
