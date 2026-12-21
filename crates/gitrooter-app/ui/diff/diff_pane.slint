@@ -1,0 +1,130 @@
+import { DiffViewer } from "diff_viewer.slint";
+import { DiffViewRow, DiffViewFile, DiffViewSide, DiffViewAction } from "diff_types.slint";
+
+export enum DiffPaneId { history, changes, worktrees, stash }
+
+export struct DiffPaneData {
+    rows: [DiffViewRow],
+    files: [DiffViewFile],
+    additions: int,
+    deletions: int,
+    max-columns: int,
+    gutter-digits: int,
+    selected-lines: int,
+    loading: bool,
+    empty-title: string,
+    empty-message: string,
+    hunk-actions: [DiffViewAction],
+    side-by-side: bool,
+    wrap: bool,
+    context-lines: int,
+    ignore-whitespace: bool,
+    scroll-serial: int,
+}
+
+export struct DiffPaneScroll {
+    x: length,
+    y: length,
+}
+
+export global DiffPanes {
+    in property <[DiffPaneData]> panes;
+    pure callback scroll-position(pane: DiffPaneId) -> DiffPaneScroll;
+    callback scrolled(pane: DiffPaneId, x: length, y: length);
+    callback layout-toggled(pane: DiffPaneId, side-by-side: bool);
+    callback wrap-toggled(pane: DiffPaneId, wrap: bool);
+    callback context-lines-changed(pane: DiffPaneId, lines: int);
+    callback ignore-whitespace-changed(pane: DiffPaneId, ignore: bool);
+    callback file-toggled(pane: DiffPaneId, file: int);
+    callback all-files-toggled(pane: DiffPaneId, collapsed: bool);
+    callback gutter-pressed(pane: DiffPaneId, row: int, side: DiffViewSide, extend: bool);
+    callback gutter-dragged(pane: DiffPaneId, row: int, side: DiffViewSide);
+    callback selection-cleared(pane: DiffPaneId);
+    callback copy-selection(pane: DiffPaneId) -> string;
+    callback rows-shown(pane: DiffPaneId, first: int, count: int);
+    callback open-file(pane: DiffPaneId, file: int);
+    callback hunk-action(pane: DiffPaneId, id: string, file: int, hunk: int);
+}
+
+export component DiffPane inherits DiffViewer {
+    in property <DiffPaneId> pane;
+
+    property <int> position: root.pane == DiffPaneId.history ? 0 : root.pane == DiffPaneId.changes ? 1 : root.pane == DiffPaneId.worktrees ? 2 : 3;
+    property <DiffPaneData> data: DiffPanes.panes[root.position];
+    property <int> scroll-serial: root.data.scroll-serial;
+
+    function restore-scroll() {
+        let position = DiffPanes.scroll-position(root.pane);
+        root.scroll-x = position.x;
+        root.scroll-y = position.y;
+    }
+
+    rows: root.data.rows;
+    files: root.data.files;
+    additions: root.data.additions;
+    deletions: root.data.deletions;
+    max-columns: root.data.max-columns;
+    gutter-digits: root.data.gutter-digits;
+    selected-lines: root.data.selected-lines;
+    loading: root.data.loading;
+    empty-title: root.data.empty-title;
+    empty-message: root.data.empty-message;
+    show-hunk-actions: root.data.hunk-actions.length > 0;
+    hunk-actions: root.data.hunk-actions;
+    side-by-side: root.data.side-by-side;
+    wrap: root.data.wrap;
+    context-lines: root.data.context-lines;
+    ignore-whitespace: root.data.ignore-whitespace;
+
+    init => {
+        root.restore-scroll();
+    }
+    changed scroll-serial => {
+        root.restore-scroll();
+    }
+    changed scroll-x => {
+        DiffPanes.scrolled(root.pane, root.scroll-x, root.scroll-y);
+    }
+    changed scroll-y => {
+        DiffPanes.scrolled(root.pane, root.scroll-x, root.scroll-y);
+    }
+    layout-toggled(side-by-side) => {
+        DiffPanes.layout-toggled(root.pane, side-by-side);
+    }
+    wrap-toggled(wrap) => {
+        DiffPanes.wrap-toggled(root.pane, wrap);
+    }
+    context-lines-changed(lines) => {
+        DiffPanes.context-lines-changed(root.pane, lines);
+    }
+    ignore-whitespace-changed(ignore) => {
+        DiffPanes.ignore-whitespace-changed(root.pane, ignore);
+    }
+    file-toggled(file) => {
+        DiffPanes.file-toggled(root.pane, file);
+    }
+    all-files-toggled(collapsed) => {
+        DiffPanes.all-files-toggled(root.pane, collapsed);
+    }
+    gutter-pressed(row, side, extend) => {
+        DiffPanes.gutter-pressed(root.pane, row, side, extend);
+    }
+    gutter-dragged(row, side) => {
+        DiffPanes.gutter-dragged(root.pane, row, side);
+    }
+    selection-cleared => {
+        DiffPanes.selection-cleared(root.pane);
+    }
+    copy-selection => {
+        DiffPanes.copy-selection(root.pane)
+    }
+    rows-shown(first, count) => {
+        DiffPanes.rows-shown(root.pane, first, count);
+    }
+    open-file(file) => {
+        DiffPanes.open-file(root.pane, file);
+    }
+    hunk-action(id, file, hunk) => {
+        DiffPanes.hunk-action(root.pane, id, file, hunk);
+    }
+}

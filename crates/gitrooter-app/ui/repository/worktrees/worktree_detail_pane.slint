@@ -3,7 +3,7 @@ import { Icons } from "../../icons.slint";
 import { Button } from "../../components/button.slint";
 import { Pill, PillKind } from "../../components/pill.slint";
 import { EmptyState } from "../../components/empty_state.slint";
-import { DiffViewer } from "../../diff/diff_viewer.slint";
+import { DiffPane, DiffPaneId } from "../../diff/diff_pane.slint";
 import { DiffModeSwitch } from "diff_mode_switch.slint";
 import { WorktreeCommits } from "worktree_commits.slint";
 import { WorktreesViewState } from "worktrees_view_state.slint";
@@ -282,51 +282,12 @@ export component WorktreeDetailPane inherits Rectangle {
             message: WorktreesViewState.diff-error;
         }
 
-        if WorktreesViewState.diff-error == "": DiffViewer {
+        if WorktreesViewState.diff-error == "": DiffPane {
             vertical-stretch: 1;
-            rows: WorktreesViewState.diff-rows;
-            files: WorktreesViewState.diff-files;
-            additions: WorktreesViewState.diff-additions;
-            deletions: WorktreesViewState.diff-deletions;
-            max-columns: WorktreesViewState.diff-max-columns;
-            gutter-digits: WorktreesViewState.diff-gutter-digits;
-            selected-lines: WorktreesViewState.diff-selected-lines;
-            loading: WorktreesViewState.diff-loading;
-            side-by-side <=> WorktreesViewState.diff-side-by-side;
-            wrap <=> WorktreesViewState.diff-wrap;
-            scroll-x <=> WorktreesViewState.diff-scroll-x;
-            scroll-y <=> WorktreesViewState.diff-scroll-y;
+            pane: DiffPaneId.worktrees;
             show-diff-options: false;
-            show-hunk-actions: false;
             empty-title: "No changes";
             empty-message: WorktreesViewState.diff-mode == 0 ? "This worktree has no uncommitted changes." : "No differences from " + WorktreesViewState.base-branch + ".";
-            layout-toggled(side-by-side) => {
-                WorktreesViewState.diff-layout-toggled(side-by-side);
-            }
-            wrap-toggled(wrap) => {
-                WorktreesViewState.diff-wrap-toggled(wrap);
-            }
-            file-toggled(file) => {
-                WorktreesViewState.diff-file-toggled(file);
-            }
-            all-files-toggled(collapsed) => {
-                WorktreesViewState.diff-all-files-toggled(collapsed);
-            }
-            gutter-pressed(row, side, extend) => {
-                WorktreesViewState.diff-gutter-pressed(row, side, extend);
-            }
-            gutter-dragged(row, side) => {
-                WorktreesViewState.diff-gutter-dragged(row, side);
-            }
-            selection-cleared => {
-                WorktreesViewState.diff-selection-cleared();
-            }
-            copy-selection => {
-                WorktreesViewState.diff-copy-selection()
-            }
-            rows-shown(first, count) => {
-                WorktreesViewState.diff-rows-shown(first, count);
-            }
         }
     }
 }

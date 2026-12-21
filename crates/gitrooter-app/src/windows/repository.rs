@@ -7,6 +7,7 @@ mod branch_tree;
 mod branches;
 mod change_routing;
 mod changes;
+mod diff_panes;
 mod git_action;
 mod history;
 mod reload;
@@ -43,6 +44,7 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::task::JoinError;
 use uuid::Uuid;
 
+use crate::DiffPaneId;
 use crate::app_context::{AppContext, OpenedRepository};
 use crate::model_index::count;
 use crate::relative_time::now_seconds;
@@ -56,6 +58,7 @@ use action_queue::ActionQueue;
 use auto_fetch::{FetchFailures, NetworkLock, fetch_interval, rescheduled};
 use branches::BranchDialogs;
 use change_routing::reloads_for;
+use diff_panes::DiffPanes;
 use reload::ReloadScheduler;
 use remotes::RemotesState;
 use sidebar::{
@@ -133,6 +136,7 @@ pub struct RepositoryController {
     focus_timer: Timer,
     focused: Cell<bool>,
     opened_at: Instant,
+    diff_panes: DiffPanes,
     history: HistoryView,
     changes: ChangesView,
     worktrees: WorktreesView,
@@ -160,6 +164,7 @@ impl RepositoryController {
         if let Some(width) = state.sidebar_width {
             window.set_sidebar_width(width);
         }
+        let diff_panes = DiffPanes::new();
         let controller = Rc::new_cyclic(|weak: &Weak<Self>| Self {
             context: Rc::downgrade(context),
             runtime: context.runtime().clone(),
@@ -193,13 +198,14 @@ impl RepositoryController {
             focus_timer: Timer::default(),
             focused: Cell::new(true),
             opened_at,
-            history: HistoryView::new(weak.clone()),
-            changes: ChangesView::new(weak.clone()),
-            worktrees: WorktreesView::new(weak.clone()),
+            history: HistoryView::new(weak.clone(), diff_panes.get(DiffPaneId::History)),
+            changes: ChangesView::new(weak.clone(), diff_panes.get(DiffPaneId::Changes)),
+            worktrees: WorktreesView::new(weak.clone(), diff_panes.get(DiffPaneId::Worktrees)),
             branch_dialogs: BranchDialogs::default(),
             sync_dialogs: SyncDialogs::default(),
-            stashes: StashesView::new(weak.clone()),
+            stashes: StashesView::new(weak.clone(), diff_panes.get(DiffPaneId::Stash)),
             remotes: RemotesState::default(),
+            diff_panes,
             sidebar_menu: RefCell::new(None),
         });
         controller
@@ -207,6 +213,7 @@ impl RepositoryController {
             .set_sidebar_rows(ModelRc::from(Rc::clone(&controller.sidebar_rows)));
         controller.window.set_toasts(controller.toasts.model());
         controller.bind();
+        controller.start_diff_panes();
         controller.show_tab(workspace_tab(state.selected_tab));
         controller.refresh();
         controller.reload_all();
@@ -449,6 +456,15 @@ impl RepositoryController {
             WorkspaceTab::History => &self.history,
             WorkspaceTab::Changes => &self.changes,
             WorkspaceTab::Worktrees => &self.worktrees,
+        }
+    }
+
+    fn view_of(&self, pane: DiffPaneId) -> &dyn RepositoryView {
+        match pane {
+            DiffPaneId::History => &self.history,
+            DiffPaneId::Changes => &self.changes,
+            DiffPaneId::Worktrees => &self.worktrees,
+            DiffPaneId::Stash => &self.stashes,
         }
     }
 

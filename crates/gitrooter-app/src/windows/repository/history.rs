@@ -19,13 +19,12 @@ use gitrooter_git::{
 };
 use slint::{ComponentHandle, Model, ModelRc, Timer, VecModel};
 
-use crate::diff_view::{DiffLayout, DiffViewController};
 use crate::model_index::{count, index};
 use crate::windows::WindowController;
+use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::{
     ReloadKind, RepositoryController, RepositorySnapshot, RepositoryView,
 };
-use crate::windows::system_open::open_folder;
 use crate::{DiffViewFile, HistoryRow, HistoryViewState, WorkspaceTab};
 
 use actions::RefClick;
@@ -46,8 +45,6 @@ const RELOAD_DELAY: Duration = Duration::from_millis(100);
 const DETAILS_DELAY: Duration = Duration::from_millis(60);
 const MIN_LANES: usize = 6;
 const MAX_LANES: usize = 12;
-const SPLIT: &str = "history-split";
-const WRAP: &str = "history-wrap";
 const DETAILS: &str = "history-details";
 const DETAILS_RIGHT: &str = "history-details-right";
 const SPLITTER_PREFIX: &str = "history-";
@@ -82,7 +79,7 @@ struct HistoryState {
 pub struct HistoryView {
     controller: Weak<RepositoryController>,
     rows: Rc<HistoryRows>,
-    diff: Rc<DiffViewController>,
+    diff: Rc<DiffPane>,
     state: RefCell<HistoryState>,
     reveal: Cell<i32>,
     stale: Cell<bool>,
@@ -92,11 +89,11 @@ pub struct HistoryView {
 }
 
 impl HistoryView {
-    pub fn new(controller: Weak<RepositoryController>) -> HistoryView {
+    pub fn new(controller: Weak<RepositoryController>, diff: Rc<DiffPane>) -> HistoryView {
         HistoryView {
             controller,
             rows: Rc::new(HistoryRows::default()),
-            diff: DiffViewController::new(),
+            diff,
             state: RefCell::new(HistoryState::default()),
             reveal: Cell::new(0),
             stale: Cell::new(false),
@@ -176,33 +173,6 @@ impl HistoryView {
         ui.on_details_moved(handler(weak, |_, controller, right: bool| {
             controller.save_view_choice(DETAILS_RIGHT, right);
         }));
-        ui.on_diff_wrap_toggled(handler(weak, |_, controller, wrap: bool| {
-            controller.save_view_choice(WRAP, wrap);
-        }));
-        ui.on_diff_layout_toggled(handler(weak, |view, controller, side_by_side: bool| {
-            view.diff.set_layout(DiffLayout::for_split(side_by_side));
-            controller.save_view_choice(SPLIT, side_by_side);
-        }));
-        let cleared = self.controller.clone();
-        ui.on_diff_selection_cleared(move || {
-            with_view(&cleared, |view, controller| {
-                view.diff.clear_selection();
-                state_of(controller).set_diff_selected_lines(0);
-            });
-        });
-        ui.on_diff_file_toggled(handler(weak, |view, _, file: i32| {
-            view.diff.toggle_file(index(file));
-        }));
-        ui.on_diff_open_file(handler(weak, |view, controller, file: i32| {
-            view.open_file(controller, index(file));
-        }));
-        ui.on_diff_context_lines_changed(handler(weak, |view, controller, _lines: i32| {
-            view.reload_diff(controller);
-        }));
-        ui.on_diff_ignore_whitespace_changed(handler(weak, |view, controller, _ignore: bool| {
-            view.reload_diff(controller);
-        }));
-
         let weak = self.controller.clone();
         ui.on_rows_shown(move |first, count| {
             with_view(&weak, |view, controller| {
@@ -231,35 +201,6 @@ impl HistoryView {
                 });
             }
         });
-        let weak = self.controller.clone();
-        ui.on_diff_gutter_pressed(move |row, side, extend| {
-            with_view(&weak, |view, controller| {
-                view.diff.press(index(row), side, extend);
-                state_of(controller)
-                    .set_diff_selected_lines(count(view.diff.selected_line_count()));
-            });
-        });
-        let weak = self.controller.clone();
-        ui.on_diff_gutter_dragged(move |row, side| {
-            with_view(&weak, |view, controller| {
-                view.diff.drag(index(row), side);
-                state_of(controller)
-                    .set_diff_selected_lines(count(view.diff.selected_line_count()));
-            });
-        });
-        let weak = self.controller.clone();
-        ui.on_diff_copy_selection(move || {
-            weak.upgrade()
-                .map(|controller| controller.history.diff.selected_text().into())
-                .unwrap_or_default()
-        });
-        let weak = self.controller.clone();
-        ui.on_diff_rows_shown(move |first, visible| {
-            with_view(&weak, |view, _| {
-                let first = index(first);
-                view.diff.show_rows(first..first + index(visible));
-            });
-        });
     }
 
     fn restore_layout(&self, controller: &Rc<RepositoryController>) {
@@ -286,10 +227,6 @@ impl HistoryView {
                 set(value);
             }
         }
-        let split = state.view_choice(SPLIT).unwrap_or_default();
-        ui.set_diff_side_by_side(split);
-        self.diff.set_layout(DiffLayout::for_split(split));
-        ui.set_diff_wrap(state.view_choice(WRAP).unwrap_or_default());
         ui.set_details_right(state.view_choice(DETAILS_RIGHT).unwrap_or_default());
         ui.set_details_visible(state.view_choice(DETAILS).unwrap_or(true));
     }
@@ -772,11 +709,7 @@ impl HistoryView {
             self.select_file(controller, 0);
         } else {
             ui.set_selected_file(-1);
-            self.show_no_diff(
-                controller,
-                "No file changes",
-                "This commit does not change any file.",
-            );
+            self.show_no_diff("No file changes", "This commit does not change any file.");
         }
     }
 
@@ -793,7 +726,7 @@ impl HistoryView {
         ui.set_details_loading(false);
         ui.set_files(ModelRc::default());
         ui.set_selected_file(-1);
-        self.show_no_diff(controller, "No file selected", "");
+        self.show_no_diff("No file selected", "");
     }
 
     fn select_file(&self, controller: &Rc<RepositoryController>, file: i32) {
@@ -806,7 +739,6 @@ impl HistoryView {
     }
 
     fn reload_diff(&self, controller: &Rc<RepositoryController>) {
-        let ui = state_of(controller);
         let (generation, request) = {
             let mut state = self.state.borrow_mut();
             let Some(details) = &state.details else {
@@ -818,83 +750,46 @@ impl HistoryView {
             let request = DiffRequest {
                 target: DiffTarget::Commit(details.id.clone()),
                 path: Some(file.path.clone()),
-                context_lines: usize::try_from(ui.get_diff_context_lines()).unwrap_or(3),
-                ignore_whitespace: ui.get_diff_ignore_whitespace(),
+                context_lines: self.diff.context_lines(),
+                ignore_whitespace: self.diff.ignore_whitespace(),
             };
             state.diff_generation += 1;
             (state.diff_generation, request)
         };
-        ui.set_diff_loading(true);
+        self.diff.set_loading(true);
         let repository = Arc::clone(controller.repository());
         let weak = self.controller.clone();
         controller.spawn(
             move || repository.diff(&request),
             move |result| {
-                with_view(&weak, |view, controller| {
-                    view.diff_loaded(controller, generation, result);
+                with_view(&weak, |view, _| {
+                    view.diff_loaded(generation, result);
                 });
             },
         );
     }
 
-    fn diff_loaded(
-        &self,
-        controller: &Rc<RepositoryController>,
-        generation: u64,
-        result: gitrooter_git::Result<Diff>,
-    ) {
+    fn diff_loaded(&self, generation: u64, result: gitrooter_git::Result<Diff>) {
         if self.state.borrow().diff_generation != generation {
             return;
         }
-        let ui = state_of(controller);
-        ui.set_diff_loading(false);
-        ui.set_diff_selected_lines(0);
         match result {
             Ok(diff) => {
-                self.diff.set_diff(diff);
-                let summary = self.diff.summary();
-                ui.set_diff_additions(count(summary.additions));
-                ui.set_diff_deletions(count(summary.deletions));
-                ui.set_diff_max_columns(count(summary.max_columns));
-                ui.set_diff_gutter_digits(count(summary.gutter_digits));
-                ui.set_diff_empty_title("No changes".into());
-                ui.set_diff_empty_message("Git reports no text changes for this file.".into());
+                self.diff.show(diff);
+                self.diff
+                    .set_empty("No changes", "Git reports no text changes for this file.");
             }
             Err(error) => {
                 tracing::warn!(%error, "could not load the commit diff");
-                self.show_no_diff(controller, "Diff not available", &error.to_string());
+                self.show_no_diff("Diff not available", &error.to_string());
             }
         }
     }
 
-    fn show_no_diff(&self, controller: &Rc<RepositoryController>, title: &str, message: &str) {
-        let ui = state_of(controller);
+    fn show_no_diff(&self, title: &str, message: &str) {
         self.diff.clear();
-        ui.set_diff_loading(false);
-        ui.set_diff_selected_lines(0);
-        ui.set_diff_additions(0);
-        ui.set_diff_deletions(0);
-        ui.set_diff_empty_title(title.into());
-        ui.set_diff_empty_message(message.into());
-    }
-
-    fn open_file(&self, controller: &Rc<RepositoryController>, file: usize) {
-        let Some(path) = self.diff.file_path(file) else {
-            return;
-        };
-        let path = controller.work_dir().join(path);
-        if !path.exists() {
-            controller.toasts().info(
-                "File not found",
-                "The file no longer exists in the working copy.",
-            );
-            return;
-        }
-        if let Err(error) = open_folder(&path) {
-            controller
-                .toasts()
-                .error("Could not open the file", &error.to_string(), "");
-        }
+        self.diff.set_loading(false);
+        self.diff.set_empty(title, message);
     }
 
     fn scope_selected(&self, controller: &Rc<RepositoryController>, name: &str) {
@@ -1013,8 +908,6 @@ impl RepositoryView for HistoryView {
         let ui = state_of(&controller);
         let model: Rc<dyn Model<Data = HistoryRow>> = Rc::clone(&self.rows) as _;
         ui.set_rows(ModelRc::from(model));
-        ui.set_diff_rows(self.diff.rows());
-        ui.set_diff_files(self.diff.files());
         ui.set_loading(true);
         self.rows
             .set_show_remotes(self.state.borrow().filter.show_remotes);
@@ -1022,9 +915,6 @@ impl RepositoryView for HistoryView {
             lane_width: ui.get_lane_width(),
             row_height: ui.get_row_height(),
         });
-        let settings = controller.settings();
-        ui.set_diff_context_lines(i32::try_from(settings.default_diff_context).unwrap_or(3));
-        ui.set_diff_ignore_whitespace(settings.diff_ignore_whitespace);
         self.restore_layout(&controller);
         self.bind(&controller);
     }
@@ -1053,6 +943,19 @@ impl RepositoryView for HistoryView {
             ReloadKind::Tags => self.refs_changed(&controller),
             ReloadKind::Status => self.update_uncommitted(&controller),
             _ => {}
+        }
+    }
+
+    fn on_diff(&self, event: DiffEvent) {
+        let Some(controller) = self.controller.upgrade() else {
+            return;
+        };
+        match event {
+            DiffEvent::OptionsChanged => self.reload_diff(&controller),
+            DiffEvent::OpenFile(file) => {
+                controller.open_diff_file(&controller.work_dir(), self.diff.file_path(file));
+            }
+            DiffEvent::SelectionChanged | DiffEvent::HunkAction { .. } => {}
         }
     }
 }

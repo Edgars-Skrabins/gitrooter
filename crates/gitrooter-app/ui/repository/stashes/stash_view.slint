@@ -3,7 +3,7 @@ import { Icons } from "../../icons.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
 import { Pill, PillKind } from "../../components/pill.slint";
 import { EmptyState } from "../../components/empty_state.slint";
-import { DiffViewer } from "../../diff/diff_viewer.slint";
+import { DiffPane, DiffPaneId } from "../../diff/diff_pane.slint";
 import { StashViewState } from "stash_view_state.slint";
 
 export component StashView inherits Rectangle {
@@ -161,51 +161,12 @@ export component StashView inherits Rectangle {
             message: StashViewState.diff-error;
         }
 
-        if StashViewState.diff-error == "": DiffViewer {
+        if StashViewState.diff-error == "": DiffPane {
             vertical-stretch: 1;
-            rows: StashViewState.diff-rows;
-            files: StashViewState.diff-files;
-            additions: StashViewState.diff-additions;
-            deletions: StashViewState.diff-deletions;
-            max-columns: StashViewState.diff-max-columns;
-            gutter-digits: StashViewState.diff-gutter-digits;
-            selected-lines: StashViewState.diff-selected-lines;
-            loading: StashViewState.diff-loading;
-            side-by-side <=> StashViewState.diff-side-by-side;
-            wrap <=> StashViewState.diff-wrap;
-            scroll-x <=> StashViewState.diff-scroll-x;
-            scroll-y <=> StashViewState.diff-scroll-y;
+            pane: DiffPaneId.stash;
             show-diff-options: false;
-            show-hunk-actions: false;
             empty-title: "Empty stash";
             empty-message: "This stash records no file changes.";
-            layout-toggled(side-by-side) => {
-                StashViewState.diff-layout-toggled(side-by-side);
-            }
-            wrap-toggled(wrap) => {
-                StashViewState.diff-wrap-toggled(wrap);
-            }
-            file-toggled(file) => {
-                StashViewState.diff-file-toggled(file);
-            }
-            all-files-toggled(collapsed) => {
-                StashViewState.diff-all-files-toggled(collapsed);
-            }
-            gutter-pressed(row, side, extend) => {
-                StashViewState.diff-gutter-pressed(row, side, extend);
-            }
-            gutter-dragged(row, side) => {
-                StashViewState.diff-gutter-dragged(row, side);
-            }
-            selection-cleared => {
-                StashViewState.diff-selection-cleared();
-            }
-            copy-selection => {
-                StashViewState.diff-copy-selection()
-            }
-            rows-shown(first, count) => {
-                StashViewState.diff-rows-shown(first, count);
-            }
         }
     }
 }

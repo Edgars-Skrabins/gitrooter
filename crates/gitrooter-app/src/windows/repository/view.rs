@@ -1,5 +1,6 @@
 use gitrooter_watch::ChangeSet;
 
+use crate::windows::repository::diff_panes::DiffEvent;
 use crate::windows::repository::reload::ReloadKind;
 
 pub trait RepositoryView {
@@ -12,4 +13,6 @@ pub trait RepositoryView {
     fn on_change(&self, _changes: &ChangeSet) {}
 
     fn on_focus(&self) {}
+
+    fn on_diff(&self, _event: DiffEvent) {}
 }

@@ -16,14 +16,13 @@ use std::sync::Arc;
 use gitrooter_git::{CommitDetails, CommitId, ConflictSide, Diff};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
-use crate::diff_view::{DiffLayout, DiffViewController, HunkRef, LineSelection};
-use crate::model_index::{count, index};
+use crate::diff_view::{HunkRef, LineSelection};
+use crate::model_index::count;
 use crate::windows::WindowController;
+use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::{Confirmation, ReloadKind, RepositoryController, RepositoryView};
 use crate::windows::system_open::open_folder;
-use crate::{
-    ChangesArea, ChangesRow, ChangesViewState, DiffViewAction, DiffViewSide, MenuEntry, Tone,
-};
+use crate::{ChangesArea, ChangesRow, ChangesViewState, DiffViewAction, MenuEntry, Tone};
 
 use commit_message::{
     CommitInput, blocked_reason, commit_label, commit_message, counter_text, split_message,
@@ -40,8 +39,6 @@ use ignore::{append_pattern, extension_pattern, file_pattern};
 use patch_action::{PatchOperation, PreparedPatch, hunk_selection, operations};
 use rows::{change_area, sync_model, view_area, view_row, view_status};
 
-const SPLIT: &str = "changes-split";
-const WRAP: &str = "changes-wrap";
 const UNSTAGED_TREE: &str = "changes-unstaged-tree";
 const STAGED_TREE: &str = "changes-staged-tree";
 const LIST_SPLITTER: &str = "changes.files";
@@ -91,7 +88,7 @@ struct State {
 
 pub struct ChangesView {
     controller: Weak<RepositoryController>,
-    diff: Rc<DiffViewController>,
+    diff: Rc<DiffPane>,
     conflicted_rows: Rc<VecModel<ChangesRow>>,
     unstaged_rows: Rc<VecModel<ChangesRow>>,
     staged_rows: Rc<VecModel<ChangesRow>>,
@@ -100,10 +97,10 @@ pub struct ChangesView {
 }
 
 impl ChangesView {
-    pub fn new(controller: Weak<RepositoryController>) -> ChangesView {
+    pub fn new(controller: Weak<RepositoryController>, diff: Rc<DiffPane>) -> ChangesView {
         ChangesView {
             controller,
-            diff: DiffViewController::new(),
+            diff,
             conflicted_rows: Rc::new(VecModel::default()),
             unstaged_rows: Rc::new(VecModel::default()),
             staged_rows: Rc::new(VecModel::default()),
@@ -125,11 +122,6 @@ impl ChangesView {
         state.set_conflicted_rows(ModelRc::from(Rc::clone(&self.conflicted_rows)));
         state.set_unstaged_rows(ModelRc::from(Rc::clone(&self.unstaged_rows)));
         state.set_staged_rows(ModelRc::from(Rc::clone(&self.staged_rows)));
-        state.set_diff_rows(self.diff.rows());
-        state.set_diff_files(self.diff.files());
-        let settings = controller.settings();
-        state.set_diff_context_lines(i32::try_from(settings.default_diff_context).unwrap_or(3));
-        state.set_diff_ignore_whitespace(settings.diff_ignore_whitespace);
         if let Some(width) = controller
             .window_state()
             .splitter_positions
@@ -147,9 +139,6 @@ impl ChangesView {
         let ui = global(controller);
         let saved = controller.window_state();
         let choice = |key: &str| saved.view_choice(key).unwrap_or_default();
-        ui.set_diff_side_by_side(choice(SPLIT));
-        self.diff.set_layout(DiffLayout::for_split(choice(SPLIT)));
-        ui.set_diff_wrap(choice(WRAP));
         ui.set_unstaged_tree(choice(UNSTAGED_TREE));
         ui.set_staged_tree(choice(STAGED_TREE));
         let trees = &mut self.state.borrow_mut().trees;
@@ -245,63 +234,6 @@ impl ChangesView {
             if let Some(operation) = PatchOperation::from_id(&id) {
                 view.line_action(controller, operation);
             }
-        }));
-        state.on_hunk_action(handler3(
-            &weak,
-            |view, controller, id: SharedString, file: i32, hunk: i32| {
-                if let Some(operation) = PatchOperation::from_id(&id) {
-                    let hunk = HunkRef {
-                        file: index(file),
-                        hunk: index(hunk),
-                    };
-                    view.hunk_action(controller, operation, hunk);
-                }
-            },
-        ));
-        state.on_diff_layout_toggled(handler1(&weak, |view, controller, side_by_side: bool| {
-            view.diff.set_layout(DiffLayout::for_split(side_by_side));
-            controller.save_view_choice(SPLIT, side_by_side);
-        }));
-        state.on_diff_wrap_toggled(handler1(&weak, |_, controller, wrap: bool| {
-            controller.save_view_choice(WRAP, wrap);
-        }));
-        state.on_diff_gutter_pressed(handler3(
-            &weak,
-            |view, controller, row: i32, side: DiffViewSide, extend: bool| {
-                view.diff.press(index(row), side, extend);
-                view.selection_changed(controller);
-            },
-        ));
-        state.on_diff_gutter_dragged(handler2(
-            &weak,
-            |view, controller, row: i32, side: DiffViewSide| {
-                view.diff.drag(index(row), side);
-                view.selection_changed(controller);
-            },
-        ));
-        state.on_diff_selection_cleared(handler0(&weak, |view, controller| {
-            view.diff.clear_selection();
-            view.selection_changed(controller);
-        }));
-        let copy = weak.clone();
-        state.on_diff_copy_selection(move || {
-            copy.upgrade()
-                .map(|controller| controller.changes.diff.selected_text())
-                .unwrap_or_default()
-                .into()
-        });
-        state.on_diff_rows_shown(handler2(&weak, |view, _, first: i32, count: i32| {
-            let first = index(first);
-            view.diff.show_rows(first..first + index(count));
-        }));
-        state.on_diff_context_lines_changed(handler1(&weak, |view, controller, _: i32| {
-            view.load_diff(controller, true);
-        }));
-        state.on_diff_ignore_whitespace_changed(handler1(&weak, |view, controller, _: bool| {
-            view.load_diff(controller, true);
-        }));
-        state.on_diff_open_file(handler0(&weak, |view, controller| {
-            view.file_action(controller, FileAction::Open);
         }));
         state.on_summary_edited(handler1(&weak, |view, controller, _: SharedString| {
             view.refresh_commit(controller);
@@ -467,17 +399,17 @@ impl ChangesView {
         let state = self.state.borrow();
         ui.set_has_file(false);
         if !state.loaded {
-            ui.set_diff_empty_title("Loading changes…".into());
-            ui.set_diff_empty_message(SharedString::new());
+            ui.set_empty_title("Loading changes…".into());
+            ui.set_empty_message(SharedString::new());
         } else if state.lists.total() == 0 {
-            ui.set_diff_empty_title("No local changes".into());
-            ui.set_diff_empty_message(
+            ui.set_empty_title("No local changes".into());
+            ui.set_empty_message(
                 "Edits, new files and deletions in this worktree appear here as you make them."
                     .into(),
             );
         } else {
-            ui.set_diff_empty_title("No file selected".into());
-            ui.set_diff_empty_message("Select a file to see its changes.".into());
+            ui.set_empty_title("No file selected".into());
+            ui.set_empty_message("Select a file to see its changes.".into());
         }
     }
 
@@ -514,16 +446,15 @@ impl ChangesView {
         if !same {
             self.diff.clear();
             self.state.borrow_mut().shown = None;
-            ui.set_diff_loading(true);
-            ui.set_diff_scroll_x(0.0);
-            ui.set_diff_scroll_y(0.0);
+            self.diff.set_loading(true);
+            self.diff.scroll_to(0.0, 0.0);
             self.refresh_patch_actions(controller);
         }
         let request = DiffLoad {
             area,
             file,
-            context_lines: usize::try_from(ui.get_diff_context_lines()).unwrap_or(3),
-            ignore_whitespace: ui.get_diff_ignore_whitespace(),
+            context_lines: self.diff.context_lines(),
+            ignore_whitespace: self.diff.ignore_whitespace(),
         };
         let repository = Arc::clone(controller.repository());
         let weak = Rc::downgrade(controller);
@@ -557,15 +488,14 @@ impl ChangesView {
             area: load.area,
             path: load.file.path.clone(),
         };
-        let ui = global(controller);
-        ui.set_diff_loading(false);
+        self.diff.set_loading(false);
         let diff = match result {
             Ok(diff) => diff,
             Err(error) => {
                 self.diff.clear();
                 self.state.borrow_mut().shown = None;
-                ui.set_diff_empty_title("Could not load the diff".into());
-                ui.set_diff_empty_message(error.to_string().into());
+                self.diff
+                    .set_empty("Could not load the diff", &error.to_string());
                 self.refresh_patch_actions(controller);
                 return;
             }
@@ -589,15 +519,9 @@ impl ChangesView {
             }
             return;
         }
-        let scroll = (keep && same_file).then(|| (ui.get_diff_scroll_x(), ui.get_diff_scroll_y()));
+        let scroll = (keep && same_file).then(|| self.diff.scroll());
         let diff = Arc::new(diff);
-        self.diff.set_diff(Arc::clone(&diff));
-        let summary = self.diff.summary();
-        ui.set_diff_additions(count(summary.additions));
-        ui.set_diff_deletions(count(summary.deletions));
-        ui.set_diff_max_columns(count(summary.max_columns));
-        ui.set_diff_gutter_digits(count(summary.gutter_digits));
-        ui.set_diff_selected_lines(0);
+        self.diff.show(Arc::clone(&diff));
         let empty = diff.files.is_empty();
         self.state.borrow_mut().shown = Some(Shown {
             selected,
@@ -605,14 +529,13 @@ impl ChangesView {
             diff,
         });
         if empty {
-            ui.set_diff_empty_title("No content changes".into());
-            ui.set_diff_empty_message(
-                "The file is empty or only its mode or line endings changed.".into(),
+            self.diff.set_empty(
+                "No content changes",
+                "The file is empty or only its mode or line endings changed.",
             );
         }
         if let Some((x, y)) = scroll {
-            ui.set_diff_scroll_x(x);
-            ui.set_diff_scroll_y(y);
+            self.diff.scroll_to(x, y);
         }
         self.refresh_patch_actions(controller);
     }
@@ -636,8 +559,7 @@ impl ChangesView {
             _ => &[],
         };
         ui.set_patch_notice(notice.unwrap_or_default().into());
-        ui.set_show_hunk_actions(!available.is_empty());
-        ui.set_hunk_actions(actions(
+        self.diff.set_hunk_actions(actions(
             &available
                 .iter()
                 .map(|operation| {
@@ -650,7 +572,6 @@ impl ChangesView {
                 .collect::<Vec<_>>(),
         ));
         let selected = self.diff.selected_line_count();
-        ui.set_diff_selected_lines(count(selected));
         let line_actions: Vec<(&str, String, bool)> = if selected > 0 {
             available
                 .iter()
@@ -666,10 +587,6 @@ impl ChangesView {
             Vec::new()
         };
         ui.set_line_actions(actions(&line_actions));
-    }
-
-    fn selection_changed(&self, controller: &Rc<RepositoryController>) {
-        self.refresh_patch_actions(controller);
     }
 
     fn hunk_action(
@@ -1169,6 +1086,24 @@ impl RepositoryView for ChangesView {
             _ => {}
         }
     }
+
+    fn on_diff(&self, event: DiffEvent) {
+        let Some(controller) = self.controller.upgrade() else {
+            return;
+        };
+        match event {
+            DiffEvent::SelectionChanged => self.refresh_patch_actions(&controller),
+            DiffEvent::OptionsChanged => self.load_diff(&controller, true),
+            DiffEvent::OpenFile(_) => {
+                self.file_action(&controller, FileAction::Open);
+            }
+            DiffEvent::HunkAction { id, hunk } => {
+                if let Some(operation) = PatchOperation::from_id(&id) {
+                    self.hunk_action(&controller, operation, hunk);
+                }
+            }
+        }
+    }
 }
 
 fn head_commit(controller: &RepositoryController) -> Option<CommitId> {
@@ -1472,18 +1407,6 @@ fn handler2<A, B>(
     move |first, second| {
         if let Some(controller) = weak.upgrade() {
             action(&controller.changes, &controller, first, second);
-        }
-    }
-}
-
-fn handler3<A, B, C>(
-    weak: &Weak<RepositoryController>,
-    action: impl Fn(&ChangesView, &Rc<RepositoryController>, A, B, C) + 'static,
-) -> impl FnMut(A, B, C) + 'static {
-    let weak = weak.clone();
-    move |first, second, third| {
-        if let Some(controller) = weak.upgrade() {
-            action(&controller.changes, &controller, first, second, third);
         }
     }
 }

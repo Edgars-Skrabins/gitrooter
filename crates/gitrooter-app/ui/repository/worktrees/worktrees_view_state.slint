@@ -1,4 +1,3 @@
-import { DiffViewRow, DiffViewFile, DiffViewSide } from "../../diff/diff_types.slint";
 import { WorktreeListItem, MissingWorktreeItem, WorktreeCommitItem } from "worktree_types.slint";
 
 export global WorktreesViewState {
@@ -32,18 +31,6 @@ export global WorktreesViewState {
     in-out property <bool> commits-expanded;
     in property <string> diff-error;
     in property <string> diff-notice;
-    in property <[DiffViewRow]> diff-rows;
-    in property <[DiffViewFile]> diff-files;
-    in property <int> diff-additions;
-    in property <int> diff-deletions;
-    in property <int> diff-max-columns;
-    in property <int> diff-gutter-digits: 3;
-    in property <int> diff-selected-lines;
-    in property <bool> diff-loading;
-    in-out property <bool> diff-side-by-side;
-    in-out property <bool> diff-wrap;
-    in-out property <length> diff-scroll-x;
-    in-out property <length> diff-scroll-y;
     callback row-clicked(id: string);
     callback filter-edited(text: string);
     callback sort-selected(index: int);
@@ -59,15 +46,6 @@ export global WorktreesViewState {
     callback diff-mode-selected(mode: int);
     callback base-selected(branch: string);
     callback branch-filter-edited(text: string);
-    callback diff-layout-toggled(side-by-side: bool);
-    callback diff-wrap-toggled(wrap: bool);
     in property <int> reveal-index;
     in-out property <int> reveal-serial;
-    callback diff-file-toggled(file: int);
-    callback diff-all-files-toggled(collapsed: bool);
-    callback diff-gutter-pressed(row: int, side: DiffViewSide, extend: bool);
-    callback diff-gutter-dragged(row: int, side: DiffViewSide);
-    callback diff-selection-cleared();
-    callback diff-copy-selection() -> string;
-    callback diff-rows-shown(first: int, count: int);
 }

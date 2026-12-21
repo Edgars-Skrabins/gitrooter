@@ -3,7 +3,7 @@ import { Icons } from "../../icons.slint";
 import { SplitView } from "../../components/split_view.slint";
 import { EmptyState } from "../../components/empty_state.slint";
 import { Spinner } from "../../components/spinner.slint";
-import { DiffViewer } from "../../diff/diff_viewer.slint";
+import { DiffPane, DiffPaneId } from "../../diff/diff_pane.slint";
 import { DiffFileList } from "../../diff/diff_file_list.slint";
 import { HistoryViewState } from "history_state.slint";
 import { HistoryCommitInfo } from "history_commit_info.slint";
@@ -45,56 +45,9 @@ component HistorySummary inherits Rectangle {
     }
 }
 
-component HistoryDiff inherits DiffViewer {
-    rows: HistoryViewState.diff-rows;
-    files: HistoryViewState.diff-files;
-    additions: HistoryViewState.diff-additions;
-    deletions: HistoryViewState.diff-deletions;
-    max-columns: HistoryViewState.diff-max-columns;
-    gutter-digits: HistoryViewState.diff-gutter-digits;
-    selected-lines: HistoryViewState.diff-selected-lines;
-    loading: HistoryViewState.diff-loading;
-    empty-title: HistoryViewState.diff-empty-title;
-    empty-message: HistoryViewState.diff-empty-message;
-    side-by-side <=> HistoryViewState.diff-side-by-side;
-    wrap <=> HistoryViewState.diff-wrap;
-    context-lines <=> HistoryViewState.diff-context-lines;
-    ignore-whitespace <=> HistoryViewState.diff-ignore-whitespace;
+component HistoryDiff inherits DiffPane {
+    pane: DiffPaneId.history;
     show-file-list: false;
-    show-hunk-actions: false;
-    layout-toggled(side-by-side) => {
-        HistoryViewState.diff-layout-toggled(side-by-side);
-    }
-    wrap-toggled(wrap) => {
-        HistoryViewState.diff-wrap-toggled(wrap);
-    }
-    gutter-pressed(row, side, extend) => {
-        HistoryViewState.diff-gutter-pressed(row, side, extend);
-    }
-    gutter-dragged(row, side) => {
-        HistoryViewState.diff-gutter-dragged(row, side);
-    }
-    selection-cleared => {
-        HistoryViewState.diff-selection-cleared();
-    }
-    file-toggled(file) => {
-        HistoryViewState.diff-file-toggled(file);
-    }
-    open-file(file) => {
-        HistoryViewState.diff-open-file(file);
-    }
-    copy-selection => {
-        HistoryViewState.diff-copy-selection()
-    }
-    context-lines-changed(lines) => {
-        HistoryViewState.diff-context-lines-changed(lines);
-    }
-    ignore-whitespace-changed(ignore) => {
-        HistoryViewState.diff-ignore-whitespace-changed(ignore);
-    }
-    rows-shown(first, count) => {
-        HistoryViewState.diff-rows-shown(first, count);
-    }
 }
 
 export component HistoryDetails inherits Rectangle {

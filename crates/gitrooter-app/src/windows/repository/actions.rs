@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::rc::Rc;
 
 use gitrooter_git::Operation;
@@ -26,6 +27,24 @@ impl RepositoryController {
         if let Err(error) = open_folder(&path) {
             self.toasts
                 .error("Could not open the folder", &error.to_string(), "");
+        }
+    }
+
+    pub fn open_diff_file(&self, folder: &Path, file: Option<String>) {
+        let Some(file) = file else {
+            return;
+        };
+        let path = folder.join(file);
+        if !path.exists() {
+            self.toasts.info(
+                "File not found",
+                "The file no longer exists in the working copy.",
+            );
+            return;
+        }
+        if let Err(error) = open_folder(&path) {
+            self.toasts
+                .error("Could not open the file", &error.to_string(), "");
         }
     }
 

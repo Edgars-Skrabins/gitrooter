@@ -18,11 +18,11 @@ use rfd::AsyncFileDialog;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use uuid::Uuid;
 
-use crate::diff_view::DiffLayout;
-use crate::model_index::{count, index};
+use crate::model_index::count;
 use crate::path_display::folder_name;
 use crate::relative_time::{now_seconds, relative_time_short};
 use crate::windows::WindowController;
+use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::watching::canonical;
 use crate::windows::repository::{
     Confirmation, ReloadKind, RepositoryController, RepositoryView, failure_notice,
@@ -46,8 +46,6 @@ const PULSE_DURATION: Duration = Duration::from_millis(900);
 const ACTIVITY_REFRESH: Duration = Duration::from_secs(15);
 const COMMIT_LIMIT: usize = 200;
 const SKIPPED_NAMES: usize = 3;
-const SPLIT: &str = "worktrees-split";
-const WRAP: &str = "worktrees-wrap";
 const LIST_SPLITTER: &str = "worktrees";
 const DEFAULT_LIST_WIDTH: f32 = 380.0;
 const DEFAULT_PATH_CHARS: usize = 48;
@@ -59,9 +57,9 @@ pub struct WorktreesView {
 }
 
 impl WorktreesView {
-    pub fn new(controller: Weak<RepositoryController>) -> WorktreesView {
+    pub fn new(controller: Weak<RepositoryController>, diff: Rc<DiffPane>) -> WorktreesView {
         WorktreesView {
-            state: Rc::new_cyclic(|this| WorktreesState::new(controller, this.clone())),
+            state: Rc::new_cyclic(|this| WorktreesState::new(controller, this.clone(), diff)),
         }
     }
 
@@ -71,6 +69,12 @@ impl WorktreesView {
 }
 
 impl RepositoryView for WorktreesView {
+    fn on_diff(&self, event: DiffEvent) {
+        if let DiffEvent::OpenFile(file) = event {
+            self.state.open_diff_file(file);
+        }
+    }
+
     fn start(&self) {
         self.state.start();
     }
@@ -128,7 +132,7 @@ struct WorktreesState {
     missing: Rc<VecModel<MissingWorktreeItem>>,
     commits: Rc<VecModel<WorktreeCommitItem>>,
     branches: Rc<VecModel<SharedString>>,
-    diff: Rc<crate::diff_view::DiffViewController>,
+    diff: Rc<DiffPane>,
     diff_load: RefCell<Load>,
     shown_diff: RefCell<Option<Arc<Diff>>>,
     diff_ready: Cell<bool>,
@@ -143,7 +147,11 @@ struct WorktreesState {
 }
 
 impl WorktreesState {
-    fn new(controller: Weak<RepositoryController>, this: Weak<WorktreesState>) -> WorktreesState {
+    fn new(
+        controller: Weak<RepositoryController>,
+        this: Weak<WorktreesState>,
+        diff: Rc<DiffPane>,
+    ) -> WorktreesState {
         WorktreesState {
             controller,
             this,
@@ -165,7 +173,7 @@ impl WorktreesState {
             missing: Rc::new(VecModel::default()),
             commits: Rc::new(VecModel::default()),
             branches: Rc::new(VecModel::default()),
-            diff: crate::diff_view::DiffViewController::new(),
+            diff,
             diff_load: RefCell::new(Load::default()),
             shown_diff: RefCell::new(None),
             diff_ready: Cell::new(false),
@@ -204,9 +212,6 @@ impl WorktreesState {
         let (mode, saved_base) = saved_choice(&window_state);
         self.mode.set(mode);
         *self.saved_base.borrow_mut() = saved_base;
-        let split = window_state.view_choice(SPLIT).unwrap_or_default();
-        let wrap = window_state.view_choice(WRAP).unwrap_or_default();
-        self.diff.set_layout(DiffLayout::for_split(split));
         let list_width = window_state
             .splitter_positions
             .get(LIST_SPLITTER)
@@ -217,12 +222,8 @@ impl WorktreesState {
             ui.set_missing(ModelRc::from(Rc::clone(&self.missing)));
             ui.set_commits(ModelRc::from(Rc::clone(&self.commits)));
             ui.set_branch_choices(ModelRc::from(Rc::clone(&self.branches)));
-            ui.set_diff_rows(self.diff.rows());
-            ui.set_diff_files(self.diff.files());
             ui.set_diff_mode(mode.index());
             ui.set_list_width(list_width);
-            ui.set_diff_side_by_side(split);
-            ui.set_diff_wrap(wrap);
         });
         self.bind();
         self.resolve_default_base();
@@ -462,14 +463,19 @@ impl WorktreesState {
         changed
     }
 
+    fn open_diff_file(&self, file: usize) {
+        if let (Some(controller), Some(entry)) = (self.controller.upgrade(), self.selected_entry())
+        {
+            controller.open_diff_file(&entry.worktree.path, self.diff.file_path(file));
+        }
+    }
+
     fn selection_changed(&self) {
         self.diff.clear();
         self.diff_ready.set(false);
         self.commits.set_vec(Vec::new());
+        self.diff.scroll_to(0.0, 0.0);
         self.ui(|ui| {
-            ui.set_diff_scroll_x(0.0);
-            ui.set_diff_scroll_y(0.0);
-            ui.set_diff_selected_lines(0);
             ui.set_diff_error("".into());
             ui.set_diff_notice("".into());
         });
@@ -526,7 +532,7 @@ impl WorktreesState {
 
     fn refresh_detail(&self) {
         let entry = self.selected_entry();
-        let summary = self.diff.summary();
+        let summary = self.diff.totals();
         let ready = self.diff_ready.get();
         self.ui(|ui| {
             ui.set_has_selection(entry.is_some());
@@ -687,7 +693,7 @@ impl WorktreesState {
             }
         };
         if !self.diff_ready.get() {
-            self.ui(|ui| ui.set_diff_loading(true));
+            self.diff.set_loading(true);
         }
         let generation = request.generation;
         let weak = self.this.clone();
@@ -716,22 +722,16 @@ impl WorktreesState {
                         self.diff_ready.get() && self.shown_diff.borrow().as_deref() == Some(&diff);
                     if !unchanged {
                         let diff = Arc::new(diff);
-                        self.diff.set_diff(Arc::clone(&diff));
+                        self.diff.show(Arc::clone(&diff));
                         *self.shown_diff.borrow_mut() = Some(diff);
                     }
                     self.diff_ready.set(true);
                     self.diff_current.set(true);
                     self.diff_outdated.set(false);
-                    let summary = self.diff.summary();
+                    self.diff.set_loading(false);
                     self.ui(|ui| {
                         ui.set_diff_error("".into());
                         ui.set_diff_notice(skipped_text(&skipped).into());
-                        ui.set_diff_loading(false);
-                        ui.set_diff_additions(count(summary.additions));
-                        ui.set_diff_deletions(count(summary.deletions));
-                        ui.set_diff_max_columns(count(summary.max_columns));
-                        ui.set_diff_gutter_digits(count(summary.gutter_digits));
-                        ui.set_diff_selected_lines(count(self.diff.selected_line_count()));
                     });
                 }
                 Err(error) => {
@@ -739,16 +739,15 @@ impl WorktreesState {
                     self.find_moved_worktrees();
                     let reason = failure_notice("Diff", &error).message;
                     self.diff_outdated.set(true);
+                    self.diff.set_loading(false);
                     if self.diff_ready.get() && self.diff_current.get() {
                         self.ui(|ui| {
-                            ui.set_diff_loading(false);
                             ui.set_diff_notice(outdated_text(&reason).into());
                         });
                     } else {
                         self.diff.clear();
                         self.diff_ready.set(false);
                         self.ui(|ui| {
-                            ui.set_diff_loading(false);
                             ui.set_diff_notice("".into());
                             ui.set_diff_error(reason.into());
                         });
@@ -937,9 +936,8 @@ impl WorktreesState {
         }
         self.diff_ready.set(false);
         self.diff.clear();
+        self.diff.scroll_to(self.diff.scroll().0, 0.0);
         self.ui(|ui| {
-            ui.set_diff_scroll_y(0.0);
-            ui.set_diff_selected_lines(0);
             ui.set_diff_error("".into());
             ui.set_diff_notice("".into());
         });
@@ -1255,64 +1253,6 @@ impl WorktreesState {
                 state.refresh_branch_choices();
             });
         });
-        self.bind_diff(&ui);
-    }
-
-    fn bind_diff(&self, ui: &WorktreesViewState) {
-        let diff = Rc::clone(&self.diff);
-        let saved = self.controller.clone();
-        ui.on_diff_layout_toggled(move |side_by_side| {
-            diff.set_layout(DiffLayout::for_split(side_by_side));
-            if let Some(controller) = saved.upgrade() {
-                controller.save_view_choice(SPLIT, side_by_side);
-            }
-        });
-        let saved = self.controller.clone();
-        ui.on_diff_wrap_toggled(move |wrap| {
-            if let Some(controller) = saved.upgrade() {
-                controller.save_view_choice(WRAP, wrap);
-            }
-        });
-        let diff = Rc::clone(&self.diff);
-        ui.on_diff_file_toggled(move |file| diff.toggle_file(index(file)));
-        let diff = Rc::clone(&self.diff);
-        ui.on_diff_all_files_toggled(move |collapsed| diff.set_all_collapsed(collapsed));
-        let diff = Rc::clone(&self.diff);
-        let weak = self.this.clone();
-        ui.on_diff_gutter_pressed(move |row, side, extend| {
-            diff.press(index(row), side, extend);
-            if let Some(state) = weak.upgrade() {
-                state.show_selected_lines();
-            }
-        });
-        let diff = Rc::clone(&self.diff);
-        let weak = self.this.clone();
-        ui.on_diff_gutter_dragged(move |row, side| {
-            diff.drag(index(row), side);
-            if let Some(state) = weak.upgrade() {
-                state.show_selected_lines();
-            }
-        });
-        let diff = Rc::clone(&self.diff);
-        let weak = self.this.clone();
-        ui.on_diff_selection_cleared(move || {
-            diff.clear_selection();
-            if let Some(state) = weak.upgrade() {
-                state.show_selected_lines();
-            }
-        });
-        let diff = Rc::clone(&self.diff);
-        ui.on_diff_copy_selection(move || diff.selected_text().into());
-        let diff = Rc::clone(&self.diff);
-        ui.on_diff_rows_shown(move |first, visible| {
-            let first = index(first);
-            diff.show_rows(first..first + index(visible));
-        });
-    }
-
-    fn show_selected_lines(&self) {
-        let lines = count(self.diff.selected_line_count());
-        self.ui(|ui| ui.set_diff_selected_lines(lines));
     }
 }
 

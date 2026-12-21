@@ -3,7 +3,7 @@ import { Icons } from "../icons.slint";
 import { SplitView } from "../components/split_view.slint";
 import { Menu } from "../components/menu.slint";
 import { EmptyState } from "../components/empty_state.slint";
-import { DiffViewer } from "../diff/diff_viewer.slint";
+import { DiffPane, DiffPaneId } from "../diff/diff_pane.slint";
 import { ChangesArea, ChangesRow } from "changes/changes_types.slint";
 import { ChangesViewState } from "changes/changes_view_state.slint";
 import { ChangeListSection } from "changes/change_list_section.slint";
@@ -230,67 +230,17 @@ export component ChangesView inherits Rectangle {
                 }
             }
 
-            if ChangesViewState.has-file: DiffViewer {
+            if ChangesViewState.has-file: DiffPane {
                 vertical-stretch: 1;
-                rows: ChangesViewState.diff-rows;
-                files: ChangesViewState.diff-files;
-                additions: ChangesViewState.diff-additions;
-                deletions: ChangesViewState.diff-deletions;
-                max-columns: ChangesViewState.diff-max-columns;
-                gutter-digits: ChangesViewState.diff-gutter-digits;
-                selected-lines: ChangesViewState.diff-selected-lines;
-                loading: ChangesViewState.diff-loading;
-                empty-title: ChangesViewState.diff-empty-title;
-                empty-message: ChangesViewState.diff-empty-message;
+                pane: DiffPaneId.changes;
                 show-file-list: false;
-                show-hunk-actions: ChangesViewState.show-hunk-actions;
-                hunk-actions: ChangesViewState.hunk-actions;
-                side-by-side <=> ChangesViewState.diff-side-by-side;
-                wrap <=> ChangesViewState.diff-wrap;
-                context-lines <=> ChangesViewState.diff-context-lines;
-                ignore-whitespace <=> ChangesViewState.diff-ignore-whitespace;
-                scroll-x <=> ChangesViewState.diff-scroll-x;
-                scroll-y <=> ChangesViewState.diff-scroll-y;
-                layout-toggled(side-by-side) => {
-                    ChangesViewState.diff-layout-toggled(side-by-side);
-                }
-                wrap-toggled(wrap) => {
-                    ChangesViewState.diff-wrap-toggled(wrap);
-                }
-                gutter-pressed(row, side, extend) => {
-                    ChangesViewState.diff-gutter-pressed(row, side, extend);
-                }
-                gutter-dragged(row, side) => {
-                    ChangesViewState.diff-gutter-dragged(row, side);
-                }
-                selection-cleared => {
-                    ChangesViewState.diff-selection-cleared();
-                }
-                copy-selection => {
-                    ChangesViewState.diff-copy-selection()
-                }
-                hunk-action(id, file, hunk) => {
-                    ChangesViewState.hunk-action(id, file, hunk);
-                }
-                open-file(file) => {
-                    ChangesViewState.diff-open-file();
-                }
-                context-lines-changed(lines) => {
-                    ChangesViewState.diff-context-lines-changed(lines);
-                }
-                ignore-whitespace-changed(ignore) => {
-                    ChangesViewState.diff-ignore-whitespace-changed(ignore);
-                }
-                rows-shown(first, count) => {
-                    ChangesViewState.diff-rows-shown(first, count);
-                }
             }
 
             if !ChangesViewState.has-file: EmptyState {
                 vertical-stretch: 1;
                 icon: Icons.changes;
-                title: ChangesViewState.diff-empty-title;
-                message: ChangesViewState.diff-empty-message;
+                title: ChangesViewState.empty-title;
+                message: ChangesViewState.empty-message;
             }
         }
     }

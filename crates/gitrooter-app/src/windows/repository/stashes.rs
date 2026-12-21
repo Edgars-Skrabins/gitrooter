@@ -5,17 +5,14 @@ use std::sync::Arc;
 use gitrooter_git::{CommitId, Diff, Error, Stash};
 use slint::ComponentHandle;
 
-use crate::diff_view::{DiffLayout, DiffViewController};
-use crate::model_index::count;
 use crate::relative_time::{now_seconds, relative_time, relative_time_short};
 use crate::windows::WindowController;
+use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::sidebar::stash_id;
 use crate::windows::repository::sidebar_menu::MenuItem;
 use crate::windows::repository::{Confirmation, ReloadKind, RepositoryController, RepositoryView};
 use crate::{RepositoryDialog, StashViewState, WorkspaceTab};
 
-const SPLIT: &str = "stash-split";
-const WRAP: &str = "stash-wrap";
 const NO_FILES: &[&str] = &[];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,17 +112,17 @@ pub fn follow(shown: &StashRef, stashes: &[Stash]) -> Option<StashRef> {
 
 pub struct StashesView {
     controller: Weak<RepositoryController>,
-    diff: Rc<DiffViewController>,
+    diff: Rc<DiffPane>,
     shown: RefCell<Option<StashRef>>,
     branching: RefCell<Option<StashRef>>,
     generation: Cell<u64>,
 }
 
 impl StashesView {
-    pub fn new(controller: Weak<RepositoryController>) -> StashesView {
+    pub fn new(controller: Weak<RepositoryController>, diff: Rc<DiffPane>) -> StashesView {
         StashesView {
             controller,
-            diff: DiffViewController::new(),
+            diff,
             shown: RefCell::new(None),
             branching: RefCell::new(None),
             generation: Cell::new(0),
@@ -155,15 +152,9 @@ impl StashesView {
             return;
         }
         self.diff.clear();
-        self.ui(|ui| {
-            ui.set_diff_error("".into());
-            ui.set_diff_loading(true);
-            ui.set_diff_scroll_x(0.0);
-            ui.set_diff_scroll_y(0.0);
-            ui.set_diff_selected_lines(0);
-            ui.set_diff_additions(0);
-            ui.set_diff_deletions(0);
-        });
+        self.diff.set_loading(true);
+        self.diff.scroll_to(0.0, 0.0);
+        self.ui(|ui| ui.set_diff_error("".into()));
         self.load(reference.id);
     }
 
@@ -208,24 +199,14 @@ impl StashesView {
         }
         match result {
             Ok(diff) => {
-                self.diff.set_diff(diff);
-                let summary = self.diff.summary();
-                self.ui(|ui| {
-                    ui.set_diff_loading(false);
-                    ui.set_diff_error("".into());
-                    ui.set_diff_additions(count(summary.additions));
-                    ui.set_diff_deletions(count(summary.deletions));
-                    ui.set_diff_max_columns(count(summary.max_columns));
-                    ui.set_diff_gutter_digits(count(summary.gutter_digits));
-                });
+                self.diff.show(diff);
+                self.ui(|ui| ui.set_diff_error("".into()));
             }
             Err(error) => {
                 tracing::warn!(%error, "could not load the stash diff");
                 self.diff.clear();
-                self.ui(|ui| {
-                    ui.set_diff_loading(false);
-                    ui.set_diff_error(error.to_string().into());
-                });
+                self.diff.set_loading(false);
+                self.ui(|ui| ui.set_diff_error(error.to_string().into()));
             }
         }
     }
@@ -259,8 +240,6 @@ impl StashesView {
             return;
         };
         let ui = controller.component().global::<StashViewState>();
-        ui.set_diff_rows(self.diff.rows());
-        ui.set_diff_files(self.diff.files());
         let weak = Rc::downgrade(&controller);
         ui.on_action(move |id| {
             if let (Some(controller), Some(action)) = (weak.upgrade(), StashAction::parse(&id)) {
@@ -274,54 +253,6 @@ impl StashesView {
                 controller.create_stash_branch(name.trim().to_owned());
             }
         });
-        let state = controller.window_state();
-        let split = state.view_choice(SPLIT).unwrap_or_default();
-        ui.set_diff_side_by_side(split);
-        self.diff.set_layout(DiffLayout::for_split(split));
-        ui.set_diff_wrap(state.view_choice(WRAP).unwrap_or_default());
-        let diff = Rc::clone(&self.diff);
-        let weak = Rc::downgrade(&controller);
-        ui.on_diff_layout_toggled(move |side_by_side| {
-            diff.set_layout(DiffLayout::for_split(side_by_side));
-            if let Some(controller) = weak.upgrade() {
-                controller.save_view_choice(SPLIT, side_by_side);
-            }
-        });
-        let weak = Rc::downgrade(&controller);
-        ui.on_diff_wrap_toggled(move |wrap| {
-            if let Some(controller) = weak.upgrade() {
-                controller.save_view_choice(WRAP, wrap);
-            }
-        });
-        let diff = Rc::clone(&self.diff);
-        ui.on_diff_file_toggled(move |file| diff.toggle_file(index(file)));
-        let diff = Rc::clone(&self.diff);
-        ui.on_diff_all_files_toggled(move |collapsed| diff.set_all_collapsed(collapsed));
-        let diff = Rc::clone(&self.diff);
-        let weak = Rc::downgrade(&controller);
-        ui.on_diff_gutter_pressed(move |row, side, extend| {
-            diff.press(index(row), side, extend);
-            show_selected_lines(&weak, &diff);
-        });
-        let diff = Rc::clone(&self.diff);
-        let weak = Rc::downgrade(&controller);
-        ui.on_diff_gutter_dragged(move |row, side| {
-            diff.drag(index(row), side);
-            show_selected_lines(&weak, &diff);
-        });
-        let diff = Rc::clone(&self.diff);
-        let weak = Rc::downgrade(&controller);
-        ui.on_diff_selection_cleared(move || {
-            diff.clear_selection();
-            show_selected_lines(&weak, &diff);
-        });
-        let diff = Rc::clone(&self.diff);
-        ui.on_diff_copy_selection(move || diff.selected_text().into());
-        let diff = Rc::clone(&self.diff);
-        ui.on_diff_rows_shown(move |first, visible| {
-            let first = index(first);
-            diff.show_rows(first..first + index(visible));
-        });
     }
 }
 
@@ -333,6 +264,12 @@ impl RepositoryView for StashesView {
     fn on_reloaded(&self, kind: ReloadKind) {
         if kind == ReloadKind::Stashes {
             self.stashes_reloaded();
+        }
+    }
+
+    fn on_diff(&self, event: DiffEvent) {
+        if let (Some(controller), DiffEvent::OpenFile(file)) = (self.controller.upgrade(), event) {
+            controller.open_diff_file(&controller.work_dir(), self.diff.file_path(file));
         }
     }
 }
@@ -585,19 +522,6 @@ impl RepositoryController {
     fn set_stash_busy(&self, busy: bool) {
         self.component().global::<StashViewState>().set_busy(busy);
     }
-}
-
-fn show_selected_lines(controller: &Weak<RepositoryController>, diff: &DiffViewController) {
-    if let Some(controller) = controller.upgrade() {
-        controller
-            .component()
-            .global::<StashViewState>()
-            .set_diff_selected_lines(count(diff.selected_line_count()));
-    }
-}
-
-fn index(value: i32) -> usize {
-    usize::try_from(value).unwrap_or(0)
 }
 
 #[cfg(test)]
