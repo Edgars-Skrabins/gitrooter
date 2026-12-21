@@ -12,7 +12,7 @@ View only. Commenting, approving, merging and creating pull requests are not par
 
 A fourth Workspace entry, "Pull requests" (Ctrl+4).
 
-- **List:** Open, Local (pull requests of the branches in this repository, in any state) and Closed. Filter by title, number, author or branch. 50 at a time, "Show more" loads more.
+- **List:** Open, Local (pull requests of the branches in this repository, in any state) and Closed. Filter by title, number, author or branch. 25 at a time, "Show more" loads more.
 - **Header:** title, number, state, author, branches, Copy link, Open on GitHub.
 - **Overview:** whether it can merge, reviewers, checks, related pull requests, description, conversation.
 - **Commits:** the commits and the change of the selected one.
@@ -24,7 +24,7 @@ With more than one GitHub remote a selector picks the repository. `upstream` com
 
 - **Builds on / Built on by:** the base branch of one is the head branch of the other, followed in both directions.
 - **Same branch:** another pull request from the same branch.
-- **Same files:** open pull requests that change the same files, most shared files first. Only the pull requests loaded in the list are compared, and GitHub lists at most 100 files for each.
+- **Same files:** open pull requests that change the same files, most shared files first. Only the pull requests loaded in the list are compared until "Compare with all open pull requests" loads the rest.
 
 A pull request belongs to a local branch when its head has the same owner and branch name as the branch's upstream. Without an upstream, the branch name and the owner of `origin` are used. A fork's `main` is never taken for the local `main`.
 

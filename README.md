@@ -49,7 +49,7 @@ cargo build --release -p gitrooter-app
 
 GitRooter uses SSH keys or a GitHub personal access token.
 
-- **SSH:** remotes with an SSH address use your own SSH setup, the same as Git in a terminal. Connect to a server once in a terminal first (`ssh -T git@github.com`) so its identity is trusted, and load keys that have a passphrase into `ssh-agent`.
+- **SSH:** remotes with an SSH address use your own SSH setup, the same as Git in a terminal. GitRooter asks before it connects to a new server and when a key needs its passphrase. Load the key into `ssh-agent` to be asked less often.
 - **Access token:** choose "Sign in to GitHub" in the launcher and paste a token. A classic token needs the `repo` scope; a fine-grained token needs read and write access to Contents, and read access to Pull requests, Issues, Checks and Commit statuses. The token is kept in the system's keychain and is only sent to github.com. It is also what lists your repositories in the launcher and shows pull requests.
 
 ## Run

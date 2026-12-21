@@ -11,7 +11,9 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Sign-in is by personal access token or SSH only, as the owner asked. Browser sign-in (OAuth device flow) was removed; it is in the Git history before this change.
 - Without a token, Git's own saved credentials still work for HTTPS remotes on github.com, but Git Credential Manager may not open a browser sign-in there. Other hosts are left as Git configures them.
 - The clone dialog switches a github.com address between HTTPS and SSH and remembers the choice.
-- SSH prompts (unknown server, key passphrase) are not shown in the app; the error says what to do in a terminal.
+- SSH questions (unknown server, key passphrase, server password or code) open in a small window. The app runs itself through `SSH_ASKPASS` for this. Passphrases are not saved. Automatic fetching never asks. Anything SSH asks that is not recognised is refused.
+- For github.com the window compares the fingerprint with the ones GitHub publishes, which are built into the app and have to be updated if GitHub changes its keys.
+- A repository's own hooks can read the token from the environment while Git runs. Kept on purpose: programs of the same user can read the keychain anyway, and Git LFS needs the login in its hook.
 - Private `gitrooter` repository on GitHub not created yet; everything is local on `main`.
 
 ## Performance targets missed
@@ -263,15 +265,16 @@ Known gaps:
 - View only, for github.com remotes. Commenting, approving, merging and creating happen on GitHub.
 - The diff is made by Git from commits fetched by id, so it can differ from GitHub's in how renames are detected. Fetched commits have no ref; Git removes them after about two weeks and they are fetched again when needed.
 - Looking at a pull request fetches the history of its branch, which can take a while the first time for a branch far away from the local one.
-- "Shared files" compares only the pull requests loaded in the list and the first 100 files of each. The Overview says how many were compared. At most five are shown.
+- "Shared files" compares all files of the selected pull request with the first 100 files of the loaded ones. "Compare with all open pull requests" loads the rest, up to 500. At most five are shown.
+- Lists load 25 at a time, and the first two steps follow each other, so something shows sooner.
 - A branch belongs to a pull request by owner and branch name. A branch that tracks another local branch's upstream, such as one started from `origin/main`, is matched by its own name only.
 - At most 100 branches are looked up for the Local list, those with a worktree first.
 - The list refreshes when the branches change, on the refresh button, and when the view or window comes back after two minutes. There is no timer, to keep requests low.
 - Requested reviewers come from GitHub's REST interface because team names over GraphQL need the extra `read:org` permission.
-- Descriptions and comments are shown as text with headings, lists, links and code. Tables, images and emoji codes are not drawn.
+- Descriptions and comments are shown as text with headings, lists, links, tables, code and common emoji codes. Images are shown as links.
 - While GitHub is still working out whether a pull request can merge, the details are asked for once more after four seconds.
 - A request to GitHub is given up after 60 seconds.
-- Fetching commits for a diff does not wait for or block Fetch, Pull and Push, and shows no progress besides the spinner.
+- Fetching commits for a diff does not wait for or block Fetch, Pull and Push. Its progress is shown above the diff.
 - SSH host aliases, such as `git@github-work:owner/name`, are not recognised as GitHub.
 
 ## Structure
@@ -284,4 +287,4 @@ Known gaps:
 
 ## Remaining technical debt
 
-- `RepositoryController` owns about 40 fields and is extended by 15 `impl` blocks. Every view reaches into it, so views cannot be tested without it. Splitting off sidebar, tasks, fetching and watching as objects of their own would leave it as a coordinator.
+- `RepositoryController` still ties everything together: every view reaches into it, so views cannot be tested without it. Sidebar, tasks, reloads, fetching and watching keep their own state in types of their own (`SidebarPanel`, `BackgroundTasks`, `Reloads`, `AutoFetch`, `LiveRefresh`).
