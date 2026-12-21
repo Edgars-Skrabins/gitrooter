@@ -14,6 +14,18 @@ export component ConfirmDialog inherits Dialog {
         root.cancelled();
     }
 
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            if root.danger {
+                cancel-button.focus();
+            } else {
+                confirm-button.focus();
+            }
+        }
+    }
+
     Text {
         text: root.message;
         color: Theme.text-secondary;
@@ -26,26 +38,16 @@ export component ConfirmDialog inherits Dialog {
         alignment: end;
         spacing: Theme.space-8;
 
-        Button {
+        cancel-button := Button {
             text: root.cancel-text;
-            init => {
-                if root.danger {
-                    self.focus();
-                }
-            }
             clicked => {
                 root.cancelled();
             }
         }
 
-        Button {
+        confirm-button := Button {
             text: root.confirm-text;
             variant: root.danger ? ButtonVariant.danger : ButtonVariant.primary;
-            init => {
-                if !root.danger {
-                    self.focus();
-                }
-            }
             clicked => {
                 root.confirmed();
             }
