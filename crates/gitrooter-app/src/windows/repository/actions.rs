@@ -180,12 +180,12 @@ impl RepositoryController {
     }
 
     pub(super) fn filter_sidebar(&self, text: &str) {
-        self.sidebar.borrow_mut().filter = text.to_owned();
+        self.sidebar.filter(text);
         self.refresh();
     }
 
     pub(super) fn toggle_sidebar_row(&self, id: &str) {
-        self.sidebar.borrow_mut().toggle(id);
+        self.sidebar.toggle(id);
         self.refresh();
     }
 

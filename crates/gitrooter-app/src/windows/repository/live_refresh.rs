@@ -1,12 +1,14 @@
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use gitrooter_watch::ChangeSet;
-use slint::TimerMode;
+use slint::{Timer, TimerMode};
 use tokio::sync::mpsc::unbounded_channel;
 
+use crate::requests::Requests;
 use crate::tasks::receive_on_ui;
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::change_routing::reloads_for;
@@ -14,6 +16,16 @@ use crate::windows::repository::reload::ReloadKind;
 use crate::windows::repository::watching::{Watching, canonical, watched_worktrees};
 
 const WATCH_RETRY_INTERVAL: Duration = Duration::from_secs(30);
+
+#[derive(Default)]
+pub(super) struct LiveRefresh {
+    watching: Arc<Mutex<Option<Watching>>>,
+    requests: Requests,
+    failures: Cell<u32>,
+    retry: Timer,
+    work_dir: RefCell<Option<PathBuf>>,
+    unfocused: Cell<bool>,
+}
 
 impl RepositoryController {
     pub(super) fn start_watching(self: &Rc<Self>) {
@@ -30,7 +42,7 @@ impl RepositoryController {
             .work_dir
             .clone()
             .zip(Some(self.paths.git_dir.clone()));
-        let watching = Arc::clone(&self.watching);
+        let watching = Arc::clone(&self.live.watching);
         let weak = Rc::downgrade(self);
         self.spawn(
             move || {
@@ -61,14 +73,14 @@ impl RepositoryController {
     }
 
     fn watching_started(self: &Rc<Self>, work_dir: Option<PathBuf>, started: bool) {
-        *self.work_dir.borrow_mut() = work_dir;
+        *self.live.work_dir.borrow_mut() = work_dir;
         if started {
-            self.watch_failures.set(0);
+            self.live.failures.set(0);
             self.sync_watches();
             return;
         }
-        let failures = self.watch_failures.get() + 1;
-        self.watch_failures.set(failures);
+        let failures = self.live.failures.get() + 1;
+        self.live.failures.set(failures);
         if failures == 1 {
             self.toasts.error(
                 "Live refresh is off",
@@ -77,7 +89,8 @@ impl RepositoryController {
             );
         }
         let weak = Rc::downgrade(self);
-        self.watch_retry
+        self.live
+            .retry
             .start(TimerMode::SingleShot, WATCH_RETRY_INTERVAL, move || {
                 if let Some(controller) = weak.upgrade() {
                     controller.start_watching();
@@ -90,8 +103,8 @@ impl RepositoryController {
             return;
         };
         let common_dir = self.paths.common_dir.clone();
-        let request = self.watch_requests.start();
-        let watching = Arc::clone(&self.watching);
+        let request = self.live.requests.start();
+        let watching = Arc::clone(&self.live.watching);
         let weak = Rc::downgrade(self);
         self.spawn(
             move || {
@@ -115,7 +128,7 @@ impl RepositoryController {
     }
 
     fn handle_changes(self: &Rc<Self>, changes: &ChangeSet) {
-        let reloads = reloads_for(changes, self.work_dir.borrow().as_deref());
+        let reloads = reloads_for(changes, self.live.work_dir.borrow().as_deref());
         self.reload_set(reloads);
         for view in self.views() {
             view.on_change(changes);
@@ -123,12 +136,12 @@ impl RepositoryController {
     }
 
     pub fn focus_changed(self: &Rc<Self>, focused: bool) {
-        if focused && !self.focused.get() {
+        if focused && self.live.unfocused.get() {
             self.reload(ReloadKind::Status);
             for view in self.views() {
                 view.on_focus();
             }
         }
-        self.focused.set(focused);
+        self.live.unfocused.set(!focused);
     }
 }

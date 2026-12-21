@@ -221,12 +221,12 @@ impl RepositoryController {
             }
             None => (None, Vec::new()),
         };
-        *self.sidebar_menu.borrow_mut() = menu;
+        self.sidebar.open_menu(menu);
         self.window.set_sidebar_menu_entries(menu_entries(&items));
     }
 
     pub(super) fn sidebar_menu_activated(self: &Rc<Self>, action: &str) -> String {
-        let Some(menu) = self.sidebar_menu.borrow_mut().take() else {
+        let Some(menu) = self.sidebar.take_menu() else {
             return String::new();
         };
         let id = &menu.id;

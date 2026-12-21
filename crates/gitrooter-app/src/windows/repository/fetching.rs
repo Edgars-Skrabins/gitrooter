@@ -1,20 +1,29 @@
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
 use gitrooter_git::CancelFlag;
-use slint::TimerMode;
+use slint::{Timer, TimerMode};
 use tokio::sync::mpsc::unbounded_channel;
 
 use crate::tasks::task_failure;
 use crate::windows::repository::RepositoryController;
-use crate::windows::repository::auto_fetch::{fetch_interval, rescheduled};
+use crate::windows::repository::auto_fetch::{FetchFailures, fetch_interval, rescheduled};
 use crate::windows::repository::git_action::failure_notice;
 use crate::windows::repository::reload::ReloadKind;
+
+#[derive(Default)]
+pub(super) struct AutoFetch {
+    failures: RefCell<FetchFailures>,
+    timer: Timer,
+    interval: Cell<Option<Duration>>,
+    running: Cell<bool>,
+}
 
 impl RepositoryController {
     pub fn settings_changed(self: &Rc<Self>) {
         let minutes = self.settings().fetch_interval_minutes;
-        if let Some(interval) = rescheduled(self.auto_fetch_interval.get(), minutes) {
+        if let Some(interval) = rescheduled(self.auto_fetch.interval.get(), minutes) {
             self.start_auto_fetch_timer(interval);
         }
     }
@@ -24,13 +33,14 @@ impl RepositoryController {
     }
 
     fn start_auto_fetch_timer(self: &Rc<Self>, interval: Option<Duration>) {
-        self.auto_fetch_interval.set(interval);
+        self.auto_fetch.interval.set(interval);
         let Some(interval) = interval else {
-            self.auto_fetch_timer.stop();
+            self.auto_fetch.timer.stop();
             return;
         };
         let weak = Rc::downgrade(self);
-        self.auto_fetch_timer
+        self.auto_fetch
+            .timer
             .start(TimerMode::Repeated, interval, move || {
                 if let Some(controller) = weak.upgrade() {
                     controller.auto_fetch();
@@ -39,7 +49,7 @@ impl RepositoryController {
     }
 
     fn network_action_running(&self) -> bool {
-        self.auto_fetch_running.get()
+        self.auto_fetch.running.get()
             || self.window.get_fetch_running()
             || self.window.get_pull_running()
             || self.window.get_push_running()
@@ -54,7 +64,7 @@ impl RepositoryController {
         if self.network_action_running() || !has_remotes {
             return;
         }
-        self.auto_fetch_running.set(true);
+        self.auto_fetch.running.set(true);
         let (sender, _) = unbounded_channel();
         let silent = self.repository.without_prompts();
         let action = self.git_action_context(&silent, CancelFlag::new(), sender);
@@ -72,7 +82,7 @@ impl RepositoryController {
                 let Some(controller) = weak.upgrade() else {
                     return;
                 };
-                controller.auto_fetch_running.set(false);
+                controller.auto_fetch.running.set(false);
                 let result = match result {
                     Ok(None | Some(Err(gitrooter_git::Error::Cancelled))) => return,
                     Ok(Some(result)) => result,
@@ -82,7 +92,8 @@ impl RepositoryController {
                     tracing::warn!(%error, "automatic fetch failed");
                 }
                 let notify = controller
-                    .fetch_failures
+                    .auto_fetch
+                    .failures
                     .borrow_mut()
                     .record(result.is_ok());
                 if let (true, Err(error)) = (notify, &result) {

@@ -1,3 +1,5 @@
+use std::cell::{Cell, RefCell};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ReloadKind {
     Info,
@@ -94,6 +96,49 @@ impl ReloadScheduler {
     }
 }
 
+#[derive(Debug, Default)]
+pub struct Reloads {
+    scheduler: RefCell<ReloadScheduler>,
+    loaded: Cell<ReloadSet>,
+    failed: Cell<ReloadSet>,
+}
+
+impl Reloads {
+    pub fn request(&self, kind: ReloadKind) -> bool {
+        self.scheduler.borrow_mut().request(kind)
+    }
+
+    pub fn finish(&self, kind: ReloadKind) -> bool {
+        self.scheduler.borrow_mut().finish(kind)
+    }
+
+    pub fn first_load(&self, kind: ReloadKind) -> Option<ReloadSet> {
+        let mut loaded = self.loaded.get();
+        if loaded.contains(kind) {
+            return None;
+        }
+        loaded.insert(kind);
+        self.loaded.set(loaded);
+        Some(loaded)
+    }
+
+    pub fn failed(&self, kind: ReloadKind) -> bool {
+        let mut failed = self.failed.get();
+        let first = failed.is_empty();
+        failed.insert(kind);
+        self.failed.set(failed);
+        first
+    }
+
+    pub fn recovered(&self, kind: ReloadKind) -> bool {
+        let mut failed = self.failed.get();
+        let known = failed.contains(kind);
+        failed.remove(kind);
+        self.failed.set(failed);
+        known && failed.is_empty()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,6 +177,17 @@ mod tests {
         assert!(scheduler.finish(ReloadKind::Branches));
         assert!(!scheduler.finish(ReloadKind::Branches));
         assert!(scheduler.request(ReloadKind::Branches));
+    }
+
+    #[test]
+    fn failures_are_reported_once_until_everything_recovered() {
+        let reloads = Reloads::default();
+        assert!(reloads.failed(ReloadKind::Status));
+        assert!(!reloads.failed(ReloadKind::Tags));
+        assert!(!reloads.recovered(ReloadKind::Status));
+        assert!(!reloads.recovered(ReloadKind::Status));
+        assert!(reloads.recovered(ReloadKind::Tags));
+        assert!(reloads.failed(ReloadKind::Tags));
     }
 
     #[test]

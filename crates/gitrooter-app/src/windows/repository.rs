@@ -18,6 +18,7 @@ mod reload;
 mod remotes;
 mod sidebar;
 mod sidebar_menu;
+mod sidebar_panel;
 mod snapshot;
 mod stashes;
 mod sync;
@@ -29,17 +30,16 @@ mod view;
 mod watching;
 mod worktrees;
 
-use std::cell::{Cell, Ref, RefCell};
-use std::collections::HashSet;
+use std::cell::{Ref, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gitrooter_git::{CancelFlag, Head, HeadState, Operation, Repository, RepositoryPaths};
 use gitrooter_github::GitHubAuth;
 use gitrooter_store::{RepositoryEntry, RepositoryTab, Settings, WindowState};
-use slint::{ModelRc, Timer, VecModel};
+use slint::Timer;
 use tokio::runtime::Handle;
 use tokio::task::JoinError;
 use uuid::Uuid;
@@ -47,33 +47,28 @@ use uuid::Uuid;
 use crate::app_context::{AppContext, OpenedRepository};
 use crate::model_index::count;
 use crate::relative_time::now_seconds;
-use crate::requests::Requests;
 use crate::tasks::{spawn_result, spawn_then, task_failure};
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
 use crate::windows::repository::action_queue::ActionQueue;
-use crate::windows::repository::auto_fetch::{FetchFailures, NetworkLock};
+use crate::windows::repository::auto_fetch::NetworkLock;
 use crate::windows::repository::branches::BranchDialogs;
 use crate::windows::repository::diff_panes::DiffPanes;
+use crate::windows::repository::fetching::AutoFetch;
 use crate::windows::repository::files::FilesView;
+use crate::windows::repository::live_refresh::LiveRefresh;
 use crate::windows::repository::pull_requests::PullRequestsView;
-use crate::windows::repository::reload::ReloadScheduler;
+use crate::windows::repository::reload::Reloads;
 use crate::windows::repository::remotes::RemotesState;
-use crate::windows::repository::sidebar::{
-    EntryKind, SidebarData, SidebarEntry, SidebarState, sidebar_entries, workspace_badges,
-};
-use crate::windows::repository::sidebar_menu::SidebarMenu;
+use crate::windows::repository::sidebar::{SidebarData, workspace_badges};
+use crate::windows::repository::sidebar_panel::SidebarPanel;
 use crate::windows::repository::snapshot::load;
 use crate::windows::repository::stashes::StashesView;
 use crate::windows::repository::sync::SyncDialogs;
-use crate::windows::repository::tasks::BackgroundTask;
+use crate::windows::repository::tasks::BackgroundTasks;
 use crate::windows::repository::title::{head_label, operation_label, window_title};
-use crate::windows::repository::watching::Watching;
 use crate::windows::toasts::Toasts;
-use crate::{
-    DiffPaneId, RepositoryDialog, RepositoryWindow, SidebarRow, SidebarRowKind, ThemeMode,
-    WorkspaceTab,
-};
+use crate::{DiffPaneId, RepositoryDialog, RepositoryWindow, ThemeMode, WorkspaceTab};
 
 pub use branches::{CheckoutTarget, StartPoint};
 pub use changes::ChangesView;
@@ -106,29 +101,17 @@ pub struct RepositoryController {
     window: RepositoryWindow,
     repository: Arc<Repository>,
     snapshot: RefCell<RepositorySnapshot>,
-    reloads: RefCell<ReloadScheduler>,
-    loaded_once: Cell<ReloadSet>,
-    sidebar: RefCell<SidebarState>,
-    sidebar_entries: RefCell<Vec<SidebarEntry>>,
-    sidebar_rows: Rc<VecModel<SidebarRow>>,
+    reloads: Reloads,
+    sidebar: SidebarPanel,
     toasts: Rc<Toasts>,
-    tasks: RefCell<Vec<BackgroundTask>>,
-    next_task: Cell<u64>,
+    tasks: BackgroundTasks,
     confirmed: RefCell<Option<Confirmed>>,
     paths: RepositoryPaths,
-    watching: Arc<Mutex<Option<Watching>>>,
-    watch_requests: Requests,
-    watch_failures: Cell<u32>,
-    watch_retry: Timer,
-    work_dir: RefCell<Option<PathBuf>>,
-    fetch_failures: RefCell<FetchFailures>,
-    auto_fetch_timer: Timer,
-    auto_fetch_interval: Cell<Option<Duration>>,
-    auto_fetch_running: Cell<bool>,
+    live: LiveRefresh,
+    auto_fetch: AutoFetch,
     network: NetworkLock,
     actions: ActionQueue,
     closing: CancelFlag,
-    focused: Cell<bool>,
     opened_at: Instant,
     diff_panes: DiffPanes,
     history: HistoryView,
@@ -139,9 +122,7 @@ pub struct RepositoryController {
     stashes: StashesView,
     files: FilesView,
     pull_requests: PullRequestsView,
-    failed_reloads: RefCell<HashSet<ReloadKind>>,
     remotes: RemotesState,
-    sidebar_menu: RefCell<Option<SidebarMenu>>,
 }
 
 impl RepositoryController {
@@ -170,29 +151,17 @@ impl RepositoryController {
             window,
             repository: Arc::new(repository),
             snapshot: RefCell::new(RepositorySnapshot::default()),
-            reloads: RefCell::new(ReloadScheduler::default()),
-            loaded_once: Cell::new(ReloadSet::default()),
-            sidebar: RefCell::new(SidebarState::default()),
-            sidebar_entries: RefCell::new(Vec::new()),
-            sidebar_rows: Rc::new(VecModel::default()),
+            reloads: Reloads::default(),
+            sidebar: SidebarPanel::default(),
             toasts: Toasts::new(),
-            tasks: RefCell::new(Vec::new()),
-            next_task: Cell::new(0),
+            tasks: BackgroundTasks::default(),
             confirmed: RefCell::new(None),
             paths,
-            watching: Arc::new(Mutex::new(None)),
-            watch_requests: Requests::default(),
-            watch_failures: Cell::new(0),
-            watch_retry: Timer::default(),
-            work_dir: RefCell::new(None),
-            fetch_failures: RefCell::new(FetchFailures::default()),
-            auto_fetch_timer: Timer::default(),
-            auto_fetch_interval: Cell::new(None),
-            auto_fetch_running: Cell::new(false),
+            live: LiveRefresh::default(),
+            auto_fetch: AutoFetch::default(),
             network: NetworkLock::default(),
             actions: ActionQueue::default(),
             closing: CancelFlag::new(),
-            focused: Cell::new(true),
             opened_at,
             history: HistoryView::new(weak.clone(), diff_panes.get(DiffPaneId::History)),
             changes: ChangesView::new(weak.clone(), diff_panes.get(DiffPaneId::Changes)),
@@ -205,14 +174,12 @@ impl RepositoryController {
                 weak.clone(),
                 diff_panes.get(DiffPaneId::PullRequest),
             ),
-            failed_reloads: RefCell::new(HashSet::new()),
             remotes: RemotesState::default(),
             diff_panes,
-            sidebar_menu: RefCell::new(None),
         });
         controller
             .window
-            .set_sidebar_rows(ModelRc::from(Rc::clone(&controller.sidebar_rows)));
+            .set_sidebar_rows(controller.sidebar.rows());
         controller.window.set_toasts(controller.toasts.model());
         controller.bind();
         controller.start_diff_panes();
@@ -317,7 +284,7 @@ impl RepositoryController {
     }
 
     pub fn reload(self: &Rc<Self>, kind: ReloadKind) {
-        if self.reloads.borrow_mut().request(kind) {
+        if self.reloads.request(kind) {
             self.start_reload(kind);
         }
     }
@@ -419,15 +386,13 @@ impl RepositoryController {
         match result {
             Ok(loaded) => {
                 self.snapshot.borrow_mut().apply(loaded);
-                let mut failed = self.failed_reloads.borrow_mut();
-                if failed.remove(&kind) && failed.is_empty() {
+                if self.reloads.recovered(kind) {
                     self.toasts.dismiss_reports_of(RELOAD);
                 }
             }
             Err(error) => {
                 tracing::warn!(%error, ?kind, "could not reload repository data");
-                let mut failed = self.failed_reloads.borrow_mut();
-                if failed.is_empty() {
+                if self.reloads.failed(kind) {
                     self.toasts.error(
                         "Could not refresh the repository",
                         &failure_notice(RELOAD, &error).message,
@@ -435,7 +400,6 @@ impl RepositoryController {
                     );
                     self.toasts.mark_newest_as_report_of(RELOAD);
                 }
-                failed.insert(kind);
             }
         }
         self.note_first_load(kind);
@@ -446,18 +410,15 @@ impl RepositoryController {
         for view in self.views() {
             view.on_reloaded(kind);
         }
-        if self.reloads.borrow_mut().finish(kind) {
+        if self.reloads.finish(kind) {
             self.start_reload(kind);
         }
     }
 
     fn note_first_load(&self, kind: ReloadKind) {
-        let mut loaded = self.loaded_once.get();
-        if loaded.contains(kind) {
+        let Some(loaded) = self.reloads.first_load(kind) else {
             return;
-        }
-        loaded.insert(kind);
-        self.loaded_once.set(loaded);
+        };
         let elapsed = self.opened_at.elapsed().as_millis();
         tracing::info!(?kind, elapsed_ms = elapsed, "repository data arrived");
         if loaded == ReloadSet::all() {
@@ -510,18 +471,7 @@ impl RepositoryController {
             pull_requests: &pull_requests,
             now: now_seconds(),
         };
-        let entries = sidebar_entries(&data, &self.sidebar.borrow());
-        drop(snapshot);
-        self.show_sidebar(entries);
-    }
-
-    fn show_sidebar(&self, entries: Vec<SidebarEntry>) {
-        if *self.sidebar_entries.borrow() == entries {
-            return;
-        }
-        let rows: Vec<SidebarRow> = entries.iter().map(sidebar_row).collect();
-        *self.sidebar_entries.borrow_mut() = entries;
-        self.sidebar_rows.set_vec(rows);
+        self.sidebar.show(&data);
     }
 
     fn log_first_frame(&self) {
@@ -579,30 +529,5 @@ fn repository_tab(tab: WorkspaceTab) -> RepositoryTab {
         WorkspaceTab::Changes => RepositoryTab::Changes,
         WorkspaceTab::Worktrees => RepositoryTab::Worktrees,
         WorkspaceTab::PullRequests => RepositoryTab::PullRequests,
-    }
-}
-
-fn sidebar_row(entry: &SidebarEntry) -> SidebarRow {
-    SidebarRow {
-        kind: match entry.kind {
-            EntryKind::Section => SidebarRowKind::Section,
-            EntryKind::View => SidebarRowKind::View,
-            EntryKind::Folder => SidebarRowKind::Folder,
-            EntryKind::Branch => SidebarRowKind::Branch,
-            EntryKind::Remote => SidebarRowKind::Remote,
-            EntryKind::RemoteBranch => SidebarRowKind::RemoteBranch,
-            EntryKind::Tag => SidebarRowKind::Tag,
-            EntryKind::Stash => SidebarRowKind::Stash,
-            EntryKind::Placeholder => SidebarRowKind::Placeholder,
-        },
-        id: entry.id.clone().into(),
-        text: entry.text.clone().into(),
-        detail: entry.detail.clone().into(),
-        badge: entry.badge.clone().into(),
-        depth: count(entry.depth),
-        expandable: entry.expandable,
-        expanded: entry.expanded,
-        current: entry.current,
-        elsewhere: entry.elsewhere,
     }
 }

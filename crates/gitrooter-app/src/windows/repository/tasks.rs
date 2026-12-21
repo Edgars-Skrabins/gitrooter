@@ -1,21 +1,80 @@
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gitrooter_git::{CancelFlag, Progress, Repository};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
-use crate::WorkspaceTab;
 use crate::model_index::count;
 use crate::tasks::{receive_on_ui, task_failure};
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::git_action::{GitActionContext, failure_notice};
 use crate::windows::toasts::ToastAction;
+use crate::{RepositoryWindow, WorkspaceTab};
 
-pub(super) struct BackgroundTask {
+struct BackgroundTask {
     id: u64,
     label: String,
     progress: Option<Progress>,
     cancel: CancelFlag,
+}
+
+#[derive(Default)]
+pub(super) struct BackgroundTasks {
+    running: RefCell<Vec<BackgroundTask>>,
+    next: Cell<u64>,
+}
+
+impl BackgroundTasks {
+    fn begin(&self, label: &str, cancel: &CancelFlag) -> u64 {
+        let id = self.next.get();
+        self.next.set(id + 1);
+        self.running.borrow_mut().push(BackgroundTask {
+            id,
+            label: label.to_owned(),
+            progress: None,
+            cancel: cancel.clone(),
+        });
+        id
+    }
+
+    fn progress(&self, id: u64, progress: Progress) {
+        let mut running = self.running.borrow_mut();
+        if let Some(task) = running.iter_mut().find(|task| task.id == id) {
+            task.progress = Some(progress);
+        }
+    }
+
+    fn cancel_first(&self) {
+        if let Some(task) = self.running.borrow().first() {
+            task.cancel.cancel();
+        }
+    }
+
+    fn end(&self, id: u64) {
+        self.running.borrow_mut().retain(|task| task.id != id);
+    }
+
+    fn show(&self, window: &RepositoryWindow) {
+        let running = self.running.borrow();
+        window.set_task_count(count(running.len()));
+        let Some(task) = running.first() else {
+            return;
+        };
+        let cancelling = task.cancel.is_cancelled();
+        let (message, progress) = match &task.progress {
+            _ if cancelling => ("cancelling…".to_owned(), -1.0),
+            Some(progress) => (
+                format!("{} {}%", progress.phase, progress.percent),
+                f32::from(progress.percent) / 100.0,
+            ),
+            None => (String::new(), -1.0),
+        };
+        window.set_task_label(task.label.clone().into());
+        window.set_task_cancelling(cancelling);
+        window.set_task_message(message.into());
+        window.set_task_progress(progress);
+    }
 }
 
 impl RepositoryController {
@@ -54,7 +113,8 @@ impl RepositoryController {
     {
         let label = label.into();
         let cancel = CancelFlag::new();
-        let task = self.begin_task(&label, &cancel);
+        let task = self.tasks.begin(&label, &cancel);
+        self.show_tasks();
         let (sender, receiver) = unbounded_channel();
         let action = self.git_action_context(&self.repository, cancel, sender);
         let weak = Rc::downgrade(self);
@@ -62,7 +122,8 @@ impl RepositoryController {
             let weak = weak.clone();
             move |progress| {
                 if let Some(controller) = weak.upgrade() {
-                    controller.task_progress(task, progress);
+                    controller.tasks.progress(task, progress);
+                    controller.show_tasks();
                 }
             }
         });
@@ -77,7 +138,8 @@ impl RepositoryController {
                     return;
                 };
                 let result = result.unwrap_or_else(|error| Err(task_failure(&error)));
-                controller.end_task(task);
+                controller.tasks.end(task);
+                controller.show_tasks();
                 match &result {
                     Ok(_) => controller.toasts.dismiss_reports_of(&label),
                     Err(error) if reports(error) => controller.report_failure(&label, error),
@@ -107,68 +169,13 @@ impl RepositoryController {
         )
     }
 
-    fn begin_task(&self, label: &str, cancel: &CancelFlag) -> u64 {
-        let id = self.next_task.get();
-        self.next_task.set(id + 1);
-        self.tasks.borrow_mut().push(BackgroundTask {
-            id,
-            label: label.to_owned(),
-            progress: None,
-            cancel: cancel.clone(),
-        });
-        self.show_tasks();
-        id
-    }
-
-    fn task_progress(&self, id: u64, progress: Progress) {
-        if let Some(task) = self
-            .tasks
-            .borrow_mut()
-            .iter_mut()
-            .find(|task| task.id == id)
-        {
-            task.progress = Some(progress);
-        }
-        self.show_tasks();
+    fn show_tasks(&self) {
+        self.tasks.show(&self.window);
     }
 
     pub fn cancel_task(&self) {
-        if let Some(task) = self.tasks.borrow().first() {
-            task.cancel.cancel();
-        }
+        self.tasks.cancel_first();
         self.show_tasks();
-    }
-
-    fn end_task(&self, id: u64) {
-        self.tasks.borrow_mut().retain(|task| task.id != id);
-        self.show_tasks();
-    }
-
-    fn show_tasks(&self) {
-        let tasks = self.tasks.borrow();
-        self.window.set_task_count(count(tasks.len()));
-        let Some(task) = tasks.first() else {
-            return;
-        };
-        self.window.set_task_label(task.label.clone().into());
-        let cancelling = task.cancel.is_cancelled();
-        self.window.set_task_cancelling(cancelling);
-        match &task.progress {
-            _ if cancelling => {
-                self.window.set_task_message("cancelling…".into());
-                self.window.set_task_progress(-1.0);
-            }
-            Some(progress) => {
-                self.window
-                    .set_task_message(format!("{} {}%", progress.phase, progress.percent).into());
-                self.window
-                    .set_task_progress(f32::from(progress.percent) / 100.0);
-            }
-            None => {
-                self.window.set_task_message("".into());
-                self.window.set_task_progress(-1.0);
-            }
-        }
     }
 
     pub(super) fn report_failure(self: &Rc<Self>, label: &str, error: &gitrooter_git::Error) {
