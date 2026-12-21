@@ -44,6 +44,8 @@ pub enum Error {
         expected: Option<CommitId>,
         actual: Option<CommitId>,
     },
+    #[error("{branch} is checked out in {}", path.display())]
+    BranchInUse { branch: String, path: PathBuf },
     #[error("there is nothing to commit")]
     NothingToCommit,
     #[error(

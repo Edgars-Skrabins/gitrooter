@@ -68,11 +68,89 @@ fn renames_and_deletes_branches() {
             "refs/heads/unmerged"
         ]
     );
-    open.delete_branch("renamed", false).unwrap();
-    let error = open.delete_branch("unmerged", false).unwrap_err();
-    assert!(matches!(error, Error::GitFailed { .. }), "{error:?}");
-    open.delete_branch("unmerged", true).unwrap();
+    open.delete_branch("renamed", &repo.id("renamed")).unwrap();
+    open.delete_branch("unmerged", &repo.id("unmerged"))
+        .unwrap();
     assert_eq!(repo.refs("refs/heads"), ["refs/heads/main"]);
+}
+
+#[test]
+fn deletes_a_branch_only_at_the_commit_that_was_checked() {
+    let (repo, _origin) = with_origin();
+    repo.git(&["branch", "agent", "--track", "origin/main"]);
+    repo.git(&["branch", "plain"]);
+    let checked = repo.id("agent");
+    let open = repo.open();
+    repo.git(&["checkout", "-q", "agent"]);
+    let newer = repo.commit_file("b.txt", "b\n", "agent change");
+    repo.git(&["checkout", "-q", "main"]);
+    let error = open.delete_branch("agent", &checked).unwrap_err();
+    match &error {
+        Error::RefMoved { name, actual, .. } => {
+            assert_eq!(name, "agent");
+            assert_eq!(actual.as_ref().unwrap().as_str(), newer);
+        }
+        other => panic!("unexpected error {other:?}"),
+    }
+    open.delete_branch("agent", &repo.id("agent")).unwrap();
+    assert!(!repo.git_succeeds(&["config", "--get-regexp", "^branch\\.agent\\."]));
+    open.delete_branch("plain", &checked).unwrap();
+    assert_eq!(repo.refs("refs/heads"), ["refs/heads/main"]);
+}
+
+#[test]
+fn keeps_branches_that_a_worktree_is_using() {
+    let repo = TestRepo::new();
+    let base = repo.commit_file("a.txt", "a\n", "first");
+    let linked = repo.sibling("linked");
+    let linked = linked.to_string_lossy();
+    repo.git(&["worktree", "add", "-q", "-b", "agent", &linked]);
+    let open = repo.open();
+    for branch in ["main", "agent"] {
+        let error = open.delete_branch(branch, &repo.id(&base)).unwrap_err();
+        assert!(
+            matches!(&error, Error::BranchInUse { branch: used, .. } if used == branch),
+            "{error:?}"
+        );
+    }
+    let linked_repo = |args: &[&str]| {
+        let mut full = vec!["-C", &*linked];
+        full.extend(args);
+        repo.git_succeeds(&full)
+    };
+    repo.commit_file("a.txt", "main\n", "second");
+    std::fs::write(repo.sibling("linked").join("a.txt"), "agent\n").unwrap();
+    assert!(linked_repo(&[
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@example.com",
+        "commit",
+        "-q",
+        "-a",
+        "-m",
+        "agent change",
+    ]));
+    assert!(!linked_repo(&["rebase", "-q", "main"]));
+    let error = open.delete_branch("agent", &repo.id("agent")).unwrap_err();
+    assert!(matches!(error, Error::BranchInUse { .. }), "{error:?}");
+}
+
+#[test]
+fn keeps_remote_branches_with_newer_commits() {
+    let (repo, origin) = with_origin();
+    repo.git(&["push", "-q", "origin", "main:feature"]);
+    let seen = repo.id("origin/feature");
+    let peer = TestRepo::cloned_from(&origin);
+    peer.git(&["checkout", "-q", "feature"]);
+    let newer = peer.commit_file("f.txt", "f\n", "peer change");
+    peer.git(&["push", "-q", "origin", "feature"]);
+    let open = repo.open();
+    let error = open
+        .delete_remote_branch("origin", "feature", &seen, None)
+        .unwrap_err();
+    assert!(matches!(error, Error::RemoteChanged), "{error:?}");
+    assert_eq!(origin.git(&["rev-parse", "feature"]), newer);
 }
 
 #[test]
@@ -117,7 +195,7 @@ fn deletes_remote_branches() {
         ["refs/heads/feature", "refs/heads/main"]
     );
     repo.open()
-        .delete_remote_branch("origin", "feature", None)
+        .delete_remote_branch("origin", "feature", &repo.id("origin/feature"), None)
         .unwrap();
     assert_eq!(origin.refs("refs/heads"), ["refs/heads/main"]);
     assert_eq!(
@@ -140,7 +218,7 @@ fn treats_option_like_branch_names_as_names() {
         "{error:?}"
     );
     assert!(open.create_branch("-D", Some("feature"), true).is_err());
-    assert!(open.delete_branch("--all", false).is_err());
+    assert!(open.delete_branch("--all", &repo.id("feature")).is_err());
     assert!(open.checkout_branch("--orphan").is_err());
     assert!(open.rename_branch("feature", "-m").is_err());
     assert!(

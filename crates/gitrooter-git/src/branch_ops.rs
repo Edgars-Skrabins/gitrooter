@@ -1,6 +1,9 @@
 use crate::ref_names::{BRANCH_PREFIX, check_revision};
+use crate::sync::lease_option;
 use crate::text::lossy;
 use crate::{CommitId, Error, HttpsCredential, Repository, Result};
+
+const NO_SECTION: &str = "no such section";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum LocalChanges {
@@ -118,15 +121,27 @@ impl Repository {
         Ok(())
     }
 
-    pub fn delete_branch(&self, name: &str, force: bool) -> Result<()> {
-        let name = check_revision(name)?;
-        self.write_git([
-            "branch",
-            if force { "-D" } else { "-d" },
-            "--end-of-options",
-            name,
-        ])?;
-        Ok(())
+    pub fn delete_branch(&self, name: &str, expected: &CommitId) -> Result<()> {
+        let name = self.check_ref_name(BRANCH_PREFIX, name)?;
+        let full_ref = format!("{BRANCH_PREFIX}{name}");
+        self.expect_unused_branch(&full_ref)?;
+        self.expect_ref(&full_ref, Some(expected))?;
+        let deleted = self.write_git([
+            "update-ref",
+            "--no-deref",
+            "-d",
+            &full_ref,
+            expected.as_str(),
+        ]);
+        if deleted.is_err() {
+            self.expect_ref(&full_ref, Some(expected))?;
+        }
+        deleted?;
+        let section = format!("branch.{name}");
+        match self.write_git(["config", "--remove-section", &section]) {
+            Err(Error::GitFailed { stderr, .. }) if stderr.contains(NO_SECTION) => Ok(()),
+            result => result.map(|_| ()),
+        }
     }
 
     pub fn set_upstream(&self, branch: &str, upstream: Option<&str>) -> Result<()> {
@@ -143,13 +158,15 @@ impl Repository {
         &self,
         remote: &str,
         branch: &str,
+        expected: &CommitId,
         credential: Option<&HttpsCredential>,
     ) -> Result<()> {
         let remote = check_revision(remote)?;
         let branch = self.check_ref_name(BRANCH_PREFIX, branch)?;
-        let refspec = format!("{BRANCH_PREFIX}{branch}");
+        let lease = lease_option(branch, Some(expected));
+        let refspec = format!(":{BRANCH_PREFIX}{branch}");
         self.transfer(
-            &["push", "--delete", "--", remote, &refspec],
+            &["push", &lease, "--", remote, &refspec],
             credential,
             &mut |_| {},
         )

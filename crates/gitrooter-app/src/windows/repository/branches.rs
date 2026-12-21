@@ -10,17 +10,19 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gitrooter_git::{Branch, Head, HeadState, short_ref_name};
+use gitrooter_git::{Branch, CommitId, Head, HeadState, short_ref_name};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::windows::repository::sidebar::{SidebarTarget, parse_target};
 use crate::windows::repository::sync_target::{RemoteBranch, own_remote_branch, split_remote};
 use crate::windows::repository::title::head_label;
-use crate::windows::repository::{Confirmation, RepositoryController, ToastAction, count};
+use crate::windows::repository::{
+    Confirmation, RepositoryController, ToastAction, count, failure_notice,
+};
 use crate::{BranchDialog, BranchesState, WorkspaceTab};
 
 use checkout::CheckoutPlan;
-use delete::MergeState;
+use delete::DeleteCheck;
 use names::name_feedback;
 use start_points::start_points;
 
@@ -46,8 +48,9 @@ enum Pending {
     },
     Delete {
         branch: String,
-        merge_state: Option<MergeState>,
+        upstream: Option<String>,
         remote: Option<RemoteBranch>,
+        check: Option<DeleteCheck>,
     },
     Rename {
         branch: String,
@@ -57,6 +60,13 @@ enum Pending {
         branch: String,
         choices: Vec<String>,
     },
+}
+
+struct Deletion {
+    branch: String,
+    tip: CommitId,
+    upstream: Option<String>,
+    remote: Option<(RemoteBranch, CommitId)>,
 }
 
 #[derive(Default)]
@@ -214,24 +224,28 @@ impl RepositoryController {
             BranchDialog::Delete,
             Pending::Delete {
                 branch: name.to_owned(),
-                merge_state: None,
-                remote,
+                upstream: branch.upstream.clone(),
+                remote: remote.clone(),
+                check: None,
             },
         );
         let opened = self.branch_dialogs.opened.get();
         let repository = Arc::clone(&self.repository);
         let weak = Rc::downgrade(self);
         self.spawn(
-            move || MergeState::load(&repository, &branch),
-            move |state| {
+            move || {
+                let upstream = branch.upstream.as_deref();
+                DeleteCheck::load(&repository, &branch.name, upstream, remote.as_ref())
+            },
+            move |check| {
                 if let Some(controller) = weak.upgrade() {
-                    controller.merge_state_loaded(opened, state);
+                    controller.delete_checked(opened, check);
                 }
             },
         );
     }
 
-    pub fn delete_from_remote(self: &Rc<Self>, remote_branch: &str) {
+    pub fn delete_from_remote(self: &Rc<Self>, remote_branch: &str, tip: CommitId) {
         let target = split_remote(
             remote_branch,
             self.snapshot().remotes.as_deref().unwrap_or_default(),
@@ -251,7 +265,7 @@ impl RepositoryController {
             danger: true,
         };
         self.confirm(confirmation, move |controller| {
-            controller.run_delete_remote(target);
+            controller.run_delete_remote(target, tip);
         });
     }
 
@@ -288,7 +302,7 @@ impl RepositoryController {
             BranchAction::Push => self.open_push(Some(name)),
             BranchAction::Upstream => self.open_set_upstream(&branch),
             BranchAction::Delete => self.open_delete_branch(name),
-            BranchAction::DeleteRemote => self.delete_from_remote(name),
+            BranchAction::DeleteRemote => self.delete_from_remote(name, branch.target.clone()),
         }
     }
 
@@ -352,14 +366,26 @@ impl RepositoryController {
             Pending::Rebase { onto, head } => self.run_rebase(onto, head),
             Pending::Delete {
                 branch,
-                merge_state: Some(state),
+                upstream,
                 remote,
+                check: Some(check),
             } => {
-                let remote = remote.filter(|_| ui.get_include_remote());
-                if state.at_risk(remote.is_some()) && !ui.get_force() {
+                let remote = remote
+                    .filter(|_| ui.get_include_remote())
+                    .zip(check.remote_tip);
+                let force = ui.get_force();
+                if check.state.at_risk(remote.is_some()) && !force {
                     return;
                 }
-                self.run_delete(branch, state.needs_force(), remote);
+                self.run_delete(
+                    Deletion {
+                        branch,
+                        tip: check.tip,
+                        upstream,
+                        remote,
+                    },
+                    force,
+                );
             }
             Pending::Rename { branch, remote } => {
                 let name = ui.get_name().trim().to_owned();
@@ -438,18 +464,25 @@ impl RepositoryController {
         self.open_branch_dialog(BranchDialog::CheckoutChanges, Pending::Checkout(target));
     }
 
-    fn merge_state_loaded(&self, opened: u64, state: gitrooter_git::Result<MergeState>) {
+    fn delete_checked(&self, opened: u64, loaded: gitrooter_git::Result<DeleteCheck>) {
         if self.branch_dialogs.opened.get() != opened {
             return;
         }
-        let state = state.unwrap_or_else(|error| {
-            tracing::warn!(%error, "could not check whether the branch is merged");
-            MergeState::default()
-        });
-        if let Some(Pending::Delete { merge_state, .. }) =
+        let loaded = match loaded {
+            Ok(loaded) => loaded,
+            Err(error) => {
+                self.close_branch_dialog();
+                let notice = failure_notice("Delete branch", &error);
+                self.toasts
+                    .error(&notice.title, &notice.message, &notice.details);
+                return;
+            }
+        };
+        let state = loaded.state;
+        if let Some(Pending::Delete { check, .. }) =
             self.branch_dialogs.pending.borrow_mut().as_mut()
         {
-            *merge_state = Some(state);
+            *check = Some(loaded);
         }
         let ui = self.branches_ui();
         ui.set_unmerged(state.at_risk(false));

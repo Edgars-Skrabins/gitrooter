@@ -161,6 +161,10 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
         ),
         Error::HeadChanged { expected, actual } => (head_changed(label, expected, actual), String::new()),
         Error::OperationChanged { actual, .. } => (operation_changed(label, *actual), String::new()),
+        Error::BranchInUse { branch, path } => (
+            format!("{branch} is in use in {}. Switch that worktree to another branch or finish its rebase or bisect first.", path.display()),
+            String::new(),
+        ),
         Error::RemoteChanged => (
             "The branch on the remote has commits this repository has not seen, or it was moved or deleted there. Fetch, look at the changes and try again. Nothing was changed on the remote.".to_owned(),
             String::new(),

@@ -1,6 +1,41 @@
-use gitrooter_git::{Branch, REMOTE_PREFIX, Repository, Result};
+use gitrooter_git::{BRANCH_PREFIX, CommitId, Error, REMOTE_PREFIX, Repository, Result};
+
+use crate::windows::repository::sync_target::RemoteBranch;
 
 const HEAD: &str = "HEAD";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteCheck {
+    pub tip: CommitId,
+    pub remote_tip: Option<CommitId>,
+    pub state: MergeState,
+}
+
+impl DeleteCheck {
+    pub fn load(
+        repository: &Repository,
+        branch: &str,
+        upstream: Option<&str>,
+        remote: Option<&RemoteBranch>,
+    ) -> Result<DeleteCheck> {
+        let full_ref = format!("{BRANCH_PREFIX}{branch}");
+        let tip = repository
+            .ref_target(&full_ref)?
+            .ok_or_else(|| Error::InvalidRevision {
+                revision: branch.to_owned(),
+            })?;
+        let remote_tip = match remote {
+            Some(remote) => repository.ref_target(&format!("{REMOTE_PREFIX}{}", remote.name()))?,
+            None => None,
+        };
+        let state = MergeState::load(repository, &tip, upstream)?;
+        Ok(DeleteCheck {
+            tip,
+            remote_tip,
+            state,
+        })
+    }
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MergeState {
@@ -9,13 +44,17 @@ pub struct MergeState {
 }
 
 impl MergeState {
-    pub fn load(repository: &Repository, branch: &Branch) -> Result<MergeState> {
-        let in_upstream = branch.upstream.as_ref().and_then(|upstream| {
+    pub fn load(
+        repository: &Repository,
+        tip: &CommitId,
+        upstream: Option<&str>,
+    ) -> Result<MergeState> {
+        let in_upstream = upstream.and_then(|upstream| {
             let upstream = format!("{REMOTE_PREFIX}{upstream}");
-            repository.is_merged(&branch.full_ref, &upstream).ok()
+            repository.is_merged(tip.as_str(), &upstream).ok()
         });
         Ok(MergeState {
-            in_head: repository.is_merged(&branch.full_ref, HEAD)?,
+            in_head: repository.is_merged(tip.as_str(), HEAD)?,
             in_upstream,
         })
     }
@@ -23,10 +62,6 @@ impl MergeState {
     pub fn at_risk(self, deletes_remote: bool) -> bool {
         let kept_by_upstream = self.in_upstream == Some(true) && !deletes_remote;
         !self.in_head && !kept_by_upstream
-    }
-
-    pub fn needs_force(self) -> bool {
-        !self.in_upstream.unwrap_or(self.in_head)
     }
 }
 
@@ -49,13 +84,5 @@ mod tests {
         assert!(state(false, Some(true)).at_risk(true));
         assert!(state(false, Some(false)).at_risk(false));
         assert!(MergeState::default().at_risk(false));
-    }
-
-    #[test]
-    fn force_is_passed_when_git_would_refuse() {
-        assert!(!state(true, None).needs_force());
-        assert!(state(true, Some(false)).needs_force());
-        assert!(!state(false, Some(true)).needs_force());
-        assert!(state(false, None).needs_force());
     }
 }

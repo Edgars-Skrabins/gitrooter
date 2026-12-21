@@ -61,6 +61,10 @@ impl Toasts {
         self.show(Tone::Info, title, message, "", Some(action));
     }
 
+    pub fn warning(&self, title: &str, message: &str, details: &str) {
+        self.show(Tone::Warning, title, message, details, None);
+    }
+
     pub fn error(&self, title: &str, message: &str, details: &str) {
         self.show(Tone::Danger, title, message, details, None);
     }

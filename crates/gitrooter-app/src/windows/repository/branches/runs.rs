@@ -1,10 +1,13 @@
 use std::rc::Rc;
 
-use gitrooter_git::{BRANCH_PREFIX, Error, HeadState, PushOptions, REMOTE_PREFIX, short_ref_name};
+use gitrooter_git::{
+    BRANCH_PREFIX, CommitId, Error, HeadState, PushOptions, REMOTE_PREFIX, short_ref_name,
+};
 
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::branches::checkout::{CheckoutPlan, NextStep, next_step};
-use crate::windows::repository::branches::{CheckoutTarget, head_name};
+use crate::windows::repository::branches::delete::MergeState;
+use crate::windows::repository::branches::{CheckoutTarget, Deletion, head_name};
 use crate::windows::repository::sync_target::RemoteBranch;
 
 impl RepositoryController {
@@ -104,32 +107,60 @@ impl RepositoryController {
         );
     }
 
-    pub(super) fn run_delete(
-        self: &Rc<Self>,
-        branch: String,
-        force: bool,
-        remote: Option<RemoteBranch>,
-    ) {
+    pub(super) fn run_delete(self: &Rc<Self>, deletion: Deletion, force: bool) {
         self.branches_ui().set_busy(true);
-        let message = format!("{branch} was deleted.");
+        let Deletion {
+            branch,
+            tip,
+            upstream,
+            remote,
+        } = deletion;
+        let deletes_remote = remote.is_some();
+        let deleted = branch.clone();
         self.run_git_action_then(
             "Delete branch",
-            move |action| action.repository().delete_branch(&branch, force),
+            move |action| {
+                let repository = action.repository();
+                let state = MergeState::load(repository, &tip, upstream.as_deref())?;
+                if state.at_risk(deletes_remote) && !force {
+                    return Ok(false);
+                }
+                match repository.delete_branch(&branch, &tip) {
+                    Err(Error::RefMoved {
+                        actual: Some(_), ..
+                    }) => Ok(false),
+                    result => result.map(|()| true),
+                }
+            },
             move |controller, result| {
                 controller.branches_ui().set_busy(false);
-                if result.is_err() {
-                    return;
-                }
-                controller.close_branch_dialog();
-                controller.toasts.success("Branch deleted", &message);
-                if let Some(remote) = remote {
-                    controller.run_delete_remote(remote);
+                match result {
+                    Ok(true) => {
+                        controller.close_branch_dialog();
+                        controller
+                            .toasts
+                            .success("Branch deleted", &format!("{deleted} was deleted."));
+                        if let Some((remote, tip)) = remote {
+                            controller.run_delete_remote(remote, tip);
+                        }
+                    }
+                    Ok(false) => {
+                        controller.toasts.warning(
+                            "Branch not deleted",
+                            &format!(
+                                "{deleted} or the current branch changed while the dialog was open. Check it again."
+                            ),
+                            "",
+                        );
+                        controller.open_delete_branch(&deleted);
+                    }
+                    Err(_) => {}
                 }
             },
         );
     }
 
-    pub(super) fn run_delete_remote(self: &Rc<Self>, target: RemoteBranch) {
+    pub(super) fn run_delete_remote(self: &Rc<Self>, target: RemoteBranch, tip: CommitId) {
         let RemoteBranch { remote, branch } = target;
         let message = format!("{branch} was deleted from {remote}.");
         self.run_git_action_then(
@@ -137,9 +168,12 @@ impl RepositoryController {
             move |action| {
                 let _guard = action.network_guard();
                 let credential = action.credential_for_remote(&remote);
-                action
-                    .repository()
-                    .delete_remote_branch(&remote, &branch, credential.as_ref())
+                action.repository().delete_remote_branch(
+                    &remote,
+                    &branch,
+                    &tip,
+                    credential.as_ref(),
+                )
             },
             move |controller, result| {
                 if result.is_ok() {
@@ -190,7 +224,10 @@ impl RepositoryController {
                     action.reporter(),
                 )?;
                 let tracking = format!("{REMOTE_PREFIX}{}", old.name());
-                if !repository.is_merged(&tracking, &format!("{BRANCH_PREFIX}{name}"))? {
+                let tip = repository.ref_target(&tracking)?;
+                if let Some(tip) = &tip
+                    && !repository.is_merged(tip.as_str(), &format!("{BRANCH_PREFIX}{name}"))?
+                {
                     return Err(Error::Rejected {
                         reason: format!("{} has commits that {name} does not have", old.name()),
                     });
@@ -206,7 +243,15 @@ impl RepositoryController {
                     credential.as_ref(),
                     action.reporter(),
                 )?;
-                repository.delete_remote_branch(&old.remote, &old.branch, credential.as_ref())
+                match tip {
+                    Some(tip) => repository.delete_remote_branch(
+                        &old.remote,
+                        &old.branch,
+                        &tip,
+                        credential.as_ref(),
+                    ),
+                    None => Ok(()),
+                }
             },
             move |controller, result| {
                 if result.is_ok() {

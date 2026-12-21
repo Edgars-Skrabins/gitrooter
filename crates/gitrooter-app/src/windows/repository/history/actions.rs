@@ -117,7 +117,9 @@ impl HistoryView {
             "push" if label.kind == RefKind::Tag => push_tag(controller, &name),
             "delete" => match label.kind {
                 RefKind::LocalBranch => controller.open_delete_branch(&name),
-                RefKind::RemoteBranch => controller.delete_from_remote(&name),
+                RefKind::RemoteBranch => {
+                    controller.delete_from_remote(&name, row.commit.id.clone());
+                }
                 RefKind::Tag => {
                     controller.tag_command(Some(&name), TagAction::Delete);
                 }

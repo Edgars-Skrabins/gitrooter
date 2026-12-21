@@ -1,8 +1,16 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
+use crate::ref_names::short_ref_name;
 use crate::text::lossy;
-use crate::{CommitId, Repository, Result};
+use crate::{CommitId, Error, Repository, Result};
+
+const BRANCH_STATE_FILES: [&str; 4] = [
+    "rebase-merge/head-name",
+    "rebase-merge/update-refs",
+    "rebase-apply/head-name",
+    "BISECT_START",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Branch {
@@ -115,6 +123,41 @@ fn upstream(
         name,
         ahead: counts.as_ref().map_or(0, |counts| counts.ahead),
         behind: counts.as_ref().map_or(0, |counts| counts.behind),
+    })
+}
+
+impl Repository {
+    pub(crate) fn expect_unused_branch(&self, full_ref: &str) -> Result<()> {
+        let repo = self.fresh_gix()?;
+        let in_use = |path: PathBuf| Error::BranchInUse {
+            branch: short_ref_name(full_ref).to_owned(),
+            path,
+        };
+        if let Some(path) = checked_out_branches(&repo)?.remove(full_ref) {
+            return Err(in_use(path));
+        }
+        let main = repo.main_repo()?;
+        let main_dir = main.workdir().unwrap_or_else(|| main.git_dir());
+        if works_on_branch(repo.common_dir(), full_ref) {
+            return Err(in_use(main_dir.to_path_buf()));
+        }
+        for proxy in repo.worktrees()? {
+            if works_on_branch(proxy.git_dir(), full_ref) {
+                let path = proxy.base();
+                return Err(in_use(path.unwrap_or_else(|_| proxy.git_dir().to_owned())));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn works_on_branch(git_dir: &Path, full_ref: &str) -> bool {
+    BRANCH_STATE_FILES.iter().any(|file| {
+        std::fs::read_to_string(git_dir.join(file)).is_ok_and(|content| {
+            content
+                .lines()
+                .any(|line| line == full_ref || line == short_ref_name(full_ref))
+        })
     })
 }
 
