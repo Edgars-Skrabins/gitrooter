@@ -1,7 +1,5 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use gitrooter_git::{Worktree, WorktreeState};
 use gitrooter_watch::{ChangeSet, FileId, RepositoryWatcher, folder_id};
@@ -77,19 +75,6 @@ pub fn watch_plan(
         .map(|(path, watched)| (path.clone(), watched.clone()))
         .collect();
     (removed, added)
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct WatchGenerations(Arc<AtomicU64>);
-
-impl WatchGenerations {
-    pub fn next(&self) -> u64 {
-        self.0.fetch_add(1, Ordering::SeqCst) + 1
-    }
-
-    pub fn is_current(&self, generation: u64) -> bool {
-        self.0.load(Ordering::SeqCst) == generation
-    }
 }
 
 pub struct Watching {
@@ -222,17 +207,6 @@ mod tests {
             worktree_git_dir(&worktree(&dir.path().join("no-git-file"), false), &common),
             None
         );
-    }
-
-    #[test]
-    fn only_the_latest_sync_is_current() {
-        let generations = WatchGenerations::default();
-        let first = generations.next();
-        let shared = generations.clone();
-        let second = shared.next();
-        assert!(!generations.is_current(first));
-        assert!(generations.is_current(second));
-        assert!(shared.is_current(second));
     }
 
     #[test]

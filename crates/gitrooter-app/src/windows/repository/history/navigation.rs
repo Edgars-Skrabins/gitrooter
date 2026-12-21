@@ -28,7 +28,7 @@ impl HistoryView {
                 state.filter.search.clear();
                 state.filter.scope = Scope::All;
             }
-            (filtered, state.loading || state.generation == 0)
+            (filtered, state.loading || !state.pages.any_started())
         };
         if filtered {
             let ui = state_of(controller);

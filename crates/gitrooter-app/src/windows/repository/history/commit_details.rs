@@ -6,17 +6,14 @@ use slint::{ModelRc, VecModel};
 
 use crate::DiffViewFile;
 use crate::model_index::count;
+use crate::requests::Request;
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::history::details::{commit_view, file_view};
 use crate::windows::repository::history::{DETAILS, HistoryView, Selection, state_of, with_view};
 
 impl HistoryView {
     pub(super) fn load_details(&self, controller: &Rc<RepositoryController>, id: CommitId) {
-        let generation = {
-            let mut state = self.state.borrow_mut();
-            state.details_generation += 1;
-            state.details_generation
-        };
+        let request = self.state.borrow().details_requests.start();
         state_of(controller).set_details_loading(true);
         let repository = Arc::clone(controller.repository());
         let weak = self.controller.clone();
@@ -24,7 +21,7 @@ impl HistoryView {
             move || repository.commit_details(&id),
             move |result| {
                 with_view(&weak, |view, controller| {
-                    view.details_loaded(controller, generation, result);
+                    view.details_loaded(controller, &request, result);
                 });
             },
         );
@@ -33,10 +30,10 @@ impl HistoryView {
     fn details_loaded(
         &self,
         controller: &Rc<RepositoryController>,
-        generation: u64,
+        request: &Request,
         result: gitrooter_git::Result<CommitDetails>,
     ) {
-        if self.state.borrow().details_generation != generation {
+        if !request.is_latest() {
             return;
         }
         let ui = state_of(controller);
@@ -82,8 +79,8 @@ impl HistoryView {
         let ui = state_of(controller);
         {
             let mut state = self.state.borrow_mut();
-            state.details_generation += 1;
-            state.diff_generation += 1;
+            state.details_requests.outdate();
+            state.diff_requests.outdate();
             state.details = None;
             state.file = None;
         }
@@ -104,8 +101,8 @@ impl HistoryView {
     }
 
     pub(super) fn reload_diff(&self, controller: &Rc<RepositoryController>) {
-        let (generation, request) = {
-            let mut state = self.state.borrow_mut();
+        let (current, request) = {
+            let state = self.state.borrow_mut();
             let Some(details) = &state.details else {
                 return;
             };
@@ -118,8 +115,7 @@ impl HistoryView {
                 context_lines: self.diff.context_lines(),
                 ignore_whitespace: self.diff.ignore_whitespace(),
             };
-            state.diff_generation += 1;
-            (state.diff_generation, request)
+            (state.diff_requests.start(), request)
         };
         self.diff.set_loading(true);
         let repository = Arc::clone(controller.repository());
@@ -128,14 +124,14 @@ impl HistoryView {
             move || repository.diff(&request),
             move |result| {
                 with_view(&weak, |view, _| {
-                    view.diff_loaded(generation, result);
+                    view.diff_loaded(&current, result);
                 });
             },
         );
     }
 
-    fn diff_loaded(&self, generation: u64, result: gitrooter_git::Result<Diff>) {
-        if self.state.borrow().diff_generation != generation {
+    fn diff_loaded(&self, request: &Request, result: gitrooter_git::Result<Diff>) {
+        if !request.is_latest() {
             return;
         }
         match result {

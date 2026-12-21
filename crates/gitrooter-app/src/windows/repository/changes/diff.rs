@@ -5,6 +5,7 @@ use gitrooter_git::Diff;
 use slint::SharedString;
 
 use crate::Tone;
+use crate::requests::Request;
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::changes::diff_load::DiffLoad;
 use crate::windows::repository::changes::file_list::{ChangeArea, ChangeStatus};
@@ -34,8 +35,7 @@ impl ChangesView {
     }
 
     pub(super) fn load_diff(&self, controller: &Rc<RepositoryController>, keep: bool) {
-        let generation = self.generation.get() + 1;
-        self.generation.set(generation);
+        let current = self.diff_requests.start();
         let Some((area, file)) = self.selected_file() else {
             self.diff.clear();
             self.state.borrow_mut().shown = None;
@@ -87,7 +87,7 @@ impl ChangesView {
                 if let Some(controller) = weak.upgrade() {
                     controller
                         .changes
-                        .diff_loaded(&controller, generation, request, result, keep);
+                        .diff_loaded(&controller, &current, request, result, keep);
                 }
             },
         );
@@ -96,12 +96,12 @@ impl ChangesView {
     fn diff_loaded(
         &self,
         controller: &Rc<RepositoryController>,
-        generation: u64,
+        current: &Request,
         load: DiffLoad,
         result: gitrooter_git::Result<Diff>,
         keep: bool,
     ) {
-        if generation != self.generation.get() {
+        if !current.is_latest() {
             return;
         }
         let selected = Selected {

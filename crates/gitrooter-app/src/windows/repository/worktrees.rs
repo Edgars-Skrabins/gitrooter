@@ -23,6 +23,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, Vec
 
 use crate::model_index::count;
 use crate::relative_time::now_seconds;
+use crate::requests::Requests;
 use crate::windows::WindowController;
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::watching::canonical;
@@ -91,7 +92,7 @@ struct Load {
     running: bool,
     again: bool,
     stale: bool,
-    generation: u64,
+    requests: Requests,
 }
 
 struct WorktreesState {

@@ -20,9 +20,8 @@ use crate::windows::repository::branches::names::name_feedback;
 use crate::windows::repository::branches::start_points::start_points;
 use crate::windows::repository::sync_target::{RemoteBranch, split_remote};
 use crate::windows::repository::title::head_label;
-use crate::windows::repository::{
-    Confirmation, RepositoryController, ToastAction, count, failure_notice,
-};
+use crate::windows::repository::{Confirmation, RepositoryController, count, failure_notice};
+use crate::windows::toasts::ToastAction;
 use crate::{BranchDialog, BranchesState, WorkspaceTab};
 
 pub use checkout::CheckoutTarget;

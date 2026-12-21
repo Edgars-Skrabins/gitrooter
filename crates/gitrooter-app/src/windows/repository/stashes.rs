@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
@@ -6,6 +6,7 @@ use gitrooter_git::{CommitId, Diff, Error, Stash};
 use slint::ComponentHandle;
 
 use crate::relative_time::{now_seconds, relative_time, relative_time_short};
+use crate::requests::{Request, Requests};
 use crate::windows::WindowController;
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::sidebar::stash_id;
@@ -115,7 +116,7 @@ pub struct StashesView {
     diff: Rc<DiffPane>,
     shown: RefCell<Option<StashRef>>,
     branching: RefCell<Option<StashRef>>,
-    generation: Cell<u64>,
+    diff_requests: Requests,
 }
 
 impl StashesView {
@@ -125,7 +126,7 @@ impl StashesView {
             diff,
             shown: RefCell::new(None),
             branching: RefCell::new(None),
-            generation: Cell::new(0),
+            diff_requests: Requests::default(),
         }
     }
 
@@ -171,7 +172,7 @@ impl StashesView {
 
     fn clear(&self) {
         *self.shown.borrow_mut() = None;
-        self.generation.set(self.generation.get() + 1);
+        self.diff_requests.outdate();
         self.diff.clear();
     }
 
@@ -179,22 +180,21 @@ impl StashesView {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
-        let generation = self.generation.get() + 1;
-        self.generation.set(generation);
+        let request = self.diff_requests.start();
         let repository = Arc::clone(controller.repository());
         let weak = Rc::downgrade(&controller);
         controller.spawn(
             move || repository.stash_diff(&id),
             move |result| {
                 if let Some(controller) = weak.upgrade() {
-                    controller.stashes.loaded(generation, result);
+                    controller.stashes.loaded(&request, result);
                 }
             },
         );
     }
 
-    fn loaded(&self, generation: u64, result: gitrooter_git::Result<Diff>) {
-        if generation != self.generation.get() {
+    fn loaded(&self, request: &Request, result: gitrooter_git::Result<Diff>) {
+        if !request.is_latest() {
             return;
         }
         match result {

@@ -12,6 +12,7 @@ mod model_index;
 mod natural_order;
 mod path_display;
 mod relative_time;
+mod requests;
 pub mod tasks;
 pub mod theme;
 mod window_geometry;

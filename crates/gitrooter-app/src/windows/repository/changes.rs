@@ -12,7 +12,7 @@ mod patch_action;
 mod rows;
 mod staging;
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -21,6 +21,7 @@ use gitrooter_git::{CommitId, Diff};
 use slint::{ComponentHandle, SharedString, VecModel};
 
 use crate::model_index::count;
+use crate::requests::Requests;
 use crate::windows::WindowController;
 use crate::windows::repository::changes::diff_load::DiffLoad;
 use crate::windows::repository::changes::file_action::FileAction;
@@ -87,7 +88,7 @@ pub struct ChangesView {
     unstaged_rows: Rc<VecModel<ChangesRow>>,
     staged_rows: Rc<VecModel<ChangesRow>>,
     state: RefCell<State>,
-    generation: Cell<u64>,
+    diff_requests: Requests,
 }
 
 impl ChangesView {
@@ -99,7 +100,7 @@ impl ChangesView {
             unstaged_rows: Rc::new(VecModel::default()),
             staged_rows: Rc::new(VecModel::default()),
             state: RefCell::new(State::default()),
-            generation: Cell::new(0),
+            diff_requests: Requests::default(),
         }
     }
 

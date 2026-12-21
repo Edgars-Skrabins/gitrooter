@@ -20,6 +20,7 @@ use gitrooter_git::{CommitDetails, CommitId, GraphRow, Head, HeadState, RefLabel
 use slint::{ComponentHandle, Model, ModelRc, Timer, VecModel};
 
 use crate::model_index::{count, index};
+use crate::requests::Requests;
 use crate::windows::WindowController;
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::history::actions::RefClick;
@@ -54,13 +55,13 @@ struct HistoryState {
     refs_signature: Option<u64>,
     has_more: bool,
     loading: bool,
-    generation: u64,
+    pages: Requests,
     selection: Option<Selection>,
     pending: Option<CommitId>,
     details: Option<CommitDetails>,
-    details_generation: u64,
+    details_requests: Requests,
     file: Option<usize>,
-    diff_generation: u64,
+    diff_requests: Requests,
     menu_commit: Option<GraphRow>,
     menu_head: Option<HeadState>,
     menu_ref: Option<(RefLabel, GraphRow)>,

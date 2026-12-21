@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
@@ -10,18 +10,19 @@ use gitrooter_github::{GitHubAuth, GitHubConfig, KeyringTokenStore};
 use gitrooter_store::{
     CorruptFile, RepositoryEntry, RepositoryRegistry, Settings, StorePaths, WindowStates,
 };
-use slint::{CloseRequestResponse, ComponentHandle, Timer};
+use slint::{CloseRequestResponse, Timer};
 use tokio::runtime::Handle;
 use uuid::Uuid;
 
-use crate::tasks::{spawn_then, spawn_ui_task};
+use crate::requests::OrderedWrites;
+use crate::tasks::spawn_then;
 use crate::theme::{apply_frame_theme_when_shown, theme_mode};
 use crate::window_geometry::{
     keep_on_screen, record_geometry, restore_geometry, restore_maximized, track_geometry,
 };
 use crate::window_registry::WindowRegistry;
 use crate::window_state_store::WindowStateStore;
-use crate::windows::launcher::{LauncherController, notify};
+use crate::windows::launcher::LauncherController;
 use crate::windows::repository::RepositoryController;
 use crate::windows::{WindowController, focus_window};
 use crate::{ThemeMode, Tone};
@@ -47,8 +48,7 @@ pub struct AppContext {
     git: GitCli,
     paths: StorePaths,
     settings: RefCell<Settings>,
-    settings_generation: Cell<u64>,
-    settings_written: Arc<Mutex<u64>>,
+    settings_writes: OrderedWrites,
     registry: Arc<Mutex<RepositoryRegistry>>,
     window_states: WindowStateStore,
     github: Arc<GitHubAuth>,
@@ -88,8 +88,7 @@ impl AppContext {
             git,
             paths,
             settings: RefCell::new(settings.value),
-            settings_generation: Cell::new(0),
-            settings_written: Arc::new(Mutex::new(0)),
+            settings_writes: OrderedWrites::default(),
             registry: Arc::new(Mutex::new(registry.value)),
             github: Arc::new(github),
             recoveries,
@@ -304,24 +303,23 @@ impl AppContext {
     }
 
     fn save_settings(&self, settings: Settings) {
-        let generation = self.settings_generation.get() + 1;
-        self.settings_generation.set(generation);
+        let write = self.settings_writes.next();
         let paths = self.paths.clone();
-        let written = Arc::clone(&self.settings_written);
-        let work = move || write_settings(&paths, &written, generation, &settings);
-        match self.launcher() {
-            Some(launcher) => spawn_ui_task(
-                &self.runtime,
-                launcher.component().as_weak(),
-                work,
-                |window, saved| {
-                    if let Err(error) = saved {
-                        notify(&window, Tone::Danger, "Could not save the settings", &error);
-                    }
-                },
-            ),
-            None => drop(self.runtime.spawn_blocking(work)),
-        }
+        let work = move || write.run(|| settings.save(&paths));
+        let Some(launcher) = self.launcher() else {
+            self.runtime.spawn_blocking(work);
+            return;
+        };
+        let launcher = Rc::downgrade(&launcher);
+        spawn_then(&self.runtime, work, move |saved| {
+            if let (Some(launcher), Err(error)) = (launcher.upgrade(), saved) {
+                launcher.notify(
+                    Tone::Danger,
+                    "Could not save the settings",
+                    &error.to_string(),
+                );
+            }
+        });
     }
 
     fn apply_theme(&self) {
@@ -438,21 +436,6 @@ fn register_opened(
         .unwrap_or_else(|| added.entry().clone()))
 }
 
-fn write_settings(
-    paths: &StorePaths,
-    written: &Mutex<u64>,
-    generation: u64,
-    settings: &Settings,
-) -> Result<(), String> {
-    let mut latest = written.lock().unwrap_or_else(PoisonError::into_inner);
-    if generation <= *latest {
-        return Ok(());
-    }
-    settings.save(paths).map_err(|error| error.to_string())?;
-    *latest = generation;
-    Ok(())
-}
-
 fn locate_git(settings: &Settings) -> anyhow::Result<GitCli> {
     let cli = match &settings.git_executable {
         Some(executable) => GitCli::from_executable(executable).or_else(|error| {
@@ -537,21 +520,6 @@ mod tests {
             assert!(started.elapsed() < Duration::from_secs(10));
             std::thread::sleep(Duration::from_millis(10));
         }
-    }
-
-    #[test]
-    fn stale_settings_writes_are_skipped() {
-        let dir = TempDir::new().unwrap();
-        let paths = paths(&dir);
-        let written = Mutex::new(0);
-        let mut dark = Settings::default();
-        dark.theme = gitrooter_store::ThemePreference::Dark;
-        write_settings(&paths, &written, 2, &dark).unwrap();
-        write_settings(&paths, &written, 1, &Settings::default()).unwrap();
-        assert_eq!(
-            Settings::load(&paths).unwrap().value.theme,
-            gitrooter_store::ThemePreference::Dark
-        );
     }
 
     #[test]

@@ -92,15 +92,14 @@ impl RepositoryController {
             return;
         };
         let common_dir = self.paths.common_dir.clone();
-        let generation = self.watch_generations.next();
-        let generations = self.watch_generations.clone();
+        let request = self.watch_requests.start();
         let watching = Arc::clone(&self.watching);
         let weak = Rc::downgrade(self);
         self.spawn(
             move || {
                 let wanted = watched_worktrees(&worktrees, &common_dir);
                 let mut watching = watching.lock().unwrap_or_else(PoisonError::into_inner);
-                if !generations.is_current(generation) {
+                if !request.is_latest() {
                     return None;
                 }
                 watching.as_mut().map(|watching| watching.sync(&wanted))

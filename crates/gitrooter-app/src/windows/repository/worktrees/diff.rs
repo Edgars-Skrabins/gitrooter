@@ -5,6 +5,7 @@ use gitrooter_git::{CommitSummary, SkippedFile, WorktreeDiff};
 
 use crate::WorktreeCommitItem;
 use crate::relative_time::{now_seconds, relative_time_short};
+use crate::requests::Request;
 use crate::windows::repository::failure_notice;
 use crate::windows::repository::worktrees::WorktreesState;
 use crate::windows::repository::worktrees::diff_mode::{DiffMode, save_mode};
@@ -14,7 +15,6 @@ const COMMIT_LIMIT: usize = 200;
 const SKIPPED_NAMES: usize = 3;
 
 struct DiffRequest {
-    generation: u64,
     path: PathBuf,
     mode: DiffMode,
     base: String,
@@ -31,7 +31,7 @@ impl WorktreesState {
     pub(super) fn request_diff(&self, reset: bool) {
         let mut load = self.diff_load.borrow_mut();
         if reset {
-            load.generation += 1;
+            load.requests.outdate();
             self.diff_current.set(false);
         }
         if !self.base_ready.get() || !self.visible() {
@@ -54,41 +54,40 @@ impl WorktreesState {
         ) else {
             return;
         };
-        let request = {
+        let (current, request) = {
             let mut load = self.diff_load.borrow_mut();
             load.running = true;
             load.again = false;
-            DiffRequest {
-                generation: load.generation,
+            let request = DiffRequest {
                 path: entry.worktree.path.clone(),
                 mode: self.mode.get(),
                 base: self.base.borrow().clone(),
-            }
+            };
+            (load.requests.current(), request)
         };
         if !self.diff_ready.get() {
             self.diff.set_loading(true);
         }
-        let generation = request.generation;
         let weak = self.this.clone();
         controller.spawn(
             move || repository.worktree_diff(&request.path, &request.mode.git_mode(&request.base)),
             move |result| {
                 if let Some(state) = weak.upgrade() {
-                    state.diff_loaded(generation, result);
+                    state.diff_loaded(&current, result);
                 }
             },
         );
     }
 
-    fn diff_loaded(&self, generation: u64, result: gitrooter_git::Result<WorktreeDiff>) {
+    fn diff_loaded(&self, request: &Request, result: gitrooter_git::Result<WorktreeDiff>) {
         let again = {
             let mut load = self.diff_load.borrow_mut();
             load.running = false;
-            let again = load.again || load.generation != generation;
+            let again = load.again || !request.is_latest();
             load.again = false;
             again
         };
-        if generation == self.diff_load.borrow().generation {
+        if request.is_latest() {
             match result {
                 Ok(WorktreeDiff { diff, skipped }) => {
                     let unchanged =
@@ -137,7 +136,7 @@ impl WorktreesState {
     pub(super) fn request_commits(&self, reset: bool) {
         let mut load = self.commits_load.borrow_mut();
         if reset {
-            load.generation += 1;
+            load.requests.outdate();
         }
         if self.mode.get() != DiffMode::Against {
             drop(load);
@@ -164,11 +163,11 @@ impl WorktreesState {
         ) else {
             return;
         };
-        let generation = {
+        let current = {
             let mut load = self.commits_load.borrow_mut();
             load.running = true;
             load.again = false;
-            load.generation
+            load.requests.current()
         };
         let path = entry.worktree.path.clone();
         let base = self.base.borrow().clone();
@@ -178,22 +177,22 @@ impl WorktreesState {
             move || repository.worktree_commits(&path, &base, COMMIT_LIMIT),
             move |result| {
                 if let Some(state) = weak.upgrade() {
-                    state.commits_loaded(generation, result);
+                    state.commits_loaded(&current, result);
                 }
             },
         );
     }
 
-    fn commits_loaded(&self, generation: u64, result: gitrooter_git::Result<Vec<CommitSummary>>) {
+    fn commits_loaded(&self, request: &Request, result: gitrooter_git::Result<Vec<CommitSummary>>) {
         let again = {
             let mut load = self.commits_load.borrow_mut();
             load.running = false;
-            let again = load.again || load.generation != generation;
+            let again = load.again || !request.is_latest();
             load.again = false;
             again
         };
         self.ui(|ui| ui.set_commits_loading(false));
-        if generation == self.commits_load.borrow().generation {
+        if request.is_latest() {
             match result {
                 Ok(commits) => {
                     let now = now_seconds();

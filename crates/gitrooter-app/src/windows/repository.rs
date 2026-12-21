@@ -22,7 +22,6 @@ mod sync_target;
 mod tags;
 mod tasks;
 mod title;
-mod toasts;
 mod view;
 mod watching;
 mod worktrees;
@@ -44,6 +43,7 @@ use uuid::Uuid;
 use crate::app_context::{AppContext, OpenedRepository};
 use crate::model_index::count;
 use crate::relative_time::now_seconds;
+use crate::requests::Requests;
 use crate::tasks::{spawn_result, spawn_then, task_failure};
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
@@ -62,7 +62,8 @@ use crate::windows::repository::stashes::StashesView;
 use crate::windows::repository::sync::SyncDialogs;
 use crate::windows::repository::tasks::BackgroundTask;
 use crate::windows::repository::title::{head_label, operation_label, window_title};
-use crate::windows::repository::watching::{WatchGenerations, Watching};
+use crate::windows::repository::watching::Watching;
+use crate::windows::toasts::Toasts;
 use crate::{
     DiffPaneId, RepositoryDialog, RepositoryWindow, SidebarRow, SidebarRowKind, ThemeMode,
     WorkspaceTab,
@@ -75,7 +76,7 @@ pub use history::HistoryView;
 pub use reload::{ReloadKind, ReloadSet};
 pub use sidebar::SidebarTarget;
 pub use snapshot::RepositorySnapshot;
-pub use toasts::{ToastAction, Toasts};
+pub use sync_target::PushTarget;
 pub use view::RepositoryView;
 pub use worktrees::WorktreesView;
 
@@ -108,7 +109,7 @@ pub struct RepositoryController {
     confirmed: RefCell<Option<Confirmed>>,
     paths: RepositoryPaths,
     watching: Arc<Mutex<Option<Watching>>>,
-    watch_generations: WatchGenerations,
+    watch_requests: Requests,
     watch_failures: Cell<u32>,
     watch_retry: Timer,
     work_dir: RefCell<Option<PathBuf>>,
@@ -170,7 +171,7 @@ impl RepositoryController {
             confirmed: RefCell::new(None),
             paths,
             watching: Arc::new(Mutex::new(None)),
-            watch_generations: WatchGenerations::default(),
+            watch_requests: Requests::default(),
             watch_failures: Cell::new(0),
             watch_retry: Timer::default(),
             work_dir: RefCell::new(None),

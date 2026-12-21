@@ -4,6 +4,7 @@ use std::time::Instant;
 
 use gitrooter_git::{GraphRow, Head, LogPage};
 
+use crate::requests::Request;
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::history::anchor::{anchor_shift, first_visible, shifted_scroll};
 use crate::windows::repository::history::query::RefSource;
@@ -85,9 +86,9 @@ impl HistoryView {
                 detached,
             })
         };
-        let (generation, query) = {
+        let (request, query) = {
             let mut state = self.state.borrow_mut();
-            state.generation += 1;
+            let request = state.pages.start();
             state.has_more = false;
             let Some(start) = start else {
                 state.loading = false;
@@ -101,10 +102,7 @@ impl HistoryView {
             };
             state.loading = true;
             state.start = start.clone();
-            (
-                state.generation,
-                state.filter.query(start, 0, keep.max(PAGE_SIZE)),
-            )
+            (request, state.filter.query(start, 0, keep.max(PAGE_SIZE)))
         };
         ui.set_loading(true);
         let repository = Arc::clone(controller.repository());
@@ -114,7 +112,7 @@ impl HistoryView {
             move || repository.log(&query),
             move |result| {
                 with_view(&weak, |view, controller| {
-                    view.first_page_loaded(controller, generation, started, result);
+                    view.first_page_loaded(controller, &request, started, result);
                 });
             },
         );
@@ -123,11 +121,11 @@ impl HistoryView {
     fn first_page_loaded(
         &self,
         controller: &Rc<RepositoryController>,
-        generation: u64,
+        request: &Request,
         started: Instant,
         result: gitrooter_git::Result<LogPage>,
     ) {
-        if self.state.borrow().generation != generation {
+        if !request.is_latest() {
             return;
         }
         let ui = state_of(controller);
@@ -180,7 +178,7 @@ impl HistoryView {
     }
 
     pub(super) fn load_next_page(&self, controller: &Rc<RepositoryController>) {
-        let (generation, query) = {
+        let (request, query) = {
             let mut state = self.state.borrow_mut();
             if state.loading || !state.has_more {
                 return;
@@ -190,7 +188,7 @@ impl HistoryView {
             let query = state
                 .filter
                 .query(state.start.clone(), loaded, page_size(loaded));
-            (state.generation, query)
+            (state.pages.current(), query)
         };
         state_of(controller).set_loading_more(true);
         let repository = Arc::clone(controller.repository());
@@ -200,7 +198,7 @@ impl HistoryView {
             move || repository.log(&query),
             move |result| {
                 with_view(&weak, |view, controller| {
-                    view.next_page_loaded(controller, generation, started, result);
+                    view.next_page_loaded(controller, &request, started, result);
                 });
             },
         );
@@ -209,11 +207,11 @@ impl HistoryView {
     fn next_page_loaded(
         &self,
         controller: &Rc<RepositoryController>,
-        generation: u64,
+        request: &Request,
         started: Instant,
         result: gitrooter_git::Result<LogPage>,
     ) {
-        if self.state.borrow().generation != generation {
+        if !request.is_latest() {
             return;
         }
         state_of(controller).set_loading_more(false);
