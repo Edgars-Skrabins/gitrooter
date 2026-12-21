@@ -3,6 +3,7 @@ use std::cell::{Cell, RefCell};
 use gitrooter_git::{CommitId, EdgeKind, GraphEdge, GraphRow, RefKind, RefLabel};
 use slint::{Model, ModelNotify, ModelRc, ModelTracker, VecModel};
 
+use crate::model_index::count;
 use crate::relative_time::{now_seconds, relative_time};
 use crate::windows::repository::history::dates::absolute_date;
 use crate::windows::repository::history::graph_paths::{GraphScale, lane_count, lane_paths};
@@ -281,10 +282,6 @@ fn kind_order(kind: RefKind) -> u8 {
         RefKind::RemoteBranch => 2,
         RefKind::Tag => 3,
     }
-}
-
-fn count(value: usize) -> i32 {
-    i32::try_from(value).unwrap_or(i32::MAX)
 }
 
 #[cfg(test)]

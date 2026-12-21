@@ -7,9 +7,10 @@ use std::sync::Arc;
 use gitrooter_git::{Error, ForcePush, Head, HeadState, Lease, PushOptions, Remote};
 use slint::{ComponentHandle, Model};
 
+use crate::model_index::count;
 use crate::windows::repository::branches::string_model;
 use crate::windows::repository::sync_target::{PushTarget, default_remote, push_target};
-use crate::windows::repository::{Confirmation, RepositoryController, ToastAction, count};
+use crate::windows::repository::{Confirmation, RepositoryController, ToastAction};
 use crate::{SyncDialog, SyncState};
 
 use choices::{

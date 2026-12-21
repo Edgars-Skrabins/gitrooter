@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::diff_view::{DiffLayout, DiffViewController};
+use crate::model_index::{count, index};
 use crate::{DiffViewSide, GalleryWindow, Theme, ThemeMode};
 use gitrooter_git::Diff;
 use slint::{ComponentHandle, Model};
@@ -180,12 +181,4 @@ fn load_sample(window: &GalleryWindow, controller: &DiffViewController, sample: 
         )
         .into(),
     );
-}
-
-fn index(value: i32) -> usize {
-    usize::try_from(value).unwrap_or_default()
-}
-
-fn count(value: usize) -> i32 {
-    i32::try_from(value).unwrap_or(i32::MAX)
 }

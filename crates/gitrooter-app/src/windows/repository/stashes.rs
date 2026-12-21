@@ -6,6 +6,7 @@ use gitrooter_git::{CommitId, Diff, Error, Stash};
 use slint::ComponentHandle;
 
 use crate::diff_view::{DiffLayout, DiffViewController};
+use crate::model_index::count;
 use crate::relative_time::{now_seconds, relative_time, relative_time_short};
 use crate::windows::WindowController;
 use crate::windows::repository::sidebar::stash_id;
@@ -593,10 +594,6 @@ fn show_selected_lines(controller: &Weak<RepositoryController>, diff: &DiffViewC
             .global::<StashViewState>()
             .set_diff_selected_lines(count(diff.selected_line_count()));
     }
-}
-
-fn count(value: usize) -> i32 {
-    i32::try_from(value).unwrap_or(i32::MAX)
 }
 
 fn index(value: i32) -> usize {

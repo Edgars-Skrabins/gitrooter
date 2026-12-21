@@ -44,6 +44,7 @@ use tokio::task::JoinError;
 use uuid::Uuid;
 
 use crate::app_context::{AppContext, OpenedRepository};
+use crate::model_index::count;
 use crate::relative_time::now_seconds;
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
@@ -908,10 +909,6 @@ impl WindowController for RepositoryController {
     fn apply_theme(&self, mode: ThemeMode) {
         apply_theme(&self.window, mode);
     }
-}
-
-fn count(value: usize) -> i32 {
-    i32::try_from(value).unwrap_or(i32::MAX)
 }
 
 fn view_id(tab: WorkspaceTab) -> &'static str {

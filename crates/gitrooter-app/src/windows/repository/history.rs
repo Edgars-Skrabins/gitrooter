@@ -20,12 +20,13 @@ use gitrooter_git::{
 use slint::{ComponentHandle, Model, ModelRc, Timer, VecModel};
 
 use crate::diff_view::{DiffLayout, DiffViewController};
+use crate::model_index::{count, index};
 use crate::windows::WindowController;
 use crate::windows::repository::{
     ReloadKind, RepositoryController, RepositorySnapshot, RepositoryView,
 };
-use crate::{DiffViewFile, HistoryRow, HistoryViewState, WorkspaceTab};
 use crate::windows::system_open::open_folder;
+use crate::{DiffViewFile, HistoryRow, HistoryViewState, WorkspaceTab};
 
 use actions::RefClick;
 use anchor::{anchor_shift, first_visible, shifted_scroll};
@@ -1114,14 +1115,6 @@ fn grouped(value: usize) -> String {
         text.push(digit);
     }
     text
-}
-
-fn index(value: i32) -> usize {
-    usize::try_from(value).unwrap_or_default()
-}
-
-fn count(value: usize) -> i32 {
-    i32::try_from(value).unwrap_or(i32::MAX)
 }
 
 #[cfg(test)]

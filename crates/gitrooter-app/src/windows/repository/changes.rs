@@ -17,10 +17,11 @@ use gitrooter_git::{CommitDetails, CommitId, ConflictSide, Diff};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::diff_view::{DiffLayout, DiffViewController, HunkRef, LineSelection};
+use crate::model_index::{count, index};
 use crate::windows::WindowController;
 use crate::windows::repository::{Confirmation, ReloadKind, RepositoryController, RepositoryView};
-use crate::{
 use crate::windows::system_open::open_folder;
+use crate::{
     ChangesArea, ChangesRow, ChangesViewState, DiffViewAction, DiffViewSide, MenuEntry, Tone,
 };
 
@@ -1485,14 +1486,6 @@ fn handler3<A, B, C>(
             action(&controller.changes, &controller, first, second, third);
         }
     }
-}
-
-fn index(value: i32) -> usize {
-    usize::try_from(value).unwrap_or_default()
-}
-
-fn count(value: usize) -> i32 {
-    i32::try_from(value).unwrap_or(i32::MAX)
 }
 
 #[cfg(test)]

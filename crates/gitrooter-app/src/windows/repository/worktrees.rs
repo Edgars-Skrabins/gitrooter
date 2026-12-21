@@ -19,6 +19,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, Vec
 use uuid::Uuid;
 
 use crate::diff_view::DiffLayout;
+use crate::model_index::{count, index};
 use crate::path_display::folder_name;
 use crate::relative_time::{now_seconds, relative_time_short};
 use crate::windows::WindowController;
@@ -26,8 +27,8 @@ use crate::windows::repository::watching::canonical;
 use crate::windows::repository::{
     Confirmation, ReloadKind, RepositoryController, RepositoryView, failure_notice,
 };
-use crate::{
 use crate::windows::system_open::{open_folder, open_terminal};
+use crate::{
     MissingWorktreeItem, WorkspaceTab, WorktreeCommitItem, WorktreeListItem, WorktreesViewState,
 };
 
@@ -1413,14 +1414,6 @@ fn worktree_window_id(repository: Uuid, path: &Path) -> Uuid {
         hash = hash.wrapping_mul(FNV_PRIME);
     }
     Uuid::from_u128(repository.as_u128() ^ hash)
-}
-
-fn count(value: usize) -> i32 {
-    i32::try_from(value).unwrap_or(i32::MAX)
-}
-
-fn index(value: i32) -> usize {
-    usize::try_from(value).unwrap_or_default()
 }
 
 #[cfg(test)]
