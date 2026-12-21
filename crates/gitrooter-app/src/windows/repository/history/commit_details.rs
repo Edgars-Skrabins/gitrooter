@@ -112,6 +112,7 @@ impl HistoryView {
             let request = DiffRequest {
                 target: DiffTarget::Commit(details.id.clone()),
                 path: Some(file.path.clone()),
+                original_path: file.old_path.clone(),
                 context_lines: self.diff.context_lines(),
                 ignore_whitespace: self.diff.ignore_whitespace(),
             };

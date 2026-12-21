@@ -18,6 +18,7 @@ pub enum DiffTarget {
 pub struct DiffRequest {
     pub target: DiffTarget,
     pub path: Option<String>,
+    pub original_path: Option<String>,
     pub context_lines: usize,
     pub ignore_whitespace: bool,
 }
@@ -27,6 +28,7 @@ impl DiffRequest {
         DiffRequest {
             target,
             path: None,
+            original_path: None,
             context_lines: DEFAULT_CONTEXT_LINES,
             ignore_whitespace: false,
         }
@@ -118,9 +120,8 @@ impl Repository {
             }
         }
         args.push("--".to_owned());
-        if let Some(path) = &request.path {
-            args.push(path.clone());
-        }
+        args.extend(request.original_path.clone());
+        args.extend(request.path.clone());
         let output = match request.target {
             DiffTarget::WorkingTree { .. } | DiffTarget::RangeWorkingTree { .. } => {
                 self.cli().run(&self.work_dir()?, &args)?
