@@ -1,3 +1,5 @@
+use gitrooter_github::RepositoryName;
+
 const HTTPS: &str = "https://github.com/";
 const SSH_PREFIXES: [&str; 2] = ["git@github.com:", "ssh://git@github.com/"];
 
@@ -19,6 +21,12 @@ pub fn with_protocol(url: &str, protocol: Protocol) -> String {
         },
         _ => url.to_owned(),
     }
+}
+
+pub fn repository_name(url: &str) -> Option<RepositoryName> {
+    let (_, name) = parse(url)?;
+    let (owner, name) = name.split_once('/')?;
+    Some(RepositoryName::new(owner, name))
 }
 
 fn parse(url: &str) -> Option<(Protocol, &str)> {
@@ -62,6 +70,10 @@ mod tests {
         }
         for url in [SSH_URL, "ssh://git@github.com/octocat/hello"] {
             assert_eq!(protocol_of(url), Some(Protocol::Ssh), "{url}");
+            assert_eq!(
+                repository_name(url),
+                Some(RepositoryName::new("octocat", "hello"))
+            );
             assert_eq!(with_protocol(url, Protocol::Https), HTTPS_URL);
         }
     }
@@ -76,6 +88,7 @@ mod tests {
             "git@example.com:octocat/hello.git",
         ] {
             assert_eq!(protocol_of(url), None, "{url}");
+            assert_eq!(repository_name(url), None);
             assert_eq!(with_protocol(url, Protocol::Ssh), url);
         }
     }

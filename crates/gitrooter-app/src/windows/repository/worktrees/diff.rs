@@ -8,9 +8,9 @@ use crate::WorktreeCommitItem;
 use crate::relative_time::{now_seconds, relative_time_short};
 use crate::requests::Request;
 use crate::windows::repository::failure_notice;
+use crate::windows::repository::model_sync::sync_model;
 use crate::windows::repository::worktrees::WorktreesState;
 use crate::windows::repository::worktrees::diff_mode::{DiffMode, save_mode};
-use crate::windows::repository::worktrees::model_sync::sync_model;
 
 const COMMITS_REPORT: &str = "Worktree commits";
 const COMMIT_LIMIT: usize = 200;

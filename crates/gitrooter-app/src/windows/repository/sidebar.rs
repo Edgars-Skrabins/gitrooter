@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use gitrooter_git::{Branch, Remote, Stash, Tag, WorkingStatus, Worktree};
 
@@ -9,6 +9,7 @@ use crate::windows::repository::tags::newest_first;
 pub const VIEW_HISTORY: &str = "view:history";
 pub const VIEW_CHANGES: &str = "view:changes";
 pub const VIEW_WORKTREES: &str = "view:worktrees";
+pub const VIEW_PULL_REQUESTS: &str = "view:pull-requests";
 
 const SECTION_PREFIX: &str = "section:";
 const FOLDER_PREFIX: &str = "folder:";
@@ -114,12 +115,14 @@ pub struct WorkspaceBadges {
     pub history: String,
     pub changes: String,
     pub worktrees: String,
+    pub pull_requests: String,
 }
 
 pub fn workspace_badges(
     ahead: usize,
     status: Option<&WorkingStatus>,
     worktrees: Option<&[Worktree]>,
+    pull_requests: usize,
 ) -> WorkspaceBadges {
     let count = |value: usize| {
         if value == 0 {
@@ -136,6 +139,7 @@ pub fn workspace_badges(
         },
         changes: count(status.map_or(0, |status| status.files.len())),
         worktrees: count(worktrees.map_or(0, <[Worktree]>::len)),
+        pull_requests: count(pull_requests),
     }
 }
 
@@ -156,6 +160,7 @@ pub struct SidebarData<'a> {
     pub remotes: Option<&'a [Remote]>,
     pub tags: Option<&'a [Tag]>,
     pub stashes: Option<&'a [Stash]>,
+    pub pull_requests: &'a HashMap<String, u64>,
     pub now: i64,
 }
 
@@ -288,7 +293,7 @@ pub fn sidebar_entries(data: &SidebarData<'_>, state: &SidebarState) -> Vec<Side
     let fixed = builder.entries.len();
     let local = data
         .branches
-        .map(|branches| local_branches(&builder, branches));
+        .map(|branches| local_branches(&builder, branches, data.pull_requests));
     let local_count = data.branches.map(|branches| {
         branches
             .iter()
@@ -367,6 +372,7 @@ fn workspace_views(badges: &WorkspaceBadges) -> Vec<SidebarEntry> {
         (VIEW_HISTORY, "History", &badges.history),
         (VIEW_CHANGES, "Changes", &badges.changes),
         (VIEW_WORKTREES, "Worktrees", &badges.worktrees),
+        (VIEW_PULL_REQUESTS, "Pull requests", &badges.pull_requests),
     ]
     .into_iter()
     .map(|(id, title, badge)| {
@@ -377,7 +383,11 @@ fn workspace_views(badges: &WorkspaceBadges) -> Vec<SidebarEntry> {
     .collect()
 }
 
-fn local_branches(builder: &Builder<'_>, branches: &[Branch]) -> Vec<SidebarEntry> {
+fn local_branches(
+    builder: &Builder<'_>,
+    branches: &[Branch],
+    pull_requests: &HashMap<String, u64>,
+) -> Vec<SidebarEntry> {
     let tree = build_tree(
         branches
             .iter()
@@ -397,7 +407,7 @@ fn local_branches(builder: &Builder<'_>, branches: &[Branch]) -> Vec<SidebarEntr
                 name,
                 depth,
             );
-            entry.detail = ahead_behind_text(branch.ahead, branch.behind);
+            entry.detail = branch_detail(branch, pull_requests.get(&branch.name));
             entry.current = branch.is_head;
             entry.elsewhere = !branch.is_head && branch.worktree_path.is_some();
             entry
@@ -406,7 +416,15 @@ fn local_branches(builder: &Builder<'_>, branches: &[Branch]) -> Vec<SidebarEntr
     entries
 }
 
-fn owning_remote<'a>(remotes: &'a [Remote], branch: &str) -> Option<&'a Remote> {
+fn branch_detail(branch: &Branch, pull_request: Option<&u64>) -> String {
+    let position = ahead_behind_text(branch.ahead, branch.behind);
+    match pull_request {
+        Some(number) => format!("{position} #{number}").trim().to_owned(),
+        None => position,
+    }
+}
+
+pub fn owning_remote<'a>(remotes: &'a [Remote], branch: &str) -> Option<&'a Remote> {
     remotes
         .iter()
         .filter(|remote| {
@@ -572,6 +590,7 @@ mod tests {
         remotes: Vec<Remote>,
         tags: Vec<Tag>,
         stashes: Vec<Stash>,
+        pull_requests: HashMap<String, u64>,
     }
 
     impl Fixture {
@@ -596,6 +615,7 @@ mod tests {
                 ],
                 remotes: vec![remote("origin"), remote("upstream/team")],
                 tags: vec![tag("v1.1"), tag("v1.0")],
+                pull_requests: HashMap::from([("hotfix".to_owned(), 12)]),
                 stashes: vec![stash(0, "wip parser"), stash(1, "experiment")],
             }
         }
@@ -607,6 +627,7 @@ mod tests {
                 remotes: Some(&self.remotes),
                 tags: Some(&self.tags),
                 stashes: Some(&self.stashes),
+                pull_requests: &self.pull_requests,
                 now: 3600,
             }
         }
@@ -637,6 +658,7 @@ mod tests {
                 "  History",
                 "  Changes",
                 "  Worktrees",
+                "  Pull requests",
                 "v Branches",
                 "  v feat",
                 "    v ui",
@@ -668,6 +690,8 @@ mod tests {
         let agent = entries.iter().find(|entry| entry.text == "agent").unwrap();
         assert!(agent.elsewhere);
         assert!(!agent.current);
+        let hotfix = entries.iter().find(|entry| entry.text == "hotfix").unwrap();
+        assert_eq!(hotfix.detail, "#12");
         let section = entries
             .iter()
             .find(|entry| entry.text == "Branches")
@@ -685,7 +709,7 @@ mod tests {
         state.toggle("remote:origin");
         state.toggle("remote:upstream/team");
         let entries = sidebar_entries(&fixture.data(), &state);
-        let remotes = &outline(&entries)[11..18];
+        let remotes = &outline(&entries)[12..19];
         assert_eq!(
             remotes,
             [
@@ -732,10 +756,10 @@ mod tests {
         state.filter = "SIDE".to_owned();
         let entries = sidebar_entries(&fixture.data(), &state);
         assert_eq!(
-            outline(&entries)[4..],
+            outline(&entries)[5..],
             ["v Branches", "  v feat", "    v ui", "      sidebar"]
         );
-        assert_eq!(entries[4].badge, "1");
+        assert_eq!(entries[5].badge, "1");
     }
 
     #[test]
@@ -755,7 +779,7 @@ mod tests {
             ..SidebarState::default()
         };
         assert_eq!(
-            outline(&sidebar_entries(&fixture.data(), &state))[4..],
+            outline(&sidebar_entries(&fixture.data(), &state))[5..],
             [
                 "v Remotes",
                 "  v upstream/team",
@@ -773,8 +797,8 @@ mod tests {
             ..SidebarState::default()
         };
         let entries = sidebar_entries(&fixture.data(), &state);
-        assert_eq!(outline(&entries)[4..], ["  Nothing matches “zzz”"]);
-        assert_eq!(entries[4].kind, EntryKind::Placeholder);
+        assert_eq!(outline(&entries)[5..], ["  Nothing matches “zzz”"]);
+        assert_eq!(entries[5].kind, EntryKind::Placeholder);
     }
 
     #[test]
@@ -786,11 +810,12 @@ mod tests {
             remotes: Some(&[]),
             tags: None,
             stashes: Some(&[]),
+            pull_requests: &HashMap::new(),
             now: 0,
         };
         let text = outline(&sidebar_entries(&data, &SidebarState::default()));
         assert_eq!(
-            &text[4..],
+            &text[5..],
             [
                 "v Branches",
                 "  Loading…",
@@ -807,7 +832,7 @@ mod tests {
             ..SidebarState::default()
         };
         assert_eq!(
-            outline(&sidebar_entries(&data, &state))[4..],
+            outline(&sidebar_entries(&data, &state))[5..],
             ["  Loading…"]
         );
     }
@@ -902,15 +927,16 @@ mod tests {
         };
         let worktrees = [worktree("a"), worktree("b")];
         assert_eq!(
-            workspace_badges(2, Some(&status), Some(&worktrees)),
+            workspace_badges(2, Some(&status), Some(&worktrees), 4),
             WorkspaceBadges {
                 history: "↑2".to_owned(),
                 changes: "3".to_owned(),
                 worktrees: "2".to_owned(),
+                pull_requests: "4".to_owned(),
             }
         );
         assert_eq!(
-            workspace_badges(0, Some(&WorkingStatus::default()), None),
+            workspace_badges(0, Some(&WorkingStatus::default()), None, 0),
             WorkspaceBadges::default()
         );
     }

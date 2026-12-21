@@ -295,6 +295,11 @@ impl RepositoryController {
             BranchAction::Upstream => self.open_set_upstream(branch),
             BranchAction::Delete => self.open_delete_branch(name),
             BranchAction::DeleteRemote => self.delete_from_remote(name, branch.target.clone()),
+            BranchAction::ShowPullRequest => {
+                if let Some(pull_request) = self.pull_requests.of_branch(name) {
+                    self.show_pull_request(pull_request.number);
+                }
+            }
         }
     }
 

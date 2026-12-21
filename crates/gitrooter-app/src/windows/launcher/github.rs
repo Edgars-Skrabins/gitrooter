@@ -1,5 +1,5 @@
 use chrono::Utc;
-use gitrooter_github::{Account, Error, GitHubClient, GitHubConfig, SecretToken};
+use gitrooter_github::{Account, Error, SecretToken};
 use slint::{ModelRc, SharedString, VecModel};
 use tokio_util::sync::CancellationToken;
 
@@ -108,12 +108,7 @@ impl LauncherHandle {
         spawn_ui_future(
             &self.runtime,
             self.window.clone(),
-            async move {
-                let token = github.token()?.ok_or(Error::Unauthorized)?;
-                GitHubClient::new(GitHubConfig::default(), token)
-                    .list_all_repositories()
-                    .await
-            },
+            async move { github.client()?.list_all_repositories().await },
             move |window, repositories| {
                 if !request.is_latest() {
                     return;

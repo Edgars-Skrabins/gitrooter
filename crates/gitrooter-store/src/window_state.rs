@@ -26,6 +26,7 @@ pub enum RepositoryTab {
     History,
     Changes,
     Worktrees,
+    PullRequests,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

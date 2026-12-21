@@ -8,8 +8,9 @@ use crate::model_index::count;
 use crate::natural_order::natural_order;
 use crate::path_display::{folder_name, middle_truncate};
 use crate::relative_time::{relative_time, relative_time_short};
+use crate::windows::repository::pull_requests::BranchPullRequest;
 use crate::windows::repository::title::head_label;
-use crate::{MissingWorktreeItem, WorktreeActivity, WorktreeListItem};
+use crate::{MissingWorktreeItem, Tone, WorktreeActivity, WorktreeListItem};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorktreeEntry {
@@ -258,6 +259,30 @@ pub fn list_item(entry: &WorktreeEntry, context: &RowContext) -> WorktreeListIte
         loaded: summary.is_some() || entry.failed,
         failed: entry.failed && summary.is_none(),
         pulsing: context.pulsing.contains(&entry.key),
+        pull_request: "".into(),
+        pull_request_tone: Tone::Neutral,
+    }
+}
+
+pub fn with_pull_request(
+    item: WorktreeListItem,
+    pull_request: Option<BranchPullRequest>,
+) -> WorktreeListItem {
+    let Some(pull_request) = pull_request else {
+        return item;
+    };
+    WorktreeListItem {
+        pull_request: format!("#{}", pull_request.number).into(),
+        pull_request_tone: pull_request.tone,
+        tooltip: format!(
+            "{}\nPull request #{}: {} ({})",
+            item.tooltip,
+            pull_request.number,
+            pull_request.title,
+            pull_request.state.to_lowercase()
+        )
+        .into(),
+        ..item
     }
 }
 

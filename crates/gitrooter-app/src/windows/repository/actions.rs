@@ -6,7 +6,7 @@ use slint::ComponentHandle;
 use slint::platform::WindowEvent;
 
 use crate::windows::repository::sidebar::{
-    SidebarTarget, VIEW_CHANGES, VIEW_HISTORY, VIEW_WORKTREES, parse_target,
+    SidebarTarget, VIEW_CHANGES, VIEW_HISTORY, VIEW_PULL_REQUESTS, VIEW_WORKTREES, parse_target,
 };
 use crate::windows::repository::title::operation_label;
 use crate::windows::repository::{Confirmation, RepositoryController};
@@ -195,6 +195,7 @@ impl RepositoryController {
                 let tab = match view {
                     VIEW_CHANGES => WorkspaceTab::Changes,
                     VIEW_WORKTREES => WorkspaceTab::Worktrees,
+                    VIEW_PULL_REQUESTS => WorkspaceTab::PullRequests,
                     VIEW_HISTORY => WorkspaceTab::History,
                     _ => return,
                 };

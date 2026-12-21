@@ -5,9 +5,9 @@ use gitrooter_store::RepositoryEntry;
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, SharedString};
 
-use super::github_address::{Protocol, protocol_of, with_protocol};
 use super::launcher_handle::LauncherHandle;
 use super::path_display::notice_path;
+use crate::github_address::{Protocol, protocol_of, with_protocol};
 use crate::tasks::spawn_ui_future;
 use crate::{
     CloneError, CloneRequest, CloneService, CloneSource, LauncherWindow, Tone, unique_destination,

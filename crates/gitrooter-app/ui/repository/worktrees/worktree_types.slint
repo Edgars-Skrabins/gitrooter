@@ -1,3 +1,5 @@
+import { Tone } from "../../theme.slint";
+
 export enum WorktreeActivity { clean, changed, conflicted }
 
 export struct WorktreeListItem {
@@ -23,6 +25,8 @@ export struct WorktreeListItem {
     loaded: bool,
     failed: bool,
     pulsing: bool,
+    pull-request: string,
+    pull-request-tone: Tone,
 }
 
 export struct MissingWorktreeItem {

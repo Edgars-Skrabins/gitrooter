@@ -1,7 +1,7 @@
 import { DiffViewer } from "diff_viewer.slint";
 import { DiffViewRow, DiffViewFile, DiffViewSide, DiffViewAction } from "diff_types.slint";
 
-export enum DiffPaneId { history, changes, worktrees, stash, file }
+export enum DiffPaneId { history, changes, worktrees, stash, file, pull-request }
 
 export struct DiffPaneData {
     rows: [DiffViewRow],
@@ -50,7 +50,7 @@ export global DiffPanes {
 export component DiffPane inherits DiffViewer {
     in property <DiffPaneId> pane;
 
-    property <int> position: root.pane == DiffPaneId.history ? 0 : root.pane == DiffPaneId.changes ? 1 : root.pane == DiffPaneId.worktrees ? 2 : root.pane == DiffPaneId.stash ? 3 : 4;
+    property <int> position: root.pane == DiffPaneId.history ? 0 : root.pane == DiffPaneId.changes ? 1 : root.pane == DiffPaneId.worktrees ? 2 : root.pane == DiffPaneId.stash ? 3 : root.pane == DiffPaneId.file ? 4 : 5;
     property <DiffPaneData> data: DiffPanes.panes[root.position];
     property <int> scroll-serial: root.data.scroll-serial;
 

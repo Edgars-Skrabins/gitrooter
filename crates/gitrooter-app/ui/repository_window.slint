@@ -25,6 +25,7 @@ import { FileViewState, FileViewMode } from "repository/files/file_view_state.sl
 import { HistoryView, HistoryViewState } from "repository/history_view.slint";
 import { ChangesView } from "repository/changes_view.slint";
 import { WorktreesView } from "repository/worktrees_view.slint";
+import { PullRequestsView, PullRequestsViewState } from "repository/pull_requests_view.slint";
 import { Clipboard } from "components/clipboard.slint";
 
 export { HistoryViewState }
@@ -36,9 +37,10 @@ export { RemoteDialogState } from "repository/remotes/remote_dialog_state.slint"
 export { BranchesState }
 export { DiffPanes, DiffPaneId } from "diff/diff_pane.slint";
 export { FileViewState, FileViewMode }
+export { PullRequestsViewState }
 export { SyncState }
 
-export enum WorkspaceTab { history, changes, worktrees }
+export enum WorkspaceTab { history, changes, worktrees, pull-requests }
 
 export enum RepositoryDialog { none, confirm, stash, stash-branch, create-tag, remote }
 
@@ -186,6 +188,16 @@ export component RepositoryWindow inherits Window {
                     return accept;
                 }
             }
+            if !root.covered && root.selected-tab == WorkspaceTab.pull-requests {
+                if event.text == Key.DownArrow {
+                    PullRequestsViewState.moved(1);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    PullRequestsViewState.moved(-1);
+                    return accept;
+                }
+            }
             if event.text == Key.Escape && root.file-shown {
                 FileViewState.back();
                 return accept;
@@ -201,6 +213,10 @@ export component RepositoryWindow inherits Window {
                 }
                 if event.text == "3" {
                     root.tab-selected(WorkspaceTab.worktrees);
+                    return accept;
+                }
+                if event.text == "4" {
+                    root.tab-selected(WorkspaceTab.pull-requests);
                     return accept;
                 }
                 if event.text == "w" || event.text == "W" {
@@ -304,6 +320,10 @@ export component RepositoryWindow inherits Window {
                     }
 
                     if !root.covered && root.selected-tab == WorkspaceTab.worktrees: WorktreesView {
+                        vertical-stretch: 1;
+                    }
+
+                    if !root.covered && root.selected-tab == WorkspaceTab.pull-requests: PullRequestsView {
                         vertical-stretch: 1;
                     }
 

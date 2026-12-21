@@ -14,10 +14,11 @@ pub enum BranchAction {
     Upstream,
     Delete,
     DeleteRemote,
+    ShowPullRequest,
 }
 
 impl BranchAction {
-    const ALL: [BranchAction; 10] = [
+    const ALL: [BranchAction; 11] = [
         BranchAction::Checkout,
         BranchAction::ShowWorktree,
         BranchAction::Merge,
@@ -28,6 +29,7 @@ impl BranchAction {
         BranchAction::Upstream,
         BranchAction::Delete,
         BranchAction::DeleteRemote,
+        BranchAction::ShowPullRequest,
     ];
 
     pub fn id(self) -> &'static str {
@@ -42,6 +44,7 @@ impl BranchAction {
             BranchAction::Upstream => "branch.upstream",
             BranchAction::Delete => "branch.delete",
             BranchAction::DeleteRemote => "branch.delete-remote",
+            BranchAction::ShowPullRequest => "branch.show-pull-request",
         }
     }
 

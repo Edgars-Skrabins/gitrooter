@@ -170,6 +170,12 @@ export component WorktreeRowItem inherits Rectangle {
                 horizontal-stretch: 1;
             }
 
+            if root.item.pull-request != "": Badge {
+                text: root.item.pull-request;
+                icon: Icons.pull-request;
+                tone: root.item.pull-request-tone;
+            }
+
             if !root.item.loaded: SkeletonBar {
                 width: Theme.space-32;
                 height: Theme.space-12;

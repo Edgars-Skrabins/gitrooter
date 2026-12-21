@@ -88,6 +88,20 @@ export component WorktreeDetailPane inherits Rectangle {
                     horizontal-stretch: 1;
                 }
 
+                if WorktreesViewState.detail-pull-request > 0: VerticalLayout {
+                    alignment: center;
+
+                    Button {
+                        text: root.compact ? "" : WorktreesViewState.detail-pull-request-text;
+                        icon: Icons.pull-request;
+                        size: ControlSize.small;
+                        tooltip: "Show pull request " + WorktreesViewState.detail-pull-request-text;
+                        clicked => {
+                            WorktreesViewState.pull-request-shown(WorktreesViewState.detail-pull-request);
+                        }
+                    }
+                }
+
                 VerticalLayout {
                     alignment: center;
 

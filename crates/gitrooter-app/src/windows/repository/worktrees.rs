@@ -4,7 +4,6 @@ mod bindings;
 mod cleanup;
 mod diff;
 mod diff_mode;
-mod model_sync;
 mod opening;
 mod rows;
 mod summaries;
@@ -26,11 +25,13 @@ use crate::relative_time::now_seconds;
 use crate::requests::Requests;
 use crate::windows::WindowController;
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
+use crate::windows::repository::model_sync::sync_model;
+use crate::windows::repository::pull_requests::BranchPullRequest;
 use crate::windows::repository::watching::canonical;
 use crate::windows::repository::worktrees::diff_mode::{DiffMode, saved_choice};
-use crate::windows::repository::worktrees::model_sync::sync_model;
 use crate::windows::repository::worktrees::rows::{
-    RowContext, SortOrder, WorktreeEntry, list_item, missing_entries, missing_item, visible_entries,
+    RowContext, SortOrder, WorktreeEntry, list_item, missing_entries, missing_item,
+    visible_entries, with_pull_request,
 };
 use crate::windows::repository::worktrees::summary_queue::{SUMMARY_CONCURRENCY, SummaryQueue};
 use crate::windows::repository::{ReloadKind, RepositoryController, RepositoryView};
@@ -52,6 +53,11 @@ impl WorktreesView {
         WorktreesView {
             state: Rc::new_cyclic(|this| WorktreesState::new(controller, this.clone(), diff)),
         }
+    }
+
+    pub fn pull_requests_changed(&self) {
+        self.state.refresh_rows();
+        self.state.refresh_detail();
     }
 
     pub fn reveal(&self, path: &Path) {
@@ -378,7 +384,10 @@ impl WorktreesState {
         let filter = self.filter.borrow();
         let rows: Vec<WorktreeListItem> = visible_entries(&entries, self.sort.get(), &filter, now)
             .into_iter()
-            .map(|entry| list_item(entry, &context))
+            .map(|entry| {
+                let pull_request = self.pull_request_of(entry);
+                with_pull_request(list_item(entry, &context), pull_request)
+            })
             .collect();
         let missing: Vec<MissingWorktreeItem> = missing_entries(&entries, &filter)
             .into_iter()
@@ -402,6 +411,11 @@ impl WorktreesState {
         });
     }
 
+    fn pull_request_of(&self, entry: &WorktreeEntry) -> Option<BranchPullRequest> {
+        let controller = self.controller.upgrade()?;
+        controller.pull_requests.of_branch(entry.branch_name()?)
+    }
+
     fn reveal_selected(&self) {
         self.ui(|ui| {
             let selected = ui.get_selected_id();
@@ -416,12 +430,20 @@ impl WorktreesState {
         let entry = self.selected_entry();
         let summary = self.diff.totals();
         let ready = self.diff_ready.get();
+        let pull_request = entry.as_ref().and_then(|entry| self.pull_request_of(entry));
         self.ui(|ui| {
             ui.set_has_selection(entry.is_some());
             let Some(entry) = entry else {
                 return;
             };
             ui.set_detail_name(entry.name().into());
+            ui.set_detail_pull_request(pull_request.as_ref().map_or(0, BranchPullRequest::shown));
+            ui.set_detail_pull_request_text(
+                pull_request
+                    .map(|one| format!("#{} {}", one.number, one.state))
+                    .unwrap_or_default()
+                    .into(),
+            );
             ui.set_detail_branch(
                 crate::windows::repository::title::head_label(&entry.worktree.head).into(),
             );

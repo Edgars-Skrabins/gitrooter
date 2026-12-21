@@ -76,6 +76,16 @@ impl WorktreesState {
             on(&|state| state.open_selected(open_terminal, "Could not open a terminal"));
         });
         let on = Rc::clone(&handler);
+        ui.on_pull_request_shown(move |number| {
+            on(&|state| {
+                if let (Some(controller), Ok(number)) =
+                    (state.controller.upgrade(), u64::try_from(number))
+                {
+                    controller.show_pull_request(number);
+                }
+            });
+        });
+        let on = Rc::clone(&handler);
         ui.on_open_window(move || on(&|state| state.open_window()));
         let on = Rc::clone(&handler);
         ui.on_path_copied(move || {

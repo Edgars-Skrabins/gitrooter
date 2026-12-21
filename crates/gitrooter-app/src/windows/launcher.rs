@@ -1,7 +1,6 @@
 mod cloning;
 mod file_picker;
 mod github;
-mod github_address;
 mod launcher_handle;
 mod local_repository;
 mod path_display;
@@ -25,9 +24,9 @@ use self::file_picker::{pick_file, pick_folder};
 use self::launcher_handle::{LauncherHandle, LauncherState, parse_id};
 use self::settings_form::{SettingsInput, apply_input, settings_input};
 use crate::app_context::AppContext;
+use crate::github_address::Protocol;
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
-use crate::windows::launcher::github_address::Protocol;
 use crate::windows::system_open::open_address;
 use crate::windows::toasts::Toasts;
 use crate::{LauncherSettings, LauncherWindow, ThemeMode, Tone};

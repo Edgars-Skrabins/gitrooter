@@ -13,12 +13,13 @@ use crate::{
     DiffPaneData, DiffPaneId, DiffPaneScroll, DiffPanes as DiffPanesState, DiffViewAction,
 };
 
-const PANES: [DiffPaneId; 5] = [
+const PANES: [DiffPaneId; 6] = [
     DiffPaneId::History,
     DiffPaneId::Changes,
     DiffPaneId::Worktrees,
     DiffPaneId::Stash,
     DiffPaneId::File,
+    DiffPaneId::PullRequest,
 ];
 const DEFAULT_CONTEXT_LINES: usize = 3;
 
@@ -180,6 +181,7 @@ impl DiffPanes {
             DiffPaneId::Worktrees => 2,
             DiffPaneId::Stash => 3,
             DiffPaneId::File => 4,
+            DiffPaneId::PullRequest => 5,
         }]
     }
 }
@@ -191,6 +193,7 @@ fn choice_name(id: DiffPaneId, choice: &str) -> String {
         DiffPaneId::Worktrees => "worktrees",
         DiffPaneId::Stash => "stash",
         DiffPaneId::File => "file",
+        DiffPaneId::PullRequest => "pull-request",
     };
     format!("{pane}-{choice}")
 }

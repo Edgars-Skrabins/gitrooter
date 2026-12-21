@@ -200,7 +200,17 @@ impl RepositoryController {
         let snapshot = self.snapshot();
         let opened = parse_target(id).and_then(|target| {
             let subject = MenuSubject::capture(target, &snapshot)?;
-            let items = subject.items(target, &snapshot);
+            let mut items = subject.items(target, &snapshot);
+            if let MenuSubject::Branch(branch) = &subject
+                && branch.is_local
+                && let Some(pull_request) = self.pull_requests.of_branch(&branch.name)
+            {
+                let text = format!("Show pull request #{}", pull_request.number);
+                items.insert(
+                    1,
+                    MenuItem::action(BranchAction::ShowPullRequest.id(), text),
+                );
+            }
             (!items.is_empty()).then_some((subject, items))
         });
         drop(snapshot);

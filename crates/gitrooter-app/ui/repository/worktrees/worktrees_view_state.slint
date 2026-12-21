@@ -13,6 +13,8 @@ export global WorktreesViewState {
     in property <bool> pruning;
     in property <bool> has-selection;
     in property <string> detail-name;
+    in property <int> detail-pull-request;
+    in property <string> detail-pull-request-text;
     in property <string> detail-branch;
     in property <bool> detail-detached;
     in property <string> detail-path;
@@ -42,6 +44,7 @@ export global WorktreesViewState {
     callback open-folder();
     callback open-terminal();
     callback open-window();
+    callback pull-request-shown(number: int);
     callback path-copied();
     callback diff-mode-selected(mode: int);
     callback base-selected(branch: string);

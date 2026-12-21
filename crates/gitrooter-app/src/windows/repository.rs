@@ -12,6 +12,8 @@ mod files;
 mod git_action;
 mod history;
 mod live_refresh;
+mod model_sync;
+mod pull_requests;
 mod reload;
 mod remotes;
 mod sidebar;
@@ -54,6 +56,7 @@ use crate::windows::repository::auto_fetch::{FetchFailures, NetworkLock};
 use crate::windows::repository::branches::BranchDialogs;
 use crate::windows::repository::diff_panes::DiffPanes;
 use crate::windows::repository::files::FilesView;
+use crate::windows::repository::pull_requests::PullRequestsView;
 use crate::windows::repository::reload::ReloadScheduler;
 use crate::windows::repository::remotes::RemotesState;
 use crate::windows::repository::sidebar::{
@@ -136,6 +139,7 @@ pub struct RepositoryController {
     sync_dialogs: SyncDialogs,
     stashes: StashesView,
     files: FilesView,
+    pull_requests: PullRequestsView,
     failed_reloads: RefCell<HashSet<ReloadKind>>,
     remotes: RemotesState,
     sidebar_menu: RefCell<Option<SidebarMenu>>,
@@ -199,6 +203,10 @@ impl RepositoryController {
             sync_dialogs: SyncDialogs::default(),
             stashes: StashesView::new(weak.clone(), diff_panes.get(DiffPaneId::Stash)),
             files: FilesView::new(weak.clone(), diff_panes.get(DiffPaneId::File)),
+            pull_requests: PullRequestsView::new(
+                weak.clone(),
+                diff_panes.get(DiffPaneId::PullRequest),
+            ),
             failed_reloads: RefCell::new(HashSet::new()),
             remotes: RemotesState::default(),
             diff_panes,
@@ -356,13 +364,14 @@ impl RepositoryController {
         head
     }
 
-    fn views(&self) -> [&dyn RepositoryView; 5] {
+    fn views(&self) -> [&dyn RepositoryView; 6] {
         [
             &self.history,
             &self.changes,
             &self.worktrees,
             &self.stashes,
             &self.files,
+            &self.pull_requests,
         ]
     }
 
@@ -371,6 +380,7 @@ impl RepositoryController {
             WorkspaceTab::History => &self.history,
             WorkspaceTab::Changes => &self.changes,
             WorkspaceTab::Worktrees => &self.worktrees,
+            WorkspaceTab::PullRequests => &self.pull_requests,
         }
     }
 
@@ -381,6 +391,7 @@ impl RepositoryController {
             DiffPaneId::Worktrees => &self.worktrees,
             DiffPaneId::Stash => &self.stashes,
             DiffPaneId::File => &self.files,
+            DiffPaneId::PullRequest => &self.pull_requests,
         }
     }
 
@@ -490,13 +501,16 @@ impl RepositoryController {
             ahead,
             snapshot.status.as_ref(),
             snapshot.worktrees.as_deref(),
+            self.pull_requests.open_count(),
         );
+        let pull_requests = self.pull_requests.branch_numbers();
         let data = SidebarData {
             badges: &badges,
             branches: snapshot.branches.as_deref(),
             remotes: snapshot.remotes.as_deref(),
             tags: snapshot.tags.as_deref(),
             stashes: snapshot.stashes.as_deref(),
+            pull_requests: &pull_requests,
             now: now_seconds(),
         };
         let entries = sidebar_entries(&data, &self.sidebar.borrow());
@@ -549,6 +563,7 @@ fn view_id(tab: WorkspaceTab) -> &'static str {
         WorkspaceTab::History => sidebar::VIEW_HISTORY,
         WorkspaceTab::Changes => sidebar::VIEW_CHANGES,
         WorkspaceTab::Worktrees => sidebar::VIEW_WORKTREES,
+        WorkspaceTab::PullRequests => sidebar::VIEW_PULL_REQUESTS,
     }
 }
 
@@ -557,6 +572,7 @@ fn workspace_tab(tab: RepositoryTab) -> WorkspaceTab {
         RepositoryTab::History => WorkspaceTab::History,
         RepositoryTab::Changes => WorkspaceTab::Changes,
         RepositoryTab::Worktrees => WorkspaceTab::Worktrees,
+        RepositoryTab::PullRequests => WorkspaceTab::PullRequests,
     }
 }
 
@@ -565,6 +581,7 @@ fn repository_tab(tab: WorkspaceTab) -> RepositoryTab {
         WorkspaceTab::History => RepositoryTab::History,
         WorkspaceTab::Changes => RepositoryTab::Changes,
         WorkspaceTab::Worktrees => RepositoryTab::Worktrees,
+        WorkspaceTab::PullRequests => RepositoryTab::PullRequests,
     }
 }
 

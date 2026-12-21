@@ -1,10 +1,10 @@
 use slint::SharedString;
 
+use crate::windows::repository::model_sync::sync_model;
 use crate::windows::repository::worktrees::WorktreesState;
 use crate::windows::repository::worktrees::diff_mode::{
     DiffMode, branch_choices, filter_choices, resolve_base, save_base,
 };
-use crate::windows::repository::worktrees::model_sync::sync_model;
 
 impl WorktreesState {
     pub(super) fn resolve_default_base(&self) {

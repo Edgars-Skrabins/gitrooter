@@ -59,6 +59,15 @@ pub struct AppContext {
 
 impl AppContext {
     pub fn load(paths: StorePaths, runtime: Handle) -> anyhow::Result<Rc<Self>> {
+        let github = GitHubAuth::new(GitHubConfig::default(), Box::new(KeyringTokenStore::new()));
+        Self::load_with_github(paths, runtime, github)
+    }
+
+    pub fn load_with_github(
+        paths: StorePaths,
+        runtime: Handle,
+        github: GitHubAuth,
+    ) -> anyhow::Result<Rc<Self>> {
         let settings = Settings::load(&paths)?;
         let registry = RepositoryRegistry::load(&paths)?;
         let window_states = WindowStates::load(&paths)?;
@@ -78,7 +87,6 @@ impl AppContext {
             );
         }
         let (git, unusable_git) = locate_git(&settings.value)?;
-        let github = GitHubAuth::new(GitHubConfig::default(), Box::new(KeyringTokenStore::new()));
         Ok(Rc::new(Self {
             window_states: WindowStateStore::new(
                 window_states.value,
