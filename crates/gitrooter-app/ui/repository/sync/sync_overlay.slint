@@ -5,11 +5,8 @@ import { PullDialog } from "pull_dialog.slint";
 import { PushDialog } from "push_dialog.slint";
 
 export component SyncOverlay inherits Rectangle {
-    callback dismissed();
-
     function cancel() {
         SyncState.cancelled();
-        root.dismissed();
     }
 
     if SyncState.dialog == SyncDialog.fetch: FetchDialog {

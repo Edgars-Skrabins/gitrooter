@@ -13,6 +13,8 @@ import { BranchesState } from "repository/branches/branches_state.slint";
 import { BranchDialog } from "repository/branches/branch_types.slint";
 import { DialogFocus } from "repository/branches/dialog_focus.slint";
 import { SyncOverlay } from "repository/sync/sync_overlay.slint";
+import { SyncState } from "repository/sync/sync_state.slint";
+import { SyncDialog } from "repository/sync/sync_types.slint";
 import { StashDialog } from "repository/stashes/stash_dialog.slint";
 import { StashBranchDialog } from "repository/stashes/stash_branch_dialog.slint";
 import { StashView } from "repository/stashes/stash_view.slint";
@@ -29,7 +31,7 @@ export { StashViewState } from "repository/stashes/stash_view_state.slint";
 export { TagDialogState } from "repository/tags/tag_dialog_state.slint";
 export { RemoteDialogState } from "repository/remotes/remote_dialog_state.slint";
 export { BranchesState }
-export { SyncState } from "repository/sync/sync_state.slint";
+export { SyncState }
 
 export enum WorkspaceTab { history, changes, worktrees }
 
@@ -106,6 +108,36 @@ export component RepositoryWindow inherits Window {
             clipboard.select-all();
             clipboard.copy();
         }
+    }
+
+    property <BranchDialog> branch-dialog: BranchesState.dialog;
+    property <SyncDialog> sync-dialog: SyncState.dialog;
+
+    function restore-focus() {
+        keys.focus();
+        DialogFocus.restore-serial += 1;
+    }
+
+    changed dialog => {
+        if root.dialog == RepositoryDialog.none {
+            root.restore-focus();
+        }
+    }
+    changed branch-dialog => {
+        if root.branch-dialog == BranchDialog.none {
+            root.restore-focus();
+        }
+    }
+    changed sync-dialog => {
+        if root.sync-dialog == SyncDialog.none {
+            root.restore-focus();
+        }
+    }
+    changed selected-tab => {
+        keys.focus();
+    }
+    changed stash-shown => {
+        keys.focus();
     }
 
     title: root.window-title != "" ? root.window-title : root.repository-name;
@@ -205,6 +237,7 @@ export component RepositoryWindow inherits Window {
                         root.sidebar-filter-edited(text);
                     }
                     row-clicked(row) => {
+                        keys.focus();
                         root.sidebar-row-clicked(row);
                     }
                     row-double-clicked(row) => {
@@ -279,17 +312,9 @@ export component RepositoryWindow inherits Window {
         }
     }
 
-    BranchOverlay {
-        dismissed => {
-            keys.focus();
-        }
-    }
+    BranchOverlay { }
 
-    SyncOverlay {
-        dismissed => {
-            keys.focus();
-        }
-    }
+    SyncOverlay { }
 
     clipboard := TextInput {
         visible: false;
@@ -333,8 +358,6 @@ export component RepositoryWindow inherits Window {
         }
         cancelled => {
             root.dialog-cancelled();
-            keys.focus();
-            DialogFocus.restore-serial += 1;
         }
     }
 
@@ -346,7 +369,6 @@ export component RepositoryWindow inherits Window {
         }
         cancelled => {
             root.dialog-cancelled();
-            keys.focus();
         }
     }
 
@@ -354,7 +376,6 @@ export component RepositoryWindow inherits Window {
         busy: root.dialog-busy;
         cancelled => {
             root.dialog-cancelled();
-            keys.focus();
         }
     }
 
@@ -362,7 +383,6 @@ export component RepositoryWindow inherits Window {
         busy: root.dialog-busy;
         cancelled => {
             root.dialog-cancelled();
-            keys.focus();
         }
     }
 
@@ -370,7 +390,6 @@ export component RepositoryWindow inherits Window {
         busy: root.dialog-busy;
         cancelled => {
             root.dialog-cancelled();
-            keys.focus();
         }
     }
 }
