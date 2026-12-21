@@ -28,6 +28,7 @@ mod watching;
 mod worktrees;
 
 use std::cell::{Cell, Ref, RefCell};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex};
@@ -82,6 +83,8 @@ pub use sync_target::PushTarget;
 pub use view::RepositoryView;
 pub use worktrees::WorktreesView;
 
+const RELOAD: &str = "Refresh";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Confirmation {
     pub title: String,
@@ -133,6 +136,7 @@ pub struct RepositoryController {
     sync_dialogs: SyncDialogs,
     stashes: StashesView,
     files: FilesView,
+    failed_reloads: RefCell<HashSet<ReloadKind>>,
     remotes: RemotesState,
     sidebar_menu: RefCell<Option<SidebarMenu>>,
 }
@@ -195,6 +199,7 @@ impl RepositoryController {
             sync_dialogs: SyncDialogs::default(),
             stashes: StashesView::new(weak.clone(), diff_panes.get(DiffPaneId::Stash)),
             files: FilesView::new(weak.clone(), diff_panes.get(DiffPaneId::File)),
+            failed_reloads: RefCell::new(HashSet::new()),
             remotes: RemotesState::default(),
             diff_panes,
             sidebar_menu: RefCell::new(None),
@@ -391,15 +396,7 @@ impl RepositoryController {
             move || load(&repository, kind),
             move |result| {
                 if let Some(controller) = weak.upgrade() {
-                    let result = result.unwrap_or_else(|error| {
-                        let error = task_failure(&error);
-                        controller.toasts.error(
-                            "Could not load repository data",
-                            &failure_notice("Reload", &error).message,
-                            "",
-                        );
-                        Err(error)
-                    });
+                    let result = result.unwrap_or_else(|error| Err(task_failure(&error)));
                     controller.reload_finished(kind, result);
                 }
             },
@@ -412,8 +409,26 @@ impl RepositoryController {
         result: gitrooter_git::Result<snapshot::Loaded>,
     ) {
         match result {
-            Ok(loaded) => self.snapshot.borrow_mut().apply(loaded),
-            Err(error) => tracing::warn!(%error, ?kind, "could not reload repository data"),
+            Ok(loaded) => {
+                self.snapshot.borrow_mut().apply(loaded);
+                let mut failed = self.failed_reloads.borrow_mut();
+                if failed.remove(&kind) && failed.is_empty() {
+                    self.toasts.dismiss_reports_of(RELOAD);
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, ?kind, "could not reload repository data");
+                let mut failed = self.failed_reloads.borrow_mut();
+                if failed.is_empty() {
+                    self.toasts.error(
+                        "Could not refresh the repository",
+                        &failure_notice(RELOAD, &error).message,
+                        "",
+                    );
+                    self.toasts.mark_newest_as_report_of(RELOAD);
+                }
+                failed.insert(kind);
+            }
         }
         self.note_first_load(kind);
         if kind == ReloadKind::Worktrees {

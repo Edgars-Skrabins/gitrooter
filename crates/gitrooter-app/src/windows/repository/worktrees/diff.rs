@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gitrooter_git::{CommitSummary, SkippedFile, WorktreeDiff};
@@ -11,6 +12,7 @@ use crate::windows::repository::worktrees::WorktreesState;
 use crate::windows::repository::worktrees::diff_mode::{DiffMode, save_mode};
 use crate::windows::repository::worktrees::model_sync::sync_model;
 
+const COMMITS_REPORT: &str = "Worktree commits";
 const COMMIT_LIMIT: usize = 200;
 const SKIPPED_NAMES: usize = 3;
 
@@ -201,6 +203,13 @@ impl WorktreesState {
         };
         self.ui(|ui| ui.set_commits_loading(false));
         if request.is_latest() {
+            let toasts = self
+                .controller
+                .upgrade()
+                .map(|controller| Rc::clone(&controller.toasts));
+            if let Some(toasts) = &toasts {
+                toasts.dismiss_reports_of(COMMITS_REPORT);
+            }
             match result {
                 Ok(commits) => {
                     let now = now_seconds();
@@ -213,6 +222,14 @@ impl WorktreesState {
                 Err(error) => {
                     tracing::warn!(%error, "could not list the worktree's commits");
                     self.commits.set_vec(Vec::new());
+                    if let Some(toasts) = &toasts {
+                        toasts.error(
+                            "Could not load the worktree's commits",
+                            &error.to_string(),
+                            "",
+                        );
+                        toasts.mark_newest_as_report_of(COMMITS_REPORT);
+                    }
                 }
             }
         }
