@@ -269,6 +269,9 @@ Known gaps:
 - The list refreshes when the branches change, on the refresh button, and when the view or window comes back after two minutes. There is no timer, to keep requests low.
 - Requested reviewers come from GitHub's REST interface because team names over GraphQL need the extra `read:org` permission.
 - Descriptions and comments are shown as text with headings, lists, links and code. Tables, images and emoji codes are not drawn.
+- While GitHub is still working out whether a pull request can merge, the details are asked for once more after four seconds.
+- A request to GitHub is given up after 60 seconds.
+- Fetching commits for a diff does not wait for or block Fetch, Pull and Push, and shows no progress besides the spinner.
 - SSH host aliases, such as `git@github-work:owner/name`, are not recognised as GitHub.
 
 ## Structure

@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use gitrooter_git::{Branch, CancelFlag, DiffTarget};
 use gitrooter_github::{PullRequest, PullRequestDetails, RepositoryName};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, Timer, VecModel};
 
 use crate::model_index::count;
 use crate::path_display::folder_name;
@@ -26,10 +26,10 @@ use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::model_sync::sync_model;
 use crate::windows::repository::pull_requests::listing::Listing;
 use crate::windows::repository::pull_requests::local::{
-    GitHubRemote, LocalBranch, github_remotes, local_branches,
+    GitHubRemote, LocalBranch, PublishedBranch, github_remotes, local_branches,
 };
 use crate::windows::repository::pull_requests::rows::{
-    matches, request_item, state_label, state_tone,
+    matches, number_view, request_item, state_label, state_tone,
 };
 use crate::windows::repository::reload::ReloadKind;
 use crate::windows::repository::{RepositoryController, RepositoryView};
@@ -54,11 +54,9 @@ pub struct BranchPullRequest {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Published {
-    branches: Vec<LocalBranchKey>,
+    branches: Vec<(String, Vec<PublishedBranch>)>,
     remote_branches: Vec<(String, String)>,
 }
-
-type LocalBranchKey = (String, usize);
 
 pub struct PullRequestsView {
     controller: Weak<RepositoryController>,
@@ -79,6 +77,8 @@ pub struct PullRequestsView {
     selected: Cell<Option<u64>>,
     details: RefCell<Option<PullRequestDetails>>,
     details_requests: Requests,
+    details_timer: Timer,
+    merge_asked_again: Cell<bool>,
     tab: Cell<PullRequestTab>,
     all_checks: Cell<bool>,
     selected_commit: RefCell<Option<String>>,
@@ -95,7 +95,7 @@ pub struct PullRequestsView {
 
 impl BranchPullRequest {
     pub fn shown(&self) -> i32 {
-        i32::try_from(self.number).unwrap_or(i32::MAX)
+        number_view(self.number)
     }
 }
 
@@ -120,6 +120,8 @@ impl PullRequestsView {
             selected: Cell::new(None),
             details: RefCell::new(None),
             details_requests: Requests::default(),
+            details_timer: Timer::default(),
+            merge_asked_again: Cell::new(false),
             tab: Cell::new(PullRequestTab::Overview),
             all_checks: Cell::new(false),
             selected_commit: RefCell::new(None),
@@ -154,7 +156,7 @@ impl PullRequestsView {
             .borrow()
             .iter()
             .filter_map(|branch| {
-                let pull_request = branch.main_pull_request(all.iter())?;
+                let pull_request = branch.main_pull_request(all.iter().map(Rc::as_ref))?;
                 let found = BranchPullRequest {
                     number: pull_request.number,
                     title: pull_request.title.clone(),
@@ -194,7 +196,7 @@ impl PullRequestsView {
             .cloned()
     }
 
-    fn all(&self) -> Vec<PullRequest> {
+    fn all(&self) -> Vec<Rc<PullRequest>> {
         let mut seen = HashSet::new();
         [&self.open, &self.local, &self.closed]
             .into_iter()
@@ -203,7 +205,7 @@ impl PullRequestsView {
             .collect()
     }
 
-    fn find(&self, number: u64) -> Option<PullRequest> {
+    fn find(&self, number: u64) -> Option<Rc<PullRequest>> {
         self.all()
             .into_iter()
             .find(|pull_request| pull_request.number == number)
@@ -218,7 +220,11 @@ impl PullRequestsView {
     }
 
     fn worktree_of(&self, pull_request: &PullRequest) -> Option<PathBuf> {
-        self.local_branch_of(pull_request)?.worktree
+        self.branches
+            .borrow()
+            .iter()
+            .find(|branch| branch.has(pull_request))
+            .and_then(|branch| branch.worktree.clone())
     }
 
     fn worktree_name(&self, pull_request: &PullRequest) -> String {
@@ -301,11 +307,12 @@ impl PullRequestsView {
         }
     }
 
-    fn shown(&self) -> Vec<PullRequest> {
+    fn shown(&self) -> Vec<Rc<PullRequest>> {
         match self.scope.get() {
             PullRequestScope::Local => {
                 let mut local = self.all();
-                local.retain(|pull_request| self.local_branch_of(pull_request).is_some());
+                let branches = self.branches.borrow();
+                local.retain(|pull_request| branches.iter().any(|branch| branch.has(pull_request)));
                 local.sort_by_key(|pull_request| std::cmp::Reverse(pull_request.updated_at));
                 local
             }
@@ -407,11 +414,11 @@ fn published(local: &[LocalBranch], branches: &[Branch]) -> Published {
         .map(|branch| (branch.name.clone(), branch.target.to_string()))
         .collect();
     remote_branches.sort();
-    let mut names: Vec<LocalBranchKey> = local
+    let mut names: Vec<(String, Vec<PublishedBranch>)> = local
         .iter()
-        .map(|branch| (branch.name.clone(), branch.published.len()))
+        .map(|branch| (branch.name.clone(), branch.published.clone()))
         .collect();
-    names.sort();
+    names.sort_by(|left, right| left.0.cmp(&right.0));
     Published {
         branches: names,
         remote_branches,

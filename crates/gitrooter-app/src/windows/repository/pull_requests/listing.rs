@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gitrooter_github::{
@@ -16,7 +17,7 @@ const MOST_BRANCHES: usize = 100;
 
 #[derive(Default)]
 pub struct Listing {
-    pull_requests: RefCell<Vec<PullRequest>>,
+    pull_requests: RefCell<Vec<Rc<PullRequest>>>,
     total: Cell<usize>,
     pages: Cell<usize>,
     next: RefCell<Option<String>>,
@@ -28,7 +29,7 @@ pub struct Listing {
 }
 
 impl Listing {
-    pub fn pull_requests(&self) -> Vec<PullRequest> {
+    pub fn pull_requests(&self) -> Vec<Rc<PullRequest>> {
         self.pull_requests.borrow().clone()
     }
 
@@ -71,7 +72,7 @@ impl Listing {
     pub fn replace(&self, updated: &PullRequest) {
         for pull_request in self.pull_requests.borrow_mut().iter_mut() {
             if pull_request.number == updated.number {
-                *pull_request = updated.clone();
+                *pull_request = Rc::new(updated.clone());
             }
         }
     }
@@ -82,18 +83,17 @@ impl Listing {
         self.loaded.set(true);
         self.total.set(page.total);
         *self.next.borrow_mut() = page.next;
+        let arrived = page.pull_requests.into_iter().map(Rc::new);
         let mut known = self.pull_requests.borrow_mut();
         if more {
             self.pages.set(self.pages.get() + pages);
-            let new: Vec<PullRequest> = page
-                .pull_requests
-                .into_iter()
+            let new: Vec<Rc<PullRequest>> = arrived
                 .filter(|new| known.iter().all(|old| old.number != new.number))
                 .collect();
             known.extend(new);
         } else {
             self.pages.set(pages);
-            *known = page.pull_requests;
+            *known = arrived.collect();
         }
     }
 

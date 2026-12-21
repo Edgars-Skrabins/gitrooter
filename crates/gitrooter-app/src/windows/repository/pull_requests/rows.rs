@@ -91,11 +91,10 @@ pub fn request_item(pull_request: &PullRequest, worktree: &str, now: i64) -> Pul
     };
     let updated = pull_request.updated_at.timestamp();
     PullRequestItem {
-        number: number(pull_request.number),
+        number: number_view(pull_request.number),
         title: pull_request.title.as_str().into(),
         author: pull_request.author.as_str().into(),
         updated: relative_time_short(now, updated).into(),
-        branch: pull_request.head_branch.as_str().into(),
         state: state_label(pull_request).into(),
         state_tone: state_tone(pull_request),
         review: review.into(),
@@ -117,7 +116,7 @@ pub fn request_item(pull_request: &PullRequest, worktree: &str, now: i64) -> Pul
 pub fn header(pull_request: &PullRequest, commits: usize, now: i64) -> PullRequestHeader {
     let labels: Vec<SharedString> = pull_request.labels.iter().map(Into::into).collect();
     PullRequestHeader {
-        number: number(pull_request.number),
+        number: number_view(pull_request.number),
         title: pull_request.title.as_str().into(),
         author: pull_request.author.as_str().into(),
         updated: format!(
@@ -273,14 +272,25 @@ pub fn related_item(related: &Related<'_>, worktree: &str) -> RelatedPullRequest
         }
     };
     RelatedPullRequestItem {
-        number: number(pull_request.number),
+        number: number_view(pull_request.number),
         title: pull_request.title.as_str().into(),
         state: state_label(pull_request).into(),
         state_tone: state_tone(pull_request),
         relation: relation.into(),
         worktree: worktree.into(),
-        tooltip: tooltip.into(),
+        tooltip: related_tooltip(pull_request, worktree, &tooltip).into(),
     }
+}
+
+fn related_tooltip(pull_request: &PullRequest, worktree: &str, files: &str) -> String {
+    let mut lines = vec![pull_request.title.clone()];
+    if !worktree.is_empty() {
+        lines.push(format!("Checked out in {worktree}"));
+    }
+    if !files.is_empty() {
+        lines.push(files.to_owned());
+    }
+    lines.join("\n")
 }
 
 pub fn comment_item(comment: &Comment, now: i64) -> CommentItem {
@@ -312,7 +322,7 @@ fn full_date(date: DateTime<Utc>) -> String {
     date.format("%Y-%m-%d %H:%M UTC").to_string()
 }
 
-fn number(value: u64) -> i32 {
+pub fn number_view(value: u64) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
 

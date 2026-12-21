@@ -196,6 +196,7 @@ component Related inherits LinkRow {
 
     RowText {
         text: "#" + root.item.number;
+        min-width: self.preferred-width;
         color: Theme.text-muted;
         font-size: Theme.font-size-sm;
         horizontal-stretch: 0;
@@ -206,7 +207,7 @@ component Related inherits LinkRow {
         horizontal-stretch: 1;
     }
 
-    if root.item.worktree != "": Centered {
+    if root.item.worktree != "" && root.width > Theme.pane-min-size * 3: Centered {
         Badge {
             text: root.item.worktree;
             icon: Icons.worktree;

@@ -135,7 +135,7 @@ export component PullRequestListPane inherits Rectangle {
             vertical-stretch: 1;
             icon: Icons.pull-request;
             title: PullRequestsViewState.filter != "" ? "No matching pull requests" : PullRequestsViewState.scope == PullRequestScope.open ? "No open pull requests" : PullRequestsViewState.scope == PullRequestScope.local ? "No pull requests for your branches" : "No closed pull requests";
-            message: PullRequestsViewState.filter != "" ? "Nothing matches “" + PullRequestsViewState.filter + "”." : PullRequestsViewState.scope == PullRequestScope.local ? "None of the branches in this repository has a pull request." : "";
+            message: PullRequestsViewState.filter != "" ? "Nothing matches “" + PullRequestsViewState.filter + "”" + (PullRequestsViewState.has-more ? " among the pull requests loaded so far." : ".") : PullRequestsViewState.scope == PullRequestScope.local ? "None of the branches in this repository has a pull request." : "";
         }
 
         if PullRequestsViewState.status == PullRequestListStatus.loaded && PullRequestsViewState.rows.length > 0: list := ListView {

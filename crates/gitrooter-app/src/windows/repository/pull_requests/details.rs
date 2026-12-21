@@ -1,6 +1,11 @@
+use std::rc::Rc;
+use std::time::Duration;
+
 use gitrooter_git::{CancelFlag, CommitId, Diff, DiffRequest, DiffTarget};
-use gitrooter_github::{CheckState, PullRequest, PullRequestDetails, PullRequestState, Result};
-use slint::Model;
+use gitrooter_github::{
+    CheckState, MergeStatus, PullRequest, PullRequestDetails, PullRequestState, Result,
+};
+use slint::{Model, TimerMode};
 use tokio::sync::mpsc::unbounded_channel;
 
 use crate::markdown::{is_web_address, markdown_blocks};
@@ -14,13 +19,15 @@ use crate::windows::repository::model_sync::sync_model;
 use crate::windows::repository::pull_requests::PullRequestsView;
 use crate::windows::repository::pull_requests::related::related;
 use crate::windows::repository::pull_requests::rows::{
-    check_item, checks_summary, comment_item, commit_item, header, merge_look, related_item,
-    reviewer_item,
+    check_item, checks_summary, comment_item, commit_item, header, merge_look, number_view,
+    related_item, reviewer_item,
 };
 use crate::windows::system_open::open_address;
 use crate::{CheckItem, PullRequestTab, RelatedPullRequestItem};
 
 const FEW_CHECKS: usize = 6;
+const SELECT_DELAY: Duration = Duration::from_millis(150);
+const MERGE_STATUS_DELAY: Duration = Duration::from_secs(4);
 
 impl PullRequestsView {
     pub(super) fn select(&self, number: u64) {
@@ -29,7 +36,8 @@ impl PullRequestsView {
         }
         self.clear_selection();
         self.selected.set(Some(number));
-        self.load_details();
+        self.ui(|ui| ui.set_details_loading(true));
+        self.load_details_after(SELECT_DELAY);
         self.render_details();
     }
 
@@ -86,6 +94,8 @@ impl PullRequestsView {
         self.selected.set(None);
         *self.details.borrow_mut() = None;
         self.details_requests.outdate();
+        self.details_timer.stop();
+        self.merge_asked_again.set(false);
         self.all_checks.set(false);
         *self.selected_commit.borrow_mut() = None;
         self.commits.set_vec(Vec::new());
@@ -103,6 +113,16 @@ impl PullRequestsView {
         self.tab.set(tab);
         self.ui(|ui| ui.set_tab(tab));
         self.load_diff();
+    }
+
+    fn load_details_after(&self, delay: Duration) {
+        let weak = self.controller.clone();
+        self.details_timer
+            .start(TimerMode::SingleShot, delay, move || {
+                if let Some(controller) = weak.upgrade() {
+                    controller.pull_requests.load_details();
+                }
+            });
     }
 
     pub(super) fn load_details(&self) {
@@ -146,6 +166,15 @@ impl PullRequestsView {
                 return;
             }
         };
+        if details.merge_status == MergeStatus::Unknown
+            && details.summary.state == PullRequestState::Open
+            && !self.merge_asked_again.replace(true)
+        {
+            self.load_details_after(MERGE_STATUS_DELAY);
+        }
+        if self.details.borrow().as_ref() == Some(&details) {
+            return;
+        }
         for listing in [&self.open, &self.local, &self.closed] {
             listing.replace(&details.summary);
         }
@@ -182,12 +211,10 @@ impl PullRequestsView {
         let selected = self.selected.get();
         let summary = details
             .as_ref()
-            .map(|details| details.summary.clone())
+            .map(|details| Rc::new(details.summary.clone()))
             .or_else(|| self.find(selected?));
         self.ui(|ui| {
-            ui.set_selected_number(
-                selected.map_or(-1, |number| i32::try_from(number).unwrap_or(i32::MAX)),
-            );
+            ui.set_selected_number(selected.map_or(-1, number_view));
             ui.set_has_selection(summary.is_some());
             ui.set_details_ready(details.is_some());
         });
@@ -230,7 +257,7 @@ impl PullRequestsView {
 
     fn render_related(&self, summary: &PullRequest) {
         let all = self.all();
-        let all: Vec<&PullRequest> = all.iter().collect();
+        let all: Vec<&PullRequest> = all.iter().map(Rc::as_ref).collect();
         let default_branch = self.default_branch.borrow();
         let items: Vec<RelatedPullRequestItem> = related(summary, &all, default_branch.as_deref())
             .iter()
@@ -393,7 +420,6 @@ impl PullRequestsView {
             move || {
                 let repository = action.repository();
                 if !repository.has_commits(&commits)? {
-                    let _guard = action.network_guard()?;
                     let credential = action.credential_for_remote(&remote.remote);
                     repository.fetch_commits(
                         &remote.remote,
@@ -462,7 +488,7 @@ impl PullRequestsView {
 }
 
 fn is_number(shown: i32, number: u64) -> bool {
-    u64::try_from(shown).is_ok_and(|shown| shown == number)
+    shown == number_view(number)
 }
 
 fn moved(position: usize, by: i32, length: usize) -> usize {
