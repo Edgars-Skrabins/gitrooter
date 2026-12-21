@@ -25,6 +25,7 @@ pub struct SyncDialogs {
     pull_head: RefCell<Option<HeadState>>,
     force_push: RefCell<Option<ForcePush>>,
     force_request: Cell<u64>,
+    pushes: Cell<usize>,
 }
 
 impl RepositoryController {
@@ -130,14 +131,11 @@ impl RepositoryController {
         ui.set_dialog(SyncDialog::Push);
     }
 
-    pub fn push(self: &Rc<Self>) {
-        if self.window.get_push_running() {
-            return;
-        }
+    pub fn push_branch(self: &Rc<Self>, branch: Option<String>) {
         let target = {
             let snapshot = self.snapshot();
             push_target(
-                snapshot.info.as_ref().map(|info| &info.head),
+                branch.map(Head::Branch).as_ref(),
                 snapshot.branches.as_deref().unwrap_or_default(),
                 snapshot.remotes.as_deref().unwrap_or_default(),
             )
@@ -378,10 +376,7 @@ impl RepositoryController {
 
     fn run_push(self: &Rc<Self>, target: PushTarget, force: Option<Lease>, tags: bool) {
         self.close_sync_dialog();
-        if self.window.get_push_running() {
-            return;
-        }
-        self.window.set_push_running(true);
+        self.push_started();
         let message = format!("Pushed {} to {}.", target.branch, target.remote);
         let pushed = target.clone();
         self.run_git_action_then(
@@ -403,7 +398,7 @@ impl RepositoryController {
                 )
             },
             move |controller, result| {
-                controller.window.set_push_running(false);
+                controller.push_finished();
                 match result {
                     Ok(()) => controller.toasts.success("Pushed", &message),
                     Err(Error::RefMoved { .. }) => controller.reopen_force_push(&pushed, tags),
@@ -411,6 +406,18 @@ impl RepositoryController {
                 }
             },
         );
+    }
+
+    fn push_started(&self) {
+        let pushes = self.sync_dialogs.pushes.get() + 1;
+        self.sync_dialogs.pushes.set(pushes);
+        self.window.set_push_running(true);
+    }
+
+    fn push_finished(&self) {
+        let pushes = self.sync_dialogs.pushes.get().saturating_sub(1);
+        self.sync_dialogs.pushes.set(pushes);
+        self.window.set_push_running(pushes > 0);
     }
 
     fn close_sync_dialog(&self) {

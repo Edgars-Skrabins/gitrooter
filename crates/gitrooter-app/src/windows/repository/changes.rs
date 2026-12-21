@@ -1092,16 +1092,19 @@ impl ChangesView {
         let label = if amend { "Amend commit" } else { "Commit" };
         controller.run_git_action_then(
             label,
-            move |git| match &amended {
-                Some(head) => git
-                    .repository()
-                    .commit_amend_expecting(head, &message, sign_off),
-                None => git.repository().commit(&message, false, sign_off),
+            move |git| {
+                let repository = git.repository();
+                let branch = repository.head_state()?.branch;
+                let id = match &amended {
+                    Some(head) => repository.commit_amend_expecting(head, &message, sign_off)?,
+                    None => repository.commit(&message, false, sign_off)?,
+                };
+                Ok((id, branch))
             },
             move |controller, result| {
                 let view = &controller.changes;
                 view.state.borrow_mut().committing = false;
-                if let Ok(id) = result {
+                if let Ok((id, branch)) = result {
                     let ui = global(controller);
                     let summary = ui.get_summary().trim().to_owned();
                     ui.set_summary(SharedString::new());
@@ -1117,7 +1120,7 @@ impl ChangesView {
                         &format!("{} {summary}", id.short()),
                     );
                     if push {
-                        controller.push();
+                        controller.push_branch(branch);
                     }
                 }
                 view.refresh_commit(controller);
