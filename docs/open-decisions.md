@@ -60,7 +60,6 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Wrapped lines are drawn as plain text without syntax colours or changed-range marks: a row of span `Text` elements cannot wrap, and Slint 1.19's `StyledText` has no per-range background and parses markdown. Without wrapping, lines use coloured span `Text` elements.
 - Tabs are expanded to 4 columns; wide characters count as one column when sizing the horizontal scroll range.
 - Copying uses a hidden `TextInput` (`select-all()` and `copy()`) instead of adding a clipboard crate.
-- The unified/split and wrap choices are emitted as callbacks; saving them in window state is left to the views that host the viewer.
 - Highlighting a whole 20k-line diff takes about 2 s on a background thread (release build). Visible hunks go first, but colours further down can take that long to appear.
 
 ## Repository window
@@ -105,7 +104,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Ignore file adds an anchored, escaped pattern (`/path`), Ignore extension adds `*.ext`; both append to the work tree's root `.gitignore`, keep its line endings and skip patterns already present. They are offered for tracked files too, even though ignoring does not untrack them.
 - Copy path copies the repository-relative path; Open file and Show in folder use the system opener (Show in folder opens the containing folder without selecting the file).
 - External diff and merge tools run `git difftool --no-prompt` / `git mergetool --no-prompt` without a console, so terminal-based tools do not work; failures show Git's message in a toast.
-- The flat/tree choice per list, unified/split, wrap, context lines and ignore whitespace last for the session only; window state has no fields for them (only the list width is saved, under `splitter_positions["changes.files"]`).
+- The flat/tree choice per list, unified/split and wrap are saved per repository in `view_choices`; context lines and ignore whitespace last for the session only and start from the settings.
 - Amend saves the current draft and fills in the last commit's message; turning Amend off restores the draft. If the last commit changes while Amend is on, Amend turns itself off with a notice (see Review fixes).
 - Commit is disabled while conflicts remain; Commit and push pushes the committed branch after a successful commit and needs a remote.
 - Stage all uses `git add -A` unless there are conflicts, in which case only the unstaged paths are staged so conflicts are not marked resolved by accident.
@@ -120,7 +119,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Summaries and the selected diff only load while the Worktrees tab is shown; changes that arrive meanwhile are queued and loaded when the tab is shown again.
 - The Missing group sits below the scrolling list because a Slint `ListView` accepts a single repeater. It has its own scrolling list, at most five rows high, and a header with the count that collapses it; the collapsed state is not saved.
 - Prune is enabled only for missing, unlocked, prunable worktrees, matching what `prune_worktrees_matching` will remove; a missing worktree that is locked shows a lock and a disabled Prune.
-- The diff viewer's context lines and ignore-whitespace options are hidden in this tab because `worktree_diff` takes no options; unified/split and wrap last for the window's lifetime but are not saved (window state has no field for them).
+- The diff viewer's context lines and ignore-whitespace options are hidden in this tab because `worktree_diff` takes no options.
 - Paths are middle-truncated in Rust using a character budget computed from the list width and an average character width, so the cut is approximate with proportional fonts.
 - A summary that fails (for example a worktree with a broken `.git` file) shows "Status unavailable"; an unknown base branch falls back to a summary without base counts.
 - The commit list under "Diff against" shows at most 200 commits; the header shows the full ahead count.
@@ -183,8 +182,8 @@ Questions and choices collected while building, for the owner to settle. Each en
 - "Show remote branches" off walks only local branches, tags and a detached HEAD, and hides remote pills. A row shows at most three pills plus a "+N" count; the details pane lists every ref.
 - The "Uncommitted changes" row is shown for All branches and Current branch without a search, joined to the HEAD lane when HEAD is the newest commit shown.
 - Search waits 250 ms after typing; while searching the graph is a single lane, as `log` lays out filtered results linearly.
-- The details pane opens below the list by default and can move to the right; its splitter sizes and the column widths are saved in window state (`history-*` keys in `splitter_positions`). Whether it is shown and where is not saved, since window state has no field for it.
-- The diff in the details pane shows one file at a time (selected in the changed-files list), starts from the `default_diff_context` and `diff_ignore_whitespace` settings, and keeps unified/split and wrap only for the window's lifetime. Line selection stays on so lines can be copied; there are no hunk actions. A renamed file's diff is requested by its new path, so it can show as added.
+- The details pane opens below the list by default and can move to the right; its splitter sizes and the column widths are saved in window state (`history-*` keys in `splitter_positions`). Whether it is shown and where is saved in `view_choices`.
+- The diff in the details pane shows one file at a time (selected in the changed-files list), starts from the `default_diff_context` and `diff_ignore_whitespace` settings, and saves unified/split and wrap in `view_choices`. Line selection stays on so lines can be copied; there are no hunk actions. A renamed file's diff is requested by its new path, so it can show as added.
 - Clicking a parent outside the loaded pages keeps loading pages until it is found.
 - Context menus use short labels ("Reset branch here: Soft") because the shared menu does not grow with its text. Push on a tag pushes to the remote of the current upstream, then `origin`, then the first remote; deleting a tag deletes only the local tag; Push is disabled on remote branch pills.
 - Double-clicking a remote branch pill checks out the local branch of the same name, or creates one tracking it.
@@ -236,18 +235,13 @@ Decisions made while fixing the QA findings:
 - Mark resolved asks for confirmation when the file still has conflict markers.
 - Moved or deleted worktree folders are noticed within 15 seconds while the Worktrees tab is open.
 
+- Names with numbers sort by value (task-2 before task-10) in the sidebar, branch pickers and worktree list.
+- A push rejected because the remote is ahead offers Pull and Force push. Force push fetches first, then opens the Push dialog with the number of commits it would drop.
+- When an action succeeds, earlier error messages of the same action are removed.
+- The sidebar filter always keeps the Workspace entries visible.
+
 Known gaps:
 
-- "Resolve the conflicts, then continue or abort" also appears after a stash apply conflict, where there is nothing to continue.
-- A delete/modify conflict shows an empty diff without an explanation, and "Use theirs" does not say it deletes the file.
-- A rejected push does not offer Pull or Force push, and its error stays after a later push succeeds.
 - Worktree rows are tall and there is no compact mode.
-- Branches sort as task-1, task-10, task-2.
-- The sidebar filter shows no message when nothing matches, and section counts ignore it.
-- The branch scope list in History has no search.
-- Confirmation dialogs open without a focused button, so Enter does nothing until Tab is pressed.
-- The clone dialog accepts text that is not a URL.
-- Changing the worktree sort can scroll the selected row out of view.
-- The Windows title bar stays dark in the light theme.
 - Conflicts have no side-by-side or per-block resolution.
 - Not tested: the default renderer on a real screen, external diff and merge tools, GitHub sign-in, Terminal and Open folder, creating a repository, pruning all stale worktrees, Linux and macOS.
