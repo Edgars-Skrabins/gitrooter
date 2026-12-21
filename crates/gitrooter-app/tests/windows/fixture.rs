@@ -51,6 +51,18 @@ impl Fixture {
         run_git(&self.repository(), args)
     }
 
+    pub fn read(&self, name: &str) -> String {
+        fs::read_to_string(self.repository().join(name)).unwrap()
+    }
+
+    pub fn try_git(&self, args: &[&str]) {
+        Command::new("git")
+            .args(args)
+            .current_dir(self.repository())
+            .output()
+            .unwrap();
+    }
+
     pub fn edit_notes(&self) {
         self.write("notes.txt", "first\nedited here\nthird\n");
     }

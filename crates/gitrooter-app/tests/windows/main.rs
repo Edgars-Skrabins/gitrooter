@@ -1,4 +1,5 @@
 mod changes;
+mod conflicts;
 mod diffs;
 mod driver;
 mod files;
@@ -13,6 +14,18 @@ mod runner;
 use runner::Scenario;
 
 const SCENARIOS: &[Scenario] = &[
+    (
+        "conflicts_with_a_deleted_file_offer_both_ways",
+        conflicts::deleted_on_one_side,
+    ),
+    (
+        "conflicts_are_resolved_one_by_one",
+        conflicts::resolve_a_merge,
+    ),
+    (
+        "conflict_choices_stay_between_files",
+        conflicts::choices_stay,
+    ),
     (
         "pull_requests_show_their_stack",
         pull_requests::read_a_stack,
