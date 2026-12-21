@@ -258,9 +258,22 @@ Known gaps:
 - Blame of the working copy reloads when its worktree's files, index or refs change. One blame runs at a time and nothing is cancelled when the view closes.
 - Files above 20,000 lines are shown without syntax colours.
 
+## Pull requests
+
+- View only, for github.com remotes. Commenting, approving, merging and creating happen on GitHub.
+- The diff is made by Git from commits fetched by id, so it can differ from GitHub's in how renames are detected. Fetched commits have no ref; Git removes them after about two weeks and they are fetched again when needed.
+- Looking at a pull request fetches the history of its branch, which can take a while the first time for a branch far away from the local one.
+- "Shared files" compares only the pull requests loaded in the list and the first 100 files of each. The Overview says how many were compared. At most five are shown.
+- A branch belongs to a pull request by owner and branch name. A branch that tracks another local branch's upstream, such as one started from `origin/main`, is matched by its own name only.
+- At most 100 branches are looked up for the Local list, those with a worktree first.
+- The list refreshes when the branches change, on the refresh button, and when the view or window comes back after two minutes. There is no timer, to keep requests low.
+- Requested reviewers come from GitHub's REST interface because team names over GraphQL need the extra `read:org` permission.
+- Descriptions and comments are shown as text with headings, lists, links and code. Tables, images and emoji codes are not drawn.
+- SSH host aliases, such as `git@github-work:owner/name`, are not recognised as GitHub.
+
 ## Structure
 
-- The five diff panes share one Slint global (`DiffPanes`) indexed by pane; `diff_panes.rs` binds its callbacks once and passes what a screen has to react to through `RepositoryView::on_diff`.
+- The six diff panes share one Slint global (`DiffPanes`) indexed by pane; `diff_panes.rs` binds its callbacks once and passes what a screen has to react to through `RepositoryView::on_diff`.
 - "Open file" in a diff opens the worktree's file in Worktrees and the file in the working copy for a stash.
 - Files in `windows/repository` stay below about 600 lines before their tests; larger views are split into child modules that extend the view's own type.
 - `tests/windows` drives real windows without a screen through `i-slint-backend-testing`. That crate is not covered by Slint's version guarantees, so `slint` and the test crate are pinned to the same exact version. Each scenario runs in its own process because Slint allows one event loop per process.

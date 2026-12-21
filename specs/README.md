@@ -16,7 +16,8 @@ GitRooter is a cross-platform desktop Git client (Windows, Linux, macOS) built f
 | Worktrees | Discovered automatically from `git worktree list`; view only (plus Locate… for moved and Prune for deleted ones) |
 | Worktree diff | Toggle between "Uncommitted" and "Diff against [branch]" (default: the repository's main branch) |
 | Live updates | File-system watching with debounce; worktree list, status and diffs refresh automatically |
-| Pull requests / issues | Out of scope for v1 |
+| Pull requests | View only: details, commits, diff, reviewers, checks and related pull requests |
+| Issues | Out of scope for v1 |
 | Packaging | `cargo build --release` binaries only for v1 |
 | License | MIT |
 
