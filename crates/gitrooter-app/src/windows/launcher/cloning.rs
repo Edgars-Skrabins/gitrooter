@@ -5,6 +5,7 @@ use gitrooter_store::RepositoryEntry;
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, SharedString};
 
+use super::github_address::{Protocol, protocol_of, with_protocol};
 use super::launcher_handle::LauncherHandle;
 use super::path_display::notice_path;
 use crate::tasks::spawn_ui_future;
@@ -40,12 +41,21 @@ impl LauncherHandle {
         self.update_clone_target(window);
     }
 
+    pub fn set_clone_protocol(&self, window: &LauncherWindow, protocol: Protocol) {
+        let url = with_protocol(window.get_clone_url().as_str(), protocol);
+        window.set_clone_url(SharedString::from(url));
+        self.update_clone_target(window);
+    }
+
     pub fn update_clone_target(&self, window: &LauncherWindow) {
         let source = self.clone_source(window.get_clone_url().as_str());
         let destination = window.get_clone_destination();
         let destination = destination.trim();
         let valid = source.is_valid();
         window.set_clone_url_valid(valid);
+        let protocol = protocol_of(window.get_clone_url().as_str());
+        window.set_clone_protocol_known(protocol.is_some());
+        window.set_clone_with_ssh(protocol == Some(Protocol::Ssh));
         let target = match source.folder_name().filter(|_| valid) {
             Some(name) if !destination.is_empty() => {
                 unique_destination(Path::new(destination), &name)

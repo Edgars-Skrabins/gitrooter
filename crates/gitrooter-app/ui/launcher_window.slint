@@ -1,6 +1,6 @@
 import { Theme, Tone } from "theme.slint";
 import { ToastItem, ToastStack } from "components/toast_stack.slint";
-import { LauncherSection, LauncherSignInStage, LauncherRemoteStatus, LauncherRepositoryRow, LauncherRemoteRow, LauncherSettings } from "launcher/launcher_types.slint";
+import { LauncherSection, LauncherRemoteStatus, LauncherRepositoryRow, LauncherRemoteRow, LauncherSettings } from "launcher/launcher_types.slint";
 import { LauncherRail } from "launcher/launcher_rail.slint";
 import { RepositoriesSection } from "launcher/repositories_section.slint";
 import { GitHubSection } from "launcher/github_section.slint";
@@ -35,6 +35,9 @@ export component LauncherWindow inherits Window {
     in-out property <string> clone-destination;
     in property <string> clone-target;
     in property <bool> clone-url-valid;
+    in property <bool> clone-protocol-known;
+    in property <bool> clone-with-ssh;
+    callback clone-protocol-selected(ssh: bool);
     in property <bool> clone-running;
     in property <float> clone-progress;
     in property <bool> clone-progress-known;
@@ -42,11 +45,8 @@ export component LauncherWindow inherits Window {
     in property <string> clone-error;
 
     in-out property <bool> sign-in-open;
-    in property <LauncherSignInStage> sign-in-stage;
-    in property <string> sign-in-code;
-    in property <string> sign-in-uri;
+    in property <bool> sign-in-busy;
     in property <string> sign-in-error;
-    in-out property <bool> sign-in-copied;
 
     in-out property <bool> settings-open;
     in-out property <LauncherSettings> settings;
@@ -86,10 +86,10 @@ export component LauncherWindow inherits Window {
     callback start-clone();
     callback cancel-clone();
 
-    callback sign-in();
-    callback retry-sign-in();
+    callback show-sign-in();
+    callback sign-in(token: string);
+    callback create-token();
     callback cancel-sign-in();
-    callback open-verification();
     callback sign-out();
 
     callback open-settings();
@@ -165,7 +165,7 @@ export component LauncherWindow inherits Window {
                 account-initials: root.account-initials;
                 repository-count: root.repository-count;
                 sign-in => {
-                    root.sign-in();
+                    root.show-sign-in();
                 }
                 sign-out => {
                     root.sign-out();
@@ -238,7 +238,7 @@ export component LauncherWindow inherits Window {
                         root.refresh-remote();
                     }
                     sign-in => {
-                        root.sign-in();
+                        root.show-sign-in();
                     }
                     clone-remote(index) => {
                         root.clone-remote(index);
@@ -264,6 +264,11 @@ export component LauncherWindow inherits Window {
         destination <=> root.clone-destination;
         target: root.clone-target;
         url-valid: root.clone-url-valid;
+        protocol-known: root.clone-protocol-known;
+        with-ssh: root.clone-with-ssh;
+        protocol-selected(ssh) => {
+            root.clone-protocol-selected(ssh);
+        }
         running: root.clone-running;
         progress: root.clone-progress;
         progress-known: root.clone-progress-known;
@@ -287,16 +292,13 @@ export component LauncherWindow inherits Window {
     }
 
     if root.sign-in-open: SignInDialog {
-        stage: root.sign-in-stage;
-        user-code: root.sign-in-code;
-        verification-uri: root.sign-in-uri;
+        busy: root.sign-in-busy;
         error: root.sign-in-error;
-        copied <=> root.sign-in-copied;
-        open-verification => {
-            root.open-verification();
+        create-token => {
+            root.create-token();
         }
-        retry => {
-            root.retry-sign-in();
+        submit(token) => {
+            root.sign-in(token);
         }
         cancel => {
             root.cancel-sign-in();

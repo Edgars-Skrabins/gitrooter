@@ -16,12 +16,6 @@ struct ApiErrorBody {
     message: String,
 }
 
-pub(crate) fn oauth_post(http: &Client, config: &GitHubConfig, path: &str) -> RequestBuilder {
-    http.post(config.oauth_url(path))
-        .header(USER_AGENT, USER_AGENT_VALUE)
-        .header(ACCEPT, "application/json")
-}
-
 pub(crate) fn api_get(
     http: &Client,
     config: &GitHubConfig,

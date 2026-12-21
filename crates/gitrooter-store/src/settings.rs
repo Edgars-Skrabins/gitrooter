@@ -21,6 +21,7 @@ pub enum ThemePreference {
 pub struct Settings {
     pub theme: ThemePreference,
     pub clone_root: PathBuf,
+    pub clone_with_ssh: bool,
     pub fetch_interval_minutes: u32,
     pub default_diff_context: u32,
     pub diff_ignore_whitespace: bool,
@@ -35,6 +36,7 @@ impl Default for Settings {
         Self {
             theme: ThemePreference::System,
             clone_root: default_clone_root(),
+            clone_with_ssh: false,
             fetch_interval_minutes: 10,
             default_diff_context: 3,
             diff_ignore_whitespace: false,

@@ -3,6 +3,7 @@ import { Icons } from "../icons.slint";
 import { Dialog } from "../components/dialog.slint";
 import { Button, ButtonVariant } from "../components/button.slint";
 import { TextField } from "../components/text_field.slint";
+import { SegmentedControl } from "../components/segmented_control.slint";
 import { ProgressBar } from "../components/progress_bar.slint";
 
 export component CloneDialog inherits Dialog {
@@ -15,6 +16,9 @@ export component CloneDialog inherits Dialog {
     in property <bool> progress-known;
     in property <string> phase;
     in property <string> error;
+    in property <bool> protocol-known;
+    in property <bool> with-ssh;
+    callback protocol-selected(ssh: bool);
     callback url-edited(url: string);
     callback destination-edited(destination: string);
     callback browse();
@@ -61,6 +65,29 @@ export component CloneDialog inherits Dialog {
                 if !root.running {
                     root.submit();
                 }
+            }
+        }
+
+        if root.protocol-known: HorizontalLayout {
+            spacing: Theme.space-8;
+            padding-top: Theme.space-2;
+
+            SegmentedControl {
+                items: ["HTTPS", "SSH"];
+                current-index: root.with-ssh ? 1 : 0;
+                enabled: !root.running;
+                selected(index) => {
+                    root.protocol-selected(index == 1);
+                }
+            }
+
+            Text {
+                text: root.with-ssh ? "Uses your SSH key" : "Uses your GitHub access token";
+                color: Theme.text-muted;
+                font-size: Theme.font-size-xs;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
             }
         }
     }

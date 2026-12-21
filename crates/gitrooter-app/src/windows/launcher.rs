@@ -1,6 +1,7 @@
 mod cloning;
 mod file_picker;
 mod github;
+mod github_address;
 mod launcher_handle;
 mod local_repository;
 mod path_display;
@@ -26,10 +27,13 @@ use self::settings_form::{SettingsInput, apply_input, settings_input};
 use crate::app_context::AppContext;
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
+use crate::windows::launcher::github_address::Protocol;
 use crate::windows::system_open::open_address;
 use crate::windows::toasts::Toasts;
 use crate::{LauncherSettings, LauncherWindow, ThemeMode, Tone};
 
+const NEW_TOKEN_PAGE: &str =
+    "https://github.com/settings/tokens/new?scopes=repo&description=GitRooter";
 const CLOCK_INTERVAL: Duration = Duration::from_secs(60);
 const DEFAULT_PATH_CHARS: usize = 48;
 
@@ -93,11 +97,8 @@ impl LauncherController {
     }
 
     pub fn close_requested(&self) -> bool {
-        let (closing, signing_in) = {
-            let state = self.handle.state();
-            (state.closing, state.sign_in_cancel.is_some())
-        };
-        let decision = close_decision(closing, self.window.get_clone_running(), signing_in);
+        let closing = self.handle.state().closing;
+        let decision = close_decision(closing, self.window.get_clone_running());
         match decision {
             CloseDecision::Close => true,
             CloseDecision::Wait => false,
@@ -197,6 +198,20 @@ impl LauncherController {
             }
         });
         let handle = self.handle.clone();
+        let protocol_context = context.clone();
+        window.on_clone_protocol_selected(move |ssh| {
+            let (Some(window), Some(context)) =
+                (handle.window.upgrade(), protocol_context.upgrade())
+            else {
+                return;
+            };
+            let protocol = if ssh { Protocol::Ssh } else { Protocol::Https };
+            handle.set_clone_protocol(&window, protocol);
+            if let Err(error) = context.update_settings(|settings| settings.clone_with_ssh = ssh) {
+                tracing::warn!(%error, "could not save the clone protocol");
+            }
+        });
+        let handle = self.handle.clone();
         window.on_show_clone(move |url| {
             let (Some(window), Some(context)) = (handle.window.upgrade(), context.upgrade()) else {
                 return;
@@ -270,21 +285,29 @@ impl LauncherController {
                     .map(|repository| repository.https_url.clone())
             });
             if let Some(url) = url {
-                handle.show_clone(&window, &url, &context.settings().clone_root);
+                let settings = context.settings();
+                let protocol = if settings.clone_with_ssh {
+                    Protocol::Ssh
+                } else {
+                    Protocol::Https
+                };
+                handle.show_clone(&window, &url, &settings.clone_root);
+                handle.set_clone_protocol(&window, protocol);
             }
         });
         let handle = self.handle.clone();
-        window.on_sign_in(move || {
+        window.on_show_sign_in(move || {
             if let Some(window) = handle.window.upgrade() {
-                handle.sign_in(&window);
+                handle.show_sign_in(&window);
             }
         });
         let handle = self.handle.clone();
-        window.on_retry_sign_in(move || {
-            if let Some(window) = handle.window.upgrade() {
-                handle.sign_in(&window);
-            }
-        });
+        window.on_sign_in(with_window(
+            &handle,
+            |handle, window, token: SharedString| {
+                handle.sign_in(window, &token);
+            },
+        ));
         let handle = self.handle.clone();
         window.on_cancel_sign_in(move || {
             if let Some(window) = handle.window.upgrade() {
@@ -292,11 +315,8 @@ impl LauncherController {
             }
         });
         let handle = self.handle.clone();
-        window.on_open_verification(move || {
-            let Some(window) = handle.window.upgrade() else {
-                return;
-            };
-            if let Err(error) = open_address(window.get_sign_in_uri().as_str()) {
+        window.on_create_token(move || {
+            if let Err(error) = open_address(NEW_TOKEN_PAGE) {
                 handle.notify(
                     Tone::Danger,
                     "Could not open the browser",
@@ -486,15 +506,12 @@ enum CloseDecision {
     Confirm(&'static str),
 }
 
-fn close_decision(closing: bool, cloning: bool, signing_in: bool) -> CloseDecision {
-    match (closing, cloning, signing_in) {
-        (true, true, _) => CloseDecision::Wait,
-        (true, false, _) | (false, false, false) => CloseDecision::Close,
-        (false, true, _) => CloseDecision::Confirm(
+fn close_decision(closing: bool, cloning: bool) -> CloseDecision {
+    match (closing, cloning) {
+        (true, true) => CloseDecision::Wait,
+        (_, false) => CloseDecision::Close,
+        (false, true) => CloseDecision::Confirm(
             "A clone is still running. Closing the launcher cancels it and removes the partly cloned folder first.",
-        ),
-        (false, false, true) => CloseDecision::Confirm(
-            "Signing in to GitHub is still in progress. Closing the launcher cancels it.",
         ),
     }
 }
@@ -539,17 +556,13 @@ mod tests {
 
     #[test]
     fn closing_during_a_clone_asks_then_waits_for_the_cleanup() {
-        assert_eq!(close_decision(false, false, false), CloseDecision::Close);
+        assert_eq!(close_decision(false, false), CloseDecision::Close);
         assert!(matches!(
-            close_decision(false, true, false),
+            close_decision(false, true),
             CloseDecision::Confirm(message) if message.contains("clone")
         ));
-        assert!(matches!(
-            close_decision(false, false, true),
-            CloseDecision::Confirm(message) if message.contains("Signing in")
-        ));
-        assert_eq!(close_decision(true, true, false), CloseDecision::Wait);
-        assert_eq!(close_decision(true, false, true), CloseDecision::Close);
+        assert_eq!(close_decision(true, true), CloseDecision::Wait);
+        assert_eq!(close_decision(true, false), CloseDecision::Close);
     }
 
     #[test]

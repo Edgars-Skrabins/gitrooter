@@ -10,7 +10,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  GITROOTER_GITHUB_CLIENT_ID: ${{ vars.GITROOTER_GITHUB_CLIENT_ID }}
 
 jobs:
   build:

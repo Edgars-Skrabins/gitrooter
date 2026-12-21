@@ -1,5 +1,5 @@
 use chrono::Utc;
-use gitrooter_github::{Account, DeviceCode, Error, GitHubClient, GitHubConfig};
+use gitrooter_github::{Account, Error, GitHubClient, GitHubConfig, SecretToken};
 use slint::{ModelRc, SharedString, VecModel};
 use tokio_util::sync::CancellationToken;
 
@@ -7,7 +7,9 @@ use super::launcher_handle::LauncherHandle;
 use super::remote_rows::{RemoteRow, remote_rows};
 use crate::initials::initials;
 use crate::tasks::spawn_ui_future;
-use crate::{LauncherRemoteRow, LauncherRemoteStatus, LauncherSignInStage, LauncherWindow, Tone};
+use crate::{LauncherRemoteRow, LauncherRemoteStatus, LauncherWindow, Tone};
+
+const TOKEN_REFUSED: &str = "GitHub did not accept this token. Check that you copied all of it and that it has not expired.";
 
 impl LauncherHandle {
     pub fn check_account(&self, window: &LauncherWindow) {
@@ -35,29 +37,31 @@ impl LauncherHandle {
         );
     }
 
-    pub fn sign_in(&self, window: &LauncherWindow) {
-        if !GitHubConfig::default().is_client_id_configured() {
-            show_sign_in(window, LauncherSignInStage::NotConfigured);
+    pub fn show_sign_in(&self, window: &LauncherWindow) {
+        window.set_sign_in_error(SharedString::new());
+        window.set_sign_in_busy(false);
+        window.set_sign_in_open(true);
+    }
+
+    pub fn sign_in(&self, window: &LauncherWindow, token: &str) {
+        let token = token.trim();
+        if token.is_empty() || window.get_sign_in_busy() {
             return;
         }
+        let token = SecretToken::new(token.to_string());
         let cancel = CancellationToken::new();
-        if let Some(previous) = self.state().sign_in_cancel.replace(cancel.clone()) {
-            previous.cancel();
-        }
-        show_sign_in(window, LauncherSignInStage::Starting);
+        self.state().sign_in_cancel = Some(cancel.clone());
+        window.set_sign_in_error(SharedString::new());
+        window.set_sign_in_busy(true);
         let github = self.github.clone();
         let launcher = self.clone();
         spawn_ui_future(
             &self.runtime,
             self.window.clone(),
-            async move { github.start_device_flow().await },
-            move |window, code| {
-                if cancel.is_cancelled() {
-                    return;
-                }
-                match code {
-                    Ok(code) => launcher.wait_for_approval(&window, code, cancel),
-                    Err(error) => launcher.sign_in_failed(&window, error),
+            async move { cancel.run_until_cancelled(github.sign_in(token)).await },
+            move |window, account| {
+                if let Some(account) = account {
+                    launcher.signed_in(&window, account);
                 }
             },
         );
@@ -124,8 +128,8 @@ impl LauncherHandle {
                         launcher.set_account(&window, None);
                         launcher.notify(
                             Tone::Warning,
-                            "GitHub sign-in expired",
-                            "Sign in again to see your repositories.",
+                            "GitHub refused your token",
+                            "It expired or was revoked. Sign in with a new one.",
                         );
                     }
                     Err(error) => {
@@ -181,65 +185,24 @@ impl LauncherHandle {
         }
     }
 
-    fn wait_for_approval(
-        &self,
-        window: &LauncherWindow,
-        code: DeviceCode,
-        cancel: CancellationToken,
-    ) {
-        window.set_sign_in_code(SharedString::from(code.user_code.as_str()));
-        window.set_sign_in_uri(SharedString::from(code.verification_uri.as_str()));
-        window.set_sign_in_copied(false);
-        window.set_sign_in_stage(LauncherSignInStage::Waiting);
-        let github = self.github.clone();
-        let launcher = self.clone();
-        let token = cancel.clone();
-        spawn_ui_future(
-            &self.runtime,
-            self.window.clone(),
-            async move { github.poll_for_token(&code, token).await },
-            move |window, account| {
-                if cancel.is_cancelled() {
-                    return;
-                }
-                match account {
-                    Ok(account) => {
-                        launcher.state().sign_in_cancel = None;
-                        window.set_sign_in_open(false);
-                        launcher.notify(
-                            Tone::Success,
-                            &format!("Signed in as {}", account.login),
-                            "",
-                        );
-                        launcher.set_account(&window, Some(account));
-                    }
-                    Err(error) => launcher.sign_in_failed(&window, error),
-                }
-            },
-        );
-    }
-
-    fn sign_in_failed(&self, window: &LauncherWindow, error: Error) {
+    fn signed_in(&self, window: &LauncherWindow, account: gitrooter_github::Result<Account>) {
         self.state().sign_in_cancel = None;
-        match error {
-            Error::Cancelled => window.set_sign_in_open(false),
-            Error::ClientIdNotConfigured => {
-                window.set_sign_in_stage(LauncherSignInStage::NotConfigured)
+        window.set_sign_in_busy(false);
+        match account {
+            Ok(account) => {
+                window.set_sign_in_open(false);
+                window.invoke_focus_content();
+                self.notify(
+                    Tone::Success,
+                    &format!("Signed in as {}", account.login),
+                    "",
+                );
+                self.set_account(window, Some(account));
             }
-            error => {
-                window.set_sign_in_error(SharedString::from(error.to_string()));
-                window.set_sign_in_stage(LauncherSignInStage::Failed);
-            }
+            Err(Error::Unauthorized) => window.set_sign_in_error(SharedString::from(TOKEN_REFUSED)),
+            Err(error) => window.set_sign_in_error(SharedString::from(error.to_string())),
         }
     }
-}
-
-fn show_sign_in(window: &LauncherWindow, stage: LauncherSignInStage) {
-    window.set_sign_in_stage(stage);
-    window.set_sign_in_error(SharedString::new());
-    window.set_sign_in_code(SharedString::new());
-    window.set_sign_in_copied(false);
-    window.set_sign_in_open(true);
 }
 
 fn view_remote(row: &RemoteRow) -> LauncherRemoteRow {

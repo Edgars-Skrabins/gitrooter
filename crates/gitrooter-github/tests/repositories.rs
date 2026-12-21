@@ -10,8 +10,6 @@ const TOKEN: &str = "gho_test_token";
 fn client(server: &MockServer) -> GitHubClient {
     let config = GitHubConfig {
         api_base: server.uri(),
-        oauth_base: server.uri(),
-        client_id: "test-client".to_string(),
     };
     GitHubClient::new(config, SecretToken::new(TOKEN.to_string()))
 }

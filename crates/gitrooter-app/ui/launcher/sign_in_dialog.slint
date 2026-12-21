@@ -2,19 +2,13 @@ import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Dialog } from "../components/dialog.slint";
 import { Button, ButtonVariant } from "../components/button.slint";
-import { Spinner } from "../components/spinner.slint";
-import { LauncherSignInStage } from "launcher_types.slint";
-import { LauncherMetrics } from "launcher_metrics.slint";
-import { Clipboard } from "../components/clipboard.slint";
+import { TextField } from "../components/text_field.slint";
 
 export component SignInDialog inherits Dialog {
-    in property <LauncherSignInStage> stage;
-    in property <string> user-code;
-    in property <string> verification-uri;
+    in property <bool> busy;
     in property <string> error;
-    in-out property <bool> copied;
-    callback open-verification();
-    callback retry();
+    callback create-token();
+    callback submit(token: string);
     callback cancel();
 
     title: "Sign in to GitHub";
@@ -23,167 +17,82 @@ export component SignInDialog inherits Dialog {
         root.cancel();
     }
 
-    if root.stage == LauncherSignInStage.starting: HorizontalLayout {
-        spacing: Theme.space-8;
-        padding-top: Theme.space-8;
-        padding-bottom: Theme.space-8;
+    Timer {
+        interval: 0ms;
+        running: true;
+        triggered => {
+            self.running = false;
+            token-field.focus();
+        }
+    }
 
-        Spinner { }
+    VerticalLayout {
+        spacing: Theme.space-6;
 
         Text {
-            text: "Requesting a sign-in code from GitHub…";
+            text: "Personal access token";
             color: Theme.text-secondary;
-            vertical-alignment: center;
-        }
-    }
-
-    if root.stage == LauncherSignInStage.waiting: VerticalLayout {
-        spacing: Theme.space-16;
-
-        Text {
-            text: "Open " + root.verification-uri + " in your browser and enter this code:";
-            color: Theme.text-secondary;
-            wrap: word-wrap;
+            font-size: Theme.font-size-sm;
+            font-weight: Theme.font-weight-medium;
         }
 
-        Rectangle {
-            background: Theme.surface-sunken;
-            border-radius: Theme.radius-lg;
-            border-width: Theme.border-width;
-            border-color: Theme.border;
-
-            clipboard := Clipboard { }
-
-            VerticalLayout {
-                padding: Theme.space-16;
-
-                Text {
-                    text: root.user-code;
-                    color: Theme.text-strong;
-                    font-family: Theme.font-mono;
-                    font-size: LauncherMetrics.code-font-size;
-                    font-weight: Theme.font-weight-semibold;
-                    letter-spacing: 4px;
-                    horizontal-alignment: center;
-                    accessible-role: AccessibleRole.text;
-                    accessible-label: "Sign-in code " + root.user-code;
-                }
+        token-field := TextField {
+            placeholder: "Paste your token";
+            input-type: InputType.password;
+            mono: true;
+            enabled: !root.busy;
+            invalid: root.error != "";
+            preferred-width: 100%;
+            accepted(token) => {
+                root.submit(token);
             }
         }
 
-        HorizontalLayout {
-            alignment: center;
-            spacing: Theme.space-8;
-
-            Button {
-                text: root.copied ? "Copied" : "Copy code";
-                icon: root.copied ? Icons.check : Icons.copy;
-                clicked => {
-                    clipboard.copy(root.user-code);
-                    root.copied = true;
-                }
-            }
-
-            Button {
-                text: "Open github.com";
-                icon: Icons.external-link;
-                variant: ButtonVariant.primary;
-                clicked => {
-                    root.open-verification();
-                }
-            }
-        }
-
-        HorizontalLayout {
-            alignment: center;
-            spacing: Theme.space-8;
-
-            Spinner { }
-
-            Text {
-                text: "Waiting for you to approve GitRooter on GitHub…";
-                color: Theme.text-muted;
-                font-size: Theme.font-size-sm;
-                vertical-alignment: center;
-            }
-        }
-    }
-
-    if root.stage == LauncherSignInStage.not-configured: HorizontalLayout {
-        spacing: Theme.space-12;
-
-        VerticalLayout {
-            alignment: start;
-
-            Image {
-                source: Icons.info;
-                colorize: Theme.info;
-                width: Theme.icon-size-md;
-                height: Theme.icon-size-md;
-                accessible-role: none;
-            }
-        }
-
-        VerticalLayout {
-            spacing: Theme.space-8;
-            horizontal-stretch: 1;
-
-            Text {
-                text: "GitHub sign-in is not configured in this build.";
-                color: Theme.text;
-                font-weight: Theme.font-weight-medium;
-                wrap: word-wrap;
-            }
-
-            Text {
-                text: "Sign-in needs the client ID of a GitHub OAuth App with device flow enabled. Set GITROOTER_GITHUB_CLIENT_ID when building GitRooter, as described in the “GitHub sign-in” section of the README.";
-                color: Theme.text-muted;
-                font-size: Theme.font-size-sm;
-                wrap: word-wrap;
-            }
-        }
-    }
-
-    if root.stage == LauncherSignInStage.failed: HorizontalLayout {
-        spacing: Theme.space-12;
-
-        VerticalLayout {
-            alignment: start;
-
-            Image {
-                source: Icons.error;
-                colorize: Theme.danger;
-                width: Theme.icon-size-md;
-                height: Theme.icon-size-md;
-                accessible-role: none;
-            }
-        }
-
-        Text {
+        if root.error != "": Text {
             text: root.error;
-            color: Theme.text-secondary;
+            color: Theme.danger;
+            font-size: Theme.font-size-sm;
             wrap: word-wrap;
-            horizontal-stretch: 1;
         }
+    }
+
+    Text {
+        text: "A classic token needs the repo scope. A fine-grained token needs read and write access to Contents. It is kept in your system's keychain and used for HTTPS remotes on github.com. SSH remotes use your own SSH keys and need no token.";
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
     }
 
     HorizontalLayout {
-        alignment: end;
         spacing: Theme.space-8;
 
-        if root.stage == LauncherSignInStage.failed: Button {
-            text: "Try again";
-            icon: Icons.refresh;
+        Button {
+            text: "Create a token";
+            icon: Icons.external-link;
+            variant: ButtonVariant.ghost;
             clicked => {
-                root.retry();
+                root.create-token();
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        Button {
+            text: "Cancel";
+            clicked => {
+                root.cancel();
             }
         }
 
         Button {
-            text: root.stage == LauncherSignInStage.not-configured || root.stage == LauncherSignInStage.failed ? "Close" : "Cancel";
-            variant: root.stage == LauncherSignInStage.not-configured ? ButtonVariant.primary : ButtonVariant.secondary;
+            text: "Sign in";
+            variant: ButtonVariant.primary;
+            loading: root.busy;
+            enabled: token-field.text != "" && !root.busy;
             clicked => {
-                root.cancel();
+                root.submit(token-field.text);
             }
         }
     }

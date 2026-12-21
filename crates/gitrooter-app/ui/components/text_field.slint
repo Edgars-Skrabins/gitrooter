@@ -39,7 +39,7 @@ export component TextField inherits Rectangle {
     opacity: root.enabled ? 1 : Theme.disabled-opacity;
     forward-focus: input;
     accessible-role: text-input;
-    accessible-value: root.text;
+    accessible-value: root.input-type == InputType.password ? "" : root.text;
     accessible-placeholder-text: root.placeholder;
     accessible-label: root.placeholder;
     accessible-enabled: root.enabled;
