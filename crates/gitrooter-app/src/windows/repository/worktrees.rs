@@ -35,8 +35,8 @@ use diff_mode::{
 };
 use model_sync::sync_model;
 use rows::{
-    RowContext, SortOrder, WorktreeEntry, can_prune, list_item, missing_entries, missing_item,
-    visible_entries,
+    RowContext, SortOrder, WorktreeEntry, any_moved, can_prune, list_item, missing_entries,
+    missing_item, visible_entries,
 };
 use summary_queue::{SUMMARY_CONCURRENCY, SummaryQueue};
 
@@ -224,6 +224,7 @@ impl WorktreesState {
                     && state.visible()
                 {
                     state.refresh_rows();
+                    state.find_moved_worktrees();
                     if state.diff_outdated.get() {
                         state.request_diff(false);
                     }
@@ -271,8 +272,31 @@ impl WorktreesState {
         changed
     }
 
+    fn find_moved_worktrees(&self) {
+        let Some(controller) = self.controller.upgrade() else {
+            return;
+        };
+        let folders: Vec<PathBuf> = self
+            .entries
+            .borrow()
+            .iter()
+            .filter(|entry| !entry.is_missing() && !entry.worktree.is_bare)
+            .map(|entry| entry.worktree.path.clone())
+            .collect();
+        let weak = self.controller.clone();
+        controller.spawn(
+            move || any_moved(&folders),
+            move |moved| {
+                if let (true, Some(controller)) = (moved, weak.upgrade()) {
+                    controller.reload(ReloadKind::Worktrees);
+                }
+            },
+        );
+    }
+
     fn shown(&self) {
         self.refresh_rows();
+        self.find_moved_worktrees();
         self.pump();
         let stale = std::mem::take(&mut self.diff_load.borrow_mut().stale);
         if stale {
@@ -374,7 +398,7 @@ impl WorktreesState {
             .iter()
             .find(|entry| entry.worktree.is_current && !entry.is_missing())
             .or_else(|| {
-                visible_entries(&entries, self.sort.get(), "")
+                visible_entries(&entries, self.sort.get(), "", now_seconds())
                     .first()
                     .copied()
             })
@@ -448,13 +472,14 @@ impl WorktreesState {
     fn refresh_rows(&self) {
         let entries = self.entries.borrow();
         let pulsing: HashSet<PathBuf> = self.pulsing.borrow().keys().cloned().collect();
+        let now = now_seconds();
         let context = RowContext {
-            now: now_seconds(),
+            now,
             path_chars: self.path_chars.get(),
             pulsing: &pulsing,
         };
         let filter = self.filter.borrow();
-        let rows: Vec<WorktreeListItem> = visible_entries(&entries, self.sort.get(), &filter)
+        let rows: Vec<WorktreeListItem> = visible_entries(&entries, self.sort.get(), &filter, now)
             .into_iter()
             .map(|entry| list_item(entry, &context))
             .collect();
@@ -576,6 +601,7 @@ impl WorktreesState {
     ) {
         self.queue.borrow_mut().finish(&key);
         let current_base = self.base.borrow().clone();
+        let mut failed = false;
         {
             let mut entries = self.entries.borrow_mut();
             if let Some(entry) = entries.iter_mut().find(|entry| entry.key == key) {
@@ -589,9 +615,13 @@ impl WorktreesState {
                     Err(error) => {
                         tracing::warn!(%error, path = %key.display(), "could not summarise a worktree");
                         entry.failed = true;
+                        failed = true;
                     }
                 }
             }
+        }
+        if failed {
+            self.find_moved_worktrees();
         }
         self.refresh_rows();
         if self.selected.borrow().as_ref() == Some(&key) {
@@ -687,6 +717,7 @@ impl WorktreesState {
                 }
                 Err(error) => {
                     tracing::warn!(%error, "could not load the worktree diff");
+                    self.find_moved_worktrees();
                     let reason = failure_notice("Diff", &error).message;
                     self.diff_outdated.set(true);
                     if self.diff_ready.get() && self.diff_current.get() {

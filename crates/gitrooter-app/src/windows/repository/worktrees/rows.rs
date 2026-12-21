@@ -82,6 +82,8 @@ impl SortOrder {
     }
 }
 
+const ACTIVE_SECONDS: i64 = 5 * 60;
+
 pub struct RowContext<'a> {
     pub now: i64,
     pub path_chars: usize,
@@ -92,13 +94,14 @@ pub fn visible_entries<'a>(
     entries: &'a [WorktreeEntry],
     sort: SortOrder,
     filter: &str,
+    now: i64,
 ) -> Vec<&'a WorktreeEntry> {
     let filter = filter.trim().to_lowercase();
     let mut visible: Vec<&WorktreeEntry> = entries
         .iter()
         .filter(|entry| !entry.is_missing() && entry.matches(&filter))
         .collect();
-    visible.sort_by(|left, right| compare(left, right, sort));
+    visible.sort_by(|left, right| compare(left, right, sort, now));
     visible
 }
 
@@ -110,11 +113,24 @@ pub fn missing_entries<'a>(entries: &'a [WorktreeEntry], filter: &str) -> Vec<&'
         .collect()
 }
 
-fn compare(left: &WorktreeEntry, right: &WorktreeEntry, sort: SortOrder) -> Ordering {
+fn settled_activity(entry: &WorktreeEntry, now: i64) -> i64 {
+    let activity = entry.last_activity().unwrap_or(i64::MIN);
+    if activity > now - ACTIVE_SECONDS {
+        i64::MAX
+    } else {
+        activity
+    }
+}
+
+pub fn any_moved(folders: &[PathBuf]) -> bool {
+    folders.iter().any(|folder| !folder.join(".git").exists())
+}
+
+fn compare(left: &WorktreeEntry, right: &WorktreeEntry, sort: SortOrder, now: i64) -> Ordering {
     let main_first = right.worktree.is_main.cmp(&left.worktree.is_main);
     let by_name = || left.name().to_lowercase().cmp(&right.name().to_lowercase());
     let order = match sort {
-        SortOrder::Activity => right.last_activity().cmp(&left.last_activity()),
+        SortOrder::Activity => settled_activity(right, now).cmp(&settled_activity(left, now)),
         SortOrder::Name => Ordering::Equal,
         SortOrder::Branch => {
             let branch = |entry: &WorktreeEntry| head_label(&entry.worktree.head).to_lowercase();
@@ -348,9 +364,32 @@ mod tests {
     fn sorts_by_activity_with_the_main_worktree_first() {
         let entries = sample();
         assert_eq!(
-            names(&visible_entries(&entries, SortOrder::Activity, "")),
+            names(&visible_entries(&entries, SortOrder::Activity, "", 10_000)),
             ["gitrooter", "Bravo", "hotfix", "alpha"]
         );
+    }
+
+    #[test]
+    fn recently_active_worktrees_keep_a_steady_order() {
+        let entries = sample();
+        assert_eq!(
+            names(&visible_entries(&entries, SortOrder::Activity, "", 450)),
+            ["gitrooter", "Bravo", "hotfix", "alpha"]
+        );
+        assert_eq!(
+            names(&visible_entries(&entries, SortOrder::Activity, "", 350)),
+            ["gitrooter", "alpha", "Bravo", "hotfix"]
+        );
+    }
+
+    #[test]
+    fn folders_without_a_git_file_have_moved() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let folder = dir.path().join("linked");
+        assert!(any_moved(std::slice::from_ref(&folder)));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(".git"), "gitdir: x").unwrap();
+        assert!(!any_moved(&[folder]));
     }
 
     #[test]
@@ -364,7 +403,7 @@ mod tests {
             ..summary()
         });
         assert_eq!(
-            names(&visible_entries(&entries, SortOrder::Activity, "")),
+            names(&visible_entries(&entries, SortOrder::Activity, "", 10_000)),
             ["gitrooter", "alpha", "Bravo", "hotfix"]
         );
     }
@@ -373,11 +412,11 @@ mod tests {
     fn sorts_by_name_and_by_branch() {
         let entries = sample();
         assert_eq!(
-            names(&visible_entries(&entries, SortOrder::Name, "")),
+            names(&visible_entries(&entries, SortOrder::Name, "", 10_000)),
             ["gitrooter", "alpha", "Bravo", "hotfix"]
         );
         assert_eq!(
-            names(&visible_entries(&entries, SortOrder::Branch, "")),
+            names(&visible_entries(&entries, SortOrder::Branch, "", 10_000)),
             ["gitrooter", "Bravo", "alpha", "hotfix"]
         );
         assert_eq!(SortOrder::from_index(1), SortOrder::Name);
@@ -389,22 +428,23 @@ mod tests {
     fn filters_by_name_branch_and_path() {
         let entries = sample();
         assert_eq!(
-            names(&visible_entries(&entries, SortOrder::Name, " BRA")),
+            names(&visible_entries(&entries, SortOrder::Name, " BRA", 10_000)),
             ["Bravo"]
         );
         assert_eq!(
-            names(&visible_entries(&entries, SortOrder::Name, "zeta")),
+            names(&visible_entries(&entries, SortOrder::Name, "zeta", 10_000)),
             ["alpha"]
         );
         assert_eq!(
-            names(&visible_entries(&entries, SortOrder::Name, "/w/")),
+            names(&visible_entries(&entries, SortOrder::Name, "/w/", 10_000)),
             ["alpha", "Bravo", "hotfix"]
         );
         assert_eq!(
             names(&visible_entries(
                 &entries,
                 SortOrder::Name,
-                "detached at 3f2"
+                "detached at 3f2",
+                10_000
             )),
             ["hotfix"]
         );
