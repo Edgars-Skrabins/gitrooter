@@ -20,8 +20,10 @@ const AUTHENTICATION_FAILED: &[&str] = &[
     "HTTP Basic: Access denied",
     "returned error: 401",
     "returned error: 403",
-    "Permission denied (publickey",
 ];
+const SSH_KEY_REJECTED: &[&str] = &["Permission denied (publickey"];
+const HOST_KEY_CHANGED: &[&str] = &["REMOTE HOST IDENTIFICATION HAS CHANGED"];
+const HOST_KEY_UNKNOWN: &[&str] = &["Host key verification failed"];
 const UNCOMMITTED_CHANGES: &[&str] = &[
     "would be overwritten by",
     "Please commit your changes or stash them",
@@ -77,6 +79,15 @@ impl Failure {
         let text = format!("{}\n{}", self.stderr, self.stdout);
         if contains_any(&text, NOT_A_REPOSITORY) {
             return Error::NotARepository { path: self.dir };
+        }
+        if contains_any(&text, HOST_KEY_CHANGED) {
+            return Error::HostKeyChanged;
+        }
+        if contains_any(&text, HOST_KEY_UNKNOWN) {
+            return Error::HostKeyUnknown;
+        }
+        if contains_any(&text, SSH_KEY_REJECTED) {
+            return Error::SshKeyRejected;
         }
         if contains_any(&text, AUTHENTICATION_FAILED) {
             return Error::AuthenticationFailed;
@@ -366,6 +377,28 @@ mod tests {
         ] {
             assert!(matches!(classify("", stderr), Error::AuthenticationFailed));
         }
+    }
+
+    #[test]
+    fn classifies_ssh_failures() {
+        assert!(matches!(
+            classify(
+                "",
+                "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository."
+            ),
+            Error::SshKeyRejected
+        ));
+        assert!(matches!(
+            classify("", "Host key verification failed.\nfatal: Could not read"),
+            Error::HostKeyUnknown
+        ));
+        assert!(matches!(
+            classify(
+                "",
+                "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\nHost key verification failed."
+            ),
+            Error::HostKeyChanged
+        ));
     }
 
     #[test]

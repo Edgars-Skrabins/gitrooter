@@ -9,6 +9,7 @@ use crate::{Error, GitCli, Result};
 
 pub const ASKPASS_ARGUMENT: &str = "--askpass";
 
+const NO_BROWSER_SIGN_IN: &str = "credential.https://github.com.interactive=never";
 const MARKER_VARIABLE: &str = "GITROOTER_ASKPASS";
 const USERNAME_VARIABLE: &str = "GITROOTER_ASKPASS_USERNAME";
 const TOKEN_VARIABLE: &str = "GITROOTER_ASKPASS_TOKEN";
@@ -126,6 +127,7 @@ pub(crate) fn configure_credential(
     credential: Option<&HttpsCredential>,
 ) -> Result<()> {
     let Some(credential) = credential else {
+        command.arg("-c").arg(NO_BROWSER_SIGN_IN);
         return Ok(());
     };
     let program = cli.askpass().ok_or(Error::AskpassNotConfigured)?;

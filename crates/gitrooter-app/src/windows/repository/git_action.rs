@@ -215,7 +215,7 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
             String::new(),
         ),
         Error::AuthenticationFailed => (
-            "Authentication with the remote failed. Sign in to GitHub from the launcher for HTTPS remotes on github.com.".to_owned(),
+            "Authentication with the remote failed. For HTTPS remotes on github.com, sign in with an access token in the launcher, or change the remote to its SSH address.".to_owned(),
             String::new(),
         ),
         other => (sentence(&other.to_string()), String::new()),

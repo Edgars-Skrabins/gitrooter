@@ -36,8 +36,22 @@ pub enum Error {
     StashBranchIncomplete { branch: String, cause: Box<Error> },
     #[error("local changes would be overwritten, commit or stash them first")]
     UncommittedChanges,
-    #[error("authentication with the remote failed")]
+    #[error(
+        "authentication with the remote failed, sign in to GitHub with an access token or use an SSH address"
+    )]
     AuthenticationFailed,
+    #[error(
+        "the server did not accept your SSH key, add its public key to your account and load it into ssh-agent if it has a passphrase"
+    )]
+    SshKeyRejected,
+    #[error(
+        "this server is not trusted by SSH yet, connect to it once in a terminal (for GitHub: ssh -T git@github.com) and check its fingerprint"
+    )]
+    HostKeyUnknown,
+    #[error(
+        "the server's SSH identity changed since you last connected, find out why before you trust it again"
+    )]
+    HostKeyChanged,
     #[error("the remote rejected the update: {reason}")]
     Rejected { reason: String },
     #[error("the branch on the remote has changed since it was last fetched")]
