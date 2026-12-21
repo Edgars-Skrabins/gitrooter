@@ -1,5 +1,6 @@
 mod checkout;
 mod delete;
+mod lookups;
 mod menu;
 mod names;
 mod runs;
@@ -10,21 +11,19 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gitrooter_git::{Branch, CommitId, Head, HeadState, short_ref_name};
+use gitrooter_git::{Branch, CommitId, HeadState, short_ref_name};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use crate::windows::repository::sidebar::{SidebarTarget, parse_target};
-use crate::windows::repository::sync_target::{RemoteBranch, own_remote_branch, split_remote};
+use crate::windows::repository::branches::checkout::CheckoutPlan;
+use crate::windows::repository::branches::delete::DeleteCheck;
+use crate::windows::repository::branches::names::name_feedback;
+use crate::windows::repository::branches::start_points::start_points;
+use crate::windows::repository::sync_target::{RemoteBranch, split_remote};
 use crate::windows::repository::title::head_label;
 use crate::windows::repository::{
     Confirmation, RepositoryController, ToastAction, count, failure_notice,
 };
 use crate::{BranchDialog, BranchesState, WorkspaceTab};
-
-use checkout::CheckoutPlan;
-use delete::DeleteCheck;
-use names::name_feedback;
-use start_points::start_points;
 
 pub use checkout::CheckoutTarget;
 pub use menu::{BranchAction, branch_menu, branches_header_menu};
@@ -536,68 +535,6 @@ impl RepositoryController {
 
     fn branches_ui(&self) -> BranchesState<'_> {
         self.window.global::<BranchesState>()
-    }
-
-    fn remote_checkout_target(&self, remote_branch: &str) -> CheckoutTarget {
-        let snapshot = self.snapshot();
-        CheckoutTarget::for_remote(
-            remote_branch,
-            snapshot.remotes.as_deref().unwrap_or_default(),
-            snapshot.branches.as_deref().unwrap_or_default(),
-        )
-    }
-
-    fn find_branch(&self, matches: impl Fn(&Branch) -> bool) -> Option<Branch> {
-        self.snapshot()
-            .branches
-            .iter()
-            .flatten()
-            .find(|branch| matches(branch))
-            .cloned()
-    }
-
-    pub(super) fn branch_by_ref(&self, full_ref: &str) -> Option<Branch> {
-        self.find_branch(|branch| branch.full_ref == full_ref)
-    }
-
-    fn local_branch(&self, name: &str) -> Option<Branch> {
-        self.find_branch(|branch| branch.is_local && branch.name == name)
-    }
-
-    fn own_remote_branch(&self, branch: &Branch) -> Option<RemoteBranch> {
-        let snapshot = self.snapshot();
-        own_remote_branch(
-            branch,
-            snapshot.branches.as_deref().unwrap_or_default(),
-            snapshot.remotes.as_deref().unwrap_or_default(),
-        )
-    }
-
-    fn current_head_name(&self) -> String {
-        match self.snapshot().info.as_ref().map(|info| &info.head) {
-            Some(Head::Branch(name)) => name.clone(),
-            _ => "HEAD".to_owned(),
-        }
-    }
-
-    fn selected_sidebar_branch(&self) -> Option<StartPoint> {
-        let id = self.window.get_sidebar_selected_id();
-        let branch = match parse_target(&id)? {
-            SidebarTarget::Branch(full_ref) | SidebarTarget::RemoteBranch(full_ref) => {
-                self.branch_by_ref(full_ref)?
-            }
-            _ => return None,
-        };
-        (!branch.is_head).then(|| StartPoint::branch(&branch))
-    }
-
-    fn selected_commit(&self) -> Option<StartPoint> {
-        if self.window.get_selected_tab() != WorkspaceTab::History {
-            return None;
-        }
-        self.history
-            .selected_commit()
-            .map(|id| StartPoint::commit(&id, ""))
     }
 }
 
