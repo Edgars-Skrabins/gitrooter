@@ -1,0 +1,19 @@
+export component Clipboard {
+    width: 0px;
+    height: 0px;
+
+    public function copy(text: string) {
+        if text != "" {
+            input.text = text;
+            input.select-all();
+            input.copy();
+            input.text = "";
+        }
+    }
+
+    input := TextInput {
+        visible: false;
+        width: 0px;
+        height: 0px;
+    }
+}

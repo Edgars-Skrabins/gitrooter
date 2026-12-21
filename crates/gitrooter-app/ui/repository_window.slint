@@ -23,6 +23,7 @@ import { RemoteDialog } from "repository/remotes/remote_dialog.slint";
 import { HistoryView, HistoryViewState } from "repository/history_view.slint";
 import { ChangesView } from "repository/changes_view.slint";
 import { WorktreesView } from "repository/worktrees_view.slint";
+import { Clipboard } from "components/clipboard.slint";
 
 export { HistoryViewState }
 export { ChangesViewState } from "repository/changes_view.slint";
@@ -105,11 +106,7 @@ export component RepositoryWindow inherits Window {
     property <string> modifier-key: Platform.os == OperatingSystemType.macos ? "⌘" : "Ctrl";
 
     function copy-text(text: string) {
-        if text != "" {
-            clipboard.text = text;
-            clipboard.select-all();
-            clipboard.copy();
-        }
+        clipboard.copy(text);
     }
 
     property <BranchDialog> branch-dialog: BranchesState.dialog;
@@ -328,11 +325,7 @@ export component RepositoryWindow inherits Window {
 
     SyncOverlay { }
 
-    clipboard := TextInput {
-        visible: false;
-        width: 0px;
-        height: 0px;
-    }
+    clipboard := Clipboard { }
 
     sidebar-menu := Menu {
         x: 0px;

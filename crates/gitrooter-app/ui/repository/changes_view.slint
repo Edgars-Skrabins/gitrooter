@@ -10,6 +10,7 @@ import { ChangeListSection } from "changes/change_list_section.slint";
 import { ConflictSection } from "changes/conflict_section.slint";
 import { CommitBox } from "changes/commit_box.slint";
 import { DiffHeader } from "changes/diff_header.slint";
+import { Clipboard } from "../components/clipboard.slint";
 
 export { ChangesViewState }
 
@@ -23,22 +24,14 @@ export component ChangesView inherits Rectangle {
     }
 
     function copy-text(text: string) {
-        if text != "" {
-            clipboard.text = text;
-            clipboard.select-all();
-            clipboard.copy();
-        }
+        clipboard.copy(text);
     }
 
     background: Theme.surface;
     accessible-role: groupbox;
     accessible-label: "Changes";
 
-    clipboard := TextInput {
-        visible: false;
-        width: 0px;
-        height: 0px;
-    }
+    clipboard := Clipboard { }
 
     split := SplitView {
         first-size <=> ChangesViewState.list-width;

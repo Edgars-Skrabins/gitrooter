@@ -13,6 +13,7 @@ import { DiffViewRow, DiffViewFile, DiffViewSide, DiffViewAction } from "diff_ty
 import { DiffRowItem } from "diff_row.slint";
 import { DiffFileList } from "diff_file_list.slint";
 import { DiffStat } from "diff_stat.slint";
+import { Clipboard } from "../components/clipboard.slint";
 
 export component DiffViewer inherits Rectangle {
     in property <[DiffViewRow]> rows;
@@ -96,11 +97,7 @@ export component DiffViewer inherits Rectangle {
     }
 
     public function copy-text(text: string) {
-        if text != "" {
-            clipboard.text = text;
-            clipboard.select-all();
-            clipboard.copy();
-        }
+        clipboard.copy(text);
     }
 
     function copy-selected() {
@@ -133,11 +130,7 @@ export component DiffViewer inherits Rectangle {
         font-size: Theme.font-size-sm;
     }
 
-    clipboard := TextInput {
-        visible: false;
-        width: 0px;
-        height: 0px;
-    }
+    clipboard := Clipboard { }
 
     keys := FocusScope {
         key-pressed(event) => {

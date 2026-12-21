@@ -1,138 +1,84 @@
 use std::future::Future;
 
-use slint::ComponentHandle;
 use tokio::runtime::Handle;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::task::{JoinError, JoinHandle};
 
-pub fn spawn_ui_task<C, T, W, A>(runtime: &Handle, window: slint::Weak<C>, work: W, apply: A)
-where
-    C: ComponentHandle + 'static,
-    T: Send + 'static,
-    W: FnOnce() -> T + Send + 'static,
-    A: FnOnce(C, T) + Send + 'static,
-{
-    run_blocking_then(runtime, work, move |value| deliver(window, value, apply));
-}
-
-pub fn spawn_ui_future<C, T, F, A>(runtime: &Handle, window: slint::Weak<C>, work: F, apply: A)
-where
-    C: ComponentHandle + 'static,
-    T: Send + 'static,
-    F: Future<Output = T> + Send + 'static,
-    A: FnOnce(C, T) + Send + 'static,
-{
-    run_async_then(runtime, work, move |value| deliver(window, value, apply));
-}
-
-fn run_blocking_then<T, W, D>(runtime: &Handle, work: W, deliver: D)
+pub fn spawn_then<T, W, A>(runtime: &Handle, work: W, apply: A)
 where
     T: Send + 'static,
     W: FnOnce() -> T + Send + 'static,
-    D: FnOnce(T) + Send + 'static,
+    A: FnOnce(T) + 'static,
+{
+    spawn_result(runtime, work, move |result| match result {
+        Ok(value) => apply(value),
+        Err(error) => tracing::error!(%error, "background task failed"),
+    });
+}
+
+pub fn spawn_result<T, W, F>(runtime: &Handle, work: W, finish: F)
+where
+    T: Send + 'static,
+    W: FnOnce() -> T + Send + 'static,
+    F: FnOnce(Result<T, JoinError>) + 'static,
 {
     let task = runtime.spawn_blocking(work);
-    runtime.spawn(async move {
-        match task.await {
-            Ok(value) => deliver(value),
-            Err(error) => tracing::error!(%error, "background task failed"),
+    spawn_on_ui(settle(task, finish));
+}
+
+pub fn task_failure(error: &JoinError) -> gitrooter_git::Error {
+    tracing::error!(%error, "background task failed");
+    gitrooter_git::Error::Io(std::io::Error::other(
+        "the background task stopped unexpectedly",
+    ))
+}
+
+pub fn receive_on_ui<T>(mut receiver: UnboundedReceiver<T>, mut handle: impl FnMut(T) + 'static)
+where
+    T: 'static,
+{
+    spawn_on_ui(async move {
+        while let Some(value) = receiver.recv().await {
+            handle(value);
         }
     });
 }
 
-fn run_async_then<T, F, D>(runtime: &Handle, work: F, deliver: D)
-where
-    T: Send + 'static,
-    F: Future<Output = T> + Send + 'static,
-    D: FnOnce(T) + Send + 'static,
-{
-    let task = runtime.spawn(work);
-    runtime.spawn(async move {
-        match task.await {
-            Ok(value) => deliver(value),
-            Err(error) => tracing::error!(%error, "background task failed"),
-        }
-    });
+async fn settle<T>(task: JoinHandle<T>, finish: impl FnOnce(Result<T, JoinError>)) {
+    finish(task.await);
 }
 
-fn deliver<C, T, A>(window: slint::Weak<C>, value: T, apply: A)
-where
-    C: ComponentHandle + 'static,
-    T: Send + 'static,
-    A: FnOnce(C, T) + Send + 'static,
-{
-    if let Err(error) = window.upgrade_in_event_loop(move |window| apply(window, value)) {
-        tracing::debug!(%error, "dropped a background result because the event loop is gone");
+fn spawn_on_ui(future: impl Future<Output = ()> + 'static) {
+    if let Err(error) = slint::spawn_local(future) {
+        tracing::error!(%error, "could not schedule work on the UI thread");
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc;
-    use std::thread;
-    use std::time::Duration;
+    use std::cell::RefCell;
 
-    use tokio::runtime::{Builder, Runtime};
+    use tokio::runtime::Builder;
 
     use super::*;
 
-    const TIMEOUT: Duration = Duration::from_secs(5);
-
-    fn runtime() -> Runtime {
-        Builder::new_multi_thread()
-            .worker_threads(2)
+    #[test]
+    fn a_panicking_task_still_finishes() {
+        let runtime = Builder::new_multi_thread()
+            .worker_threads(1)
             .enable_all()
             .build()
-            .unwrap()
-    }
-
-    #[test]
-    fn blocking_work_runs_off_the_calling_thread_and_delivers_its_result() {
-        let runtime = runtime();
-        let caller = thread::current().id();
-        let (sender, receiver) = mpsc::channel();
-        run_blocking_then(
-            runtime.handle(),
-            move || (thread::current().id() != caller, 21 * 2),
-            move |value| sender.send(value).unwrap(),
-        );
-        assert_eq!(receiver.recv_timeout(TIMEOUT).unwrap(), (true, 42));
-    }
-
-    #[test]
-    fn async_work_delivers_its_result() {
-        let runtime = runtime();
-        let (sender, receiver) = mpsc::channel();
-        run_async_then(
-            runtime.handle(),
-            async {
-                tokio::task::yield_now().await;
-                "done"
-            },
-            move |value| sender.send(value).unwrap(),
-        );
-        assert_eq!(receiver.recv_timeout(TIMEOUT).unwrap(), "done");
-    }
-
-    #[test]
-    fn panicking_blocking_work_delivers_nothing() {
-        let runtime = runtime();
-        let (sender, receiver) = mpsc::channel::<()>();
-        run_blocking_then(
-            runtime.handle(),
-            || panic!("work failed"),
-            move |value| sender.send(value).unwrap(),
-        );
-        assert!(receiver.recv_timeout(TIMEOUT).is_err());
-    }
-
-    #[test]
-    fn panicking_async_work_delivers_nothing() {
-        let runtime = runtime();
-        let (sender, receiver) = mpsc::channel::<()>();
-        run_async_then(
-            runtime.handle(),
-            async { panic!("work failed") },
-            move |value| sender.send(value).unwrap(),
-        );
-        assert!(receiver.recv_timeout(TIMEOUT).is_err());
+            .unwrap();
+        let outcome = RefCell::new(None);
+        let task = runtime.spawn_blocking(|| -> u32 { panic!("work failed") });
+        runtime.block_on(settle(task, |result| {
+            *outcome.borrow_mut() = Some(result.map_err(|error| task_failure(&error)));
+        }));
+        let error = outcome.into_inner().unwrap().unwrap_err();
+        assert!(error.to_string().contains("stopped unexpectedly"));
+        let task = runtime.spawn_blocking(|| 7);
+        let value = RefCell::new(0);
+        runtime.block_on(settle(task, |result| *value.borrow_mut() = result.unwrap()));
+        assert_eq!(value.into_inner(), 7);
     }
 }

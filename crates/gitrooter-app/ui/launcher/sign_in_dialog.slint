@@ -5,6 +5,7 @@ import { Button, ButtonVariant } from "../components/button.slint";
 import { Spinner } from "../components/spinner.slint";
 import { LauncherSignInStage } from "launcher_types.slint";
 import { LauncherMetrics } from "launcher_metrics.slint";
+import { Clipboard } from "../components/clipboard.slint";
 
 export component SignInDialog inherits Dialog {
     in property <LauncherSignInStage> stage;
@@ -51,13 +52,7 @@ export component SignInDialog inherits Dialog {
             border-width: Theme.border-width;
             border-color: Theme.border;
 
-            clipboard := TextInput {
-                width: 0px;
-                height: 0px;
-                visible: false;
-                read-only: true;
-                accessible-role: none;
-            }
+            clipboard := Clipboard { }
 
             VerticalLayout {
                 padding: Theme.space-16;
@@ -84,10 +79,7 @@ export component SignInDialog inherits Dialog {
                 text: root.copied ? "Copied" : "Copy code";
                 icon: root.copied ? Icons.check : Icons.copy;
                 clicked => {
-                    clipboard.text = root.user-code;
-                    clipboard.select-all();
-                    clipboard.copy();
-                    clipboard.clear-selection();
+                    clipboard.copy(root.user-code);
                     root.copied = true;
                 }
             }

@@ -7,6 +7,7 @@ import { DiffPane, DiffPaneId } from "../../diff/diff_pane.slint";
 import { DiffModeSwitch } from "diff_mode_switch.slint";
 import { WorktreeCommits } from "worktree_commits.slint";
 import { WorktreesViewState } from "worktrees_view_state.slint";
+import { Clipboard } from "../../components/clipboard.slint";
 
 export component WorktreeDetailPane inherits Rectangle {
     background: Theme.surface;
@@ -27,17 +28,11 @@ export component WorktreeDetailPane inherits Rectangle {
     }
 
     function copy-path() {
-        clipboard.text = WorktreesViewState.detail-path;
-        clipboard.select-all();
-        clipboard.copy();
+        clipboard.copy(WorktreesViewState.detail-path);
         WorktreesViewState.path-copied();
     }
 
-    clipboard := TextInput {
-        visible: false;
-        width: 0px;
-        height: 0px;
-    }
+    clipboard := Clipboard { }
 
     if !WorktreesViewState.has-selection: EmptyState {
         icon: Icons.worktree;

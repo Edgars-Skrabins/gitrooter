@@ -7,6 +7,7 @@ import { HistoryViewState } from "history/history_state.slint";
 import { HistoryFilterBar } from "history/history_filter_bar.slint";
 import { HistoryList } from "history/history_list.slint";
 import { HistoryDetails } from "history/history_details.slint";
+import { Clipboard } from "../components/clipboard.slint";
 
 export { HistoryViewState }
 
@@ -16,11 +17,7 @@ export component HistoryView inherits Rectangle {
     property <bool> ref-tag: HistoryViewState.menu-ref.kind == PillKind.tag;
 
     function copy-text(text: string) {
-        if text != "" {
-            clipboard.text = text;
-            clipboard.select-all();
-            clipboard.copy();
-        }
+        clipboard.copy(text);
     }
 
     function open-commit-menu(x: length, y: length) {
@@ -37,11 +34,7 @@ export component HistoryView inherits Rectangle {
     accessible-role: groupbox;
     accessible-label: "History";
 
-    clipboard := TextInput {
-        visible: false;
-        width: 0px;
-        height: 0px;
-    }
+    clipboard := Clipboard { }
 
     VerticalLayout {
         HistoryFilterBar { }
