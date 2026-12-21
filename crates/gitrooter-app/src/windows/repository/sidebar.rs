@@ -17,6 +17,7 @@ const REMOTE_PREFIX: &str = "remote:";
 const REMOTE_BRANCH_PREFIX: &str = "remote-branch:";
 const TAG_PREFIX: &str = "tag:";
 const STASH_PREFIX: &str = "stash:";
+const FILTER_ID: &str = "filter";
 const LOADING: &str = "Loading…";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,6 +182,7 @@ struct Builder<'a> {
     state: &'a SidebarState,
     filter: String,
     entries: Vec<SidebarEntry>,
+    loading: bool,
 }
 
 impl Builder<'_> {
@@ -201,16 +203,25 @@ impl Builder<'_> {
         key: &str,
         title: &str,
         badge: String,
+        counted: EntryKind,
         children: Option<Vec<SidebarEntry>>,
         empty: &str,
     ) {
         if self.filtering() && children.as_ref().is_none_or(Vec::is_empty) {
+            self.loading |= children.is_none();
             return;
         }
         let id = format!("{SECTION_PREFIX}{key}");
         let expanded = self.expanded(&id);
         let mut header = SidebarEntry::new(EntryKind::Section, id.clone(), title, 0);
-        header.badge = badge;
+        header.badge = match &children {
+            Some(children) if self.filtering() => children
+                .iter()
+                .filter(|child| child.kind == counted)
+                .count()
+                .to_string(),
+            _ => badge,
+        };
         header.expandable = true;
         header.expanded = expanded;
         self.entries.push(header);
@@ -270,9 +281,11 @@ pub fn sidebar_entries(data: &SidebarData<'_>, state: &SidebarState) -> Vec<Side
         state,
         filter: state.filter.trim().to_lowercase(),
         entries: Vec::new(),
+        loading: false,
     };
-    let views = workspace_views(&builder, data.badges);
-    builder.section("workspace", "Workspace", String::new(), Some(views), "");
+    let views = workspace_views(data.badges);
+    builder.entries.extend(workspace_section(state, views));
+    let fixed = builder.entries.len();
     let local = data
         .branches
         .map(|branches| local_branches(&builder, branches));
@@ -287,6 +300,7 @@ pub fn sidebar_entries(data: &SidebarData<'_>, state: &SidebarState) -> Vec<Side
         "branches",
         "Branches",
         local_count.unwrap_or_default(),
+        EntryKind::Branch,
         local,
         "No branches",
     );
@@ -300,6 +314,7 @@ pub fn sidebar_entries(data: &SidebarData<'_>, state: &SidebarState) -> Vec<Side
         data.remotes
             .map(|remotes| remotes.len().to_string())
             .unwrap_or_default(),
+        EntryKind::Remote,
         remotes,
         "No remotes",
     );
@@ -310,6 +325,7 @@ pub fn sidebar_entries(data: &SidebarData<'_>, state: &SidebarState) -> Vec<Side
         data.tags
             .map(|tags| tags.len().to_string())
             .unwrap_or_default(),
+        EntryKind::Tag,
         tags,
         "No tags",
     );
@@ -322,20 +338,37 @@ pub fn sidebar_entries(data: &SidebarData<'_>, state: &SidebarState) -> Vec<Side
         data.stashes
             .map(|stashes| stashes.len().to_string())
             .unwrap_or_default(),
+        EntryKind::Stash,
         stashes,
         "No stashes",
     );
+    if builder.filtering() && builder.entries.len() == fixed {
+        let text = if builder.loading {
+            LOADING.to_owned()
+        } else {
+            format!("Nothing matches “{}”", state.filter.trim())
+        };
+        builder.placeholder(FILTER_ID, &text);
+    }
     builder.entries
 }
 
-fn workspace_views(builder: &Builder<'_>, badges: &WorkspaceBadges) -> Vec<SidebarEntry> {
+fn workspace_section(state: &SidebarState, views: Vec<SidebarEntry>) -> Vec<SidebarEntry> {
+    let id = format!("{SECTION_PREFIX}workspace");
+    let mut header = SidebarEntry::new(EntryKind::Section, id.clone(), "Workspace", 0);
+    header.expandable = true;
+    header.expanded = state.is_expanded(&id);
+    let shown = if header.expanded { views } else { Vec::new() };
+    std::iter::once(header).chain(shown).collect()
+}
+
+fn workspace_views(badges: &WorkspaceBadges) -> Vec<SidebarEntry> {
     [
         (VIEW_HISTORY, "History", &badges.history),
         (VIEW_CHANGES, "Changes", &badges.changes),
         (VIEW_WORKTREES, "Worktrees", &badges.worktrees),
     ]
     .into_iter()
-    .filter(|(_, title, _)| builder.matches(title))
     .map(|(id, title, badge)| {
         let mut entry = SidebarEntry::new(EntryKind::View, id.to_owned(), title, 1);
         entry.badge = badge.clone();
@@ -699,9 +732,10 @@ mod tests {
         state.filter = "SIDE".to_owned();
         let entries = sidebar_entries(&fixture.data(), &state);
         assert_eq!(
-            outline(&entries),
+            outline(&entries)[4..],
             ["v Branches", "  v feat", "    v ui", "      sidebar"]
         );
+        assert_eq!(entries[4].badge, "1");
     }
 
     #[test]
@@ -712,9 +746,7 @@ mod tests {
             ..SidebarState::default()
         };
         let text = outline(&sidebar_entries(&fixture.data(), &state));
-        assert!(text.contains(&"  Changes".to_owned()));
-        assert!(text.contains(&"  Worktrees".to_owned()));
-        assert!(!text.contains(&"  History".to_owned()));
+        assert!(text.contains(&"  History".to_owned()));
         assert!(text.contains(&"  v upstream/team".to_owned()));
         assert!(text.contains(&"  experiment".to_owned()));
         assert!(!text.contains(&"v Tags".to_owned()));
@@ -723,7 +755,7 @@ mod tests {
             ..SidebarState::default()
         };
         assert_eq!(
-            outline(&sidebar_entries(&fixture.data(), &state)),
+            outline(&sidebar_entries(&fixture.data(), &state))[4..],
             [
                 "v Remotes",
                 "  v upstream/team",
@@ -731,6 +763,18 @@ mod tests {
                 "      1.0"
             ]
         );
+    }
+
+    #[test]
+    fn a_filter_without_matches_says_so() {
+        let fixture = Fixture::new();
+        let state = SidebarState {
+            filter: "zzz".to_owned(),
+            ..SidebarState::default()
+        };
+        let entries = sidebar_entries(&fixture.data(), &state);
+        assert_eq!(outline(&entries)[4..], ["  Nothing matches “zzz”"]);
+        assert_eq!(entries[4].kind, EntryKind::Placeholder);
     }
 
     #[test]
@@ -762,7 +806,10 @@ mod tests {
             filter: "x".to_owned(),
             ..SidebarState::default()
         };
-        assert!(sidebar_entries(&data, &state).is_empty());
+        assert_eq!(
+            outline(&sidebar_entries(&data, &state))[4..],
+            ["  Loading…"]
+        );
     }
 
     #[test]
