@@ -10,7 +10,13 @@ use crate::ignore_rules::{GITIGNORE, IgnoreRules};
 
 const WORKTREES: &str = "worktrees";
 const IGNORED_GIT_FOLDERS: [&str; 2] = ["objects", "logs"];
-const REF_FILES: [&str; 3] = ["packed-refs", "HEAD", "FETCH_HEAD"];
+const REF_FILES: [&str; 5] = [
+    "packed-refs",
+    "HEAD",
+    "FETCH_HEAD",
+    "config",
+    "config.worktree",
+];
 const OPERATION_ENTRIES: [&str; 7] = [
     "MERGE_HEAD",
     "CHERRY_PICK_HEAD",
@@ -371,12 +377,22 @@ mod tests {
                 &common.join("logs/HEAD"),
                 &common.join("index.lock"),
                 &common.join("refs/heads/main.lock"),
-                &common.join("config"),
+                &common.join("config.lock"),
                 &linked_git.join("logs/HEAD"),
                 &linked_git.join("HEAD.lock"),
             ],
         );
         assert!(changes.is_empty(), "{changes:?}");
+    }
+
+    #[test]
+    fn configuration_changes_count_as_ref_changes() {
+        let mut layout = layout();
+        let common = layout.common.clone();
+        let linked_git = layout.linked_git.clone();
+        assert!(classify(&mut layout, &[&common.join("config")]).refs_changed);
+        assert!(classify(&mut layout, &[&common.join("config.worktree")]).refs_changed);
+        assert!(classify(&mut layout, &[&linked_git.join("config.worktree")]).refs_changed);
     }
 
     #[test]
