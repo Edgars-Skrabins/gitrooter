@@ -8,7 +8,10 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## GitHub
 
-- OAuth App client ID not registered yet; sign-in shows a "not configured" message until `GITROOTER_GITHUB_CLIENT_ID` is set at build time.
+- Sign-in is by personal access token or SSH only, as the owner asked. Browser sign-in (OAuth device flow) was removed; it is in the Git history before this change.
+- Without a token, Git's own saved credentials still work for HTTPS remotes on github.com, but Git Credential Manager may not open a browser sign-in there. Other hosts are left as Git configures them.
+- The clone dialog switches a github.com address between HTTPS and SSH and remembers the choice.
+- SSH prompts (unknown server, key passphrase) are not shown in the app; the error says what to do in a terminal.
 - Private `gitrooter` repository on GitHub not created yet; everything is local on `main`.
 
 ## Performance targets missed
@@ -90,7 +93,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Launcher-specific sizes (rail width, row heights, column widths) live in `ui/launcher/launcher_metrics.slint` instead of `theme.slint`, to avoid editing the shared theme while the repository window was built in parallel. They could move into `Theme`.
 - The launcher uses the same toast stack as the repository window. Its success and info messages close after 5 s, warnings and errors stay until dismissed.
 - Removing a repository from the list does not ask for confirmation, since nothing on disk changes.
-- The GitHub list (signed in) could not be checked visually: this build has no OAuth client ID.
+- The GitHub list (signed in) could not be checked visually: no access token was at hand.
 
 ## Changes view
 
@@ -127,7 +130,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - The app icon is the design system's `logo` drawn in white on a rounded blue square (`#3a7be0` to `#1f58b4`), kept as `crates/gitrooter-app/assets/icon.svg`. `tools/icon-gen` (its own Cargo workspace, outside the app's, using `resvg`) renders it to `icon.ico` (16, 24, 32, 48, 64 and 256 px, PNG-compressed entries) and a 512 px `icon.png`; both are committed so builds need no generator. A designed icon can replace the SVG later.
 - The Windows icon is embedded by `winresource` without its default `toml` feature. With the temporary gnullvm toolchain it finds llvm-mingw's `windres` and `ar` on `PATH`; `WINDRES` and `AR` override them. On MSVC it uses the Windows SDK's `rc.exe`.
 - Every window sets `icon` to the 512 px PNG so Linux and macOS show it too. The PNG is embedded in the binary.
-- The workflow runs on pushes to `main` and on all pull requests (task brief). It installs the pinned toolchain with `rustup toolchain install` (reads `rust-toolchain.toml`) rather than a third-party toolchain action, and passes the repository variable `GITROOTER_GITHUB_CLIENT_ID` to every build; it is empty until the variable is created. Artifacts are named `gitrooter-Windows`, `gitrooter-Linux` and `gitrooter-macOS`.
+- The workflow runs on pushes to `main` and on all pull requests (task brief). It installs the pinned toolchain with `rustup toolchain install` (reads `rust-toolchain.toml`) rather than a third-party toolchain action. Artifacts are named `gitrooter-Windows`, `gitrooter-Linux` and `gitrooter-macOS`.
 - No test opens a window or touches the keychain, so the Linux job runs without `xvfb-run`. The Linux package list also covers Slint's linuxkms backend (udev, libinput, gbm, drm, libseat), which is in Slint's default features.
 - The workflow has not run yet: the repository has no GitHub remote.
 - The release binary is about 40 MB with thin LTO and stripped symbols (gnullvm toolchain). `opt-level = "s"` or `panic = "abort"` would shrink it further; not done.

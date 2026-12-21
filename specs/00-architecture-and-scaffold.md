@@ -21,7 +21,7 @@ GitRooter/
   crates/
     gitrooter-git/           library: reading (gix) and writing (git CLI), worktrees
     gitrooter-watch/         library: file-system watching with debounce
-    gitrooter-github/        library: GitHub device-flow auth and REST API
+    gitrooter-github/        library: GitHub token sign-in and REST API
     gitrooter-store/         library: settings, repository registry, window state
     gitrooter-app/           binary: Slint UI, windows, controllers
       build.rs               slint-build compiles ui/app.slint

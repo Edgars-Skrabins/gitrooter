@@ -10,7 +10,7 @@ GitRooter is a cross-platform desktop Git client (Windows, Linux, macOS) built f
 | Language | Rust, Cargo workspace |
 | Git access | `gix` for reading refs, commits and history; the `git` executable for status, diffs and every write operation |
 | Providers | GitHub only for v1; other providers later |
-| Auth | GitHub OAuth device flow; PAT and SSH later |
+| Auth | GitHub access token and SSH; browser sign-in later |
 | Credentials | OS keychain via the `keyring` crate |
 | Windows | Launcher window lists repositories; each opened repository gets its own window |
 | Worktrees | Discovered automatically from `git worktree list`; view only (plus Locate… for moved and Prune for deleted ones) |
@@ -30,7 +30,7 @@ GitRooter is a cross-platform desktop Git client (Windows, Linux, macOS) built f
 | 03 | [Git write layer](03-git-write.md) | 02 |
 | 04 | [Worktrees core](04-worktrees-core.md) | 02 |
 | 05 | [File watching and live refresh](05-file-watching.md) | 00 |
-| 06 | [GitHub device-flow auth](06-github-auth.md) | 00 |
+| 06 | [GitHub access token](06-github-auth.md) | 00 |
 | 07 | [GitHub repositories and clone](07-github-repos-and-clone.md) | 03, 06, 08 |
 | 08 | [App store: settings and repository registry](08-app-store.md) | 00 |
 | 09 | [Launcher window](09-launcher-window.md) | 01, 07, 08 |

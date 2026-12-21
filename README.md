@@ -45,22 +45,12 @@ The icon is compiled by `winresource` with `windres` and `ar` from llvm-mingw. T
 cargo build --release -p gitrooter-app
 ```
 
-## GitHub sign-in
+## Signing in to remotes
 
-Sign-in uses the GitHub OAuth device flow. Set the environment variable `GITROOTER_GITHUB_CLIENT_ID` to the client ID of a GitHub OAuth App that has device flow enabled when building; it is compiled into the binary:
+GitRooter uses SSH keys or a GitHub personal access token.
 
-```
-GITROOTER_GITHUB_CLIENT_ID=Iv1.0123456789abcdef cargo build --release -p gitrooter-app
-```
-
-In PowerShell:
-
-```
-$env:GITROOTER_GITHUB_CLIENT_ID = "Iv1.0123456789abcdef"
-cargo build --release -p gitrooter-app
-```
-
-Without it, sign-in shows a "not configured" message. The CI workflow reads it from the repository variable `GITROOTER_GITHUB_CLIENT_ID`.
+- **SSH:** remotes with an SSH address use your own SSH setup, the same as Git in a terminal. Connect to a server once in a terminal first (`ssh -T git@github.com`) so its identity is trusted, and load keys that have a passphrase into `ssh-agent`.
+- **Access token:** choose "Sign in to GitHub" in the launcher and paste a token. A classic token needs the `repo` scope; a fine-grained token needs read and write access to Contents. The token is kept in the system's keychain and is only sent to github.com. It is also what lists your repositories in the launcher.
 
 ## Run
 
