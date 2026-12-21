@@ -81,3 +81,57 @@ fn marks_manual_resolutions() {
     open.continue_operation().unwrap();
     assert_eq!(repo.git(&["show", "HEAD:a.txt"]), "both");
 }
+
+#[test]
+fn conflicts_know_the_lines_both_sides_started_from() {
+    let repo = conflicted(Some("feature\n"));
+    let file = repo.open().conflict_file("a.txt").unwrap().unwrap();
+    let conflict = file.conflicts().next().unwrap();
+    assert_eq!(conflict.ours, b"main\n");
+    assert_eq!(conflict.theirs, b"feature\n");
+    assert_eq!(conflict.original.as_deref(), Some(b"base\n".as_slice()));
+    let leftovers = std::fs::read_dir(repo.path.join(".git"))
+        .unwrap()
+        .filter(|entry| {
+            let name = entry.as_ref().unwrap().file_name();
+            name.to_string_lossy().starts_with("gitrooter")
+        })
+        .count();
+    assert_eq!(leftovers, 0);
+}
+
+#[test]
+fn chosen_lines_replace_the_conflicts() {
+    let repo = conflicted(Some("feature\n"));
+    let open = repo.open();
+    let file = open.conflict_file("a.txt").unwrap().unwrap();
+    open.resolve_conflicts(&file, &[b"main\nfeature\n".to_vec()])
+        .unwrap();
+    assert_eq!(unmerged(&repo), "");
+    assert_eq!(repo.read("a.txt"), "main\nfeature\n");
+    open.continue_operation().unwrap();
+    assert_eq!(repo.git(&["show", "HEAD:a.txt"]), "main\nfeature");
+}
+
+#[test]
+fn a_file_that_changed_meanwhile_is_not_overwritten() {
+    let repo = conflicted(Some("feature\n"));
+    let open = repo.open();
+    let file = open.conflict_file("a.txt").unwrap().unwrap();
+    assert!(open.resolve_conflicts(&file, &[]).is_err());
+    repo.write("a.txt", "edited elsewhere\n");
+    let error = open
+        .resolve_conflicts(&file, &[b"main\n".to_vec()])
+        .unwrap_err();
+    assert!(matches!(error, Error::DiffChanged { .. }), "{error:?}");
+    assert_eq!(repo.read("a.txt"), "edited elsewhere\n");
+    assert_eq!(open.conflict_file("a.txt").unwrap(), None);
+}
+
+#[test]
+fn deleted_and_binary_files_have_no_conflicts_to_choose_from() {
+    let deleted = conflicted(None);
+    assert_eq!(deleted.open().conflict_file("a.txt").unwrap(), None);
+    let binary = conflicted(Some("feature\0\n"));
+    assert_eq!(binary.open().conflict_file("a.txt").unwrap(), None);
+}
