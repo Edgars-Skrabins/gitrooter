@@ -8,8 +8,10 @@ mod branches;
 mod change_routing;
 mod changes;
 mod diff_panes;
+mod fetching;
 mod git_action;
 mod history;
+mod live_refresh;
 mod reload;
 mod remotes;
 mod sidebar;
@@ -19,6 +21,7 @@ mod stashes;
 mod sync;
 mod sync_target;
 mod tags;
+mod tasks;
 mod title;
 mod toasts;
 mod view;
@@ -28,48 +31,42 @@ mod worktrees;
 use std::cell::{Cell, Ref, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use gitrooter_git::{
-    CancelFlag, Head, HeadState, Operation, Progress, Repository, RepositoryPaths,
-};
+use gitrooter_git::{CancelFlag, Head, HeadState, Operation, Repository, RepositoryPaths};
 use gitrooter_github::GitHubAuth;
 use gitrooter_store::{RepositoryEntry, RepositoryTab, Settings, WindowState};
-use gitrooter_watch::ChangeSet;
-use slint::winit_030::WinitWindowAccessor;
-use slint::{ComponentHandle, ModelRc, Timer, TimerMode, VecModel};
+use slint::{ModelRc, Timer, VecModel};
 use tokio::runtime::Handle;
-use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::task::JoinError;
 use uuid::Uuid;
 
-use crate::DiffPaneId;
 use crate::app_context::{AppContext, OpenedRepository};
 use crate::model_index::count;
 use crate::relative_time::now_seconds;
 use crate::theme::apply_theme;
 use crate::windows::WindowController;
-use crate::{
-    RepositoryDialog, RepositoryWindow, SidebarRow, SidebarRowKind, ThemeMode, WorkspaceTab,
-};
-
-use action_queue::ActionQueue;
-use auto_fetch::{FetchFailures, NetworkLock, fetch_interval, rescheduled};
-use branches::BranchDialogs;
-use change_routing::reloads_for;
-use diff_panes::DiffPanes;
-use reload::ReloadScheduler;
-use remotes::RemotesState;
-use sidebar::{
+use crate::windows::repository::action_queue::ActionQueue;
+use crate::windows::repository::auto_fetch::{FetchFailures, NetworkLock};
+use crate::windows::repository::branches::BranchDialogs;
+use crate::windows::repository::diff_panes::DiffPanes;
+use crate::windows::repository::reload::ReloadScheduler;
+use crate::windows::repository::remotes::RemotesState;
+use crate::windows::repository::sidebar::{
     EntryKind, SidebarData, SidebarEntry, SidebarState, sidebar_entries, workspace_badges,
 };
-use sidebar_menu::SidebarMenu;
-use snapshot::load;
-use stashes::StashesView;
-use sync::SyncDialogs;
-use title::{head_label, operation_label, window_title};
-use watching::{WatchGenerations, Watching, canonical, watched_worktrees};
+use crate::windows::repository::sidebar_menu::SidebarMenu;
+use crate::windows::repository::snapshot::load;
+use crate::windows::repository::stashes::StashesView;
+use crate::windows::repository::sync::SyncDialogs;
+use crate::windows::repository::tasks::BackgroundTask;
+use crate::windows::repository::title::{head_label, operation_label, window_title};
+use crate::windows::repository::watching::{WatchGenerations, Watching};
+use crate::{
+    DiffPaneId, RepositoryDialog, RepositoryWindow, SidebarRow, SidebarRowKind, ThemeMode,
+    WorkspaceTab,
+};
 
 pub use background::{receive_on_ui, spawn_result, spawn_then, task_failure};
 pub use branches::{CheckoutTarget, StartPoint};
@@ -83,22 +80,12 @@ pub use toasts::{ToastAction, Toasts};
 pub use view::RepositoryView;
 pub use worktrees::WorktreesView;
 
-const FOCUS_POLL_INTERVAL: Duration = Duration::from_millis(400);
-const WATCH_RETRY_INTERVAL: Duration = Duration::from_secs(30);
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Confirmation {
     pub title: String,
     pub message: String,
     pub confirm_text: String,
     pub danger: bool,
-}
-
-struct BackgroundTask {
-    id: u64,
-    label: String,
-    progress: Option<Progress>,
-    cancel: CancelFlag,
 }
 
 type Confirmed = Box<dyn FnOnce(&Rc<RepositoryController>)>;
@@ -348,94 +335,6 @@ impl RepositoryController {
         self.window.set_dialog(RepositoryDialog::Confirm);
     }
 
-    pub fn run_git_action<T, W>(self: &Rc<Self>, label: impl Into<String>, work: W)
-    where
-        T: Send + 'static,
-        W: FnOnce(&GitActionContext) -> gitrooter_git::Result<T> + Send + 'static,
-    {
-        self.run_git_action_then(label, work, |_, _| {});
-    }
-
-    pub fn run_git_action_then<T, W, F>(
-        self: &Rc<Self>,
-        label: impl Into<String>,
-        work: W,
-        finished: F,
-    ) where
-        T: Send + 'static,
-        W: FnOnce(&GitActionContext) -> gitrooter_git::Result<T> + Send + 'static,
-        F: FnOnce(&Rc<Self>, gitrooter_git::Result<T>) + 'static,
-    {
-        self.run_git_action_filtered(label, work, |_| true, finished);
-    }
-
-    pub fn run_git_action_filtered<T, W, R, F>(
-        self: &Rc<Self>,
-        label: impl Into<String>,
-        work: W,
-        reports: R,
-        finished: F,
-    ) where
-        T: Send + 'static,
-        W: FnOnce(&GitActionContext) -> gitrooter_git::Result<T> + Send + 'static,
-        R: FnOnce(&gitrooter_git::Error) -> bool + 'static,
-        F: FnOnce(&Rc<Self>, gitrooter_git::Result<T>) + 'static,
-    {
-        let label = label.into();
-        let cancel = CancelFlag::new();
-        let task = self.begin_task(&label, &cancel);
-        let (sender, receiver) = unbounded_channel();
-        let action = self.git_action_context(&self.repository, cancel, sender);
-        let weak = Rc::downgrade(self);
-        receive_on_ui(receiver, {
-            let weak = weak.clone();
-            move |progress| {
-                if let Some(controller) = weak.upgrade() {
-                    controller.task_progress(task, progress);
-                }
-            }
-        });
-        let turn = self.actions.reserve();
-        self.spawn_result(
-            move || {
-                action.wait_for_turn(turn)?;
-                work(&action)
-            },
-            move |result| {
-                let Some(controller) = weak.upgrade() else {
-                    return;
-                };
-                let result = result.unwrap_or_else(|error| Err(task_failure(&error)));
-                controller.end_task(task);
-                match &result {
-                    Ok(_) => controller.toasts.dismiss_failures(&label),
-                    Err(error) if reports(error) => controller.report_failure(&label, error),
-                    Err(_) => {}
-                }
-                controller.reload_all();
-                finished(&controller, result);
-            },
-        );
-    }
-
-    fn git_action_context(
-        &self,
-        repository: &Repository,
-        cancel: CancelFlag,
-        progress: UnboundedSender<Progress>,
-    ) -> GitActionContext {
-        let stopped = cancel.or(&self.closing);
-        GitActionContext::new(
-            repository.cancelled_by(cancel, stopped.clone()),
-            stopped,
-            Arc::clone(&self.github),
-            self.snapshot().remotes.clone().unwrap_or_default(),
-            self.network.clone(),
-            self.actions.clone(),
-            progress,
-        )
-    }
-
     pub fn expected_head(&self) -> Option<HeadState> {
         let head = self.snapshot().head_state();
         if head.is_none() {
@@ -587,315 +486,6 @@ impl RepositoryController {
         self.sidebar_rows.set_vec(rows);
     }
 
-    fn start_watching(self: &Rc<Self>) {
-        let (sender, receiver) = unbounded_channel::<ChangeSet>();
-        let weak = Rc::downgrade(self);
-        receive_on_ui(receiver, move |changes| {
-            if let Some(controller) = weak.upgrade() {
-                controller.handle_changes(&changes);
-            }
-        });
-        let common_dir = self.paths.common_dir.clone();
-        let current = self
-            .paths
-            .work_dir
-            .clone()
-            .zip(Some(self.paths.git_dir.clone()));
-        let watching = Arc::clone(&self.watching);
-        let weak = Rc::downgrade(self);
-        self.spawn(
-            move || {
-                let current =
-                    current.map(|(work_dir, git_dir)| (canonical(&work_dir), canonical(&git_dir)));
-                let work_dir = current.as_ref().map(|(work_dir, _)| work_dir.clone());
-                let started = Watching::start(&common_dir, current, move |changes| {
-                    let _ = sender.send(changes);
-                });
-                let started = match started {
-                    Ok(started) => {
-                        *watching.lock().unwrap_or_else(PoisonError::into_inner) = Some(started);
-                        true
-                    }
-                    Err(error) => {
-                        tracing::warn!(%error, "could not watch the repository");
-                        false
-                    }
-                };
-                (work_dir, started)
-            },
-            move |(work_dir, started)| {
-                if let Some(controller) = weak.upgrade() {
-                    controller.watching_started(work_dir, started);
-                }
-            },
-        );
-    }
-
-    fn watching_started(self: &Rc<Self>, work_dir: Option<PathBuf>, started: bool) {
-        *self.work_dir.borrow_mut() = work_dir;
-        if started {
-            self.watch_failures.set(0);
-            self.sync_watches();
-            return;
-        }
-        let failures = self.watch_failures.get() + 1;
-        self.watch_failures.set(failures);
-        if failures == 1 {
-            self.toasts.error(
-                "Live refresh is off",
-                "The repository folder could not be watched. Changes made outside GitRooter appear when the window is focused. GitRooter keeps trying to watch it.",
-                "",
-            );
-        }
-        let weak = Rc::downgrade(self);
-        self.watch_retry
-            .start(TimerMode::SingleShot, WATCH_RETRY_INTERVAL, move || {
-                if let Some(controller) = weak.upgrade() {
-                    controller.start_watching();
-                }
-            });
-    }
-
-    fn sync_watches(self: &Rc<Self>) {
-        let Some(worktrees) = self.snapshot().worktrees.clone() else {
-            return;
-        };
-        let common_dir = self.paths.common_dir.clone();
-        let generation = self.watch_generations.next();
-        let generations = self.watch_generations.clone();
-        let watching = Arc::clone(&self.watching);
-        let weak = Rc::downgrade(self);
-        self.spawn(
-            move || {
-                let wanted = watched_worktrees(&worktrees, &common_dir);
-                let mut watching = watching.lock().unwrap_or_else(PoisonError::into_inner);
-                if !generations.is_current(generation) {
-                    return None;
-                }
-                watching.as_mut().map(|watching| watching.sync(&wanted))
-            },
-            move |watched| {
-                if let (Some(controller), Some(watched)) = (weak.upgrade(), watched) {
-                    let text = match watched {
-                        1 => "Watching 1 worktree".to_owned(),
-                        count => format!("Watching {count} worktrees"),
-                    };
-                    controller.window.set_watching_text(text.into());
-                }
-            },
-        );
-    }
-
-    fn handle_changes(self: &Rc<Self>, changes: &ChangeSet) {
-        let reloads = reloads_for(changes, self.work_dir.borrow().as_deref());
-        self.reload_set(reloads);
-        for view in self.views() {
-            view.on_change(changes);
-        }
-    }
-
-    fn begin_task(&self, label: &str, cancel: &CancelFlag) -> u64 {
-        let id = self.next_task.get();
-        self.next_task.set(id + 1);
-        self.tasks.borrow_mut().push(BackgroundTask {
-            id,
-            label: label.to_owned(),
-            progress: None,
-            cancel: cancel.clone(),
-        });
-        self.show_tasks();
-        id
-    }
-
-    fn task_progress(&self, id: u64, progress: Progress) {
-        if let Some(task) = self
-            .tasks
-            .borrow_mut()
-            .iter_mut()
-            .find(|task| task.id == id)
-        {
-            task.progress = Some(progress);
-        }
-        self.show_tasks();
-    }
-
-    pub fn cancel_task(&self) {
-        if let Some(task) = self.tasks.borrow().first() {
-            task.cancel.cancel();
-        }
-        self.show_tasks();
-    }
-
-    fn end_task(&self, id: u64) {
-        self.tasks.borrow_mut().retain(|task| task.id != id);
-        self.show_tasks();
-    }
-
-    fn show_tasks(&self) {
-        let tasks = self.tasks.borrow();
-        self.window.set_task_count(count(tasks.len()));
-        let Some(task) = tasks.first() else {
-            return;
-        };
-        self.window.set_task_label(task.label.clone().into());
-        let cancelling = task.cancel.is_cancelled();
-        self.window.set_task_cancelling(cancelling);
-        match &task.progress {
-            _ if cancelling => {
-                self.window.set_task_message("cancelling…".into());
-                self.window.set_task_progress(-1.0);
-            }
-            Some(progress) => {
-                self.window
-                    .set_task_message(format!("{} {}%", progress.phase, progress.percent).into());
-                self.window
-                    .set_task_progress(f32::from(progress.percent) / 100.0);
-            }
-            None => {
-                self.window.set_task_message("".into());
-                self.window.set_task_progress(-1.0);
-            }
-        }
-    }
-
-    fn report_failure(self: &Rc<Self>, label: &str, error: &gitrooter_git::Error) {
-        tracing::warn!(%error, label, "git action failed");
-        let notice = failure_notice(label, error);
-        match error {
-            gitrooter_git::Error::Cancelled => self.toasts.info(&notice.title, &notice.message),
-            gitrooter_git::Error::StashConflict { .. } => {
-                self.select_tab(WorkspaceTab::Changes);
-                self.toasts
-                    .error(&notice.title, &notice.message, &notice.details);
-            }
-            gitrooter_git::Error::Conflict { .. } => {
-                self.select_tab(WorkspaceTab::Changes);
-                self.toasts
-                    .warning(&notice.title, &notice.message, &notice.details);
-            }
-            gitrooter_git::Error::AuthenticationFailed => self.toasts.error_with_action(
-                &notice.title,
-                &notice.message,
-                &notice.details,
-                ToastAction::SignIn,
-            ),
-            _ => self
-                .toasts
-                .error(&notice.title, &notice.message, &notice.details),
-        }
-    }
-
-    pub fn settings_changed(self: &Rc<Self>) {
-        let minutes = self.settings().fetch_interval_minutes;
-        if let Some(interval) = rescheduled(self.auto_fetch_interval.get(), minutes) {
-            self.start_auto_fetch_timer(interval);
-        }
-    }
-
-    fn schedule_auto_fetch(self: &Rc<Self>) {
-        self.start_auto_fetch_timer(fetch_interval(self.settings().fetch_interval_minutes));
-    }
-
-    fn start_auto_fetch_timer(self: &Rc<Self>, interval: Option<Duration>) {
-        self.auto_fetch_interval.set(interval);
-        let Some(interval) = interval else {
-            self.auto_fetch_timer.stop();
-            return;
-        };
-        let weak = Rc::downgrade(self);
-        self.auto_fetch_timer
-            .start(TimerMode::Repeated, interval, move || {
-                if let Some(controller) = weak.upgrade() {
-                    controller.auto_fetch();
-                }
-            });
-    }
-
-    fn network_action_running(&self) -> bool {
-        self.auto_fetch_running.get()
-            || self.window.get_fetch_running()
-            || self.window.get_pull_running()
-            || self.window.get_push_running()
-    }
-
-    fn auto_fetch(self: &Rc<Self>) {
-        let has_remotes = self
-            .snapshot()
-            .remotes
-            .as_ref()
-            .is_some_and(|remotes| !remotes.is_empty());
-        if self.network_action_running() || !has_remotes {
-            return;
-        }
-        self.auto_fetch_running.set(true);
-        let (sender, _) = unbounded_channel();
-        let silent = self.repository.without_prompts();
-        let action = self.git_action_context(&silent, CancelFlag::new(), sender);
-        let weak = Rc::downgrade(self);
-        self.spawn_result(
-            move || {
-                let _guard = action.try_network_guard()?;
-                Some(
-                    action
-                        .repository()
-                        .fetch(None, false, action.credential(), |_| {}),
-                )
-            },
-            move |result| {
-                let Some(controller) = weak.upgrade() else {
-                    return;
-                };
-                controller.auto_fetch_running.set(false);
-                let result = match result {
-                    Ok(None | Some(Err(gitrooter_git::Error::Cancelled))) => return,
-                    Ok(Some(result)) => result,
-                    Err(error) => Err(task_failure(&error)),
-                };
-                if let Err(error) = &result {
-                    tracing::warn!(%error, "automatic fetch failed");
-                }
-                let notify = controller
-                    .fetch_failures
-                    .borrow_mut()
-                    .record(result.is_ok());
-                if let (true, Err(error)) = (notify, &result) {
-                    let notice = failure_notice("Automatic fetch", error);
-                    controller.toasts.error(
-                        "Automatic fetch failed twice",
-                        &notice.message,
-                        &notice.details,
-                    );
-                }
-                controller.reload(ReloadKind::Branches);
-            },
-        );
-    }
-
-    fn track_focus(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        self.focus_timer
-            .start(TimerMode::Repeated, FOCUS_POLL_INTERVAL, move || {
-                if let Some(controller) = weak.upgrade() {
-                    controller.poll_focus();
-                }
-            });
-    }
-
-    fn poll_focus(self: &Rc<Self>) {
-        let focused = self
-            .window
-            .window()
-            .with_winit_window(|window| window.has_focus())
-            .unwrap_or(false);
-        if focused && !self.focused.get() {
-            self.reload(ReloadKind::Status);
-            for view in self.views() {
-                view.on_focus();
-            }
-        }
-        self.focused.set(focused);
-    }
-
     fn log_first_frame(&self) {
         let opened_at = self.opened_at;
         let repository = self.entry.display_name.clone();
@@ -978,6 +568,8 @@ fn sidebar_row(entry: &SidebarEntry) -> SidebarRow {
 
 #[cfg(test)]
 mod tests {
+    use crate::windows::repository::sidebar;
+
     use super::*;
 
     #[test]
