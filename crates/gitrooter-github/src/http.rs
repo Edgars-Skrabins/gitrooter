@@ -16,13 +16,26 @@ struct ApiErrorBody {
     message: String,
 }
 
+pub(crate) fn api_post(
+    http: &Client,
+    config: &GitHubConfig,
+    token: &SecretToken,
+    path: &str,
+) -> RequestBuilder {
+    with_headers(http.post(config.api_url(path)), token)
+}
+
 pub(crate) fn api_get(
     http: &Client,
     config: &GitHubConfig,
     token: &SecretToken,
     path: &str,
 ) -> RequestBuilder {
-    http.get(config.api_url(path))
+    with_headers(http.get(config.api_url(path)), token)
+}
+
+fn with_headers(request: RequestBuilder, token: &SecretToken) -> RequestBuilder {
+    request
         .header(USER_AGENT, USER_AGENT_VALUE)
         .header(ACCEPT, "application/vnd.github+json")
         .header("X-GitHub-Api-Version", API_VERSION)

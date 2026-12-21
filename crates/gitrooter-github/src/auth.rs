@@ -1,6 +1,6 @@
 use reqwest::Client;
 
-use crate::{Account, Error, GitHubConfig, Result, SecretToken, TokenStore, http};
+use crate::{Account, Error, GitHubClient, GitHubConfig, Result, SecretToken, TokenStore, http};
 
 pub struct GitHubAuth {
     config: GitHubConfig,
@@ -39,6 +39,11 @@ impl GitHubAuth {
 
     pub async fn sign_out(&self) -> Result<()> {
         self.store.clear()
+    }
+
+    pub fn client(&self) -> Result<GitHubClient> {
+        let token = self.token()?.ok_or(Error::Unauthorized)?;
+        Ok(GitHubClient::new(self.config.clone(), token))
     }
 
     pub fn token(&self) -> Result<Option<SecretToken>> {

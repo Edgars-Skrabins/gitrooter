@@ -8,6 +8,8 @@ pub enum Error {
     Unauthorized,
     #[error("GitHub rate limit exceeded")]
     RateLimited { reset_at: Option<SystemTime> },
+    #[error("GitHub could not answer: {message}")]
+    Query { message: String },
     #[error("keychain error: {0}")]
     Keychain(String),
     #[error("GitHub API error {status}: {message}")]

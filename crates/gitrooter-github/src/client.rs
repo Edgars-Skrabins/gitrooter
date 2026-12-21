@@ -2,10 +2,12 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use reqwest::header::{ETAG, IF_NONE_MATCH};
-use reqwest::{Client, StatusCode};
+use reqwest::{Client, RequestBuilder, StatusCode};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
 
 use crate::pagination::page_links;
-use crate::{GitHubConfig, RemoteRepository, RepositoryPage, Result, SecretToken, http};
+use crate::{GitHubConfig, RemoteRepository, RepositoryPage, Result, SecretToken, graphql, http};
 
 const REPOSITORIES_PATH: &str =
     "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100";
@@ -32,10 +34,22 @@ impl GitHubClient {
         }
     }
 
+    pub(crate) fn get(&self, path: &str) -> RequestBuilder {
+        http::api_get(&self.http, &self.config, &self.token, path)
+    }
+
+    pub(crate) async fn query_repository<T: DeserializeOwned>(
+        &self,
+        query: &str,
+        variables: Value,
+    ) -> Result<T> {
+        graphql::query_repository(&self.http, &self.config, &self.token, query, variables).await
+    }
+
     pub async fn list_repositories(&self, page: u32) -> Result<RepositoryPage> {
         let page = page.max(1);
         let path = format!("{REPOSITORIES_PATH}&page={page}");
-        let mut request = http::api_get(&self.http, &self.config, &self.token, &path);
+        let mut request = self.get(&path);
         if let Some(etag) = self.cached_etag(page) {
             request = request.header(IF_NONE_MATCH, etag);
         }
@@ -44,9 +58,7 @@ impl GitHubClient {
             if let Some(cached) = self.cached_page(page) {
                 return Ok(cached);
             }
-            response = http::api_get(&self.http, &self.config, &self.token, &path)
-                .send()
-                .await?;
+            response = self.get(&path).send().await?;
         }
         let response = http::check_status(response).await?;
         let etag = response
