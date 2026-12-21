@@ -303,3 +303,32 @@ fn merge_messages_follow_gits_defaults() {
     let error = open.merge("refs/heads/gone", false).unwrap_err();
     assert!(matches!(error, Error::GitFailed { .. }), "{error:?}");
 }
+
+#[test]
+fn notices_when_the_operation_or_the_head_changed() {
+    let setup = diverged("feature\n");
+    let open = setup.repo.open();
+    let started = open.head_state().unwrap();
+    open.expect_operation(Operation::None).unwrap();
+    assert_conflict(open.merge("refs/heads/feature", false).unwrap_err());
+    open.expect_operation(Operation::Merge).unwrap();
+    open.expect_head(&started).unwrap();
+    setup.repo.git(&["merge", "--abort"]);
+    let error = open.expect_operation(Operation::Merge).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            Error::OperationChanged {
+                expected: Operation::Merge,
+                actual: Operation::None,
+            }
+        ),
+        "{error:?}"
+    );
+    setup.repo.git(&["checkout", "-q", "--detach"]);
+    let error = open.expect_head(&started).unwrap_err();
+    assert!(
+        matches!(&error, Error::HeadChanged { actual, .. } if actual.branch.is_none()),
+        "{error:?}"
+    );
+}

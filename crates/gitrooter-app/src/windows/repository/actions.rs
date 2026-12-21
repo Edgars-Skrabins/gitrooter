@@ -58,11 +58,20 @@ impl RepositoryController {
     }
 
     pub fn continue_operation(self: &Rc<Self>) {
-        let label = self.operation_name();
+        let operation = self.operation();
+        let label = operation_label(operation);
+        let Some(head) = self.expected_head() else {
+            return;
+        };
         self.window.set_operation_busy(true);
         self.run_git_action_then(
             format!("Continue {}", label.to_lowercase()),
-            |action| action.repository().continue_operation(),
+            move |action| {
+                let repository = action.repository();
+                repository.expect_operation(operation)?;
+                repository.expect_head(&head)?;
+                repository.continue_operation()
+            },
             move |controller, result| {
                 controller.window.set_operation_busy(false);
                 if result.is_ok() {
@@ -75,8 +84,12 @@ impl RepositoryController {
     }
 
     pub fn abort_operation(self: &Rc<Self>) {
-        let label = self.operation_name();
+        let operation = self.operation();
+        let label = operation_label(operation);
         let lower = label.to_lowercase();
+        let Some(head) = self.expected_head() else {
+            return;
+        };
         let confirmation = Confirmation {
             title: format!("Abort the {lower}?"),
             message: format!(
@@ -89,7 +102,12 @@ impl RepositoryController {
             controller.window.set_operation_busy(true);
             controller.run_git_action_then(
                 format!("Abort {lower}"),
-                |action| action.repository().abort_operation(),
+                move |action| {
+                    let repository = action.repository();
+                    repository.expect_operation(operation)?;
+                    repository.expect_head(&head)?;
+                    repository.abort_operation()
+                },
                 move |controller, result| {
                     controller.window.set_operation_busy(false);
                     if result.is_ok() {
@@ -178,13 +196,11 @@ impl RepositoryController {
         }
     }
 
-    fn operation_name(&self) -> String {
-        let operation = self
-            .snapshot()
+    fn operation(&self) -> Operation {
+        self.snapshot()
             .info
             .as_ref()
-            .map_or(Operation::None, |info| info.operation);
-        operation_label(operation).to_owned()
+            .map_or(Operation::None, |info| info.operation)
     }
 
     pub(super) fn open_dialog(&self, dialog: RepositoryDialog) {

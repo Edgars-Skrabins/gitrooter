@@ -10,7 +10,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gitrooter_git::{BRANCH_PREFIX, Branch, Head, REMOTE_PREFIX, TAG_PREFIX};
+use gitrooter_git::{BRANCH_PREFIX, Branch, Head, HeadState, REMOTE_PREFIX, TAG_PREFIX};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::windows::repository::sidebar::{SidebarTarget, parse_target};
@@ -38,9 +38,11 @@ enum Pending {
     Checkout(CheckoutTarget),
     Merge {
         source: String,
+        head: HeadState,
     },
     Rebase {
         onto: String,
+        head: HeadState,
     },
     Delete {
         branch: String,
@@ -162,26 +164,34 @@ impl RepositoryController {
     }
 
     pub fn open_merge(&self, source: &str) {
+        let Some(head) = self.expected_head() else {
+            return;
+        };
         let ui = self.branches_ui();
         ui.set_subject(short_name(source).into());
-        ui.set_target(self.current_head_name().into());
+        ui.set_target(head_name(&head).into());
         ui.set_fast_forward(true);
         self.open_branch_dialog(
             BranchDialog::Merge,
             Pending::Merge {
                 source: source.to_owned(),
+                head,
             },
         );
     }
 
     pub fn open_rebase(&self, onto: &str) {
+        let Some(head) = self.expected_head() else {
+            return;
+        };
         let ui = self.branches_ui();
         ui.set_subject(short_name(onto).into());
-        ui.set_target(self.current_head_name().into());
+        ui.set_target(head_name(&head).into());
         self.open_branch_dialog(
             BranchDialog::Rebase,
             Pending::Rebase {
                 onto: onto.to_owned(),
+                head,
             },
         );
     }
@@ -336,8 +346,10 @@ impl RepositoryController {
         };
         match pending {
             Pending::Create { starts } => self.accept_create(&starts),
-            Pending::Merge { source } => self.run_merge(source, !ui.get_fast_forward()),
-            Pending::Rebase { onto } => self.run_rebase(onto),
+            Pending::Merge { source, head } => {
+                self.run_merge(source, head, !ui.get_fast_forward());
+            }
+            Pending::Rebase { onto, head } => self.run_rebase(onto, head),
             Pending::Delete {
                 branch,
                 merge_state: Some(state),
@@ -548,6 +560,10 @@ impl RepositoryController {
             .selected_commit()
             .map(|id| StartPoint::commit(&id, ""))
     }
+}
+
+pub fn head_name(head: &HeadState) -> &str {
+    head.branch.as_deref().unwrap_or("HEAD")
 }
 
 fn short_name(full_ref: &str) -> &str {

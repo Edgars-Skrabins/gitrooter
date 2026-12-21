@@ -1,10 +1,10 @@
 use std::rc::Rc;
 
-use gitrooter_git::{BRANCH_PREFIX, Error, PushOptions, REMOTE_PREFIX};
+use gitrooter_git::{BRANCH_PREFIX, Error, HeadState, PushOptions, REMOTE_PREFIX};
 
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::branches::checkout::{CheckoutPlan, NextStep, next_step};
-use crate::windows::repository::branches::{CheckoutTarget, short_name};
+use crate::windows::repository::branches::{CheckoutTarget, head_name, short_name};
 use crate::windows::repository::sync_target::RemoteBranch;
 
 impl RepositoryController {
@@ -58,16 +58,20 @@ impl RepositoryController {
         );
     }
 
-    pub(super) fn run_merge(self: &Rc<Self>, source: String, no_ff: bool) {
+    pub(super) fn run_merge(self: &Rc<Self>, source: String, head: HeadState, no_ff: bool) {
         self.branches_ui().set_busy(true);
         let message = format!(
             "{} was merged into {}.",
             short_name(&source),
-            self.current_head_name()
+            head_name(&head)
         );
         self.run_git_action_then(
             "Merge",
-            move |action| action.repository().merge(&source, no_ff),
+            move |action| {
+                let repository = action.repository();
+                repository.expect_head(&head)?;
+                repository.merge(&source, no_ff)
+            },
             move |controller, result| {
                 controller.close_branch_dialog();
                 if result.is_ok() {
@@ -77,16 +81,20 @@ impl RepositoryController {
         );
     }
 
-    pub(super) fn run_rebase(self: &Rc<Self>, onto: String) {
+    pub(super) fn run_rebase(self: &Rc<Self>, onto: String, head: HeadState) {
         self.branches_ui().set_busy(true);
         let message = format!(
             "{} now sits on top of {}.",
-            self.current_head_name(),
+            head_name(&head),
             short_name(&onto)
         );
         self.run_git_action_then(
             "Rebase",
-            move |action| action.repository().rebase(&onto),
+            move |action| {
+                let repository = action.repository();
+                repository.expect_head(&head)?;
+                repository.rebase(&onto)
+            },
             move |controller, result| {
                 controller.close_branch_dialog();
                 if result.is_ok() {
