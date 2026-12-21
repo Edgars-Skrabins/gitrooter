@@ -1,0 +1,105 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use gitrooter_store::StorePaths;
+use tempfile::TempDir;
+
+const LONG_FILE_LINES: usize = 200;
+
+pub struct Fixture {
+    dir: TempDir,
+}
+
+impl Fixture {
+    pub fn new() -> Fixture {
+        let fixture = Fixture {
+            dir: TempDir::new().unwrap(),
+        };
+        fs::create_dir_all(fixture.repository()).unwrap();
+        fixture.git(&["init", "-q", "-b", "main"]);
+        fixture.git(&["config", "user.name", "Dana Smith"]);
+        fixture.git(&["config", "user.email", "dana@example.com"]);
+        fixture.git(&["config", "core.autocrlf", "false"]);
+        fixture.write("notes.txt", "first\nsecond\nthird\n");
+        fixture.write("long.txt", &numbered(LONG_FILE_LINES, ""));
+        fixture.commit("first commit");
+        fixture.write("notes.txt", "first\nchanged in history\nthird\n");
+        fixture.commit("second commit");
+        fixture.git(&["branch", "feature"]);
+        fixture
+    }
+
+    pub fn repository(&self) -> PathBuf {
+        self.dir.path().join("repo")
+    }
+
+    pub fn store(&self) -> StorePaths {
+        StorePaths::new(self.dir.path().join("config"), self.dir.path().join("data"))
+    }
+
+    pub fn write(&self, name: &str, contents: &str) {
+        fs::write(self.repository().join(name), contents).unwrap();
+    }
+
+    pub fn commit(&self, message: &str) {
+        self.git(&["add", "-A"]);
+        self.git(&["commit", "-q", "-m", message]);
+    }
+
+    pub fn git(&self, args: &[&str]) -> String {
+        run_git(&self.repository(), args)
+    }
+
+    pub fn edit_notes(&self) {
+        self.write("notes.txt", "first\nedited here\nthird\n");
+    }
+
+    pub fn edit_long_file(&self) {
+        self.write("long.txt", &numbered(LONG_FILE_LINES, " edited"));
+    }
+
+    pub fn stash_notes(&self) {
+        self.write("notes.txt", "first\nkept in a stash\nthird\n");
+        self.git(&["stash", "push", "-q", "-m", "saved work"]);
+    }
+
+    pub fn add_worktree(&self) {
+        self.git(&["worktree", "add", "-q", "../agent", "feature"]);
+        fs::write(
+            self.dir.path().join("agent").join("notes.txt"),
+            "first\nwritten by an agent\nthird\n",
+        )
+        .unwrap();
+    }
+
+    pub fn add_remote(&self) {
+        let remote = self.dir.path().join("origin.git");
+        run_git(
+            self.dir.path(),
+            &["init", "-q", "--bare", "-b", "main", "origin.git"],
+        );
+        self.git(&["remote", "add", "origin", &remote.display().to_string()]);
+        self.git(&["push", "-q", "-u", "origin", "main"]);
+    }
+}
+
+fn numbered(lines: usize, suffix: &str) -> String {
+    (1..=lines)
+        .map(|line| format!("line {line}{suffix}\n"))
+        .collect()
+}
+
+fn run_git(dir: &Path, args: &[&str]) -> String {
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}

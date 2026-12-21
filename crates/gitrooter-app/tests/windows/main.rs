@@ -1,0 +1,41 @@
+mod changes;
+mod diffs;
+mod driver;
+mod fixture;
+mod keyboard;
+mod layout;
+mod runner;
+
+use runner::Scenario;
+
+const SCENARIOS: &[Scenario] = &[
+    ("shortcuts_work_after_changing_tabs", keyboard::after_tabs),
+    ("shortcuts_work_after_dialogs", keyboard::after_dialogs),
+    (
+        "confirmations_focus_the_safe_button",
+        keyboard::confirmation_focus,
+    ),
+    ("the_filter_says_when_nothing_matches", keyboard::filter),
+    (
+        "buttons_stay_inside_the_default_window",
+        layout::buttons_fit,
+    ),
+    (
+        "narrow_diffs_move_options_into_a_menu",
+        layout::diff_options,
+    ),
+    ("hunks_can_be_staged_from_the_diff", changes::stage_hunk),
+    ("files_can_be_committed", changes::commit),
+    (
+        "each_screen_keeps_its_own_diff",
+        diffs::separate_between_screens,
+    ),
+    ("diff_choices_survive_a_restart", diffs::remembered_choices),
+    ("diff_lines_can_be_selected", diffs::line_selection),
+    ("diffs_keep_their_scroll_position", diffs::scroll_position),
+    ("files_can_be_collapsed", diffs::collapsed_files),
+];
+
+fn main() -> std::process::ExitCode {
+    runner::run(SCENARIOS)
+}

@@ -334,7 +334,7 @@ impl AppContext {
         }
     }
 
-    fn repository_windows(&self) -> Vec<Rc<RepositoryController>> {
+    pub fn repository_windows(&self) -> Vec<Rc<RepositoryController>> {
         self.windows
             .borrow()
             .repositories()

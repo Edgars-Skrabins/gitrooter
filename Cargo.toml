@@ -15,6 +15,7 @@ directories = "6.0.0"
 dunce = "1.0.5"
 file-id = "0.2.3"
 gix = { version = "0.91.0", default-features = false, features = ["max-performance", "revision", "sha1"] }
+i-slint-backend-testing = "=1.19.1"
 ignore = "0.4.35"
 keyring = "4.2.0"
 notify = "9.0.0"
@@ -23,7 +24,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["charset",
 rfd = "0.18.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-slint = "1.19.1"
+slint = "=1.19.1"
 slint-build = "1.19.1"
 syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "regex-fancy"] }
 tempfile = "3.27.0"
