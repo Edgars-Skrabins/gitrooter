@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
 
+use crate::text::lossy;
 use crate::{Error, Result};
 
 const MINIMUM_VERSION: GitVersion = GitVersion {
@@ -141,6 +142,12 @@ impl GitCli {
             "core.quotepath=false",
         ]);
         command
+    }
+
+    pub fn config_value(&self, dir: &Path, key: &str) -> Result<Option<String>> {
+        let output = self.output(dir, ["config", "--get", key])?;
+        let value = lossy(&output.stdout).trim().to_owned();
+        Ok((output.status.success() && !value.is_empty()).then_some(value))
     }
 
     pub fn output<I, S>(&self, dir: &Path, args: I) -> Result<Output>

@@ -29,7 +29,7 @@ use commit_message::{
     summary_too_long,
 };
 use diff_load::DiffLoad;
-use external_tool::{diff_tool_args, merge_tool_args, run_tool};
+use external_tool::{Tool, run_tool};
 use file_action::{FileAction, MenuItem, menu_items, toggle_action};
 use file_list::{
     ChangeArea, ChangeLists, ChangeStatus, ConflictSides, FileChange, ListEntry, flat_entries,
@@ -845,7 +845,10 @@ impl ChangesView {
             FileAction::DiffTool => run_external(
                 controller,
                 work_dir,
-                diff_tool_args(&path, area == ChangeArea::Staged),
+                Tool::Diff {
+                    staged: area == ChangeArea::Staged,
+                },
+                path,
                 "Could not open the diff tool",
             ),
             FileAction::UseOurs | FileAction::UseTheirs => {
@@ -865,7 +868,8 @@ impl ChangesView {
             FileAction::MergeTool => run_external(
                 controller,
                 work_dir,
-                merge_tool_args(&path),
+                Tool::Merge,
+                path,
                 "Could not open the merge tool",
             ),
         }
@@ -1401,23 +1405,22 @@ fn open_path(controller: &Rc<RepositoryController>, path: &Path, title: &str) {
 fn run_external(
     controller: &Rc<RepositoryController>,
     work_dir: PathBuf,
-    args: Vec<String>,
+    tool: Tool,
+    path: String,
     title: &'static str,
 ) {
     let repository = Arc::clone(controller.repository());
     let weak = Rc::downgrade(controller);
     controller.spawn(
-        move || run_tool(&repository, &work_dir, &args),
+        move || run_tool(&repository, &work_dir, tool, &path),
         move |result| {
             let Some(controller) = weak.upgrade() else {
                 return;
             };
-            if let Err(error) = result {
-                controller.toasts().error(
-                    title,
-                    "Git could not start the tool. Set diff.tool or merge.tool in your Git config.",
-                    &error,
-                );
+            if let Err(failure) = result {
+                controller
+                    .toasts()
+                    .error(title, &failure.message, &failure.details);
             }
             controller.reload(ReloadKind::Status);
         },
