@@ -1,7 +1,9 @@
 use std::cell::{Cell, OnceCell};
 use std::sync::{Arc, MutexGuard};
 
-use gitrooter_git::{Error, HeadState, HttpsCredential, Operation, Progress, Remote, Repository};
+use gitrooter_git::{
+    CommitId, Error, HeadState, HttpsCredential, Operation, Progress, Remote, Repository,
+};
 use gitrooter_github::{GitHubAuth, SecretToken};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -159,6 +161,11 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
         ),
         Error::HeadChanged { expected, actual } => (head_changed(label, expected, actual), String::new()),
         Error::OperationChanged { actual, .. } => (operation_changed(label, *actual), String::new()),
+        Error::RemoteChanged => (
+            "The branch on the remote has commits this repository has not seen, or it was moved or deleted there. Fetch, look at the changes and try again. Nothing was changed on the remote.".to_owned(),
+            String::new(),
+        ),
+        Error::RefMoved { name, expected, actual } => (ref_moved(name, expected.as_ref(), actual.as_ref()), String::new()),
         Error::StashChanged { .. } => (
             "The stash list changed since it was shown, for example because another tool or agent stashed or dropped something. The list has been refreshed; check the stash and try again.".to_owned(),
             String::new(),
@@ -189,6 +196,19 @@ fn head_changed(label: &str, expected: &HeadState, actual: &HeadState) -> String
     );
     format!(
         "{expected} moved after you chose to {action} and {now}. Your files were not changed; check the new commits and try again."
+    )
+}
+
+fn ref_moved(name: &str, expected: Option<&CommitId>, actual: Option<&CommitId>) -> String {
+    let Some(actual) = actual else {
+        return format!("{name} no longer exists. Nothing was changed.");
+    };
+    let now = match expected {
+        Some(expected) => format!("from {} to {}", expected.short(), actual.short()),
+        None => format!("to {}", actual.short()),
+    };
+    format!(
+        "{name} moved {now} while you were looking at it. Nothing was changed; check it and try again."
     )
 }
 
@@ -281,6 +301,22 @@ mod tests {
         let message = failure_notice("Merge", &error).message;
         assert!(message.contains("a detached HEAD at aaaaaaa"), "{message}");
         assert!(message.contains("a detached HEAD at bbbbbbb"), "{message}");
+    }
+
+    #[test]
+    fn moved_refs_show_both_commits() {
+        let error = Error::RefMoved {
+            name: "origin/main".to_owned(),
+            expected: Some("a".repeat(40).parse().unwrap()),
+            actual: Some("b".repeat(40).parse().unwrap()),
+        };
+        let message = failure_notice("Push", &error).message;
+        assert!(
+            message.starts_with("origin/main moved from aaaaaaa to bbbbbbb"),
+            "{message}"
+        );
+        let message = failure_notice("Push", &Error::RemoteChanged).message;
+        assert!(message.contains("Fetch"), "{message}");
     }
 
     #[test]

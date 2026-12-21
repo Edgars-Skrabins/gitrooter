@@ -58,7 +58,7 @@ pub use info::{Head, Operation, RepositoryInfo, RepositoryPaths};
 pub use log::{CommitSummary, GraphRow, LogPage, LogQuery, RefKind, RefLabel};
 pub use progress::Progress;
 pub use ref_names::{
-    BRANCH_PREFIX, REMOTE_PREFIX, RefNameProblem, TAG_PREFIX, branch_name_problem,
+    BRANCH_PREFIX, REMOTE_PREFIX, RefNameProblem, TAG_PREFIX, branch_name_problem, short_ref_name,
 };
 pub use remotes::Remote;
 pub use repository::Repository;
@@ -66,7 +66,7 @@ pub use reset::ResetMode;
 pub use signature::{Signature, Timestamp};
 pub use stashes::Stash;
 pub use status::{FileState, FileStatus, WorkingStatus};
-pub use sync::PushOptions;
+pub use sync::{ForcePush, Lease, PushOptions};
 pub use tags::Tag;
 pub use worktree::{HeadCommit, Worktree, WorktreeState};
 pub use worktree_diff::{SkippedFile, WorktreeDiff, WorktreeDiffMode};

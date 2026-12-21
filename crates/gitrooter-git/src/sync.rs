@@ -10,10 +10,22 @@ const FAST_FORWARD_ONLY: &[u8] = b"only";
 
 static FETCHES: AtomicU64 = AtomicU64::new(0);
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lease {
+    pub local: CommitId,
+    pub remote: Option<CommitId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForcePush {
+    pub lease: Lease,
+    pub dropped: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PushOptions {
     pub set_upstream: bool,
-    pub force_with_lease: bool,
+    pub force: Option<Lease>,
     pub tags: bool,
 }
 
@@ -117,16 +129,41 @@ impl Repository {
         remote: &str,
         branch: &str,
         set_upstream: bool,
-        force_with_lease: bool,
         credential: Option<&HttpsCredential>,
         progress: impl FnMut(Progress),
     ) -> Result<()> {
         let options = PushOptions {
             set_upstream,
-            force_with_lease,
-            tags: false,
+            ..PushOptions::default()
         };
         self.push_with(remote, branch, options, credential, progress)
+    }
+
+    pub fn force_push(&self, remote: &str, branch: &str) -> Result<ForcePush> {
+        let branch = self.check_ref_name(BRANCH_PREFIX, branch)?;
+        let local = self
+            .ref_target(&format!("{BRANCH_PREFIX}{branch}"))?
+            .ok_or_else(|| Error::InvalidRevision {
+                revision: branch.to_owned(),
+            })?;
+        let remote = self.ref_target(&format!("{REMOTE_PREFIX}{remote}/{branch}"))?;
+        let dropped = match &remote {
+            Some(remote) => self.count_missing(remote, &local)?,
+            None => 0,
+        };
+        Ok(ForcePush {
+            lease: Lease { local, remote },
+            dropped,
+        })
+    }
+
+    fn count_missing(&self, commit: &CommitId, from: &CommitId) -> Result<usize> {
+        let excluded = format!("^{from}");
+        let output = self.write_git(["rev-list", "--count", commit.as_str(), &excluded])?;
+        let text = lossy(&output);
+        text.trim().parse().map_err(|_| Error::UnexpectedOutput {
+            message: text.trim().to_owned(),
+        })
     }
 
     pub fn push_with(
@@ -142,8 +179,13 @@ impl Repository {
         if options.set_upstream {
             args.push("--set-upstream".to_owned());
         }
-        if options.force_with_lease {
-            args.push("--force-with-lease".to_owned());
+        if let Some(lease) = &options.force {
+            self.expect_ref(&format!("{BRANCH_PREFIX}{branch}"), Some(&lease.local))?;
+            self.expect_ref(
+                &format!("{REMOTE_PREFIX}{remote}/{branch}"),
+                lease.remote.as_ref(),
+            )?;
+            args.push(lease_option(branch, lease.remote.as_ref()));
         }
         if options.tags {
             args.push("--tags".to_owned());
@@ -153,4 +195,9 @@ impl Repository {
         args.push(format!("{BRANCH_PREFIX}{branch}:{BRANCH_PREFIX}{branch}"));
         self.transfer(&args, credential, &mut progress)
     }
+}
+
+pub(crate) fn lease_option(branch: &str, expected: Option<&CommitId>) -> String {
+    let expected = expected.map(CommitId::as_str).unwrap_or_default();
+    format!("--force-with-lease={BRANCH_PREFIX}{branch}:{expected}")
 }

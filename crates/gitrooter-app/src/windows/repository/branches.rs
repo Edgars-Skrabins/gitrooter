@@ -10,7 +10,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gitrooter_git::{BRANCH_PREFIX, Branch, Head, HeadState, REMOTE_PREFIX, TAG_PREFIX};
+use gitrooter_git::{Branch, Head, HeadState, short_ref_name};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::windows::repository::sidebar::{SidebarTarget, parse_target};
@@ -168,7 +168,7 @@ impl RepositoryController {
             return;
         };
         let ui = self.branches_ui();
-        ui.set_subject(short_name(source).into());
+        ui.set_subject(short_ref_name(source).into());
         ui.set_target(head_name(&head).into());
         ui.set_fast_forward(true);
         self.open_branch_dialog(
@@ -185,7 +185,7 @@ impl RepositoryController {
             return;
         };
         let ui = self.branches_ui();
-        ui.set_subject(short_name(onto).into());
+        ui.set_subject(short_ref_name(onto).into());
         ui.set_target(head_name(&head).into());
         self.open_branch_dialog(
             BranchDialog::Rebase,
@@ -566,30 +566,10 @@ pub fn head_name(head: &HeadState) -> &str {
     head.branch.as_deref().unwrap_or("HEAD")
 }
 
-fn short_name(full_ref: &str) -> &str {
-    [BRANCH_PREFIX, REMOTE_PREFIX, TAG_PREFIX]
-        .into_iter()
-        .find_map(|prefix| full_ref.strip_prefix(prefix))
-        .unwrap_or(full_ref)
-}
-
 fn remote_label(remote: Option<&RemoteBranch>) -> String {
     remote.map_or_else(String::new, RemoteBranch::name)
 }
 
 pub fn string_model<'a>(items: impl Iterator<Item = &'a str>) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from_iter(items.map(SharedString::from)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn labels_drop_the_ref_prefix() {
-        assert_eq!(short_name("refs/heads/feat/x"), "feat/x");
-        assert_eq!(short_name("refs/remotes/origin/x"), "origin/x");
-        assert_eq!(short_name("refs/tags/v1"), "v1");
-        assert_eq!(short_name("HEAD"), "HEAD");
-    }
 }

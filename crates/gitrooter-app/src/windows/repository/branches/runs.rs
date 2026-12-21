@@ -1,10 +1,10 @@
 use std::rc::Rc;
 
-use gitrooter_git::{BRANCH_PREFIX, Error, HeadState, PushOptions, REMOTE_PREFIX};
+use gitrooter_git::{BRANCH_PREFIX, Error, HeadState, PushOptions, REMOTE_PREFIX, short_ref_name};
 
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::branches::checkout::{CheckoutPlan, NextStep, next_step};
-use crate::windows::repository::branches::{CheckoutTarget, head_name, short_name};
+use crate::windows::repository::branches::{CheckoutTarget, head_name};
 use crate::windows::repository::sync_target::RemoteBranch;
 
 impl RepositoryController {
@@ -62,7 +62,7 @@ impl RepositoryController {
         self.branches_ui().set_busy(true);
         let message = format!(
             "{} was merged into {}.",
-            short_name(&source),
+            short_ref_name(&source),
             head_name(&head)
         );
         self.run_git_action_then(
@@ -86,7 +86,7 @@ impl RepositoryController {
         let message = format!(
             "{} now sits on top of {}.",
             head_name(&head),
-            short_name(&onto)
+            short_ref_name(&onto)
         );
         self.run_git_action_then(
             "Rebase",

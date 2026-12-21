@@ -1,9 +1,10 @@
 mod choices;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 
-use gitrooter_git::{Head, HeadState, PushOptions, Remote};
+use gitrooter_git::{Error, ForcePush, Head, HeadState, Lease, PushOptions, Remote};
 use slint::{ComponentHandle, Model};
 
 use crate::windows::repository::branches::string_model;
@@ -11,13 +12,19 @@ use crate::windows::repository::sync_target::{PushTarget, default_remote, push_t
 use crate::windows::repository::{Confirmation, RepositoryController, count};
 use crate::{SyncDialog, SyncState};
 
-use choices::{default_pull_branch, push_note, remote_branches};
+use choices::{default_pull_branch, force_confirmation, force_note, push_note, remote_branches};
 
 const ALL_REMOTES: &str = "All remotes";
+
+const COMPARING: &str = "Counting the commits a force push would drop…";
+const NOT_COMPARED: &str =
+    "The branch could not be compared with the remote, so it cannot be force pushed.";
 
 #[derive(Default)]
 pub struct SyncDialogs {
     pull_head: RefCell<Option<HeadState>>,
+    force_push: RefCell<Option<ForcePush>>,
+    force_request: Cell<u64>,
 }
 
 impl RepositoryController {
@@ -25,10 +32,12 @@ impl RepositoryController {
         let ui = self.sync_ui();
         let weak = Rc::downgrade(self);
         ui.on_remote_selected(move |index| {
-            if let Some(controller) = weak.upgrade()
-                && controller.sync_ui().get_dialog() == SyncDialog::Pull
-            {
-                controller.show_pull_branches(index);
+            if let Some(controller) = weak.upgrade() {
+                match controller.sync_ui().get_dialog() {
+                    SyncDialog::Pull => controller.show_pull_branches(index),
+                    SyncDialog::Push => controller.load_force_push(),
+                    SyncDialog::Fetch | SyncDialog::None => {}
+                }
             }
         });
         let weak = Rc::downgrade(self);
@@ -134,7 +143,7 @@ impl RepositoryController {
             )
         };
         match target {
-            Ok(target) => self.run_push(target, false, false),
+            Ok(target) => self.run_push(target, None, false),
             Err(error) => {
                 self.toasts
                     .error("Push failed", &format!("Cannot push: {error}."), "");
@@ -164,7 +173,7 @@ impl RepositoryController {
         ui.set_branch_index(index.map_or(-1, count));
     }
 
-    fn push_branch_selected(&self) {
+    fn push_branch_selected(self: &Rc<Self>) {
         let ui = self.sync_ui();
         let name = string_at(&ui.get_branches(), ui.get_branch_index());
         let snapshot = self.snapshot();
@@ -182,6 +191,59 @@ impl RepositoryController {
                 .position(|remote| remote.name == target.remote);
             ui.set_remote_index(count(index.unwrap_or(0)));
             ui.set_set_upstream(target.set_upstream);
+        }
+        drop(snapshot);
+        self.load_force_push();
+    }
+
+    fn load_force_push(self: &Rc<Self>) {
+        let ui = self.sync_ui();
+        let remote = string_at(&ui.get_remotes(), ui.get_remote_index());
+        let branch = string_at(&ui.get_branches(), ui.get_branch_index());
+        self.sync_dialogs.force_push.borrow_mut().take();
+        let request = self.sync_dialogs.force_request.get() + 1;
+        self.sync_dialogs.force_request.set(request);
+        ui.set_force_ready(false);
+        ui.set_force_drops(0);
+        ui.set_force_note(COMPARING.into());
+        if branch.is_empty() {
+            return;
+        }
+        let repository = Arc::clone(&self.repository);
+        let weak = Rc::downgrade(self);
+        self.spawn(
+            move || {
+                let push = repository.force_push(&remote, &branch);
+                (remote, branch, push)
+            },
+            move |(remote, branch, push)| {
+                if let Some(controller) = weak.upgrade()
+                    && controller.sync_dialogs.force_request.get() == request
+                {
+                    controller.force_push_loaded(&remote, &branch, push);
+                }
+            },
+        );
+    }
+
+    fn force_push_loaded(
+        &self,
+        remote: &str,
+        branch: &str,
+        push: gitrooter_git::Result<ForcePush>,
+    ) {
+        let ui = self.sync_ui();
+        match push {
+            Ok(push) => {
+                ui.set_force_note(force_note(&push, remote, branch).into());
+                ui.set_force_drops(count(push.dropped));
+                ui.set_force_ready(true);
+                *self.sync_dialogs.force_push.borrow_mut() = Some(push);
+            }
+            Err(error) => {
+                tracing::warn!(%error, "could not compare the branch with the remote");
+                ui.set_force_note(NOT_COMPARED.into());
+            }
         }
     }
 
@@ -203,28 +265,44 @@ impl RepositoryController {
                 };
                 let tags = ui.get_tags();
                 if ui.get_force() {
-                    self.confirm_force_push(target, tags);
+                    let push = self.sync_dialogs.force_push.borrow().clone();
+                    if let Some(push) = push {
+                        self.confirm_force_push(target, push, tags);
+                    }
                 } else {
-                    self.run_push(target, false, tags);
+                    self.run_push(target, None, tags);
                 }
             }
             SyncDialog::None => {}
         }
     }
 
-    fn confirm_force_push(self: &Rc<Self>, target: PushTarget, tags: bool) {
+    fn confirm_force_push(self: &Rc<Self>, target: PushTarget, push: ForcePush, tags: bool) {
         let confirmation = Confirmation {
             title: format!("Force push {}?", target.branch),
-            message: format!(
-                "{} on {} is replaced with your local branch. Commits that exist only on the remote branch are lost.",
-                target.branch, target.remote
-            ),
+            message: force_confirmation(&push, &target.remote, &target.branch),
             confirm_text: "Force push".to_owned(),
             danger: true,
         };
         self.confirm(confirmation, move |controller| {
-            controller.run_push(target, true, tags);
+            controller.run_push(target, Some(push.lease), tags);
         });
+    }
+
+    fn reopen_force_push(self: &Rc<Self>, target: &PushTarget, tags: bool) {
+        self.open_push(Some(&target.branch));
+        let ui = self.sync_ui();
+        let remote = ui
+            .get_remotes()
+            .iter()
+            .position(|remote| remote == target.remote.as_str());
+        if let Some(remote) = remote {
+            ui.set_remote_index(count(remote));
+        }
+        ui.set_set_upstream(target.set_upstream);
+        ui.set_tags(tags);
+        ui.set_force(true);
+        self.load_force_push();
     }
 
     fn run_fetch(self: &Rc<Self>, remote: Option<String>, prune: bool) {
@@ -298,13 +376,14 @@ impl RepositoryController {
         );
     }
 
-    fn run_push(self: &Rc<Self>, target: PushTarget, force: bool, tags: bool) {
+    fn run_push(self: &Rc<Self>, target: PushTarget, force: Option<Lease>, tags: bool) {
         self.close_sync_dialog();
         if self.window.get_push_running() {
             return;
         }
         self.window.set_push_running(true);
         let message = format!("Pushed {} to {}.", target.branch, target.remote);
+        let pushed = target.clone();
         self.run_git_action_then(
             "Push",
             move |action| {
@@ -312,7 +391,7 @@ impl RepositoryController {
                 let credential = action.credential_for_remote(&target.remote);
                 let options = PushOptions {
                     set_upstream: target.set_upstream,
-                    force_with_lease: force,
+                    force,
                     tags,
                 };
                 action.repository().push_with(
@@ -325,8 +404,10 @@ impl RepositoryController {
             },
             move |controller, result| {
                 controller.window.set_push_running(false);
-                if result.is_ok() {
-                    controller.toasts.success("Pushed", &message);
+                match result {
+                    Ok(()) => controller.toasts.success("Pushed", &message),
+                    Err(Error::RefMoved { .. }) => controller.reopen_force_push(&pushed, tags),
+                    Err(_) => {}
                 }
             },
         );

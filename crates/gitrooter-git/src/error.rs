@@ -36,6 +36,14 @@ pub enum Error {
     AuthenticationFailed,
     #[error("the remote rejected the update: {reason}")]
     Rejected { reason: String },
+    #[error("the branch on the remote has changed since it was last fetched")]
+    RemoteChanged,
+    #[error("{name} {}", moved(.expected.as_ref(), .actual.as_ref()))]
+    RefMoved {
+        name: String,
+        expected: Option<CommitId>,
+        actual: Option<CommitId>,
+    },
     #[error("there is nothing to commit")]
     NothingToCommit,
     #[error(
@@ -82,3 +90,13 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+fn moved(expected: Option<&CommitId>, actual: Option<&CommitId>) -> String {
+    match (expected, actual) {
+        (Some(expected), Some(actual)) => {
+            format!("moved from {} to {}", expected.short(), actual.short())
+        }
+        (None, Some(actual)) => format!("was created at {}", actual.short()),
+        (_, None) => "no longer exists".to_owned(),
+    }
+}

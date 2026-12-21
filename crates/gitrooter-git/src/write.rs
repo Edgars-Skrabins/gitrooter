@@ -35,6 +35,7 @@ const NOTHING_TO_COMMIT: &[&str] = &[
     "No local changes to save",
 ];
 const REJECTED_MARKERS: &[&str] = &["[rejected]", "[remote rejected]"];
+const STALE_LEASE: &str = "stale info";
 const PUSH_FAILED: &str = "failed to push some refs";
 const INDEX_LOCKED: &str = "index.lock': File exists";
 const CONFLICT_MARKER: &str = "CONFLICT";
@@ -78,7 +79,11 @@ impl Failure {
             return Error::AuthenticationFailed;
         }
         if let Some(reason) = rejection(&self.stderr) {
-            return Error::Rejected { reason };
+            return if reason == STALE_LEASE {
+                Error::RemoteChanged
+            } else {
+                Error::Rejected { reason }
+            };
         }
         let paths = conflicts(&text);
         if !paths.is_empty() {
@@ -302,6 +307,8 @@ mod tests {
         assert!(
             matches!(error, Error::Rejected { reason } if reason == "pre-receive hook declined")
         );
+        let error = classify("", " ! [rejected]        main -> main (stale info)");
+        assert!(matches!(error, Error::RemoteChanged));
     }
 
     #[test]

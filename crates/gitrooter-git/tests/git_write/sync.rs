@@ -1,5 +1,6 @@
 use gitrooter_git::{
-    Error, HeadState, HttpsCredential, Operation, Progress, PushOptions, Repository, Result,
+    Error, ForcePush, HeadState, HttpsCredential, Operation, Progress, PushOptions, Repository,
+    Result,
 };
 
 use crate::support::{TestRepo, no_progress, with_origin};
@@ -16,6 +17,14 @@ fn pull(repo: &Repository, branch: &str, rebase: bool) -> Result<()> {
     repo.integrate_fetched("origin", branch, &commit, rebase)
 }
 
+fn force(repo: &Repository, branch: &str, shown: &ForcePush) -> Result<()> {
+    let options = PushOptions {
+        force: Some(shown.lease.clone()),
+        ..PushOptions::default()
+    };
+    repo.push_with("origin", branch, options, None, no_progress)
+}
+
 #[test]
 fn pushes_a_new_branch_with_upstream_and_progress() {
     let (repo, origin) = with_origin();
@@ -23,7 +32,7 @@ fn pushes_a_new_branch_with_upstream_and_progress() {
     let feature = repo.commit_file("f.txt", "f\n", "feature");
     let mut updates = Vec::new();
     repo.open()
-        .push("origin", "feature", true, false, None, |progress| {
+        .push("origin", "feature", true, None, |progress| {
             updates.push(progress)
         })
         .unwrap();
@@ -222,7 +231,7 @@ fn rejects_non_fast_forward_pushes() {
     repo.commit_file("c.txt", "c\n", "local change");
     let error = repo
         .open()
-        .push("origin", "main", false, false, None, no_progress)
+        .push("origin", "main", false, None, no_progress)
         .unwrap_err();
     assert!(
         matches!(&error, Error::Rejected { reason } if reason == "fetch first"),
@@ -237,18 +246,70 @@ fn force_pushes_with_lease() {
     push_from_peer(&origin, "b.txt", "b\n");
     let local = repo.commit_file("c.txt", "c\n", "local change");
     let open = repo.open();
-    let error = open
-        .push("origin", "main", false, true, None, no_progress)
-        .unwrap_err();
-    assert!(
-        matches!(&error, Error::Rejected { reason } if reason == "stale info"),
-        "{error:?}"
-    );
+    let shown = open.force_push("origin", "main").unwrap();
+    assert_eq!(shown.dropped, 0);
+    let error = force(&open, "main", &shown).unwrap_err();
+    assert!(matches!(error, Error::RemoteChanged), "{error:?}");
     open.fetch(Some("origin"), false, None, no_progress)
         .unwrap();
-    open.push("origin", "main", false, true, None, no_progress)
-        .unwrap();
+    let shown = open.force_push("origin", "main").unwrap();
+    assert_eq!(shown.dropped, 1);
+    force(&open, "main", &shown).unwrap();
     assert_eq!(origin.git(&["rev-parse", "main"]), local);
+}
+
+#[test]
+fn a_fetch_after_the_dialog_opened_does_not_renew_the_lease() {
+    let (repo, origin) = with_origin();
+    repo.commit_file("c.txt", "c\n", "local change");
+    let open = repo.open();
+    let shown = open.force_push("origin", "main").unwrap();
+    let peer_commit = push_from_peer(&origin, "b.txt", "b\n");
+    open.fetch(None, false, None, no_progress).unwrap();
+    let error = force(&open, "main", &shown).unwrap_err();
+    assert!(
+        matches!(&error, Error::RefMoved { name, .. } if name == "origin/main"),
+        "{error:?}"
+    );
+    assert_eq!(origin.git(&["rev-parse", "main"]), peer_commit);
+    let before = shown.lease.remote.unwrap();
+    repo.git(&["update-ref", "refs/remotes/origin/main", before.as_str()]);
+    let shown = open.force_push("origin", "main").unwrap();
+    let error = force(&open, "main", &shown).unwrap_err();
+    assert!(matches!(error, Error::RemoteChanged), "{error:?}");
+    assert_eq!(origin.git(&["rev-parse", "main"]), peer_commit);
+}
+
+#[test]
+fn a_local_commit_after_the_dialog_opened_stops_the_force_push() {
+    let (repo, origin) = with_origin();
+    let base = repo.head();
+    let open = repo.open();
+    let shown = open.force_push("origin", "main").unwrap();
+    repo.commit_file("c.txt", "c\n", "agent change");
+    let error = force(&open, "main", &shown).unwrap_err();
+    assert!(
+        matches!(&error, Error::RefMoved { name, .. } if name == "main"),
+        "{error:?}"
+    );
+    assert_eq!(origin.git(&["rev-parse", "main"]), base);
+}
+
+#[test]
+fn force_pushing_an_unknown_branch_expects_it_to_be_missing() {
+    let (repo, origin) = with_origin();
+    repo.git(&["checkout", "-q", "-b", "feature"]);
+    let feature = repo.commit_file("f.txt", "f\n", "feature");
+    let open = repo.open();
+    let shown = open.force_push("origin", "feature").unwrap();
+    assert_eq!((shown.lease.remote.as_ref(), shown.dropped), (None, 0));
+    force(&open, "feature", &shown).unwrap();
+    assert_eq!(origin.git(&["rev-parse", "feature"]), feature);
+    repo.git(&["update-ref", "-d", "refs/remotes/origin/feature"]);
+    repo.commit_file("f.txt", "g\n", "more");
+    let shown = open.force_push("origin", "feature").unwrap();
+    let error = force(&open, "feature", &shown).unwrap_err();
+    assert!(matches!(error, Error::RemoteChanged), "{error:?}");
 }
 
 #[test]
