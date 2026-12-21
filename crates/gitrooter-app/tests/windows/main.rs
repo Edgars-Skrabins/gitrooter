@@ -11,6 +11,8 @@ mod runner;
 use runner::Scenario;
 
 const SCENARIOS: &[Scenario] = &[
+    ("signing_in_needs_a_token", launcher::token_sign_in),
+    ("github_clones_can_use_ssh", launcher::clone_protocol),
     (
         "blame_keeps_its_place_between_versions",
         files::blame_keeps_its_place,
