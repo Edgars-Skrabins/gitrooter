@@ -53,6 +53,7 @@ pub struct AppContext {
     window_states: WindowStateStore,
     github: Arc<GitHubAuth>,
     recoveries: Vec<CorruptFile>,
+    unusable_git: Option<PathBuf>,
     windows: RefCell<Windows>,
 }
 
@@ -76,7 +77,7 @@ impl AppContext {
                 "replaced a corrupt store file with defaults"
             );
         }
-        let git = locate_git(&settings.value)?;
+        let (git, unusable_git) = locate_git(&settings.value)?;
         let github = GitHubAuth::new(GitHubConfig::default(), Box::new(KeyringTokenStore::new()));
         Ok(Rc::new(Self {
             window_states: WindowStateStore::new(
@@ -92,6 +93,7 @@ impl AppContext {
             registry: Arc::new(Mutex::new(registry.value)),
             github: Arc::new(github),
             recoveries,
+            unusable_git,
             windows: RefCell::new(Windows::default()),
         }))
     }
@@ -138,6 +140,10 @@ impl AppContext {
 
     pub fn github(&self) -> &Arc<GitHubAuth> {
         &self.github
+    }
+
+    pub fn unusable_git(&self) -> Option<&Path> {
+        self.unusable_git.as_deref()
     }
 
     pub fn recoveries(&self) -> &[CorruptFile] {
@@ -278,7 +284,7 @@ impl AppContext {
         self.windows.borrow().launcher().cloned()
     }
 
-    fn report_open_failure(self: &Rc<Self>, path: &Path, error: &anyhow::Error) {
+    pub fn report_open_failure(self: &Rc<Self>, path: &Path, error: &anyhow::Error) {
         tracing::error!(%error, path = %path.display(), "could not open the repository");
         if let Err(error) = self.open_launcher() {
             tracing::error!(%error, "could not open the launcher");
@@ -436,15 +442,18 @@ fn register_opened(
         .unwrap_or_else(|| added.entry().clone()))
 }
 
-fn locate_git(settings: &Settings) -> anyhow::Result<GitCli> {
-    let cli = match &settings.git_executable {
-        Some(executable) => GitCli::from_executable(executable).or_else(|error| {
-            tracing::warn!(%error, executable = %executable.display(), "configured git is unusable");
-            GitCli::locate()
-        })?,
-        None => GitCli::locate()?,
-    };
-    Ok(cli.with_askpass(std::env::current_exe()?))
+fn locate_git(settings: &Settings) -> anyhow::Result<(GitCli, Option<PathBuf>)> {
+    let askpass = std::env::current_exe()?;
+    if let Some(executable) = &settings.git_executable {
+        match GitCli::from_executable(executable) {
+            Ok(cli) => return Ok((cli.with_askpass(askpass), None)),
+            Err(error) => {
+                tracing::warn!(%error, executable = %executable.display(), "configured git is unusable");
+            }
+        }
+    }
+    let cli = GitCli::locate()?.with_askpass(askpass);
+    Ok((cli, settings.git_executable.clone()))
 }
 
 #[cfg(test)]
@@ -502,6 +511,19 @@ mod tests {
             recovered,
             vec![paths.settings_file(), paths.window_state_file()]
         );
+    }
+
+    #[test]
+    fn an_unusable_git_setting_is_reported() {
+        let dir = TempDir::new().unwrap();
+        let runtime = runtime();
+        let paths = paths(&dir);
+        let missing = dir.path().join("git.exe");
+        let mut settings = Settings::default();
+        settings.git_executable = Some(missing.clone());
+        settings.save(&paths).unwrap();
+        let context = AppContext::load(paths, runtime.handle().clone()).unwrap();
+        assert_eq!(context.unusable_git(), Some(missing.as_path()));
     }
 
     #[test]

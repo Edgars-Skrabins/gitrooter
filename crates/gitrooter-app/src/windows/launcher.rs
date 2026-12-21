@@ -76,6 +76,16 @@ impl LauncherController {
         controller.start_clock();
         controller.handle.reload_repositories(&controller.window);
         controller.handle.check_account(&controller.window);
+        if let Some(executable) = context.unusable_git() {
+            controller.notify(
+                Tone::Warning,
+                "The Git in your settings could not be used",
+                &format!(
+                    "{} did not start or is too old, so the Git on the PATH is used instead.",
+                    executable.display()
+                ),
+            );
+        }
         if let Some(notice) = recovery_notice(context.recoveries()) {
             controller.notify(Tone::Warning, "Some settings were reset", &notice);
         }

@@ -46,7 +46,7 @@ fn open_initial_window(context: &Rc<AppContext>, repository: Option<&Path>) -> a
         return context.open_launcher();
     };
     if let Err(error) = context.open_repository(path) {
-        tracing::error!(%error, path = %path.display(), "could not open the repository");
+        context.report_open_failure(path, &error);
         return context.open_launcher();
     }
     Ok(())
