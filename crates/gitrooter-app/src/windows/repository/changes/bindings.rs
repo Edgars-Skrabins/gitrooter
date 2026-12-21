@@ -28,6 +28,7 @@ impl ChangesView {
             state.set_list_width(*width);
         }
         self.restore_choices(controller);
+        self.conflicts.setup(controller);
         self.show_empty(controller);
         self.refresh_commit(controller);
         self.bind(controller);

@@ -1,0 +1,396 @@
+import { Theme, ControlSize, Tone } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Badge } from "../../components/badge.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { CodeText } from "../../diff/code_text.slint";
+import { MessageField } from "message_field.slint";
+import { ConflictViewState, ConflictCell, ConflictRow, ConflictRowKind } from "conflict_state.slint";
+
+component ConflictCode inherits Rectangle {
+    in property <ConflictCell> cell;
+    in property <color> tint: transparent;
+    in property <color> mark: transparent;
+    in property <length> number-width;
+    in property <length> offset;
+
+    background: root.cell.present ? root.tint : Theme.surface-sunken;
+    if root.cell.present: HorizontalLayout {
+        accessible-role: AccessibleRole.text;
+        accessible-label: root.cell.text;
+
+        Text {
+            width: root.number-width;
+            text: root.cell.number > 0 ? root.cell.number : "";
+            color: Theme.diff-gutter-text;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-size-xs;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+
+        Rectangle {
+            width: Theme.space-8;
+        }
+
+        CodeText {
+            horizontal-stretch: 1;
+            text: root.cell.text;
+            segments: root.cell.segments;
+            offset: root.offset;
+            changed-background: root.mark;
+        }
+    }
+}
+
+component SideName inherits Rectangle {
+    in property <bool> theirs;
+    in property <string> note;
+
+    property <string> name: root.theirs ? ConflictViewState.theirs-name : ConflictViewState.ours-name;
+
+    background: root.theirs ? Theme.conflict-theirs-strong : Theme.conflict-ours-strong;
+    accessible-role: AccessibleRole.text;
+    accessible-label: (root.theirs ? "Theirs " : "Ours ") + root.name;
+
+    HorizontalLayout {
+        padding-left: Theme.space-12;
+        padding-right: Theme.space-8;
+        spacing: Theme.space-6;
+
+        Text {
+            text: root.theirs ? "Theirs" : "Ours";
+            color: Theme.text-strong;
+            font-size: Theme.font-size-xs;
+            font-weight: Theme.font-weight-semibold;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+            accessible-role: none;
+        }
+
+        Text {
+            text: root.name + root.note;
+            color: Theme.text-secondary;
+            font-size: Theme.font-size-xs;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+}
+
+component Frame inherits Rectangle {
+    in property <bool> current;
+    in property <bool> resolved;
+
+    Rectangle {
+        x: 0px;
+        width: Theme.focus-ring-width + Theme.border-width;
+        background: root.resolved ? Theme.success : root.current ? Theme.accent : Theme.warning;
+    }
+
+    @children
+}
+
+export component ConflictRowItem inherits Rectangle {
+    in property <ConflictRow> entry;
+    in property <length> number-width;
+    in property <length> offset;
+    in property <bool> compact;
+
+    property <length> line-height: Theme.diff-row-height;
+    property <length> editor-height: min(max(root.entry.lines + 1, 4), 16) * root.line-height;
+
+    function act(id: string) {
+        ConflictViewState.action(root.entry.conflict, id);
+    }
+
+    height: root.entry.kind == ConflictRowKind.header ? Theme.control-height-md + Theme.space-4 : root.entry.kind == ConflictRowKind.editor ? root.editor-height + Theme.control-height-sm + 3 * Theme.space-8 : root.entry.kind == ConflictRowKind.end ? Theme.space-12 : root.line-height;
+
+    if root.entry.kind == ConflictRowKind.text: ConflictCode {
+        cell: root.entry.left;
+        number-width: root.number-width;
+        offset: root.offset;
+    }
+
+    if root.entry.kind == ConflictRowKind.fold: Rectangle {
+        background: fold-touch.has-hover ? Theme.hover : Theme.diff-hunk-bg;
+        accessible-role: button;
+        accessible-label: root.entry.title;
+        accessible-action-default => {
+            ConflictViewState.unfolded(root.entry.conflict);
+        }
+
+        fold-touch := TouchArea {
+            mouse-cursor: MouseCursor.pointer;
+            clicked => {
+                ConflictViewState.unfolded(root.entry.conflict);
+            }
+        }
+
+        Text {
+            x: root.number-width + Theme.space-8 + Theme.space-4;
+            text: root.entry.title;
+            color: Theme.diff-hunk-text;
+            font-size: Theme.font-size-xs;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    if root.entry.kind == ConflictRowKind.header: Frame {
+        current: root.entry.current;
+        resolved: root.entry.resolved;
+        background: Theme.surface-raised;
+        accessible-role: groupbox;
+        accessible-label: root.entry.title;
+        accessible-description: root.entry.detail;
+
+        HorizontalLayout {
+            padding-left: Theme.space-12;
+            padding-right: Theme.space-12;
+            spacing: Theme.space-6;
+
+            Text {
+                text: root.entry.title;
+                color: Theme.text-strong;
+                font-size: Theme.font-size-sm;
+                font-weight: Theme.font-weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: root.entry.resolved ? 0 : 1;
+                min-width: 0px;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            if root.entry.resolved: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                min-width: 0px;
+
+                Badge {
+                    text: root.compact ? "Resolved" : root.entry.detail;
+                    icon: Icons.check;
+                    tone: Tone.success;
+                }
+            }
+
+            if root.entry.resolved: Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            if !root.entry.resolved && !root.entry.editing: VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: root.compact ? "Ours" : "Take ours";
+                    tooltip: "Take ours";
+                    size: ControlSize.small;
+                    clicked => {
+                        root.act("ours");
+                    }
+                }
+            }
+
+            if !root.entry.resolved && !root.entry.editing: VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: root.compact ? "Theirs" : "Take theirs";
+                    tooltip: "Take theirs";
+                    size: ControlSize.small;
+                    clicked => {
+                        root.act("theirs");
+                    }
+                }
+            }
+
+            if !root.entry.resolved && !root.entry.editing: VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: root.compact ? "Both" : "Take both";
+                    tooltip: "Take both, ours first";
+                    size: ControlSize.small;
+                    clicked => {
+                        root.act("both");
+                    }
+                }
+            }
+
+            if root.entry.can-edit && !root.entry.editing: VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: "Edit";
+                    size: ControlSize.small;
+                    variant: ButtonVariant.ghost;
+                    clicked => {
+                        root.act("edit");
+                    }
+                }
+            }
+
+            if root.entry.resolved: VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: "Change";
+                    size: ControlSize.small;
+                    variant: ButtonVariant.ghost;
+                    tooltip: "Show both sides again";
+                    clicked => {
+                        root.act("reopen");
+                    }
+                }
+            }
+        }
+    }
+
+    if root.entry.kind == ConflictRowKind.names: Frame {
+        current: root.entry.current;
+
+        HorizontalLayout {
+            padding-left: Theme.focus-ring-width + Theme.border-width;
+
+            if !root.entry.stacked || !root.entry.theirs: SideName {
+                horizontal-stretch: 1;
+                preferred-width: 1px;
+                note: root.entry.empty ? " · nothing here" : "";
+            }
+
+            if !root.entry.stacked || root.entry.theirs: SideName {
+                horizontal-stretch: 1;
+                preferred-width: 1px;
+                theirs: true;
+                note: root.entry.empty ? " · nothing here" : "";
+            }
+        }
+    }
+
+    if root.entry.kind == ConflictRowKind.sides: Frame {
+        current: root.entry.current;
+
+        HorizontalLayout {
+            padding-left: Theme.focus-ring-width + Theme.border-width;
+
+            ConflictCode {
+                horizontal-stretch: 1;
+                preferred-width: 1px;
+                cell: root.entry.left;
+                tint: root.entry.theirs ? Theme.conflict-theirs : Theme.conflict-ours;
+                mark: root.entry.theirs ? Theme.conflict-theirs-strong : Theme.conflict-ours-strong;
+                number-width: root.number-width;
+                offset: root.offset;
+            }
+
+            if !root.entry.stacked: ConflictCode {
+                horizontal-stretch: 1;
+                preferred-width: 1px;
+                cell: root.entry.right;
+                tint: Theme.conflict-theirs;
+                mark: Theme.conflict-theirs-strong;
+                number-width: root.number-width;
+                offset: root.offset;
+            }
+        }
+    }
+
+    if root.entry.kind == ConflictRowKind.original-name: Frame {
+        current: root.entry.current;
+        background: Theme.neutral-bg;
+
+        Text {
+            x: Theme.space-12;
+            text: root.entry.title;
+            color: Theme.text-secondary;
+            font-size: Theme.font-size-xs;
+            font-weight: Theme.font-weight-semibold;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.text;
+        }
+    }
+
+    if root.entry.kind == ConflictRowKind.original: Frame {
+        current: root.entry.current;
+
+        ConflictCode {
+            x: Theme.focus-ring-width + Theme.border-width;
+            width: parent.width - self.x;
+            cell: root.entry.left;
+            tint: Theme.surface-sunken;
+            number-width: root.number-width;
+            offset: root.offset;
+        }
+    }
+
+    if root.entry.kind == ConflictRowKind.result || root.entry.kind == ConflictRowKind.nothing: Frame {
+        resolved: true;
+
+        ConflictCode {
+            x: Theme.focus-ring-width + Theme.border-width;
+            width: parent.width - self.x;
+            cell: root.entry.left;
+            tint: Theme.diff-added-bg;
+            number-width: root.number-width;
+            offset: root.offset;
+        }
+
+        if root.entry.kind == ConflictRowKind.nothing: Text {
+            x: root.number-width + Theme.space-12;
+            text: "Nothing is kept here";
+            color: Theme.text-faint;
+            font-size: Theme.font-size-sm;
+            font-italic: true;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.text;
+        }
+    }
+
+    if root.entry.kind == ConflictRowKind.editor: Frame {
+        current: root.entry.current;
+
+        VerticalLayout {
+            padding: Theme.space-8;
+            padding-left: Theme.space-12;
+            spacing: Theme.space-8;
+
+            field := MessageField {
+                height: root.editor-height;
+                mono: true;
+                placeholder: "Lines to keep";
+                text: root.entry.text;
+                init => {
+                    self.focus();
+                }
+                edited(text) => {
+                    ConflictViewState.edited(root.entry.conflict, text);
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: Theme.space-8;
+
+                Button {
+                    text: "Cancel";
+                    size: ControlSize.small;
+                    clicked => {
+                        root.act("cancel");
+                    }
+                }
+
+                Button {
+                    text: "Done";
+                    size: ControlSize.small;
+                    variant: ButtonVariant.primary;
+                    clicked => {
+                        root.act("done");
+                    }
+                }
+            }
+        }
+    }
+}

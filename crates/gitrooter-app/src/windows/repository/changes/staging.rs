@@ -20,12 +20,13 @@ impl ChangesView {
         let shown = state.shown.as_ref();
         let file = shown.and_then(|shown| shown.diff.files.first());
         let area = shown.map(|shown| shown.selected.area);
-        let one_sided = shown
+        let sides = shown
             .filter(|shown| shown.selected.area == ChangeArea::Conflicted)
-            .and_then(|shown| conflict_sides(controller, &shown.selected.path).explanation());
-        let notice = match (area, file) {
-            (Some(ChangeArea::Conflicted), _) if one_sided.is_some() => one_sided,
-            (Some(area), Some(file)) => patch_action::blocked_reason(area, file),
+            .map(|shown| conflict_sides(controller, &shown.selected.path));
+        let notice = match (sides, area, file) {
+            (Some(sides), ..) if sides.is_one_sided() => None,
+            (Some(sides), ..) if sides.explanation().is_some() => sides.explanation(),
+            (_, Some(area), Some(file)) => patch_action::blocked_reason(area, file),
             _ => None,
         };
         let available: &[PatchOperation] = match (area, file, notice) {

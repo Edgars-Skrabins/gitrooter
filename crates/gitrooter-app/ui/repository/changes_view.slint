@@ -8,11 +8,14 @@ import { ChangesArea, ChangesRow } from "changes/changes_types.slint";
 import { ChangesViewState } from "changes/changes_view_state.slint";
 import { ChangeListSection } from "changes/change_list_section.slint";
 import { ConflictSection } from "changes/conflict_section.slint";
+import { ConflictView } from "changes/conflict_view.slint";
+import { OneSidedConflict } from "changes/one_sided_conflict.slint";
+import { ConflictViewState } from "changes/conflict_state.slint";
 import { CommitBox } from "changes/commit_box.slint";
 import { DiffHeader } from "changes/diff_header.slint";
 import { Clipboard } from "../components/clipboard.slint";
 
-export { ChangesViewState }
+export { ChangesViewState, ConflictViewState }
 
 export component ChangesView inherits Rectangle {
     property <string> modifier-key: Platform.os == OperatingSystemType.macos ? "⌘" : "Ctrl";
@@ -223,7 +226,19 @@ export component ChangesView inherits Rectangle {
                 }
             }
 
-            if ChangesViewState.has-file: DiffPane {
+            if ChangesViewState.has-file && ConflictViewState.shown: ConflictView {
+                vertical-stretch: 1;
+            }
+
+            if ChangesViewState.has-file && ChangesViewState.one-sided: OneSidedConflict {
+                vertical-stretch: 1;
+                ours-has-file: ChangesViewState.ours-has-file;
+                chosen(ours) => {
+                    ChangesViewState.file-action(ours ? "use-ours" : "use-theirs");
+                }
+            }
+
+            if ChangesViewState.has-file && !ConflictViewState.shown && !ChangesViewState.one-sided: DiffPane {
                 vertical-stretch: 1;
                 pane: DiffPaneId.changes;
                 show-file-list: false;

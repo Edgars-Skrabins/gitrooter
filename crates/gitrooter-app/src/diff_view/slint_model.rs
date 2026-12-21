@@ -188,13 +188,17 @@ pub fn view_cell(
     }
 }
 
-pub fn view_syntax(text: &str, spans: &[HighlightSpan]) -> Vec<DiffViewSegment> {
+pub fn view_syntax(
+    text: &str,
+    spans: &[HighlightSpan],
+    changes: &[Range<usize>],
+) -> Vec<DiffViewSegment> {
     if is_long_line(text) {
         return Vec::new();
     }
     let decoration = LineDecoration {
         syntax: spans.to_vec(),
-        ..LineDecoration::default()
+        changes: changes.to_vec(),
     };
     let segments = view_segments(text, &decoration);
     if segments.len() > MAX_SEGMENTS {

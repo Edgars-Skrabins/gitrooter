@@ -63,7 +63,7 @@ impl Model for BlameRows {
             .spans
             .borrow()
             .get(row)
-            .map(|spans| view_syntax(&line.text, spans))
+            .map(|spans| view_syntax(&line.text, spans, &[]))
             .unwrap_or_default();
         Some(BlameRow {
             number: count(row + 1),

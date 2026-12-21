@@ -140,7 +140,11 @@ impl ChangesView {
                     });
                 });
             }
-            FileAction::MarkResolved => mark_resolved(controller, path),
+            FileAction::MarkResolved => {
+                if !self.conflicts.save(controller, &path) {
+                    mark_resolved(controller, path);
+                }
+            }
             FileAction::History | FileAction::Blame => {
                 let mode = if action == FileAction::Blame {
                     FileViewMode::Blame

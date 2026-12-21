@@ -1,0 +1,42 @@
+import { Theme } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { EmptyState } from "../../components/empty_state.slint";
+
+export component OneSidedConflict inherits Rectangle {
+    in property <bool> ours-has-file;
+    callback chosen(ours: bool);
+
+    background: Theme.surface;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: Theme.space-4;
+
+        EmptyState {
+            icon: Icons.file-conflict;
+            title: root.ours-has-file ? "Only ours has this file" : "Only theirs has this file";
+            message: root.ours-has-file ? "Theirs deleted or moved it. Should the file stay?" : "Ours deleted or moved it. Should the file stay?";
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: Theme.space-8;
+
+            Button {
+                text: "Keep the file";
+                variant: ButtonVariant.primary;
+                clicked => {
+                    root.chosen(root.ours-has-file);
+                }
+            }
+
+            Button {
+                text: "Delete the file";
+                clicked => {
+                    root.chosen(!root.ours-has-file);
+                }
+            }
+        }
+    }
+}

@@ -36,17 +36,13 @@ impl ConflictSides {
         ConflictSides { ours, theirs }
     }
 
+    pub fn is_one_sided(self) -> bool {
+        self.ours != self.theirs
+    }
+
     pub fn explanation(self) -> Option<&'static str> {
-        match (self.ours, self.theirs) {
-            (true, true) => None,
-            (true, false) => {
-                Some("Theirs has no such file. “Use ours” keeps it, “Use theirs” deletes it.")
-            }
-            (false, true) => {
-                Some("Ours has no such file. “Use theirs” keeps it, “Use ours” deletes it.")
-            }
-            (false, false) => Some("Neither side has this file. “Mark resolved” removes it."),
-        }
+        (!self.ours && !self.theirs)
+            .then_some("Neither side has this file. “Mark resolved” removes it.")
     }
 }
 

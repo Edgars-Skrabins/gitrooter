@@ -1,4 +1,6 @@
-use gitrooter_git::{Diff, DiffRequest, DiffTarget, Error, FileDiff, Hunk, Repository, Result};
+use gitrooter_git::{
+    ConflictFile, Diff, DiffRequest, DiffTarget, Error, FileDiff, Hunk, Repository, Result,
+};
 
 use crate::diff_view::LineSelection;
 use crate::windows::repository::changes::file_list::{ChangeArea, ChangeStatus, FileChange};
@@ -29,6 +31,17 @@ impl DiffLoad {
                 .retain(|file| file.new_path.as_deref() == Some(self.file.path.as_str()));
         }
         Ok(diff)
+    }
+
+    pub fn conflicts(&self, repository: &Repository) -> Option<ConflictFile> {
+        if self.area != ChangeArea::Conflicted {
+            return None;
+        }
+        repository
+            .conflict_file(&self.file.path)
+            .inspect_err(|error| tracing::warn!(%error, "could not read the conflicts of a file"))
+            .ok()
+            .flatten()
     }
 
     pub fn ensure_unchanged(

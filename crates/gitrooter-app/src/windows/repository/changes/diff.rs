@@ -1,7 +1,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gitrooter_git::Diff;
+use gitrooter_git::{ConflictFile, Diff};
 use slint::SharedString;
 
 use crate::Tone;
@@ -9,7 +9,7 @@ use crate::requests::Request;
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::changes::diff_load::DiffLoad;
 use crate::windows::repository::changes::file_list::{ChangeArea, ChangeStatus};
-use crate::windows::repository::changes::file_menu::file_actions;
+use crate::windows::repository::changes::file_menu::{conflict_sides, file_actions};
 use crate::windows::repository::changes::rows::view_status;
 use crate::windows::repository::changes::staging::actions;
 use crate::windows::repository::changes::{ChangesView, Selected, Shown, global};
@@ -39,6 +39,7 @@ impl ChangesView {
         let Some((area, file)) = self.selected_file() else {
             self.diff.clear();
             self.state.borrow_mut().shown = None;
+            self.conflicts.hide(controller);
             self.show_empty(controller);
             return;
         };
@@ -59,11 +60,15 @@ impl ChangesView {
         ui.set_file_mode(mode.0.into());
         ui.set_file_mode_tone(mode.1);
         ui.set_file_actions(actions(&file_actions(area)));
+        let sides = conflict_sides(controller, &file.path);
+        ui.set_one_sided(area == ChangeArea::Conflicted && sides.is_one_sided());
+        ui.set_ours_has_file(sides.ours);
         let same =
             self.state.borrow().shown.as_ref().is_some_and(|shown| {
                 shown.selected.area == area && shown.selected.path == file.path
             });
         if !same {
+            self.conflicts.hide(controller);
             self.diff.clear();
             self.state.borrow_mut().shown = None;
             self.diff.set_loading(true);
@@ -81,16 +86,34 @@ impl ChangesView {
         controller.spawn(
             move || {
                 let result = request.load(&repository);
-                (request, result)
+                let conflicts = request.conflicts(&repository);
+                (request, result, conflicts)
             },
-            move |(request, result)| {
+            move |(request, result, conflicts)| {
                 if let Some(controller) = weak.upgrade() {
                     controller
                         .changes
                         .diff_loaded(&controller, &current, request, result, keep);
+                    if current.is_latest() {
+                        controller.changes.conflicts_loaded(&controller, conflicts);
+                    }
                 }
             },
         );
+    }
+
+    fn conflicts_loaded(
+        &self,
+        controller: &Rc<RepositoryController>,
+        conflicts: Option<ConflictFile>,
+    ) {
+        match conflicts {
+            Some(file) => {
+                global(controller).set_patch_notice(SharedString::new());
+                self.conflicts.show(controller, file);
+            }
+            None => self.conflicts.hide(controller),
+        }
     }
 
     fn diff_loaded(

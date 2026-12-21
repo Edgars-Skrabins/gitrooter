@@ -1,0 +1,52 @@
+import { DiffViewSegment } from "../../diff/diff_types.slint";
+
+export enum ConflictRowKind { text, fold, header, names, sides, original-name, original, result, nothing, editor, end }
+
+export struct ConflictCell {
+    present: bool,
+    number: int,
+    text: string,
+    segments: [DiffViewSegment],
+}
+
+export struct ConflictRow {
+    kind: ConflictRowKind,
+    conflict: int,
+    title: string,
+    detail: string,
+    resolved: bool,
+    editing: bool,
+    can-edit: bool,
+    current: bool,
+    stacked: bool,
+    theirs: bool,
+    empty: bool,
+    left: ConflictCell,
+    right: ConflictCell,
+    text: string,
+    lines: int,
+}
+
+export global ConflictViewState {
+    in property <bool> shown;
+    in property <[ConflictRow]> rows;
+    in property <int> columns;
+    in property <int> total;
+    in property <int> left;
+    in property <string> ours-name;
+    in property <string> theirs-name;
+    in property <string> note;
+    in-out property <bool> show-original;
+    in property <bool> saving;
+    in property <int> reveal-first;
+    in property <int> reveal-last;
+    in property <int> reveal-serial;
+    callback action(conflict: int, id: string);
+    callback edited(conflict: int, text: string);
+    callback unfolded(part: int);
+    callback rest-chosen(theirs: bool);
+    callback stepped(forward: bool);
+    callback original-toggled(original: bool);
+    callback stacked-changed(stacked: bool);
+    callback save();
+}

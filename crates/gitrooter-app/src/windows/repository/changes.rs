@@ -1,6 +1,9 @@
 mod bindings;
 mod commit;
 mod commit_message;
+mod conflict_draft;
+mod conflict_rows;
+mod conflicts;
 mod diff;
 mod diff_load;
 mod external_tool;
@@ -23,6 +26,7 @@ use slint::{ComponentHandle, SharedString, VecModel};
 use crate::model_index::count;
 use crate::requests::Requests;
 use crate::windows::WindowController;
+use crate::windows::repository::changes::conflicts::ConflictEditor;
 use crate::windows::repository::changes::diff_load::DiffLoad;
 use crate::windows::repository::changes::file_action::FileAction;
 use crate::windows::repository::changes::file_list::{
@@ -90,6 +94,7 @@ pub struct ChangesView {
     staged_rows: Rc<VecModel<ChangesRow>>,
     state: RefCell<State>,
     diff_requests: Requests,
+    conflicts: ConflictEditor,
 }
 
 impl ChangesView {
@@ -102,6 +107,7 @@ impl ChangesView {
             staged_rows: Rc::new(VecModel::default()),
             state: RefCell::new(State::default()),
             diff_requests: Requests::default(),
+            conflicts: ConflictEditor::default(),
         }
     }
 
@@ -146,6 +152,10 @@ impl ChangesView {
             state.selected = selected;
             keep
         };
+        self.conflicts.keep_only(|path| {
+            let state = self.state.borrow();
+            state.lists.find(ChangeArea::Conflicted, path).is_some()
+        });
         self.refresh_lists(controller);
         self.refresh_selection(controller);
         self.stop_outdated_amend(controller);

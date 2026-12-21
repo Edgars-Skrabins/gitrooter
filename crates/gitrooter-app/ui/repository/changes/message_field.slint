@@ -4,6 +4,7 @@ import { Motion } from "../../motion.slint";
 export component MessageField inherits Rectangle {
     in-out property <string> text <=> input.text;
     in property <string> placeholder;
+    in property <bool> mono;
     in property <bool> enabled <=> input.enabled;
     out property <bool> has-focus: input.has-focus;
     callback edited(text: string);
@@ -68,7 +69,7 @@ export component MessageField inherits Rectangle {
             color: Theme.text;
             selection-background-color: Theme.text-selection;
             selection-foreground-color: Theme.text-strong;
-            font-family: Theme.font-ui;
+            font-family: root.mono ? Theme.font-mono : Theme.font-ui;
             font-size: Theme.font-size-sm;
             accessible-role: none;
 

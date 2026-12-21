@@ -1,0 +1,191 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, ControlSize, Tone } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Badge } from "../../components/badge.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { IconButton } from "../../components/icon_button.slint";
+import { Menu } from "../../components/menu.slint";
+import { ConflictViewState } from "conflict_state.slint";
+import { ConflictRowItem } from "conflict_row.slint";
+
+export component ConflictView inherits Rectangle {
+    property <bool> stacked;
+    property <bool> compact;
+    property <length> char-width: measure.preferred-width / 10;
+    property <length> number-width: root.char-width * 6;
+    property <length> cell-width: root.stacked ? list.visible-width : list.visible-width / 2;
+    property <length> overflow: max(0px, ConflictViewState.columns * root.char-width + root.number-width + Theme.space-24 - root.cell-width);
+    property <int> reveal-serial: ConflictViewState.reveal-serial;
+
+    function measure-width() {
+        root.compact = root.width < Theme.pane-min-size * 2.75;
+        root.stacked = root.width < Theme.pane-min-size * 4;
+        ConflictViewState.stacked-changed(root.stacked);
+    }
+
+    function reveal() {
+        list.ensure-row-visible(ConflictViewState.reveal-last, ScrollBehavior.instant);
+        list.ensure-row-visible(ConflictViewState.reveal-first, ScrollBehavior.instant);
+    }
+
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: "Conflicts in this file";
+
+    init => {
+        root.measure-width();
+        root.reveal();
+    }
+    changed width => {
+        root.measure-width();
+    }
+    changed reveal-serial => {
+        root.reveal();
+    }
+
+    measure := Text {
+        visible: false;
+        text: "0000000000";
+        font-family: Theme.font-mono;
+        font-size: Theme.font-size-sm;
+    }
+
+    VerticalLayout {
+        HorizontalLayout {
+            vertical-stretch: 0;
+            height: Theme.control-height-md + Theme.space-8;
+            padding-left: Theme.space-16;
+            padding-right: Theme.space-12;
+            spacing: Theme.space-6;
+
+            VerticalLayout {
+                alignment: center;
+
+                Badge {
+                    text: ConflictViewState.left == 0 ? "All resolved" : ConflictViewState.left + " of " + ConflictViewState.total + " left";
+                    tone: ConflictViewState.left == 0 ? Tone.success : Tone.warning;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                IconButton {
+                    icon: Icons.arrow-up;
+                    tooltip: "Previous conflict";
+                    size: ControlSize.small;
+                    clicked => {
+                        ConflictViewState.stepped(false);
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                IconButton {
+                    icon: Icons.arrow-down;
+                    tooltip: "Next conflict";
+                    size: ControlSize.small;
+                    clicked => {
+                        ConflictViewState.stepped(true);
+                    }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                more := IconButton {
+                    icon: Icons.more;
+                    tooltip: "More options";
+                    size: ControlSize.small;
+                    clicked => {
+                        menu.open(self.absolute-position.x - root.absolute-position.x, self.absolute-position.y - root.absolute-position.y + self.height);
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: root.compact ? "Save" : "Save and mark resolved";
+                    icon: Icons.check;
+                    tooltip: "Save and mark resolved";
+                    size: ControlSize.small;
+                    variant: ButtonVariant.primary;
+                    enabled: ConflictViewState.left == 0;
+                    loading: ConflictViewState.saving;
+                    clicked => {
+                        ConflictViewState.save();
+                    }
+                }
+            }
+        }
+
+        if ConflictViewState.note != "": Rectangle {
+            vertical-stretch: 0;
+            background: Theme.info-bg;
+
+            HorizontalLayout {
+                padding: Theme.space-4;
+                padding-left: Theme.space-16;
+                padding-right: Theme.space-12;
+
+                Text {
+                    text: ConflictViewState.note;
+                    color: Theme.text-secondary;
+                    font-size: Theme.font-size-sm;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 0;
+            height: Theme.border-width;
+            background: Theme.border;
+        }
+
+        list := ListView {
+            vertical-stretch: 1;
+            content-width: self.visible-width + root.overflow;
+
+            for row in ConflictViewState.rows: ConflictRowItem {
+                x: -list.content-x;
+                width: list.visible-width;
+                entry: row;
+                number-width: root.number-width;
+                offset: list.content-x;
+                compact: root.compact;
+            }
+        }
+    }
+
+    menu := Menu {
+        x: 0px;
+        y: 0px;
+        width: 0px;
+        height: 0px;
+        entries: [
+            { id: "ours", text: "Take ours for the rest", icon: Icons.check, disabled: ConflictViewState.left == 0 },
+            { id: "theirs", text: "Take theirs for the rest", icon: Icons.check, disabled: ConflictViewState.left == 0 },
+            { separator: true },
+            { id: "original", text: ConflictViewState.show-original ? "Hide original lines" : "Show original lines", icon: Icons.history },
+        ];
+        activated(index, id) => {
+            if id == "original" {
+                ConflictViewState.show-original = !ConflictViewState.show-original;
+                ConflictViewState.original-toggled(ConflictViewState.show-original);
+            } else {
+                ConflictViewState.rest-chosen(id == "theirs");
+            }
+        }
+    }
+}
