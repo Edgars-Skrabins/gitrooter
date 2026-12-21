@@ -30,8 +30,9 @@ use crate::windows::repository::changes::file_list::{
     tree_entries,
 };
 use crate::windows::repository::changes::patch_action::PatchOperation;
-use crate::windows::repository::changes::rows::{sync_model, view_area, view_row};
+use crate::windows::repository::changes::rows::{view_area, view_row};
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
+use crate::windows::repository::model_sync::sync_model;
 use crate::windows::repository::{ReloadKind, RepositoryController, RepositoryView};
 use crate::{ChangesRow, ChangesViewState};
 

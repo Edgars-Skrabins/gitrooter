@@ -1,14 +1,17 @@
 use slint::{Model, VecModel};
 
-pub fn sync_model<T: Clone + PartialEq + 'static>(model: &VecModel<T>, items: Vec<T>) {
-    if model.row_count() != items.len() {
-        model.set_vec(items);
-        return;
-    }
-    for (index, item) in items.into_iter().enumerate() {
-        if model.row_data(index).as_ref() != Some(&item) {
-            model.set_row_data(index, item);
+pub fn sync_model<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
+    let shared = model.row_count().min(rows.len());
+    for (index, row) in rows.iter().enumerate().take(shared) {
+        if model.row_data(index).as_ref() != Some(row) {
+            model.set_row_data(index, row.clone());
         }
+    }
+    while model.row_count() > rows.len() {
+        model.remove(model.row_count() - 1);
+    }
+    for row in rows.into_iter().skip(shared) {
+        model.push(row);
     }
 }
 
@@ -25,6 +28,8 @@ mod tests {
         let model = VecModel::from(vec![1, 2, 3]);
         sync_model(&model, vec![1, 5, 3]);
         assert_eq!(rows(&model), [1, 5, 3]);
+        sync_model(&model, vec![1, 5, 3, 4]);
+        assert_eq!(rows(&model), [1, 5, 3, 4]);
         sync_model(&model, vec![7]);
         assert_eq!(rows(&model), [7]);
         sync_model(&model, Vec::new());
