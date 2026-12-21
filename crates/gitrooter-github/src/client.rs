@@ -3,24 +3,16 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use reqwest::header::{ETAG, IF_NONE_MATCH};
 use reqwest::{Client, StatusCode};
-use serde::Deserialize;
 
 use crate::pagination::page_links;
 use crate::{GitHubConfig, RemoteRepository, RepositoryPage, Result, SecretToken, http};
 
 const REPOSITORIES_PATH: &str =
     "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100";
-const SEARCH_PATH: &str = "/search/repositories";
-const SEARCH_PAGE_SIZE: &str = "100";
 
 struct CachedPage {
     etag: String,
     page: RepositoryPage,
-}
-
-#[derive(Deserialize)]
-struct SearchResponse {
-    items: Vec<RemoteRepository>,
 }
 
 pub struct GitHubClient {
@@ -83,19 +75,6 @@ impl GitHubClient {
             page = result.next_page.filter(|next| *next > number);
         }
         Ok(repositories)
-    }
-
-    pub async fn search_repositories(&self, query: &str) -> Result<Vec<RemoteRepository>> {
-        let query = query.trim();
-        if query.is_empty() {
-            return Ok(Vec::new());
-        }
-        let response = http::api_get(&self.http, &self.config, &self.token, SEARCH_PATH)
-            .query(&[("q", query), ("per_page", SEARCH_PAGE_SIZE)])
-            .send()
-            .await?;
-        let body: SearchResponse = http::check_status(response).await?.json().await?;
-        Ok(body.items)
     }
 
     fn cached_etag(&self, page: u32) -> Option<String> {

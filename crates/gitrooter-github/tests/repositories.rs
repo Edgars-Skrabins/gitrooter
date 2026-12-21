@@ -337,67 +337,6 @@ async fn list_reports_unauthorized() {
 }
 
 #[tokio::test]
-async fn search_sends_query_and_returns_items() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/search/repositories"))
-        .and(query_param("q", "git client"))
-        .and(query_param("per_page", "100"))
-        .and(header("authorization", format!("Bearer {TOKEN}").as_str()))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "total_count": 2,
-            "incomplete_results": false,
-            "items": [repository("octocat", "git-client"), repository("octo-org", "client")]
-        })))
-        .expect(1)
-        .mount(&server)
-        .await;
-
-    let repositories = client(&server)
-        .search_repositories("  git client ")
-        .await
-        .unwrap();
-
-    assert_eq!(
-        names(&repositories),
-        ["octocat/git-client", "octo-org/client"]
-    );
-}
-
-#[tokio::test]
-async fn search_with_blank_query_makes_no_request() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .respond_with(ResponseTemplate::new(200))
-        .expect(0)
-        .mount(&server)
-        .await;
-
-    let repositories = client(&server).search_repositories("   ").await.unwrap();
-
-    assert!(repositories.is_empty());
-}
-
-#[tokio::test]
-async fn search_reports_rate_limit() {
-    let server = MockServer::start().await;
-    Mock::given(method("GET"))
-        .and(path("/search/repositories"))
-        .respond_with(
-            ResponseTemplate::new(403)
-                .insert_header("x-ratelimit-remaining", "0")
-                .insert_header("x-ratelimit-reset", "1700000000")
-                .set_body_json(json!({ "message": "API rate limit exceeded" })),
-        )
-        .mount(&server)
-        .await;
-
-    let result = client(&server).search_repositories("rust").await;
-
-    assert!(matches!(result, Err(Error::RateLimited { .. })));
-}
-
-#[tokio::test]
 async fn list_refetches_when_not_modified_arrives_without_a_cached_page() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
