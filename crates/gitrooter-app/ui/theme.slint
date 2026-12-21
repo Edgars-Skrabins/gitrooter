@@ -12,6 +12,11 @@ export global Theme {
     out property <bool> dark: mode == ThemeMode.system ? system-dark : mode == ThemeMode.dark;
 
     out property <color> background: dark ? #0f1115 : #f6f7f9;
+    public function choose(mode: ThemeMode) {
+        root.mode = mode;
+        Palette.color-scheme = mode == ThemeMode.light ? ColorScheme.light : mode == ThemeMode.dark ? ColorScheme.dark : ColorScheme.unknown;
+    }
+
     out property <color> surface: dark ? #111418 : #ffffff;
     out property <color> surface-sidebar: dark ? #121519 : #f0f2f5;
     out property <color> surface-chrome: dark ? #13161b : #fbfbfc;

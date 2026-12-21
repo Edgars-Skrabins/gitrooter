@@ -23,7 +23,7 @@ where
     C: ComponentHandle,
     for<'a> Theme<'a>: Global<'a, C>,
 {
-    component.global::<Theme>().set_mode(mode);
+    component.global::<Theme>().invoke_choose(mode);
     apply_frame_theme(component.window(), mode);
 }
 

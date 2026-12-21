@@ -25,7 +25,7 @@ pub fn run() -> anyhow::Result<()> {
 
 fn open(mode: ThemeMode) -> anyhow::Result<GalleryWindow> {
     let window = GalleryWindow::new()?;
-    window.global::<Theme>().set_mode(mode);
+    window.global::<Theme>().invoke_choose(mode);
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|arg| arg == "--diff") {
         window.set_page(1);
