@@ -224,3 +224,30 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Pull preselects the upstream, then the branch with the same name; if there is neither, a branch must be chosen.
 - A merge or rebase that stops on conflicts closes its dialog and opens Changes with the conflict banner.
 - The sync dialogs close when the action starts; progress is in the status bar and the toolbar button.
+
+## End-to-end QA
+
+Decisions made while fixing the QA findings:
+
+- The Recent sort treats every worktree active in the last five minutes as equally recent and sorts those by name, so rows stay put while agents work.
+- When the diff pane is narrow, context lines, ignore whitespace and wrap move into one options menu.
+- When the history list is narrow, the commit, author and date columns are hidden in that order so the description stays readable.
+- The graph column grows with the number of lanes, up to 12, until its width is changed by hand.
+- Mark resolved asks for confirmation when the file still has conflict markers.
+- Moved or deleted worktree folders are noticed within 15 seconds while the Worktrees tab is open.
+
+Known gaps:
+
+- "Resolve the conflicts, then continue or abort" also appears after a stash apply conflict, where there is nothing to continue.
+- A delete/modify conflict shows an empty diff without an explanation, and "Use theirs" does not say it deletes the file.
+- A rejected push does not offer Pull or Force push, and its error stays after a later push succeeds.
+- Worktree rows are tall and there is no compact mode.
+- Branches sort as task-1, task-10, task-2.
+- The sidebar filter shows no message when nothing matches, and section counts ignore it.
+- The branch scope list in History has no search.
+- Confirmation dialogs open without a focused button, so Enter does nothing until Tab is pressed.
+- The clone dialog accepts text that is not a URL.
+- Changing the worktree sort can scroll the selected row out of view.
+- The Windows title bar stays dark in the light theme.
+- Conflicts have no side-by-side or per-block resolution.
+- Not tested: the default renderer on a real screen, external diff and merge tools, GitHub sign-in, Terminal and Open folder, creating a repository, pruning all stale worktrees, Linux and macOS.
