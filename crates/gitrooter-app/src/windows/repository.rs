@@ -266,6 +266,10 @@ impl RepositoryController {
         }
     }
 
+    pub fn save_view_choice(&self, key: &str, chosen: bool) {
+        self.update_window_state(|state| state.set_view_choice(key, chosen));
+    }
+
     pub fn work_dir(&self) -> PathBuf {
         self.snapshot()
             .info

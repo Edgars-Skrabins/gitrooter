@@ -60,6 +60,9 @@ export global WorktreesViewState {
     callback base-selected(branch: string);
     callback branch-filter-edited(text: string);
     callback diff-layout-toggled(side-by-side: bool);
+    callback diff-wrap-toggled(wrap: bool);
+    in property <int> reveal-index;
+    in-out property <int> reveal-serial;
     callback diff-file-toggled(file: int);
     callback diff-all-files-toggled(collapsed: bool);
     callback diff-gutter-pressed(row: int, side: DiffViewSide, extend: bool);

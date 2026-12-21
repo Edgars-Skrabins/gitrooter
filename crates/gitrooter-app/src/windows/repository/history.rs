@@ -45,6 +45,10 @@ const DETAILS_DELAY: Duration = Duration::from_millis(60);
 const MIN_LANES: usize = 6;
 const MAX_LANES: usize = 12;
 const SPLITTER_PREFIX: &str = "history-";
+const SPLIT: &str = "history-split";
+const WRAP: &str = "history-wrap";
+const DETAILS: &str = "history-details";
+const DETAILS_RIGHT: &str = "history-details-right";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Selection {
@@ -158,12 +162,15 @@ impl HistoryView {
         ui.on_details_toggled(handler(weak, |view, controller, visible: bool| {
             view.details_toggled(controller, visible);
         }));
-        ui.on_diff_layout_toggled(handler(weak, |view, _, side_by_side: bool| {
-            view.diff.set_layout(if side_by_side {
-                DiffLayout::SideBySide
-            } else {
-                DiffLayout::Unified
-            });
+        ui.on_details_moved(handler(weak, |_, controller, right: bool| {
+            controller.save_view_choice(DETAILS_RIGHT, right);
+        }));
+        ui.on_diff_wrap_toggled(handler(weak, |_, controller, wrap: bool| {
+            controller.save_view_choice(WRAP, wrap);
+        }));
+        ui.on_diff_layout_toggled(handler(weak, |view, controller, side_by_side: bool| {
+            view.diff.set_layout(DiffLayout::for_split(side_by_side));
+            controller.save_view_choice(SPLIT, side_by_side);
         }));
         let cleared = self.controller.clone();
         ui.on_diff_selection_cleared(move || {
@@ -278,6 +285,12 @@ impl HistoryView {
         if resized {
             return;
         }
+        let split = state.view_choice(SPLIT).unwrap_or_default();
+        ui.set_diff_side_by_side(split);
+        self.diff.set_layout(DiffLayout::for_split(split));
+        ui.set_diff_wrap(state.view_choice(WRAP).unwrap_or_default());
+        ui.set_details_right(state.view_choice(DETAILS_RIGHT).unwrap_or_default());
+        ui.set_details_visible(state.view_choice(DETAILS).unwrap_or(true));
         let lanes = self.rows.lane_count().clamp(MIN_LANES, MAX_LANES);
         let ui = state_of(controller);
         ui.set_graph_width(lanes as f32 * ui.get_lane_width());
@@ -933,6 +946,7 @@ impl HistoryView {
         {
             self.load_details(controller, id);
         }
+        controller.save_view_choice(DETAILS, visible);
     }
 
     fn branches_reloaded(&self, controller: &Rc<RepositoryController>) {

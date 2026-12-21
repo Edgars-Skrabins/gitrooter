@@ -39,6 +39,10 @@ use ignore::{append_pattern, extension_pattern, file_pattern};
 use patch_action::{PatchOperation, PreparedPatch, hunk_selection, operations};
 use rows::{change_area, sync_model, view_area, view_row, view_status};
 
+const SPLIT: &str = "changes-split";
+const WRAP: &str = "changes-wrap";
+const UNSTAGED_TREE: &str = "changes-unstaged-tree";
+const STAGED_TREE: &str = "changes-staged-tree";
 const LIST_SPLITTER: &str = "changes.files";
 const AREAS: [ChangeArea; 3] = [
     ChangeArea::Conflicted,
@@ -132,9 +136,27 @@ impl ChangesView {
         {
             state.set_list_width(*width);
         }
+        self.restore_choices(controller);
         self.show_empty(controller);
         self.refresh_commit(controller);
         self.bind(controller);
+    }
+
+    fn restore_choices(&self, controller: &Rc<RepositoryController>) {
+        let ui = global(controller);
+        let saved = controller.window_state();
+        let choice = |key: &str| saved.view_choice(key).unwrap_or_default();
+        ui.set_diff_side_by_side(choice(SPLIT));
+        self.diff.set_layout(DiffLayout::for_split(choice(SPLIT)));
+        ui.set_diff_wrap(choice(WRAP));
+        ui.set_unstaged_tree(choice(UNSTAGED_TREE));
+        ui.set_staged_tree(choice(STAGED_TREE));
+        let trees = &mut self.state.borrow_mut().trees;
+        for area in AREAS {
+            if tree_choice(area).is_some_and(choice) {
+                trees.insert(area);
+            }
+        }
     }
 
     fn bind(&self, controller: &Rc<RepositoryController>) {
@@ -235,12 +257,12 @@ impl ChangesView {
                 }
             },
         ));
-        state.on_diff_layout_toggled(handler1(&weak, |view, _, side_by_side: bool| {
-            view.diff.set_layout(if side_by_side {
-                DiffLayout::SideBySide
-            } else {
-                DiffLayout::Unified
-            });
+        state.on_diff_layout_toggled(handler1(&weak, |view, controller, side_by_side: bool| {
+            view.diff.set_layout(DiffLayout::for_split(side_by_side));
+            controller.save_view_choice(SPLIT, side_by_side);
+        }));
+        state.on_diff_wrap_toggled(handler1(&weak, |_, controller, wrap: bool| {
+            controller.save_view_choice(WRAP, wrap);
         }));
         state.on_diff_gutter_pressed(handler3(
             &weak,
@@ -403,6 +425,9 @@ impl ChangesView {
             } else {
                 state.trees.remove(&area);
             }
+        }
+        if let Some(key) = tree_choice(area) {
+            controller.save_view_choice(key, tree);
         }
         self.refresh_lists(controller);
     }
@@ -1194,6 +1219,50 @@ fn first_file(lists: &ChangeLists) -> Option<Selected> {
     AREAS.into_iter().find_map(|area| {
         lists.list(area).first().map(|file| Selected {
             area,
+fn tree_choice(area: ChangeArea) -> Option<&'static str> {
+    match area {
+        ChangeArea::Unstaged => Some(UNSTAGED_TREE),
+        ChangeArea::Staged => Some(STAGED_TREE),
+        ChangeArea::Conflicted => None,
+    }
+}
+
+fn conflict_sides(controller: &Rc<RepositoryController>, path: &str) -> ConflictSides {
+    controller
+        .snapshot()
+        .status
+        .as_ref()
+        .and_then(|status| status.files.iter().find(|file| file.path == path))
+        .map_or(
+            ConflictSides {
+                ours: true,
+                theirs: true,
+            },
+            ConflictSides::of,
+        )
+}
+
+fn side_confirmation(path: &str, name: &str, exists: bool) -> Confirmation {
+    if exists {
+        return Confirmation {
+            title: format!("Use {name}?"),
+            message: format!(
+                "Replace {path} with the version from “{name}” and mark it resolved? Edits made to the conflicted file are lost."
+            ),
+            confirm_text: format!("Use {name}"),
+            danger: true,
+        };
+    }
+    Confirmation {
+        title: format!("Delete {path}?"),
+        message: format!(
+            "“{name}” does not have this file, so using that side deletes {path} and marks the conflict resolved."
+        ),
+        confirm_text: "Delete file".to_owned(),
+        danger: true,
+    }
+}
+
             path: file.path.clone(),
         })
     })

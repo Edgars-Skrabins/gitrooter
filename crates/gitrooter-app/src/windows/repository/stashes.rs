@@ -13,6 +13,8 @@ use crate::windows::repository::sidebar_menu::MenuItem;
 use crate::windows::repository::{Confirmation, ReloadKind, RepositoryController, RepositoryView};
 use crate::{RepositoryDialog, StashViewState, WorkspaceTab};
 
+const SPLIT: &str = "stash-split";
+const WRAP: &str = "stash-wrap";
 const NO_FILES: &[&str] = &[];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,13 +273,24 @@ impl StashesView {
                 controller.create_stash_branch(name.trim().to_owned());
             }
         });
+        let state = controller.window_state();
+        let split = state.view_choice(SPLIT).unwrap_or_default();
+        ui.set_diff_side_by_side(split);
+        self.diff.set_layout(DiffLayout::for_split(split));
+        ui.set_diff_wrap(state.view_choice(WRAP).unwrap_or_default());
         let diff = Rc::clone(&self.diff);
+        let weak = Rc::downgrade(&controller);
         ui.on_diff_layout_toggled(move |side_by_side| {
-            diff.set_layout(if side_by_side {
-                DiffLayout::SideBySide
-            } else {
-                DiffLayout::Unified
-            });
+            diff.set_layout(DiffLayout::for_split(side_by_side));
+            if let Some(controller) = weak.upgrade() {
+                controller.save_view_choice(SPLIT, side_by_side);
+            }
+        });
+        let weak = Rc::downgrade(&controller);
+        ui.on_diff_wrap_toggled(move |wrap| {
+            if let Some(controller) = weak.upgrade() {
+                controller.save_view_choice(WRAP, wrap);
+            }
         });
         let diff = Rc::clone(&self.diff);
         ui.on_diff_file_toggled(move |file| diff.toggle_file(index(file)));

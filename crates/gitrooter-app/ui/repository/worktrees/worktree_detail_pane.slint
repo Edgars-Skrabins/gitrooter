@@ -303,6 +303,9 @@ export component WorktreeDetailPane inherits Rectangle {
             layout-toggled(side-by-side) => {
                 WorktreesViewState.diff-layout-toggled(side-by-side);
             }
+            wrap-toggled(wrap) => {
+                WorktreesViewState.diff-wrap-toggled(wrap);
+            }
             file-toggled(file) => {
                 WorktreesViewState.diff-file-toggled(file);
             }

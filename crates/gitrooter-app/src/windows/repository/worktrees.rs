@@ -18,6 +18,7 @@ use rfd::AsyncFileDialog;
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use uuid::Uuid;
 
+use crate::diff_view::DiffLayout;
 use crate::path_display::folder_name;
 use crate::relative_time::{now_seconds, relative_time_short};
 use crate::windows::WindowController;
@@ -44,6 +45,8 @@ const PULSE_DURATION: Duration = Duration::from_millis(900);
 const ACTIVITY_REFRESH: Duration = Duration::from_secs(15);
 const COMMIT_LIMIT: usize = 200;
 const SKIPPED_NAMES: usize = 3;
+const SPLIT: &str = "worktrees-split";
+const WRAP: &str = "worktrees-wrap";
 const LIST_SPLITTER: &str = "worktrees";
 const DEFAULT_LIST_WIDTH: f32 = 380.0;
 const DEFAULT_PATH_CHARS: usize = 48;
@@ -200,6 +203,9 @@ impl WorktreesState {
         let (mode, saved_base) = saved_choice(&window_state);
         self.mode.set(mode);
         *self.saved_base.borrow_mut() = saved_base;
+        let split = window_state.view_choice(SPLIT).unwrap_or_default();
+        let wrap = window_state.view_choice(WRAP).unwrap_or_default();
+        self.diff.set_layout(DiffLayout::for_split(split));
         let list_width = window_state
             .splitter_positions
             .get(LIST_SPLITTER)
@@ -1241,11 +1247,16 @@ impl WorktreesState {
     fn bind_diff(&self, ui: &WorktreesViewState) {
         let diff = Rc::clone(&self.diff);
         ui.on_diff_layout_toggled(move |side_by_side| {
-            diff.set_layout(if side_by_side {
-                crate::diff_view::DiffLayout::SideBySide
-            } else {
-                crate::diff_view::DiffLayout::Unified
-            });
+            diff.set_layout(DiffLayout::for_split(side_by_side));
+            if let Some(controller) = saved.upgrade() {
+                controller.save_view_choice(SPLIT, side_by_side);
+            }
+        });
+        let saved = self.controller.clone();
+        ui.on_diff_wrap_toggled(move |wrap| {
+            if let Some(controller) = saved.upgrade() {
+                controller.save_view_choice(WRAP, wrap);
+            }
         });
         let diff = Rc::clone(&self.diff);
         ui.on_diff_file_toggled(move |file| diff.toggle_file(index(file)));
@@ -1253,6 +1264,7 @@ impl WorktreesState {
         ui.on_diff_all_files_toggled(move |collapsed| diff.set_all_collapsed(collapsed));
         let diff = Rc::clone(&self.diff);
         let weak = self.this.clone();
+        let saved = self.controller.clone();
         ui.on_diff_gutter_pressed(move |row, side, extend| {
             diff.press(index(row), side, extend);
             if let Some(state) = weak.upgrade() {

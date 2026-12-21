@@ -182,6 +182,9 @@ export component StashView inherits Rectangle {
             layout-toggled(side-by-side) => {
                 StashViewState.diff-layout-toggled(side-by-side);
             }
+            wrap-toggled(wrap) => {
+                StashViewState.diff-wrap-toggled(wrap);
+            }
             file-toggled(file) => {
                 StashViewState.diff-file-toggled(file);
             }

@@ -254,6 +254,9 @@ export component ChangesView inherits Rectangle {
                 layout-toggled(side-by-side) => {
                     ChangesViewState.diff-layout-toggled(side-by-side);
                 }
+                wrap-toggled(wrap) => {
+                    ChangesViewState.diff-wrap-toggled(wrap);
+                }
                 gutter-pressed(row, side, extend) => {
                     ChangesViewState.diff-gutter-pressed(row, side, extend);
                 }

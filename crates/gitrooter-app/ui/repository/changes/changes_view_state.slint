@@ -75,6 +75,7 @@ export global ChangesViewState {
     callback line-action(id: string);
     callback hunk-action(id: string, file: int, hunk: int);
     callback diff-layout-toggled(side-by-side: bool);
+    callback diff-wrap-toggled(wrap: bool);
     callback diff-gutter-pressed(row: int, side: DiffViewSide, extend: bool);
     callback diff-gutter-dragged(row: int, side: DiffViewSide);
     callback diff-selection-cleared();

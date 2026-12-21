@@ -45,10 +45,21 @@ pub struct WindowState {
     pub selected_tab: RepositoryTab,
     pub sidebar_width: Option<f32>,
     pub splitter_positions: BTreeMap<String, f32>,
+    pub view_choices: BTreeMap<String, bool>,
     pub worktree_diff_mode: WorktreeDiffMode,
     pub worktree_base_branch: Option<String>,
     #[serde(flatten)]
     extra: Map<String, Value>,
+}
+
+impl WindowState {
+    pub fn view_choice(&self, key: &str) -> Option<bool> {
+        self.view_choices.get(key).copied()
+    }
+
+    pub fn set_view_choice(&mut self, key: &str, chosen: bool) {
+        self.view_choices.insert(key.to_owned(), chosen);
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

@@ -24,6 +24,7 @@ export global StashViewState {
     callback action(id: string);
     callback create-branch(name: string);
     callback diff-layout-toggled(side-by-side: bool);
+    callback diff-wrap-toggled(wrap: bool);
     callback diff-file-toggled(file: int);
     callback diff-all-files-toggled(collapsed: bool);
     callback diff-gutter-pressed(row: int, side: DiffViewSide, extend: bool);

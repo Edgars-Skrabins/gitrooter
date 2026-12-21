@@ -17,6 +17,16 @@ pub enum DiffLayout {
     SideBySide,
 }
 
+impl DiffLayout {
+    pub fn for_split(split: bool) -> DiffLayout {
+        if split {
+            DiffLayout::SideBySide
+        } else {
+            DiffLayout::Unified
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiffRow {
     FileHeader {
