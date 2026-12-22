@@ -102,7 +102,6 @@ fn answers_prompts_only_for_the_allowed_host() {
         Command::new(helper())
             .args(["--askpass", prompt])
             .env("GITROOTER_ASKPASS_USERNAME", "octocat")
-            .env("GITROOTER_ASKPASS_TOKEN", "secret-token")
             .env("GITROOTER_ASKPASS_HOST", host)
             .output()
             .unwrap()
@@ -134,8 +133,7 @@ fn answers_prompts_only_for_the_allowed_host() {
 #[test]
 fn sends_the_credential_to_the_allowed_test_server() {
     let server = serve_unauthorized();
-    let credential =
-        HttpsCredential::for_plain_http_test_server("octocat", "secret-token", &server.host);
+    let credential = HttpsCredential::for_plain_http_test_server("octocat", &server.host);
     let error = fetch_with(&credential, &server);
     assert!(matches!(error, Error::AuthenticationFailed), "{error:?}");
     assert_eq!(
@@ -148,13 +146,13 @@ fn sends_the_credential_to_the_allowed_test_server() {
 fn withholds_the_credential_from_other_hosts_and_plain_http() {
     for host in ["github.com".to_owned(), String::new()] {
         let server = serve_unauthorized();
-        let credential = HttpsCredential::new("octocat", "secret-token", &host);
+        let credential = HttpsCredential::new("octocat", &host);
         let error = fetch_with(&credential, &server);
         assert!(matches!(error, Error::AuthenticationFailed), "{error:?}");
         assert!(server.authorizations().iter().all(Option::is_none));
     }
     let server = serve_unauthorized();
-    let credential = HttpsCredential::new("octocat", "secret-token", &server.host);
+    let credential = HttpsCredential::new("octocat", &server.host);
     let error = fetch_with(&credential, &server);
     assert!(matches!(error, Error::AuthenticationFailed), "{error:?}");
     assert!(server.authorizations().iter().all(Option::is_none));
@@ -172,7 +170,7 @@ fn fetch_with_helper(credential: &HttpsCredential, server: &Server) -> Error {
 #[test]
 fn other_hosts_keep_the_configured_credential_helper() {
     let server = serve_unauthorized();
-    let credential = HttpsCredential::new("octocat", "secret-token", "github.com");
+    let credential = HttpsCredential::new("octocat", "github.com");
     let error = fetch_with_helper(&credential, &server);
     assert!(matches!(error, Error::AuthenticationFailed), "{error:?}");
     assert_eq!(
@@ -184,8 +182,7 @@ fn other_hosts_keep_the_configured_credential_helper() {
 #[test]
 fn the_credential_host_bypasses_the_configured_credential_helper() {
     let server = serve_unauthorized();
-    let credential =
-        HttpsCredential::for_plain_http_test_server("octocat", "secret-token", &server.host);
+    let credential = HttpsCredential::for_plain_http_test_server("octocat", &server.host);
     let error = fetch_with_helper(&credential, &server);
     assert!(matches!(error, Error::AuthenticationFailed), "{error:?}");
     assert_eq!(
@@ -195,21 +192,28 @@ fn the_credential_host_bypasses_the_configured_credential_helper() {
 }
 
 #[test]
-fn keeps_the_token_out_of_the_repository() {
-    let repo = TestRepo::new();
+fn hooks_do_not_find_the_token_in_their_environment() {
+    let origin = TestRepo::bare();
+    let repo = TestRepo::cloned_from(&origin);
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.write(
+        "../hooks/pre-push",
+        "#!/bin/sh\nenv > .git/hook-environment\n",
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let hook = repo.path.join("../hooks/pre-push");
+        std::fs::set_permissions(hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
     let cli = repo.cli().with_askpass(helper());
     let open = Repository::open_with_cli(&repo.path, cli).unwrap();
-    let server = serve_unauthorized();
-    let credential =
-        HttpsCredential::for_plain_http_test_server("octocat", "secret-token", &server.host);
-    open.fetch(Some(&server.url), false, Some(&credential), no_progress)
-        .unwrap_err();
-    let text = std::fs::read_dir(repo.path.join(".git"))
-        .unwrap()
-        .filter_map(|entry| std::fs::read(entry.unwrap().path()).ok())
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .collect::<String>();
-    assert!(!text.contains("secret-token"));
+    let credential = HttpsCredential::new("octocat", "github.com");
+    open.push("origin", "main", false, Some(&credential), no_progress)
+        .unwrap();
+    let environment = repo.read(".git/hook-environment");
+    assert!(environment.contains("GITROOTER_ASKPASS_HOST=github.com"));
+    assert!(!environment.contains("secret-token"), "{environment}");
 }
 
 #[test]

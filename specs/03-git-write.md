@@ -27,7 +27,7 @@ Every state-changing Git operation the app offers, run through the `git` executa
 ## Behaviour
 
 - Network operations (`fetch`, `pull`, `push`, `clone`) stream progress parsed from `--progress` stderr into `Progress { phase, percent, message }` callbacks.
-- Credentials for HTTPS GitHub remotes come from a credential callback: the caller passes an optional `HttpsCredential { username, token }`; the CLI receives it through a one-shot `GIT_ASKPASS` helper (the app binary invoked with a hidden `--askpass` argument and the token in an environment variable). The token is never written to disk or the command line.
+- Credentials for HTTPS GitHub remotes come from a credential callback: the caller passes an optional `HttpsCredential { username, host }`. Git asks a one-shot `GIT_ASKPASS` helper (the app binary invoked with a hidden `--askpass` argument), which reads the token from the keychain when Git asks for the password of that host. The token is never written to disk, the command line or the environment.
 - Destructive operations take explicit parameters; nothing here prompts.
 - Every failure maps to a typed error: `NotARepository`, `Conflict { paths }`, `UncommittedChanges`, `AuthenticationFailed`, `Rejected { reason }`, `NothingToCommit`, `GitFailed { args, code, stderr }`.
 

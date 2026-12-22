@@ -4,7 +4,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use gitrooter_git::{CancelFlag, GitCli, HttpsCredential, Progress, Repository, SubmoduleFailure};
-use gitrooter_github::SecretToken;
 use gitrooter_store::{RepositoryEntry, RepositoryRegistry};
 
 use crate::{CloneError, CloneSource, create_destination};
@@ -19,7 +18,7 @@ const REMOVE_RETRY_DELAY: Duration = Duration::from_millis(100);
 pub struct CloneRequest {
     pub source: CloneSource,
     pub destination_root: PathBuf,
-    pub token: Option<SecretToken>,
+    pub signed_in: bool,
 }
 
 #[derive(Debug)]
@@ -67,7 +66,7 @@ impl CloneService {
             .folder_name()
             .ok_or_else(|| CloneError::InvalidUrl(url.clone()))?;
         let destination = create_destination(&request.destination_root, &name)?;
-        let credential = credential_for(&url, request.token.as_ref());
+        let credential = credential_for(&url, request.signed_in);
         let cloned = Repository::clone_cancellable(
             self.cli.clone(),
             &url,
@@ -97,9 +96,8 @@ impl CloneService {
     }
 }
 
-pub(crate) fn credential_for(url: &str, token: Option<&SecretToken>) -> Option<HttpsCredential> {
-    let token = token?;
-    is_github_https(url).then(|| HttpsCredential::new(TOKEN_USERNAME, token.expose(), GITHUB_HOST))
+pub(crate) fn credential_for(url: &str, signed_in: bool) -> Option<HttpsCredential> {
+    (signed_in && is_github_https(url)).then(|| HttpsCredential::new(TOKEN_USERNAME, GITHUB_HOST))
 }
 
 fn is_github_https(url: &str) -> bool {
@@ -135,10 +133,6 @@ mod tests {
 
     use super::*;
 
-    fn token() -> SecretToken {
-        SecretToken::new("gho_secret".to_string())
-    }
-
     #[test]
     fn github_https_urls_are_recognised() {
         for url in [
@@ -170,20 +164,13 @@ mod tests {
     }
 
     #[test]
-    fn token_is_supplied_only_for_github_https() {
-        let credential = credential_for("https://github.com/o/r.git", Some(&token())).unwrap();
+    fn credentials_are_supplied_only_for_github_https() {
+        let credential = credential_for("https://github.com/o/r.git", true).unwrap();
         assert_eq!(credential.username(), TOKEN_USERNAME);
-        assert_eq!(credential.token(), "gho_secret");
         assert_eq!(credential.host(), GITHUB_HOST);
-        assert_eq!(credential_for("https://github.com/o/r.git", None), None);
-        assert_eq!(
-            credential_for("git@github.com:o/r.git", Some(&token())),
-            None
-        );
-        assert_eq!(
-            credential_for("https://example.com/o/r.git", Some(&token())),
-            None
-        );
+        assert_eq!(credential_for("https://github.com/o/r.git", false), None);
+        assert_eq!(credential_for("git@github.com:o/r.git", true), None);
+        assert_eq!(credential_for("https://example.com/o/r.git", true), None);
     }
 
     #[test]

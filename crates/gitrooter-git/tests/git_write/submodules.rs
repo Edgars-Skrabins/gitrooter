@@ -113,8 +113,7 @@ fn submodules_get_the_credential() {
     let server = serve_unauthorized();
     let top = part("top");
     add_submodule(&top, &server.url, "private", &top.head());
-    let credential =
-        HttpsCredential::for_plain_http_test_server("octocat", "secret-token", &server.host);
+    let credential = HttpsCredential::for_plain_http_test_server("octocat", &server.host);
     let cli = top.cli().with_askpass(helper()).with_env("no_proxy", "*");
     let failures = clone(&top, cli, &top.sibling("copy"))
         .clone_submodules(Some(&credential), no_progress)

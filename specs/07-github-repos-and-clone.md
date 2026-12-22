@@ -23,7 +23,7 @@ impl GitHubClient {
 
 ## Clone orchestration (gitrooter-app)
 
-- A `CloneService` takes a `RemoteRepository` or a raw URL and a destination folder, calls `gitrooter_git::clone` on a blocking task with the GitHub token supplied through the askpass helper (spec 03) for `github.com` HTTPS URLs, and reports progress to the UI.
+- A `CloneService` takes a `RemoteRepository` or a raw URL and a destination folder, calls `gitrooter_git::clone` on a blocking task with the askpass helper (spec 03) answering for `github.com` HTTPS URLs, and reports progress to the UI.
 - The default destination root is a setting (spec 08), defaulting to `~/source/repos` on Windows and `~/src` elsewhere; the final folder is `<root>/<repo name>`, with a numeric suffix if it already exists.
 - On success the repository is added to the registry (spec 08). On failure the partial folder is removed.
 - Cancellation kills the Git process and removes the partial folder.

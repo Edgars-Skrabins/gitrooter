@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gitrooter_app::{CloneError, CloneRequest, CloneService, CloneSource};
 use gitrooter_git::{CancelFlag, Error, GitCli, Progress};
-use gitrooter_github::{RemoteRepository, SecretToken};
+use gitrooter_github::RemoteRepository;
 use gitrooter_store::{RepositoryRegistry, StorePaths};
 use tempfile::TempDir;
 
@@ -105,7 +105,7 @@ impl Fixture {
         CloneRequest {
             source,
             destination_root: self.root(),
-            token: None,
+            signed_in: false,
         }
     }
 
@@ -291,7 +291,7 @@ async fn remote_repositories_clone_into_their_name_without_a_credential() {
     let request = CloneRequest {
         source: CloneSource::Remote(remote("hello-world", &url)),
         destination_root: fixture.root(),
-        token: Some(SecretToken::new("gho_secret".to_string())),
+        signed_in: true,
     };
 
     let entry = fixture
@@ -306,7 +306,7 @@ async fn remote_repositories_clone_into_their_name_without_a_credential() {
 }
 
 #[tokio::test]
-async fn github_https_urls_are_given_the_token_through_askpass() {
+async fn github_https_urls_need_the_askpass_program() {
     let fixture = Fixture::new();
     let request = CloneRequest {
         source: CloneSource::Remote(remote(
@@ -314,7 +314,7 @@ async fn github_https_urls_are_given_the_token_through_askpass() {
             "https://github.com/octocat/hello-world.git",
         )),
         destination_root: fixture.root(),
-        token: Some(SecretToken::new("gho_secret".to_string())),
+        signed_in: true,
     };
 
     let error = fixture

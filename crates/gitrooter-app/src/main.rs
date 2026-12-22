@@ -11,6 +11,7 @@ use gitrooter_app::launch_arguments::{LaunchCommand, attached_arguments, launch_
 use gitrooter_app::single_instance::{self, Instance, Start};
 use gitrooter_app::tasks::receive_on_ui;
 use gitrooter_app::{AppContext, gallery, logging};
+use gitrooter_github::{KeyringTokenStore, TokenStore};
 use gitrooter_store::StorePaths;
 use tokio::sync::mpsc::unbounded_channel;
 
@@ -22,6 +23,7 @@ fn main() -> anyhow::Result<ExitCode> {
     if gitrooter_git::is_askpass_invocation() {
         return Ok(gitrooter_git::run_askpass(
             std::env::args_os().skip(1),
+            saved_token,
             gitrooter_app::windows::ssh_prompt::ask,
         ));
     }
@@ -37,6 +39,11 @@ fn main() -> anyhow::Result<ExitCode> {
             attached,
         } => open(repository, attached),
     }
+}
+
+fn saved_token() -> Option<String> {
+    let token = KeyringTokenStore::new().load().ok()??;
+    Some(token.expose().to_owned())
 }
 
 fn open(repository: Option<PathBuf>, attached: bool) -> anyhow::Result<ExitCode> {

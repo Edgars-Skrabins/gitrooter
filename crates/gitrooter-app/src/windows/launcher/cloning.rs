@@ -98,14 +98,14 @@ impl LauncherHandle {
             &self.runtime,
             self.window.clone(),
             async move {
-                let (token, unreadable) = match github.token() {
-                    Ok(token) => (token, None),
-                    Err(error) => (None, Some(error.to_string())),
+                let (signed_in, unreadable) = match github.token() {
+                    Ok(token) => (token.is_some(), None),
+                    Err(error) => (false, Some(error.to_string())),
                 };
                 let request = CloneRequest {
                     source,
                     destination_root: destination.into(),
-                    token,
+                    signed_in,
                 };
                 service
                     .clone_repository(request, cancel, move |progress| {

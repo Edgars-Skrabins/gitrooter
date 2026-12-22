@@ -36,7 +36,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Git credentials
 
-- The GitHub token still reaches the askpass helper through the `GITROOTER_ASKPASS_TOKEN` environment variable of the git process (as the spec asks). Every child git spawns, including repository hooks (`pre-push`, `post-checkout`, ...) and filters, inherits it and could read it. Alternatives: a short-lived local pipe/socket the helper reads from, or a git credential helper protocol on stdin. `HttpsCredential` now zeroizes its token on drop, but the copy in the child environment is outside our control.
+- The GitHub token is not in the environment of Git or of the hooks it starts. The askpass program reads it from the keychain when Git asks for the password of the GitHub host. A hook that needs the login, such as Git LFS, can still ask the same way, so a repository with a malicious hook can get the token on purpose. Every program of the same user can read the keychain anyway. Alternative: turn hooks off for pushes, which breaks Git LFS.
 
 ## Worktree diffs
 

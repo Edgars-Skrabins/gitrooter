@@ -5,7 +5,7 @@ use gitrooter_git::{
     CancelFlag, CommitId, Error, HeadState, HttpsCredential, Operation, Progress, Remote,
     Repository, Result,
 };
-use gitrooter_github::{GitHubAuth, SecretToken};
+use gitrooter_github::GitHubAuth;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::clone_service::credential_for;
@@ -21,7 +21,7 @@ pub struct GitActionContext {
     network: NetworkLock,
     actions: ActionQueue,
     turn: Cell<Option<ActionTurn>>,
-    token: OnceCell<Option<SecretToken>>,
+    signed_in: OnceCell<bool>,
     credential: OnceCell<Option<HttpsCredential>>,
     progress: UnboundedSender<Progress>,
 }
@@ -44,7 +44,7 @@ impl GitActionContext {
             network,
             actions,
             turn: Cell::new(None),
-            token: OnceCell::new(),
+            signed_in: OnceCell::new(),
             credential: OnceCell::new(),
             progress,
         }
@@ -78,24 +78,22 @@ impl GitActionContext {
 
     pub fn credential(&self) -> Option<&HttpsCredential> {
         self.credential
-            .get_or_init(|| remote_credential(&self.remotes, None, self.token()))
+            .get_or_init(|| remote_credential(&self.remotes, None, self.signed_in()))
             .as_ref()
     }
 
     pub fn credential_for_remote(&self, remote: &str) -> Option<HttpsCredential> {
-        remote_credential(&self.remotes, Some(remote), self.token())
+        remote_credential(&self.remotes, Some(remote), self.signed_in())
     }
 
-    fn token(&self) -> Option<&SecretToken> {
-        self.token
-            .get_or_init(|| match self.github.token() {
-                Ok(token) => token,
-                Err(error) => {
-                    tracing::warn!(%error, "could not read the GitHub token");
-                    None
-                }
-            })
-            .as_ref()
+    fn signed_in(&self) -> bool {
+        *self.signed_in.get_or_init(|| match self.github.token() {
+            Ok(token) => token.is_some(),
+            Err(error) => {
+                tracing::warn!(%error, "could not read the GitHub token");
+                false
+            }
+        })
     }
 
     pub fn report(&self, progress: Progress) {
@@ -110,7 +108,7 @@ impl GitActionContext {
 fn remote_credential(
     remotes: &[Remote],
     remote: Option<&str>,
-    token: Option<&SecretToken>,
+    signed_in: bool,
 ) -> Option<HttpsCredential> {
     remotes
         .iter()
@@ -122,7 +120,7 @@ fn remote_credential(
             ]
         })
         .flatten()
-        .find_map(|url| credential_for(url, token))
+        .find_map(|url| credential_for(url, signed_in))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -472,7 +470,6 @@ mod tests {
 
     #[test]
     fn credentials_follow_the_target_remote() {
-        let token = SecretToken::new("gho_secret".to_owned());
         let remotes = [
             remote("corp", "https://git.example.com/o/r.git", None),
             remote(
@@ -481,18 +478,11 @@ mod tests {
                 Some("https://github.com/o/r.git"),
             ),
         ];
-        assert_eq!(
-            remote_credential(&remotes, Some("corp"), Some(&token)),
-            None
-        );
-        let origin = remote_credential(&remotes, Some("origin"), Some(&token)).unwrap();
+        assert_eq!(remote_credential(&remotes, Some("corp"), true), None);
+        let origin = remote_credential(&remotes, Some("origin"), true).unwrap();
         assert_eq!(origin.host(), "github.com");
-        assert_eq!(origin.token(), "gho_secret");
-        assert!(remote_credential(&remotes, None, Some(&token)).is_some());
-        assert_eq!(remote_credential(&remotes, Some("origin"), None), None);
-        assert_eq!(
-            remote_credential(&remotes, Some("gone"), Some(&token)),
-            None
-        );
+        assert!(remote_credential(&remotes, None, true).is_some());
+        assert_eq!(remote_credential(&remotes, Some("origin"), false), None);
+        assert_eq!(remote_credential(&remotes, Some("gone"), true), None);
     }
 }
