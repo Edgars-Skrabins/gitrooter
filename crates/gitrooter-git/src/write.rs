@@ -51,6 +51,8 @@ const INDEX_COMMANDS: &[&str] = &[
 ];
 const INTEGRATION_COMMANDS: &[&str] =
     &["cherry-pick", "merge", "rebase", "revert", STASH, "switch"];
+const PATHS_FROM_INPUT: &[&str] = &["--pathspec-from-file=-", "--pathspec-file-nul"];
+const PATH_GROUP_BYTES: usize = 16_000;
 const INDEX_LOCK_RETRIES: usize = 10;
 const INDEX_LOCK_DELAY: Duration = Duration::from_millis(60);
 
@@ -149,6 +151,29 @@ impl Repository {
         self.write_git_with_input(args, None)
     }
 
+    pub(crate) fn write_git_to_paths<S: AsRef<str>>(
+        &self,
+        command: &[&str],
+        paths: &[S],
+    ) -> Result<()> {
+        let paths: Vec<&str> = paths.iter().map(AsRef::as_ref).collect();
+        let args = command.iter().chain(PATHS_FROM_INPUT);
+        self.write_git_with_input(args, Some(paths.join("\0").as_bytes()))?;
+        Ok(())
+    }
+
+    pub(crate) fn write_git_in_groups<S: AsRef<str>>(
+        &self,
+        command: &[&str],
+        paths: &[S],
+    ) -> Result<Vec<u8>> {
+        let mut output = Vec::new();
+        for group in path_groups(paths) {
+            output.extend(self.write_git(path_args(command, group))?);
+        }
+        Ok(output)
+    }
+
     pub(crate) fn write_git_with_input<I, S>(
         &self,
         args: I,
@@ -227,7 +252,26 @@ impl Repository {
     }
 }
 
-pub(crate) fn path_args<S: AsRef<str>>(prefix: &[&str], paths: &[S]) -> Vec<String> {
+fn path_groups<S: AsRef<str>>(paths: &[S]) -> Vec<&[S]> {
+    let mut groups = Vec::new();
+    let mut start = 0;
+    let mut bytes = 0;
+    for (index, path) in paths.iter().enumerate() {
+        let length = path.as_ref().len() + 1;
+        if index > start && bytes + length > PATH_GROUP_BYTES {
+            groups.push(&paths[start..index]);
+            start = index;
+            bytes = 0;
+        }
+        bytes += length;
+    }
+    if start < paths.len() {
+        groups.push(&paths[start..]);
+    }
+    groups
+}
+
+fn path_args<S: AsRef<str>>(prefix: &[&str], paths: &[S]) -> Vec<String> {
     prefix
         .iter()
         .map(|arg| (*arg).to_owned())
@@ -475,6 +519,21 @@ mod tests {
             }
             other => panic!("unexpected error {other:?}"),
         }
+    }
+
+    #[test]
+    fn groups_keep_every_path_once_and_in_order() {
+        let long = "x".repeat(PATH_GROUP_BYTES + 1);
+        let mut paths: Vec<String> = (0..2_000).map(|n| format!("folder/file-{n}.txt")).collect();
+        paths.insert(700, long.clone());
+        let groups = path_groups(&paths);
+        assert_eq!(groups.concat(), paths);
+        assert!(groups.iter().any(|group| *group == [long.clone()]));
+        assert!(groups.iter().all(|group| {
+            group.len() == 1
+                || group.iter().map(|path| path.len() + 1).sum::<usize>() <= PATH_GROUP_BYTES
+        }));
+        assert!(path_groups::<&str>(&[]).is_empty());
     }
 
     #[test]

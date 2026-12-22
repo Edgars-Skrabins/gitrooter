@@ -1,4 +1,4 @@
-use crate::write::{path_args, split_nul};
+use crate::write::split_nul;
 use crate::{Repository, Result};
 
 impl Repository {
@@ -6,16 +6,14 @@ impl Repository {
         if paths.is_empty() {
             return Ok(());
         }
-        self.write_git(path_args(&["add", "-A"], paths))?;
-        Ok(())
+        self.write_git_to_paths(&["add", "-A"], paths)
     }
 
     pub fn unstage_paths<S: AsRef<str>>(&self, paths: &[S]) -> Result<()> {
         if paths.is_empty() {
             return Ok(());
         }
-        self.write_git(path_args(&["reset", "-q"], paths))?;
-        Ok(())
+        self.write_git_to_paths(&["reset", "-q"], paths)
     }
 
     pub fn stage_all(&self) -> Result<()> {
@@ -44,7 +42,7 @@ impl Repository {
         if paths.is_empty() {
             return Ok(());
         }
-        let intended = split_nul(&self.write_git(path_args(
+        let intended = split_nul(&self.write_git_in_groups(
             &[
                 "diff",
                 "--name-only",
@@ -54,16 +52,16 @@ impl Repository {
                 "-z",
             ],
             paths,
-        ))?);
+        )?);
         if !intended.is_empty() {
-            self.write_git(path_args(&["reset", "-q"], &intended))?;
-            self.write_git(path_args(&["clean", "-f", "-x", "-q"], &intended))?;
+            self.write_git_to_paths(&["reset", "-q"], &intended)?;
+            self.write_git_in_groups(&["clean", "-f", "-x", "-q"], &intended)?;
         }
-        let tracked = split_nul(&self.write_git(path_args(&["ls-files", "-z"], paths))?);
+        let tracked = split_nul(&self.write_git_in_groups(&["ls-files", "-z"], paths)?);
         if !tracked.is_empty() {
-            self.write_git(path_args(&["checkout", "-q"], &tracked))?;
+            self.write_git_to_paths(&["checkout", "-q"], &tracked)?;
         }
-        self.write_git(path_args(&["clean", "-f", "-d", "-q"], paths))?;
+        self.write_git_in_groups(&["clean", "-f", "-d", "-q"], paths)?;
         Ok(())
     }
 

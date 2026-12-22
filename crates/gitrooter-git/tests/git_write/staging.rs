@@ -309,3 +309,38 @@ fn discards_intent_to_add_files_without_commits() {
     assert!(!repo.exists("new.txt"));
     assert!(open.status().unwrap().files.is_empty());
 }
+
+#[test]
+fn handles_more_paths_than_a_command_line_can_hold() {
+    const FILES: usize = 1_000;
+    let repo = TestRepo::new();
+    let folder = "a-rather-long-folder-name/with-another-one-inside";
+    let paths: Vec<String> = (0..FILES)
+        .map(|number| format!("{folder}/a-file-with-a-long-name-{number:04}.txt"))
+        .collect();
+    let (tracked, untracked) = paths.split_at(FILES / 2);
+    for path in tracked {
+        repo.write(path, "old\n");
+    }
+    repo.commit("first");
+    for path in &paths {
+        repo.write(path, "new\n");
+    }
+    let open = repo.open();
+    let staged = || {
+        let files = open.status().unwrap().files;
+        assert_eq!(files.len(), FILES);
+        files
+            .iter()
+            .filter(|file| file.work_tree == FileState::Unmodified)
+            .count()
+    };
+    open.stage_paths(&paths).unwrap();
+    assert_eq!(staged(), FILES);
+    open.unstage_paths(&paths).unwrap();
+    assert_eq!(staged(), 0);
+    open.discard_paths(&paths).unwrap();
+    assert!(open.status().unwrap().files.is_empty());
+    assert_eq!(repo.read(&tracked[0]), "old\n");
+    assert!(!repo.exists(&untracked[0]));
+}
