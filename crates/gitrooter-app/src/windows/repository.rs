@@ -11,6 +11,7 @@ mod fetching;
 mod files;
 mod git_action;
 mod history;
+mod identity;
 mod live_refresh;
 mod model_sync;
 mod pull_requests;
@@ -56,6 +57,7 @@ use crate::windows::repository::branches::BranchDialogs;
 use crate::windows::repository::diff_panes::DiffPanes;
 use crate::windows::repository::fetching::AutoFetch;
 use crate::windows::repository::files::FilesView;
+use crate::windows::repository::identity::IdentityQuestion;
 use crate::windows::repository::live_refresh::LiveRefresh;
 use crate::windows::repository::pull_requests::PullRequestsView;
 use crate::windows::repository::reload::Reloads;
@@ -123,6 +125,7 @@ pub struct RepositoryController {
     files: FilesView,
     pull_requests: PullRequestsView,
     remotes: RemotesState,
+    identity: IdentityQuestion,
 }
 
 impl RepositoryController {
@@ -175,6 +178,7 @@ impl RepositoryController {
                 diff_panes.get(DiffPaneId::PullRequest),
             ),
             remotes: RemotesState::default(),
+            identity: IdentityQuestion::default(),
             diff_panes,
         });
         controller

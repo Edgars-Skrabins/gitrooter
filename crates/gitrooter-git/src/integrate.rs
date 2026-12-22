@@ -53,6 +53,7 @@ impl Repository {
 
     pub fn rebase(&self, onto: &str) -> Result<()> {
         let onto = check_revision(onto)?;
+        self.check_identity_for_rebase(onto)?;
         self.write_git(["rebase", "--end-of-options", onto])?;
         Ok(())
     }
@@ -61,12 +62,14 @@ impl Repository {
         if commits.is_empty() {
             return Ok(());
         }
+        self.check_identity()?;
         let mut args = vec!["cherry-pick", "-m", FIRST_PARENT, "--end-of-options"];
         args.extend(commits.iter().map(CommitId::as_str));
         self.advance(args)
     }
 
     pub fn revert(&self, commit: &CommitId) -> Result<()> {
+        self.check_identity()?;
         self.advance([
             "revert",
             "--no-edit",

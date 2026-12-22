@@ -91,6 +91,10 @@ const SCENARIOS: &[Scenario] = &[
     ("hunks_can_be_staged_from_the_diff", changes::stage_hunk),
     ("files_can_be_committed", changes::commit),
     (
+        "a_missing_name_and_email_are_asked_for",
+        changes::commit_without_identity,
+    ),
+    (
         "each_screen_keeps_its_own_diff",
         diffs::separate_between_screens,
     ),

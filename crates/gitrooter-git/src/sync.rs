@@ -135,6 +135,7 @@ impl Repository {
     }
 
     fn rebase_onto_fetched(&self, remote: &str, branch: &str, commit: &CommitId) -> Result<()> {
+        self.check_identity_for_rebase(commit.as_str())?;
         let tracking = format!("{REMOTE_PREFIX}{remote}/{branch}");
         let output = self.cli().output(
             &self.command_dir(),

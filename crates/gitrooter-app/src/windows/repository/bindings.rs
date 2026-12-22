@@ -109,9 +109,13 @@ impl RepositoryController {
         });
         self.bind_tags();
         self.bind_remotes();
+        self.bind_identity();
     }
 
-    fn handler(self: &Rc<Self>, action: impl Fn(&Rc<Self>) + 'static) -> impl FnMut() + 'static {
+    pub(super) fn handler(
+        self: &Rc<Self>,
+        action: impl Fn(&Rc<Self>) + 'static,
+    ) -> impl FnMut() + 'static {
         let weak = Rc::downgrade(self);
         move || {
             if let Some(controller) = weak.upgrade() {

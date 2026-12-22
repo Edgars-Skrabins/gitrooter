@@ -6,6 +6,7 @@ mod cancel;
 mod clone;
 mod commit;
 mod conflicts;
+mod identity;
 mod integrate;
 mod remotes;
 mod reset;

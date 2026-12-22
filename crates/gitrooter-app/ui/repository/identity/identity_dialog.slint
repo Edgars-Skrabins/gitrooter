@@ -1,0 +1,110 @@
+import { Theme } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { TextField } from "../../components/text_field.slint";
+import { DialogLabel } from "../branches/dialog_label.slint";
+import { IdentityState } from "identity_state.slint";
+
+export component IdentityDialog inherits Dialog {
+    function submit() {
+        if IdentityState.valid && !IdentityState.busy {
+            IdentityState.accepted();
+        }
+    }
+
+    title: "Git needs your name and email";
+    closable: !IdentityState.busy;
+    close-requested => {
+        IdentityState.cancelled();
+    }
+
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            if IdentityState.name == "" {
+                name-field.focus();
+            } else {
+                email-field.focus();
+            }
+        }
+    }
+
+    Text {
+        text: "They are written into every commit you make and are visible to everyone who gets it. Saving puts them in your global Git configuration, so all repositories and other Git programs use them too.";
+        color: Theme.text-secondary;
+        font-family: Theme.font-ui;
+        font-size: Theme.font-size-md;
+        wrap: word-wrap;
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-6;
+
+        DialogLabel {
+            text: "Name";
+        }
+
+        name-field := TextField {
+            text <=> IdentityState.name;
+            placeholder: "Your name";
+            enabled: !IdentityState.busy;
+            edited => {
+                IdentityState.edited();
+            }
+            accepted => {
+                email-field.focus();
+            }
+        }
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-6;
+
+        DialogLabel {
+            text: "Email";
+        }
+
+        email-field := TextField {
+            text <=> IdentityState.email;
+            placeholder: "you@example.com";
+            enabled: !IdentityState.busy;
+            edited => {
+                IdentityState.edited();
+            }
+            accepted => {
+                root.submit();
+            }
+        }
+    }
+
+    if IdentityState.error != "": Text {
+        text: IdentityState.error;
+        color: Theme.danger;
+        font-size: Theme.font-size-xs;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            enabled: !IdentityState.busy;
+            clicked => {
+                IdentityState.cancelled();
+            }
+        }
+
+        Button {
+            text: "Save for all repositories";
+            variant: ButtonVariant.primary;
+            enabled: IdentityState.valid;
+            loading: IdentityState.busy;
+            clicked => {
+                root.submit();
+            }
+        }
+    }
+}
