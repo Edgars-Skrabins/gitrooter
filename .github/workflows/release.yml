@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: release
@@ -26,129 +27,75 @@ env:
   CARGO_TERM_COLOR: always
   PACKAGER_VERSION: 0.11.8
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  version:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
+  build:
+    runs-on: windows-latest
     outputs:
-      version: ${{ steps.next.outputs.version }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Only publish from main
-        if: inputs.publish && github.ref != 'refs/heads/main'
-        run: |
-          echo "::error::Releases are published from main only."
-          exit 1
-
-      - name: Require passing checks
+      - name: Require main with passing checks
         if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases are published from main only."
+            exit 1
+          fi
           run="$(gh run list --workflow build.yml --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-          if [ -z "$run" ]; then
-            echo "::error::This commit has not been checked yet. Push it to main and wait for the checks."
-            exit 1
+          result=""
+          if [ -n "$run" ]; then
+            result="$(gh run view "$run" --json jobs --jq '.jobs[] | select(.name == "windows-latest") | .conclusion')"
           fi
-          results="$(gh run view "$run" --json jobs --jq '.jobs[] | "\(.name) \(.conclusion)"')"
-          echo "$results"
-          if grep -q " failure$" <<< "$results"; then
-            echo "::error::The checks of this commit failed. Fix them, then release again."
+          if [ "$result" != "success" ]; then
+            echo "::error::The Windows checks of this commit have not passed (${result:-no result yet}). Wait for them or fix them, then release again."
             exit 1
-          fi
-          for os in windows-latest ubuntu-latest; do
-            if ! grep -qx "$os success" <<< "$results"; then
-              echo "::error::The checks on $os have not passed yet. Wait for them, then release again."
-              exit 1
-            fi
-          done
-          if ! grep -qx "macos-latest success" <<< "$results"; then
-            echo "::warning::The checks on macOS did not run, probably because GitHub had no machine free."
           fi
 
-      - name: Choose the version
-        id: next
+      - name: Set the version
+        id: version
         env:
           CHANGE: ${{ inputs.change }}
         run: |
           version="$(bash tools/release/next-version.sh "$CHANGE")"
+          bash tools/release/set-version.sh "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
 
-  package:
-    needs: version
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.optional || false }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-            formats: nsis
-          - name: macOS
-            os: macos-latest
-            formats: app,dmg
-            optional: true
-          - name: Linux
-            os: ubuntu-22.04
-            formats: deb,appimage
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Linux packages
-        if: runner.os == 'Linux'
-        run: bash tools/release/linux-packages.sh
-
       - name: Install Rust toolchain
-        shell: bash
         run: |
           rustup toolchain install
           rustup show active-toolchain
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Install the packager
-        shell: bash
-        run: cargo install cargo-packager --version "$PACKAGER_VERSION" --locked
-
-      - name: Set the version
-        shell: bash
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: bash tools/release/set-version.sh "$VERSION"
-
       - name: Build
         run: cargo build --release -p gitrooter-app
 
       - name: Package
-        run: cargo packager --release --packages gitrooter-app --formats ${{ matrix.formats }}
-
-      - name: Add the plain Windows app
-        if: runner.os == 'Windows'
-        shell: bash
         env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: cp target/release/gitrooter.exe "target/packages/gitrooter_${VERSION}_x64-portable.exe"
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cargo install cargo-packager --version "$PACKAGER_VERSION" --locked
+          cargo packager --release --packages gitrooter-app --formats nsis
+          cp target/release/gitrooter.exe "target/packages/gitrooter_${VERSION}_x64-portable.exe"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: installer-${{ matrix.name }}
-          path: |
-            target/packages/*.exe
-            target/packages/*.dmg
-            target/packages/*.deb
-            target/packages/*.AppImage
+          name: gitrooter-windows
+          path: target/packages/*.exe
           if-no-files-found: error
 
   publish:
-    needs: [version, package]
+    needs: build
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
@@ -160,16 +107,15 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: installer-*
+          name: gitrooter-windows
           path: installers
-          merge-multiple: true
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          bash tools/release/notes.sh installers > notes.md
+          bash tools/release/notes.sh "$VERSION" > notes.md
           (cd installers && sha256sum * > SHA256SUMS.txt)
           gh release create "v$VERSION" installers/* \
             --target "$GITHUB_SHA" \
