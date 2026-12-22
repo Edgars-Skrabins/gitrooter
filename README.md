@@ -20,10 +20,13 @@ The installer can add GitRooter to your `PATH`. Then `gitrooter .` in a terminal
 | Ctrl+F | Go to the sidebar filter, or the search in the launcher |
 | Down in a search field | Go to the list below it |
 | Tab, Shift+Tab | Move between lists, buttons and panes |
-| Arrow keys | Move in a list, scroll a diff, open and close folders |
+| Arrow keys | Move in a list, scroll a diff or conflict, open and close folders |
 | Enter | Open the selected item, or check out the selected branch |
+| Enter in a diff | Pick single lines: Up and Down move, with Shift they select more, Escape stops |
 | Menu key or Shift+F10 | Open the menu of the selected item |
-| Space, Delete | Stage, unstage or discard the selected file in Changes |
+| Space | Stage or unstage the selected file or folder in Changes |
+| Delete | Discard the selected file in Changes |
+| Escape | Close a dialog or menu, leave a file or stash |
 | Ctrl+Enter | Commit |
 | Ctrl+W | Close the window |
 

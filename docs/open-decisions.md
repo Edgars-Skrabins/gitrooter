@@ -152,6 +152,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 ## Command line and updates
 
 - Before a repository is opened, its own Git settings (includes, worktree settings and checked out submodules too) are searched for programs, such as `core.fsmonitor`, filters, `core.sshCommand` or a `reference-transaction` hook. If there are any that were not trusted before, the launcher asks first. Trust is kept per repository and asked for again when a program is added or changed. Usual values (Git LFS, plain credential helpers) are not asked about. Settings changed while the window is open, what a trusted script contains, and hooks that only run on an action like committing are not checked.
+- The same question covers the repository's own connection settings that could send the GitHub token elsewhere: `http.*` proxy, certificate, `curloptResolve` and `extraHeader` settings and `remote.*.proxy`. They still work once trusted; the user's own global settings are never asked about. Alternative: ignore them whenever the token is used.
 - Opening a file that would run (programs, shortcuts, scripts whose default app is an interpreter) shows it in its folder instead.
 - Only one GitRooter runs per settings folder. A later start hands its folder over through a local port with a random token; `cargo run` therefore opens its window in a GitRooter that is already running. Set `GITROOTER_CONFIG_DIR` to run a development build next to it.
 - In release builds a start with a folder starts the app again without a terminal, so Git Bash is not blocked and closing the terminal does not close the app. Debug builds stay attached and do not look for updates by themselves.
@@ -176,6 +177,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Amend remembers the commit it was turned on for. When the last commit changes (an agent committed), Amend turns off with a notice that stays until dismissed; the earlier draft comes back, or the message stays if it was edited. Right before amending, HEAD is read again and the amend is refused if it moved; a commit landing in the few milliseconds between that check and `git commit --amend` is still possible. Closing that gap means building the commit with `commit-tree` and `update-ref` with the expected old value, which skips commit hooks.
 - Before any hunk or line is staged, unstaged or discarded, the file is diffed again and the selected hunks must have the same lines at the same positions, also when confirmations are off. Otherwise nothing is changed, a message asks to review the diff again, and the diff reloads. Staging one hunk and then another before the diff has refreshed can trigger this too; repeating the click works.
 - Discarding a file added with `git add -N` removes it from the index and deletes it, with the "cannot be recovered" warning. It is deleted even if it matches `.gitignore`.
+- Discarding a deleted file is refused when files Git does not know are in its place, and discarding a submodule or nested repository is refused too. Alternative: name the files in the question and delete them.
 - Worktree diffs leave out untracked items Git cannot add or read (a nested repository without commits, a file named `nul`, a file locked by another process) and name them in a bar above the diff. A failing diff is retried twice; if it still fails the last good diff stays visible with a notice and is tried again every 15 s.
 - "Locate…" accepts only a folder whose `.git` file points to the missing worktree's own entry, so a copy of another worktree is refused. A folder that lost its `.git` file cannot be relinked this way.
 - Git actions of one window run one at a time in the order they were requested. Fetch, pull and push give up their place once they start, so a slow network does not block staging. Commands that write the index also wait up to 0.6 s for another process to release `index.lock`.
@@ -247,7 +249,9 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Renaming on the remote fetches first and stops if the old remote branch has commits the local branch does not have, then pushes the new name, tracks it and deletes the old one. If that part fails the local rename stays.
 - "Push all tags" uses `--tags` (lightweight tags too) instead of `--follow-tags`.
 - Pull preselects the upstream, then the branch with the same name; if there is neither, a branch must be chosen.
-- A merge or rebase that stops on conflicts closes its dialog and opens Changes with the conflict banner.
+- A merge or rebase that stops on conflicts closes its dialog and opens Changes with the conflict banner. One that finishes but cannot put back changes Git had stashed (`merge.autoStash`, `rebase.autoStash`) opens Changes too, with a message that the stash is kept.
+- An unfinished `git am` is shown as a patch series with Continue, Skip and Abort, like a rebase. GitRooter cannot start one.
+- When Git has finished but a program started by a hook still holds its output, the rest is read for half a second of silence, at most five seconds.
 - The sync dialogs close when the action starts; progress is in the status bar and the toolbar button.
 - Cherry-picking or reverting a merge always uses its first parent. A dialog names that parent first, also when `confirm_destructive` is off. Choosing another parent needs a terminal.
 - When a cherry-pick or revert has nothing left to change, the operation stays open and the banner offers Skip, as it does for every rebase, cherry-pick and revert. Skipping asks first, because it drops the resolution of that commit. Committing an empty cherry-pick needs a terminal.
@@ -280,7 +284,7 @@ Known gaps:
 ## Conflict view
 
 - Selecting a conflicted file in Changes shows its conflicts with both sides. Each one takes ours, theirs, both or an edited text. Nothing is written before "Save and mark resolved", and nothing at all if the file changed on disk meanwhile.
-- The markers in the working file decide what is a conflict, so a file edited in another program shows what is left. Files over 5 MB, binary files and files without markers keep the buttons for the whole file.
+- The markers in the working file decide what is a conflict, so a file edited in another program shows what is left. Files over 5 MB, binary files and files without markers keep the buttons for the whole file. So does a file where a line such as `=======` makes it unclear where one side ends and Git's stored versions do not settle it.
 - Choices live in memory. Closing the window drops the ones that were not saved; the file still has its markers then.
 - The lines both sides started from come from the markers or from `git merge-file --diff3`. They are hidden until asked for.
 - Two sides with the same number of lines have their differing parts marked. Otherwise lines are not matched up.
@@ -321,7 +325,9 @@ Known gaps:
 - Tab wraps inside an open dialog. A caption next to a field is hidden from screen readers because the field carries the same name.
 - Messages without a button disappear after 8 seconds, those with one after 20. Errors and warnings stay until they are closed.
 - In a narrow window the sidebar shrinks, and the file list of a diff is hidden so the diff keeps its buttons.
-- Lines of a diff can only be selected with the mouse; hunks and files can be staged with the keyboard.
+- Enter in a diff starts picking lines; until then the arrow keys scroll. Side by side, the keyboard picks both sides of a row; picking one side needs the mouse.
+- A folder in the Changes tree can be staged or unstaged with Space, but Delete does nothing on it. The diff keeps showing the last file.
+- Screen readers are told which row of a list is current through `accessible-delegate-focus`. Windows reports the right row; it has not been tried with a real screen reader.
 
 ## Structure
 
