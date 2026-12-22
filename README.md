@@ -4,7 +4,7 @@ A fast, cross-platform desktop Git client built for working with many parallel a
 
 ## Download
 
-Each version is on the [releases page](https://github.com/Edgars-Skrabins/gitrooter/releases) with an installer and a plain app for Windows, a disk image for macOS with Apple silicon, and a `.deb` and an `.AppImage` for Linux. Git 2.40 or newer has to be installed. The apps are not signed yet, so Windows and macOS warn you the first time you open them.
+Each version is on the [releases page](https://github.com/Edgars-Skrabins/gitrooter/releases) as a Windows installer and as a plain app that runs without installing. Git 2.40 or newer has to be installed. The app is not signed yet, so Windows warns you the first time you open it. On macOS and Linux, build it yourself as described below.
 
 ## Prerequisites
 
@@ -76,7 +76,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`.github/workflows/build.yml` runs these on Windows, Linux and macOS for pushes to `main` and for pull requests.
+`.github/workflows/build.yml` runs these on Windows and Linux for pushes to `main` and for pull requests.
 
 ### Releasing
 
@@ -86,7 +86,7 @@ Nothing is released by itself. On GitHub, open Actions, choose Release and Run w
 - `minor` for new features (0.1.1 to 0.2.0)
 - `major` for a big step (0.2.0 to 1.0.0)
 
-The number follows from the newest `v…` tag; the first release is 0.1.0. The workflow requires the checks of the commit to have passed, builds the apps, and publishes a release with the changes since the last one. Untick "Publish it" to only try the build; the files are then attached to the workflow run.
+The number follows from the newest `v…` tag; the first release is 0.1.0. The workflow requires the Windows checks of the commit to have passed, builds the installer and the plain app, and publishes a release with the changes since the last one. Untick "Publish it" to only try the build; the files are then attached to the workflow run.
 
 The version in `Cargo.toml` is only used for builds made by hand.
 
