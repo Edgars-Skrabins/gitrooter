@@ -34,14 +34,22 @@ export component Menu {
         index >= 0 && index < root.entries.length && !root.entries[index].separator && !root.entries[index].disabled
     }
 
+    function skip(delta: int, count: int) {
+        if !root.selectable(root.highlighted) {
+            root.highlighted = Math.mod(root.highlighted + delta + count, count);
+        }
+    }
+
     function step(delta: int) {
         let count = root.entries.length;
         if count == 0 {
             return;
         }
-        let start = root.highlighted < 0 && delta < 0 ? 0 : root.highlighted;
-        let next = Math.mod(start + delta + count, count);
-        root.highlighted = root.selectable(next) ? next : Math.mod(next + delta + count, count);
+        root.highlighted = Math.mod((root.highlighted < 0 && delta < 0 ? 0 : root.highlighted) + delta + count, count);
+        root.skip(delta, count);
+        root.skip(delta, count);
+        root.skip(delta, count);
+        root.skip(delta, count);
     }
 
     function activate(index: int) {
