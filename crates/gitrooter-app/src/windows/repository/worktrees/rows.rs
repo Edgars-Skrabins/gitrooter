@@ -40,9 +40,16 @@ impl WorktreeEntry {
 
     pub fn branch_name(&self) -> Option<&str> {
         match &self.worktree.head {
-            Head::Branch(name) | Head::Unborn(name) => Some(name),
-            Head::Detached(_) => None,
+            Some(Head::Branch(name) | Head::Unborn(name)) => Some(name),
+            Some(Head::Detached(_)) | None => None,
         }
+    }
+
+    pub fn head_text(&self) -> String {
+        self.worktree
+            .head
+            .as_ref()
+            .map_or_else(|| UNKNOWN_HEAD.to_owned(), head_label)
     }
 
     pub fn last_activity(&self) -> Option<i64> {
@@ -59,7 +66,7 @@ impl WorktreeEntry {
         }
         [
             self.name(),
-            head_label(&self.worktree.head),
+            self.head_text(),
             self.worktree.path.display().to_string(),
         ]
         .iter()
@@ -85,6 +92,7 @@ impl SortOrder {
     }
 }
 
+const UNKNOWN_HEAD: &str = "unknown";
 const ACTIVE_SECONDS: i64 = 5 * 60;
 
 pub struct RowContext<'a> {
@@ -136,11 +144,10 @@ fn compare(left: &WorktreeEntry, right: &WorktreeEntry, sort: SortOrder, now: i6
         SortOrder::Activity => settled_activity(right, now).cmp(&settled_activity(left, now)),
         SortOrder::Name => Ordering::Equal,
         SortOrder::Branch => {
-            let branch = |entry: &WorktreeEntry| head_label(&entry.worktree.head);
             let detached = |entry: &WorktreeEntry| entry.branch_name().is_none();
             detached(left)
                 .cmp(&detached(right))
-                .then_with(|| natural_order(&branch(left), &branch(right)))
+                .then_with(|| natural_order(&left.head_text(), &right.head_text()))
         }
     };
     main_first.then(order).then_with(by_name)
@@ -223,7 +230,11 @@ pub fn list_item(entry: &WorktreeEntry, context: &RowContext) -> WorktreeListIte
     let summary = entry.summary.as_ref();
     let path = worktree.path.display().to_string();
     let activity = entry.last_activity();
-    let changes = summary.map(changes_text).unwrap_or_default();
+    let changes = worktree
+        .problem
+        .clone()
+        .or_else(|| summary.map(changes_text))
+        .unwrap_or_default();
     let counts = summary
         .map(|summary| ahead_behind_counts(summary, entry.branch_name()))
         .unwrap_or_default();
@@ -231,8 +242,8 @@ pub fn list_item(entry: &WorktreeEntry, context: &RowContext) -> WorktreeListIte
     WorktreeListItem {
         id: path.into(),
         name: entry.name().into(),
-        branch: head_label(&worktree.head).into(),
-        detached: matches!(worktree.head, Head::Detached(_)),
+        branch: entry.head_text().into(),
+        detached: entry.branch_name().is_none(),
         staged: changed(|summary| summary.staged),
         unstaged: changed(|summary| summary.unstaged),
         untracked: changed(|summary| summary.untracked),
@@ -256,8 +267,8 @@ pub fn list_item(entry: &WorktreeEntry, context: &RowContext) -> WorktreeListIte
         operation: summary
             .map_or("", |summary| operation_text(summary.operation))
             .into(),
-        loaded: summary.is_some() || entry.failed,
-        failed: entry.failed && summary.is_none(),
+        loaded: summary.is_some() || entry.failed || worktree.problem.is_some(),
+        failed: worktree.problem.is_some() || (entry.failed && summary.is_none()),
         pulsing: context.pulsing.contains(&entry.key),
         pull_request: "".into(),
         pull_request_tone: Tone::Neutral,
@@ -321,7 +332,8 @@ mod tests {
             path: PathBuf::from(path),
             is_main: false,
             is_current: false,
-            head,
+            head: Some(head),
+            problem: None,
             head_commit: None,
             is_bare: false,
             is_locked: false,

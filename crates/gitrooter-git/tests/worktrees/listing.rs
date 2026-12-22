@@ -79,7 +79,7 @@ fn lists_the_main_and_every_linked_worktree() {
 
     let main = find(&worktrees, "repo");
     assert!(main.is_current);
-    assert_eq!(main.head, Head::Branch("main".to_owned()));
+    assert_eq!(main.head, Some(Head::Branch("main".to_owned())));
     let commit = main.head_commit.as_ref().unwrap();
     assert_eq!(commit.id.as_str(), layout.main_commit);
     assert_eq!(commit.subject, "first commit");
@@ -93,7 +93,7 @@ fn lists_the_main_and_every_linked_worktree() {
     assert!(!feature.is_main);
     assert!(!feature.is_current);
     assert!(same_path(&feature.path, &layout.feature));
-    assert_eq!(feature.head, Head::Branch("feature".to_owned()));
+    assert_eq!(feature.head, Some(Head::Branch("feature".to_owned())));
     let commit = feature.head_commit.as_ref().unwrap();
     assert_eq!(commit.id.as_str(), layout.feature_commit);
     assert_eq!(commit.subject, "feature work");
@@ -103,7 +103,7 @@ fn lists_the_main_and_every_linked_worktree() {
     assert!(same_path(&detached.path, &layout.detached));
     assert_eq!(
         detached.head,
-        Head::Detached(layout.main_commit.parse().unwrap())
+        Some(Head::Detached(layout.main_commit.parse().unwrap()))
     );
 
     let locked = find(&worktrees, "locked");
@@ -112,10 +112,10 @@ fn lists_the_main_and_every_linked_worktree() {
     let quiet = find(&worktrees, "locked-quietly");
     assert!(quiet.is_locked);
     assert_eq!(quiet.lock_reason, None);
-    assert_eq!(quiet.head, Head::Branch("quiet".to_owned()));
+    assert_eq!(quiet.head, Some(Head::Branch("quiet".to_owned())));
 
     let orphan = find(&worktrees, "orphan");
-    assert_eq!(orphan.head, Head::Unborn("orphan".to_owned()));
+    assert_eq!(orphan.head, Some(Head::Unborn("orphan".to_owned())));
     assert_eq!(orphan.head_commit, None);
     assert_eq!(orphan.last_modified, None);
 }
@@ -164,11 +164,37 @@ fn lists_the_worktrees_of_a_bare_repository() {
     assert!(main.is_bare);
     assert!(!main.is_current);
     assert_eq!(main.state, WorktreeState::Ok);
-    assert_eq!(main.head, Head::Branch("main".to_owned()));
+    assert_eq!(main.head, Some(Head::Branch("main".to_owned())));
     assert_eq!(main.head_commit.as_ref().unwrap().id.as_str(), commit);
     let agent = find(&from_bare, "linked");
-    assert_eq!(agent.head, Head::Branch("agent".to_owned()));
+    assert_eq!(agent.head, Some(Head::Branch("agent".to_owned())));
     let from_linked = Repository::open(&linked).unwrap().worktrees().unwrap();
     assert!(find(&from_linked, "linked").is_current);
     assert_eq!(without_current(from_linked), without_current(from_bare));
+}
+
+#[test]
+fn broken_worktrees_do_not_hide_the_others() {
+    const MISSING: &str = "1234567890123456789012345678901234567890";
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first commit");
+    for name in ["empty", "gone", "healthy"] {
+        repo.add_worktree(name, &["-b", name]);
+    }
+    let admin = repo.path.join(".git").join("worktrees");
+    std::fs::write(admin.join("empty").join("HEAD"), "").unwrap();
+    std::fs::write(admin.join("gone").join("HEAD"), MISSING).unwrap();
+    let worktrees = repo.open().worktrees().unwrap();
+    assert_eq!(worktrees.len(), 4);
+    let empty = find(&worktrees, "empty");
+    assert_eq!(empty.head, None);
+    assert_eq!(empty.problem.as_deref(), Some("HEAD cannot be read"));
+    let gone = find(&worktrees, "gone");
+    assert_eq!(gone.head, Some(Head::Detached(MISSING.parse().unwrap())));
+    assert_eq!(gone.head_commit, None);
+    assert_eq!(gone.problem.as_deref(), Some("Commit 1234567 is missing"));
+    let healthy = find(&worktrees, "healthy");
+    assert_eq!(healthy.head, Some(Head::Branch("healthy".to_owned())));
+    assert_eq!(healthy.problem, None);
+    assert!(healthy.head_commit.is_some());
 }

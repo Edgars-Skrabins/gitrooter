@@ -206,7 +206,7 @@ export component WorktreeRowItem inherits Rectangle {
             }
 
             if root.clean || root.item.failed: Text {
-                text: root.item.failed ? "Status unavailable" : "No changes";
+                text: root.item.failed ? (root.item.changes != "" ? root.item.changes : "Status unavailable") : "No changes";
                 color: Theme.text-faint;
                 font-size: Theme.font-size-xs;
                 vertical-alignment: center;

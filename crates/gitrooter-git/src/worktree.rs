@@ -10,6 +10,7 @@ use crate::{CommitId, Error, Head, Repository, Result, Timestamp};
 const WORKTREES_DIR: &str = "worktrees";
 const GITDIR_FILE: &str = "gitdir";
 const LOCKED_FILE: &str = "locked";
+const UNREADABLE_HEAD: &str = "HEAD cannot be read";
 const GIT_FILE: &str = ".git";
 const GIT_FILE_PREFIX: &str = "gitdir:";
 
@@ -18,7 +19,8 @@ pub struct Worktree {
     pub path: PathBuf,
     pub is_main: bool,
     pub is_current: bool,
-    pub head: Head,
+    pub head: Option<Head>,
+    pub problem: Option<String>,
     pub head_commit: Option<HeadCommit>,
     pub is_bare: bool,
     pub is_locked: bool,
@@ -65,13 +67,13 @@ impl Repository {
             .workdir()
             .and_then(|dir| std::fs::canonicalize(dir).ok());
         let mut commits = HashMap::new();
-        parse_entries(&output)
+        Ok(parse_entries(&output)
             .into_iter()
             .enumerate()
             .map(|(index, entry)| {
                 build_worktree(&repo, entry, index == 0, current.as_deref(), &mut commits)
             })
-            .collect()
+            .collect())
     }
 
     pub fn repair_worktree(&self, new_path: &Path) -> Result<()> {
@@ -274,24 +276,27 @@ fn build_worktree(
     is_main: bool,
     current: Option<&Path>,
     commits: &mut HashMap<gix::ObjectId, HeadCommit>,
-) -> Result<Worktree> {
+) -> Worktree {
     let path: PathBuf = Path::new(&entry.path).components().collect();
     let (head, head_id) = if entry.is_bare {
-        let main = repo.main_repo()?;
-        let head_id = main.head()?.id().map(|id| id.detach());
-        (read_head(&main)?, head_id)
+        bare_head(repo).unwrap_or_default()
     } else {
         let head_id = entry
             .head
             .as_deref()
-            .map(parse_object_id)
-            .transpose()?
+            .and_then(|id| gix::ObjectId::from_hex(id.as_bytes()).ok())
             .filter(|id| !id.is_null());
-        (entry_head(&entry, head_id)?, head_id)
+        (entry_head(&entry, head_id), head_id)
     };
-    let head_commit = head_id
-        .map(|id| cached_head_commit(repo, id, commits))
-        .transpose()?;
+    let head_commit = head_id.and_then(|id| cached_head_commit(repo, id, commits).ok());
+    let problem = match head_id {
+        _ if head.is_none() => Some(UNREADABLE_HEAD.to_owned()),
+        Some(id) if head_commit.is_none() => {
+            let id = CommitId::from_object_id(id);
+            Some(format!("Commit {} is missing", id.short()))
+        }
+        _ => None,
+    };
     let may_be_missing = !entry.is_bare && (entry.is_prunable || entry.is_locked);
     let state = if may_be_missing && !path.is_dir() {
         WorktreeState::Missing
@@ -300,11 +305,12 @@ fn build_worktree(
     } else {
         WorktreeState::Ok
     };
-    Ok(Worktree {
+    Worktree {
         is_current: is_current(&path, current),
         path,
         is_main,
         head,
+        problem,
         last_modified: head_commit.as_ref().map(|commit| commit.time),
         head_commit,
         is_bare: entry.is_bare,
@@ -313,17 +319,21 @@ fn build_worktree(
         is_prunable: entry.is_prunable,
         prunable_reason: entry.prunable_reason,
         state,
-    })
+    }
 }
 
-fn entry_head(entry: &Entry, head_id: Option<gix::ObjectId>) -> Result<Head> {
+fn bare_head(repo: &gix::Repository) -> Result<(Option<Head>, Option<gix::ObjectId>)> {
+    let main = repo.main_repo()?;
+    let head_id = main.head()?.id().map(|id| id.detach());
+    Ok((Some(read_head(&main)?), head_id))
+}
+
+fn entry_head(entry: &Entry, head_id: Option<gix::ObjectId>) -> Option<Head> {
     match (&entry.branch, head_id) {
-        (Some(branch), Some(_)) => Ok(Head::Branch(short_branch(branch))),
-        (Some(branch), None) => Ok(Head::Unborn(short_branch(branch))),
-        (None, Some(id)) => Ok(Head::Detached(CommitId::from_object_id(id))),
-        (None, None) => Err(Error::UnexpectedOutput {
-            message: format!("worktree {} has no HEAD", entry.path),
-        }),
+        (Some(branch), Some(_)) => Some(Head::Branch(short_branch(branch))),
+        (Some(branch), None) => Some(Head::Unborn(short_branch(branch))),
+        (None, Some(id)) => Some(Head::Detached(CommitId::from_object_id(id))),
+        (None, None) => None,
     }
 }
 
@@ -332,12 +342,6 @@ fn short_branch(full_ref: &str) -> String {
         .strip_prefix("refs/heads/")
         .unwrap_or(full_ref)
         .to_owned()
-}
-
-fn parse_object_id(text: &str) -> Result<gix::ObjectId> {
-    gix::ObjectId::from_hex(text.as_bytes()).map_err(|_| Error::UnexpectedOutput {
-        message: text.to_owned(),
-    })
 }
 
 fn parse_entries(output: &[u8]) -> Vec<Entry> {
@@ -424,23 +428,23 @@ mod tests {
 
     #[test]
     fn resolves_heads() {
-        let id = parse_object_id(ID).unwrap();
+        let id = gix::ObjectId::from_hex(ID.as_bytes()).unwrap();
         let branch = Entry {
             branch: Some("refs/heads/feature/x".to_owned()),
             ..Entry::default()
         };
         assert_eq!(
-            entry_head(&branch, Some(id)).unwrap(),
-            Head::Branch("feature/x".to_owned())
+            entry_head(&branch, Some(id)),
+            Some(Head::Branch("feature/x".to_owned()))
         );
         assert_eq!(
-            entry_head(&branch, None).unwrap(),
-            Head::Unborn("feature/x".to_owned())
+            entry_head(&branch, None),
+            Some(Head::Unborn("feature/x".to_owned()))
         );
         assert_eq!(
-            entry_head(&Entry::default(), Some(id)).unwrap(),
-            Head::Detached(ID.parse().unwrap())
+            entry_head(&Entry::default(), Some(id)),
+            Some(Head::Detached(ID.parse().unwrap()))
         );
-        assert!(entry_head(&Entry::default(), None).is_err());
+        assert_eq!(entry_head(&Entry::default(), None), None);
     }
 }

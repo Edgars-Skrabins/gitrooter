@@ -432,9 +432,7 @@ impl WorktreesView {
                     .unwrap_or_default()
                     .into(),
             );
-            ui.set_detail_branch(
-                crate::windows::repository::title::head_label(&entry.worktree.head).into(),
-            );
+            ui.set_detail_branch(entry.head_text().into());
             ui.set_detail_detached(entry.branch_name().is_none());
             ui.set_detail_path(entry.worktree.path.display().to_string().into());
             ui.set_detail_is_current(entry.worktree.is_current);
@@ -478,7 +476,8 @@ mod tests {
             path: PathBuf::from(path),
             is_main: false,
             is_current: false,
-            head: Head::Branch("main".to_owned()),
+            head: Some(Head::Branch("main".to_owned())),
+            problem: None,
             head_commit: None,
             is_bare: false,
             is_locked: false,

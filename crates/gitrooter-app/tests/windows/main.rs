@@ -209,6 +209,10 @@ const SCENARIOS: &[Scenario] = &[
         "nested_repositories_are_not_discarded",
         changes::discard_a_nested_repository,
     ),
+    (
+        "broken_worktrees_do_not_hide_others",
+        layout::broken_worktree,
+    ),
 ];
 
 fn main() -> std::process::ExitCode {

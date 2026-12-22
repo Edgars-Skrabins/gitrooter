@@ -21,7 +21,7 @@ fn reports_a_deleted_folder_as_missing_and_prunable() {
     assert!(missing.is_prunable);
     assert_eq!(missing.prunable_reason.as_deref(), Some(GONE));
     assert!(!missing.is_current);
-    assert_eq!(missing.head, Head::Branch("deleted".to_owned()));
+    assert_eq!(missing.head, Some(Head::Branch("deleted".to_owned())));
     assert!(missing.head_commit.is_some());
     let kept = find(&worktrees, "kept");
     assert_eq!(kept.state, WorktreeState::Ok);
@@ -101,7 +101,7 @@ fn repairs_a_moved_worktree() {
     assert!(same_path(&worktree.path, &after));
     assert_eq!(worktree.state, WorktreeState::Ok);
     assert!(!worktree.is_prunable);
-    assert_eq!(worktree.head, Head::Branch("agent".to_owned()));
+    assert_eq!(worktree.head, Some(Head::Branch("agent".to_owned())));
     assert!(opened.prune_worktrees(true).unwrap().is_empty());
     let from_moved = Repository::open(&after).unwrap();
     assert!(find(&from_moved.worktrees().unwrap(), "after").is_current);

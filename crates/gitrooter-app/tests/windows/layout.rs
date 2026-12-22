@@ -183,3 +183,19 @@ pub fn conflicts_in_a_small_window(app: Rc<App>) -> Finished {
         }
     })
 }
+
+pub fn broken_worktree(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.add_worktrees(2);
+        app.fixture.write(".git/worktrees/agent-1/HEAD", "");
+        let window = app.open().await;
+        window.show(WorkspaceTab::Worktrees).await;
+        window.wait_for("agent-2").await;
+        assert!(window.elements().iter().any(|element| {
+            element.accessible_label().as_deref() == Some("agent-1")
+                && element
+                    .accessible_description()
+                    .is_some_and(|text| text.contains("HEAD cannot be read"))
+        }));
+    })
+}
