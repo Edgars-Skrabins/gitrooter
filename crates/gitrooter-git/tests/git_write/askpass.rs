@@ -9,7 +9,7 @@ use gitrooter_git::{Error, HttpsCredential, Repository};
 
 use crate::support::{TestRepo, no_progress};
 
-const EXPECTED_AUTHORIZATION: &str = "Basic b2N0b2NhdDpzZWNyZXQtdG9rZW4=";
+pub const EXPECTED_AUTHORIZATION: &str = "Basic b2N0b2NhdDpzZWNyZXQtdG9rZW4=";
 const HELPER_AUTHORIZATION: &str = "Basic aGVscGVyLXVzZXI6aGVscGVyLXBhc3M=";
 const HELPER_SCRIPT: &str = "!f() { echo username=helper-user; echo password=helper-pass; }; f";
 
@@ -27,19 +27,19 @@ pub fn helper() -> PathBuf {
         })
 }
 
-struct Server {
-    url: String,
-    host: String,
+pub struct Server {
+    pub url: String,
+    pub host: String,
     requests: Receiver<Option<String>>,
 }
 
 impl Server {
-    fn authorizations(&self) -> Vec<Option<String>> {
+    pub fn authorizations(&self) -> Vec<Option<String>> {
         self.requests.try_iter().collect()
     }
 }
 
-fn serve_unauthorized() -> Server {
+pub fn serve_unauthorized() -> Server {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let host = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());

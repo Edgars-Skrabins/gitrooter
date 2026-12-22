@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use gitrooter_git::{CancelFlag, GitCli, HttpsCredential, Progress, Repository};
+use gitrooter_git::{CancelFlag, GitCli, HttpsCredential, Progress, Repository, SubmoduleFailure};
 use gitrooter_github::SecretToken;
 use gitrooter_store::{RepositoryEntry, RepositoryRegistry};
 
@@ -20,6 +20,12 @@ pub struct CloneRequest {
     pub source: CloneSource,
     pub destination_root: PathBuf,
     pub token: Option<SecretToken>,
+}
+
+#[derive(Debug)]
+pub struct ClonedRepository {
+    pub entry: RepositoryEntry,
+    pub failed_submodules: Vec<SubmoduleFailure>,
 }
 
 #[derive(Debug, Clone)]
@@ -43,7 +49,7 @@ impl CloneService {
         request: CloneRequest,
         cancel: CancelFlag,
         progress: impl FnMut(Progress) + Send + 'static,
-    ) -> Result<RepositoryEntry, CloneError> {
+    ) -> Result<ClonedRepository, CloneError> {
         let service = self.clone();
         tokio::task::spawn_blocking(move || service.clone_blocking(request, &cancel, progress))
             .await?
@@ -53,8 +59,8 @@ impl CloneService {
         &self,
         request: CloneRequest,
         cancel: &CancelFlag,
-        progress: impl FnMut(Progress),
-    ) -> Result<RepositoryEntry, CloneError> {
+        mut progress: impl FnMut(Progress),
+    ) -> Result<ClonedRepository, CloneError> {
         let url = request.source.url().to_string();
         let name = request
             .source
@@ -68,15 +74,26 @@ impl CloneService {
             &destination,
             credential.as_ref(),
             cancel,
-            progress,
-        );
-        if let Err(error) = cloned {
-            remove_partial(&destination);
-            return Err(error.into());
-        }
+            &mut progress,
+        )
+        .and_then(|repository| {
+            repository
+                .cancelled_by(cancel.clone(), cancel.clone())
+                .clone_submodules(credential.as_ref(), &mut progress)
+        });
+        let failed_submodules = match cloned {
+            Ok(failed) => failed,
+            Err(error) => {
+                remove_partial(&destination);
+                return Err(error.into());
+            }
+        };
         let mut registry = self.registry.lock().unwrap_or_else(PoisonError::into_inner);
         let added = registry.add(&destination, Some(url))?;
-        Ok(added.entry().clone())
+        Ok(ClonedRepository {
+            entry: added.entry().clone(),
+            failed_submodules,
+        })
     }
 }
 

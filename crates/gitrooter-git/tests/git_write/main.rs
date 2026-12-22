@@ -12,5 +12,6 @@ mod remotes;
 mod reset;
 mod staging;
 mod stash;
+mod submodules;
 mod sync;
 mod tags;
