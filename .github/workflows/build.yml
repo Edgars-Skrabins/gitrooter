@@ -24,29 +24,7 @@ jobs:
 
       - name: Install Linux packages
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            pkg-config \
-            libfontconfig1-dev \
-            libfreetype-dev \
-            libxkbcommon-dev \
-            libxkbcommon-x11-dev \
-            libwayland-dev \
-            libx11-dev \
-            libx11-xcb-dev \
-            libxcb1-dev \
-            libxcursor-dev \
-            libxrandr-dev \
-            libxi-dev \
-            libgl1-mesa-dev \
-            libegl1-mesa-dev \
-            libudev-dev \
-            libinput-dev \
-            libgbm-dev \
-            libdrm-dev \
-            libseat-dev \
-            libdbus-1-dev
+        run: bash tools/release/linux-packages.sh
 
       - name: Install Rust toolchain
         shell: bash
@@ -63,13 +41,4 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Test
-        run: cargo test --workspace
-
-      - name: Build release
-        run: cargo build --release -p gitrooter-app
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gitrooter-${{ runner.os }}
-          path: target/release/gitrooter${{ runner.os == 'Windows' && '.exe' || '' }}
-          if-no-files-found: error
+        run: cargo test --workspace --no-fail-fast
