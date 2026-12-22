@@ -20,6 +20,8 @@ import { StashBranchDialog } from "repository/stashes/stash_branch_dialog.slint"
 import { StashView } from "repository/stashes/stash_view.slint";
 import { CreateTagDialog } from "repository/tags/create_tag_dialog.slint";
 import { RemoteDialog } from "repository/remotes/remote_dialog.slint";
+import { IdentityDialog } from "repository/identity/identity_dialog.slint";
+import { IdentityState } from "repository/identity/identity_state.slint";
 import { FileView } from "repository/files/file_view.slint";
 import { FileViewState, FileViewMode } from "repository/files/file_view_state.slint";
 import { HistoryView, HistoryViewState } from "repository/history_view.slint";
@@ -35,6 +37,7 @@ export { StashViewState } from "repository/stashes/stash_view_state.slint";
 export { TagDialogState } from "repository/tags/tag_dialog_state.slint";
 export { RemoteDialogState } from "repository/remotes/remote_dialog_state.slint";
 export { BranchesState }
+export { IdentityState }
 export { DiffPanes, DiffPaneId } from "diff/diff_pane.slint";
 export { FileViewState, FileViewMode }
 export { PullRequestsViewState }
@@ -68,6 +71,7 @@ export component RepositoryWindow inherits Window {
     in property <int> operation-conflicts;
     in property <bool> operation-busy;
     in property <bool> operation-can-continue: true;
+    in property <bool> operation-can-skip;
     in property <string> task-label;
     in property <string> task-message;
     in property <float> task-progress: -1;
@@ -101,6 +105,7 @@ export component RepositoryWindow inherits Window {
     callback sidebar-resized(width: length);
     callback cancel-task();
     callback continue-operation();
+    callback skip-commit();
     callback abort-operation();
     callback toast-dismissed(id: int);
     callback toast-action(id: int);
@@ -119,12 +124,13 @@ export component RepositoryWindow inherits Window {
     property <bool> covered: root.stash-shown || root.file-shown;
     property <FileViewMode> file-mode: FileViewState.mode;
     property <SyncDialog> sync-dialog: SyncState.dialog;
+    property <bool> identity-shown: IdentityState.shown;
     property <bool> details-right: HistoryViewState.details-right;
     property <bool> details-visible: HistoryViewState.details-visible;
 
     function restore-focus() {
         keys.focus();
-        if root.branch-dialog != BranchDialog.none || root.sync-dialog != SyncDialog.none {
+        if root.dialog != RepositoryDialog.none || root.branch-dialog != BranchDialog.none || root.sync-dialog != SyncDialog.none {
             DialogFocus.restore-serial += 1;
         }
     }
@@ -141,6 +147,11 @@ export component RepositoryWindow inherits Window {
     }
     changed sync-dialog => {
         if root.sync-dialog == SyncDialog.none {
+            root.restore-focus();
+        }
+    }
+    changed identity-shown => {
+        if !root.identity-shown {
             root.restore-focus();
         }
     }
@@ -345,8 +356,12 @@ export component RepositoryWindow inherits Window {
                     conflicts: root.operation-conflicts;
                     busy: root.operation-busy;
                     can-continue: root.operation-can-continue;
+                    can-skip: root.operation-can-skip;
                     continue-operation => {
                         root.continue-operation();
+                    }
+                    skip-commit => {
+                        root.skip-commit();
                     }
                     abort-operation => {
                         root.abort-operation();
@@ -450,4 +465,6 @@ export component RepositoryWindow inherits Window {
             root.dialog-cancelled();
         }
     }
+
+    if IdentityState.shown: IdentityDialog { }
 }

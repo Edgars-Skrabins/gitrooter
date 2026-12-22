@@ -1,6 +1,10 @@
+use std::ffi::OsStr;
+
 use crate::ref_names::{BRANCH_PREFIX, REMOTE_PREFIX, TAG_PREFIX, check_revision};
 use crate::text::lossy;
 use crate::{CommitId, Error, Operation, Repository, Result};
+
+const FIRST_PARENT: &str = "1";
 
 impl Repository {
     pub fn merge(&self, branch: &str, no_ff: bool) -> Result<()> {
@@ -49,6 +53,7 @@ impl Repository {
 
     pub fn rebase(&self, onto: &str) -> Result<()> {
         let onto = check_revision(onto)?;
+        self.check_identity_for_rebase(onto)?;
         self.write_git(["rebase", "--end-of-options", onto])?;
         Ok(())
     }
@@ -57,15 +62,22 @@ impl Repository {
         if commits.is_empty() {
             return Ok(());
         }
-        let mut args = vec!["cherry-pick", "--end-of-options"];
+        self.check_identity()?;
+        let mut args = vec!["cherry-pick", "-m", FIRST_PARENT, "--end-of-options"];
         args.extend(commits.iter().map(CommitId::as_str));
-        self.write_git(args)?;
-        Ok(())
+        self.advance(args)
     }
 
     pub fn revert(&self, commit: &CommitId) -> Result<()> {
-        self.write_git(["revert", "--no-edit", "--end-of-options", commit.as_str()])?;
-        Ok(())
+        self.check_identity()?;
+        self.advance([
+            "revert",
+            "--no-edit",
+            "-m",
+            FIRST_PARENT,
+            "--end-of-options",
+            commit.as_str(),
+        ])
     }
 
     pub fn abort_operation(&self) -> Result<()> {
@@ -93,7 +105,34 @@ impl Repository {
         if !paths.is_empty() {
             return Err(Error::Conflict { paths });
         }
-        self.write_git(args)?;
-        Ok(())
+        self.advance(args)
+    }
+
+    pub fn skip_commit(&self) -> Result<()> {
+        let args = match self.info()?.operation {
+            Operation::None | Operation::Merge | Operation::Bisect => {
+                return Err(Error::NoOperationInProgress);
+            }
+            Operation::Rebase => ["rebase", "--skip"],
+            Operation::CherryPick => ["cherry-pick", "--skip"],
+            Operation::Revert => ["revert", "--skip"],
+        };
+        self.advance(args)
+    }
+
+    fn advance<I, S>(&self, args: I) -> Result<()>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        match self.write_git(args) {
+            Err(Error::NothingToCommit) => match self.info()?.operation {
+                operation @ (Operation::CherryPick | Operation::Revert) => {
+                    Err(Error::NothingLeft { operation })
+                }
+                _ => Err(Error::NothingToCommit),
+            },
+            result => result.map(|_| ()),
+        }
     }
 }

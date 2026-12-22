@@ -2,7 +2,7 @@ use std::pin::Pin;
 use std::rc::Rc;
 
 use gitrooter_app::WorkspaceTab;
-use i_slint_backend_testing::AccessibleRole;
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 
 use crate::driver::{App, Window};
 
@@ -112,6 +112,74 @@ pub fn narrow_window(app: Rc<App>) -> Finished {
         ] {
             window.show(tab).await;
             assert_buttons_fit(&window, tab);
+        }
+    })
+}
+
+fn group(window: &Window, label: &str) -> ElementHandle {
+    window
+        .elements()
+        .into_iter()
+        .find(|element| {
+            element.accessible_role() == Some(AccessibleRole::Groupbox)
+                && element.accessible_label().is_some_and(|name| name == label)
+        })
+        .unwrap_or_else(|| panic!("no group {label:?}; shown: {:#?}", window.labels()))
+}
+
+fn bottom(element: &ElementHandle) -> f32 {
+    element.absolute_position().y + element.size().height
+}
+
+pub fn conflicts_in_a_small_window(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        let files = ["one.txt", "two.txt", "three.txt", "four.txt"];
+        let change = |text: &str| {
+            for file in files {
+                fixture.write(file, text);
+            }
+            fixture.commit(text.trim());
+        };
+        change("base\n");
+        fixture.git(&["checkout", "-q", "-b", "agent"]);
+        change("agent\n");
+        fixture.git(&["checkout", "-q", "main"]);
+        change("main\n");
+        fixture.try_git(&["merge", "-q", "agent"]);
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.wait_for("one.txt").await;
+        for height in [640.0, 480.0] {
+            window.resize(900.0, height).await;
+            assert_buttons_fit(&window, WorkspaceTab::Changes);
+            let banner = group(&window, "Merge in progress");
+            let commit = group(&window, "Commit");
+            assert!(bottom(&banner) <= window.height());
+            assert!(
+                bottom(&commit) <= banner.absolute_position().y,
+                "the commit box ends at {} and the banner starts at {} of {height}",
+                bottom(&commit),
+                banner.absolute_position().y
+            );
+            assert!(bottom(&window.find("Commit and push").unwrap()) <= bottom(&commit));
+            let position = group(&window, "Conflicts").absolute_position();
+            assert!(position.y + 60.0 < commit.absolute_position().y);
+            for _ in 0..20 {
+                window
+                    .scroll(position.x + 40.0, position.y + 10.0, -200.0)
+                    .await;
+            }
+            let staged = group(&window, "Staged");
+            assert!(
+                bottom(&staged) <= commit.absolute_position().y + 1.0,
+                "the staged files end at {} below {}",
+                bottom(&staged),
+                commit.absolute_position().y
+            );
+            window
+                .scroll(position.x + 40.0, position.y + 10.0, 4000.0)
+                .await;
         }
     })
 }

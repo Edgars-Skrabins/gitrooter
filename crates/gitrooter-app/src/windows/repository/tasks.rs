@@ -180,6 +180,10 @@ impl RepositoryController {
 
     pub(super) fn report_failure(self: &Rc<Self>, label: &str, error: &gitrooter_git::Error) {
         tracing::warn!(%error, label, "git action failed");
+        if matches!(error, gitrooter_git::Error::IdentityUnknown) {
+            self.ask_identity(label);
+            return;
+        }
         let notice = failure_notice(label, error);
         match error {
             gitrooter_git::Error::Cancelled => self.toasts.info(&notice.title, &notice.message),

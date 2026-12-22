@@ -6,9 +6,12 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
+use tempfile::TempDir;
+
 use crate::driver::App;
 
 const SCENARIO_VARIABLE: &str = "GITROOTER_WINDOW_SCENARIO";
+pub const GLOBAL_CONFIG_VARIABLE: &str = "GIT_CONFIG_GLOBAL";
 const PARALLEL: usize = 4;
 const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -55,8 +58,10 @@ fn run_in_processes(names: &[&str]) -> Vec<(String, String)> {
         for _ in 0..PARALLEL {
             scope.spawn(|| {
                 while let Some(name) = names.get(next.fetch_add(1, Ordering::SeqCst)) {
+                    let home = TempDir::new().unwrap();
                     let output = Command::new(std::env::current_exe().unwrap())
                         .env(SCENARIO_VARIABLE, name)
+                        .env(GLOBAL_CONFIG_VARIABLE, home.path().join("gitconfig"))
                         .output()
                         .unwrap();
                     let passed = output.status.success();

@@ -55,8 +55,18 @@ impl Fixture {
         self.git(&work, &["init", "-q", "-b", "main"]);
         std::fs::write(work.join("a.txt"), "base\n").unwrap();
         self.git(&work, &["add", "-A"]);
+        self.commit(&work, "base");
+        let origin = self.dir.path().join("origin.git");
         self.git(
-            &work,
+            self.dir.path(),
+            &["clone", "-q", "--bare", "work", "origin.git"],
+        );
+        file_url(&origin)
+    }
+
+    fn commit(&self, dir: &Path, message: &str) {
+        self.git(
+            dir,
             &[
                 "-c",
                 "user.name=Test User",
@@ -67,15 +77,9 @@ impl Fixture {
                 "commit",
                 "-q",
                 "-m",
-                "base",
+                message,
             ],
         );
-        let origin = self.dir.path().join("origin.git");
-        self.git(
-            self.dir.path(),
-            &["clone", "-q", "--bare", "work", "origin.git"],
-        );
-        file_url(&origin)
     }
 
     fn git(&self, dir: &Path, args: &[&str]) {
@@ -181,7 +185,8 @@ async fn clones_a_url_registers_it_and_reports_progress() {
             },
         )
         .await
-        .unwrap();
+        .unwrap()
+        .entry;
 
     let destination = fixture.root().join("origin");
     assert_eq!(entry.path, canonical(&destination));
@@ -202,6 +207,38 @@ async fn clones_a_url_registers_it_and_reports_progress() {
 }
 
 #[tokio::test]
+async fn a_missing_submodule_does_not_lose_the_clone() {
+    let fixture = Fixture::new();
+    let url = fixture.origin();
+    let work = fixture.dir.path().join("work");
+    std::fs::write(
+        work.join(".gitmodules"),
+        "[submodule \"part\"]\n\tpath = part\n\turl = ../missing.git\n",
+    )
+    .unwrap();
+    fixture.git(&work, &["add", "-A"]);
+    let entry = format!("160000,{},part", "1".repeat(40));
+    fixture.git(&work, &["update-index", "--add", "--cacheinfo", &entry]);
+    fixture.commit(&work, "added a submodule");
+    fixture.git(&work, &["push", "-q", "../origin.git", "main"]);
+
+    let cloned = fixture
+        .service()
+        .clone_repository(
+            fixture.request(CloneSource::Url(url)),
+            CancelFlag::new(),
+            no_progress,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(cloned.failed_submodules.len(), 1);
+    assert_eq!(cloned.failed_submodules[0].path, "part");
+    assert!(cloned.entry.path.join("a.txt").is_file());
+    assert_eq!(fixture.registered().len(), 1);
+}
+
+#[tokio::test]
 async fn existing_folders_get_a_numeric_suffix() {
     let fixture = Fixture::new();
     let url = fixture.origin();
@@ -217,7 +254,8 @@ async fn existing_folders_get_a_numeric_suffix() {
             no_progress,
         )
         .await
-        .unwrap();
+        .unwrap()
+        .entry;
 
     assert_eq!(entry.path, canonical(&fixture.root().join("origin-3")));
     assert!(fixture.root().join("origin-3").join("a.txt").is_file());
@@ -239,7 +277,8 @@ async fn existing_folders_get_a_numeric_suffix() {
             no_progress,
         )
         .await
-        .unwrap();
+        .unwrap()
+        .entry;
 
     assert_eq!(again.path, canonical(&fixture.root().join("origin-4")));
     assert_eq!(fixture.registered().len(), 2);
@@ -259,7 +298,8 @@ async fn remote_repositories_clone_into_their_name_without_a_credential() {
         .service()
         .clone_repository(request, CancelFlag::new(), no_progress)
         .await
-        .unwrap();
+        .unwrap()
+        .entry;
 
     assert_eq!(entry.path, canonical(&fixture.root().join("hello-world")));
     assert_eq!(entry.remote_url.as_deref(), Some(url.as_str()));
@@ -373,7 +413,7 @@ async fn concurrent_clones_of_the_same_name_get_their_own_folders() {
             no_progress,
         );
         let (first, second) = tokio::join!(first, second);
-        let (first, second) = (first.unwrap(), second.unwrap());
+        let (first, second) = (first.unwrap().entry, second.unwrap().entry);
         assert_ne!(first.path, second.path);
         assert!(first.path.join("a.txt").is_file());
         assert!(second.path.join("a.txt").is_file());

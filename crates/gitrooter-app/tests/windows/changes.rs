@@ -1,9 +1,11 @@
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::rc::Rc;
 
 use gitrooter_app::WorkspaceTab;
 
 use crate::driver::{App, until};
+use crate::runner::GLOBAL_CONFIG_VARIABLE;
 
 type Finished = Pin<Box<dyn Future<Output = ()>>>;
 
@@ -41,5 +43,44 @@ pub fn commit(app: Rc<App>) -> Finished {
         window.wait_for("No local changes").await;
         window.show(WorkspaceTab::History).await;
         window.wait_for("written in a test").await;
+    })
+}
+
+pub fn commit_without_identity(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        const TITLE: &str = "Git needs your name and email";
+        let config = PathBuf::from(std::env::var_os(GLOBAL_CONFIG_VARIABLE).unwrap());
+        let fixture = &app.fixture;
+        fixture.git(&["config", "--unset", "user.name"]);
+        fixture.git(&["config", "--unset", "user.email"]);
+        fixture.git(&["config", "user.useConfigOnly", "true"]);
+        fixture.edit_notes();
+        fixture.git(&["add", "-A"]);
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.click("Summary (required)").await;
+        window.type_text("written in a test").await;
+        window.click("Commit 1 file").await;
+        window.wait_for(TITLE).await;
+        window.click("Cancel").await;
+        window.wait_for("Commit was not finished").await;
+        assert!(!config.exists());
+        window.click("Commit 1 file").await;
+        window.wait_for(TITLE).await;
+        window.click("Your name").await;
+        window.type_text("Robin Reed").await;
+        window.click("Save for all repositories").await;
+        assert!(!config.exists());
+        window.click("you@example.com").await;
+        window.type_text("robin@example.com").await;
+        window.click("Save for all repositories").await;
+        window.wait_until_gone(TITLE).await;
+        window.click("Commit 1 file").await;
+        until("the commit exists", || {
+            fixture.git(&["log", "-1", "--format=%s %an %ae"])
+                == "written in a test Robin Reed robin@example.com"
+        })
+        .await;
+        assert!(std::fs::read_to_string(&config).unwrap().contains("Robin"));
     })
 }

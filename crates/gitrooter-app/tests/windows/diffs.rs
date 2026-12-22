@@ -134,3 +134,21 @@ pub fn collapsed_files(app: Rc<App>) -> Finished {
         window.wait_for(EDITED_LINE).await;
     })
 }
+
+pub fn changed_line_endings(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        const TO_WINDOWS: &str = "Only the line endings differ: LF (Unix) is now CRLF (Windows)";
+        app.fixture
+            .write("notes.txt", "first\r\nchanged in history\r\nthird\r\n");
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.wait_for(TO_WINDOWS).await;
+        window.wait_for("Stage hunk").await;
+        app.fixture
+            .write("notes.txt", "first\r\nedited here\r\nthird\r\n");
+        window.wait_until_gone(TO_WINDOWS).await;
+        window
+            .wait_for("Line endings changed too: LF (Unix) is now CRLF (Windows)")
+            .await;
+    })
+}

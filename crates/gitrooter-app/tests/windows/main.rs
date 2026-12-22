@@ -9,6 +9,7 @@ mod history;
 mod keyboard;
 mod launcher;
 mod layout;
+mod operations;
 mod pull_requests;
 mod runner;
 
@@ -88,13 +89,25 @@ const SCENARIOS: &[Scenario] = &[
         launcher::restored_folder,
     ),
     ("eight_worktrees_fit_on_the_screen", layout::many_worktrees),
+    (
+        "conflicts_leave_room_for_the_commit_box",
+        layout::conflicts_in_a_small_window,
+    ),
     ("hunks_can_be_staged_from_the_diff", changes::stage_hunk),
     ("files_can_be_committed", changes::commit),
+    (
+        "a_missing_name_and_email_are_asked_for",
+        changes::commit_without_identity,
+    ),
     (
         "each_screen_keeps_its_own_diff",
         diffs::separate_between_screens,
     ),
     ("diff_choices_survive_a_restart", diffs::remembered_choices),
+    (
+        "changed_line_endings_are_named",
+        diffs::changed_line_endings,
+    ),
     ("diff_lines_can_be_selected", diffs::line_selection),
     ("diffs_keep_their_scroll_position", diffs::scroll_position),
     ("files_can_be_collapsed", diffs::collapsed_files),
@@ -102,6 +115,14 @@ const SCENARIOS: &[Scenario] = &[
     ("history_pages_continue_while_scrolling", history::pages),
     ("history_searches_replace_each_other", history::search),
     ("commits_further_down_are_found", history::unloaded_commit),
+    (
+        "reverting_a_merge_names_the_first_parent",
+        operations::revert_a_merge,
+    ),
+    (
+        "empty_cherry_picks_can_be_skipped",
+        operations::skip_an_empty_cherry_pick,
+    ),
 ];
 
 fn main() -> std::process::ExitCode {

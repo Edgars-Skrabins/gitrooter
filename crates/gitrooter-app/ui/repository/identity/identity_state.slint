@@ -1,0 +1,11 @@
+export global IdentityState {
+    in-out property <bool> shown;
+    in-out property <string> name;
+    in-out property <string> email;
+    in property <string> error;
+    in property <bool> valid;
+    in property <bool> busy;
+    callback edited();
+    callback accepted();
+    callback cancelled();
+}

@@ -24,6 +24,7 @@ const AUTHENTICATION_FAILED: &[&str] = &[
 const SSH_KEY_REJECTED: &[&str] = &["Permission denied (publickey"];
 const HOST_KEY_CHANGED: &[&str] = &["REMOTE HOST IDENTIFICATION HAS CHANGED"];
 const HOST_KEY_UNKNOWN: &[&str] = &["Host key verification failed"];
+const IDENTITY_UNKNOWN: &[&str] = &["Please tell me who you are"];
 const UNCOMMITTED_CHANGES: &[&str] = &[
     "would be overwritten by",
     "Please commit your changes or stash them",
@@ -79,6 +80,9 @@ impl Failure {
         let text = format!("{}\n{}", self.stderr, self.stdout);
         if contains_any(&text, NOT_A_REPOSITORY) {
             return Error::NotARepository { path: self.dir };
+        }
+        if contains_any(&self.stderr, IDENTITY_UNKNOWN) {
+            return Error::IdentityUnknown;
         }
         if contains_any(&text, HOST_KEY_CHANGED) {
             return Error::HostKeyChanged;
@@ -410,6 +414,15 @@ mod tests {
         assert!(matches!(error, Error::UncommittedChanges));
         let error = classify("", "error: cannot rebase: You have unstaged changes.");
         assert!(matches!(error, Error::UncommittedChanges));
+    }
+
+    #[test]
+    fn classifies_a_missing_name_and_email() {
+        let error = classify(
+            "",
+            "Author identity unknown\n\n*** Please tell me who you are.\n\nfatal: unable to auto-detect email address (got 'dana@pc.(none)')",
+        );
+        assert!(matches!(error, Error::IdentityUnknown));
     }
 
     #[test]

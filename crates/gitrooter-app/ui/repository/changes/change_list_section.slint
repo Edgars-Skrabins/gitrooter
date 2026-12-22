@@ -6,6 +6,7 @@ import { Button, ButtonVariant } from "../../components/button.slint";
 import { IconButton } from "../../components/icon_button.slint";
 import { ChangesRow } from "changes_types.slint";
 import { ChangeRowItem } from "change_row_item.slint";
+import { ChangesMetrics } from "changes_metrics.slint";
 
 export component ChangeListSection inherits Rectangle {
     in property <string> title;
@@ -15,6 +16,7 @@ export component ChangeListSection inherits Rectangle {
     in property <bool> active;
     in property <bool> focused;
     in property <string> selected-key;
+    in property <bool> unrolled;
     in property <string> action-text;
     in property <image> action-icon;
     in property <string> empty-text;
@@ -24,7 +26,7 @@ export component ChangeListSection inherits Rectangle {
     callback row-double-clicked(row: ChangesRow);
     callback row-context-requested(row: ChangesRow, x: length, y: length);
 
-    min-height: Theme.control-height-md + Theme.row-height * 2;
+    min-height: root.unrolled ? max(ChangesMetrics.section-min-height, Theme.control-height-md + min(root.rows.length, ChangesMetrics.unrolled-rows) * Theme.control-height-sm) : ChangesMetrics.section-min-height;
     accessible-role: groupbox;
     accessible-label: root.title;
 

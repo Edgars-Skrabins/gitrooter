@@ -64,8 +64,12 @@ pub enum Error {
     },
     #[error("{branch} is checked out in {}", path.display())]
     BranchInUse { branch: String, path: PathBuf },
+    #[error("Git does not know your name and email")]
+    IdentityUnknown,
     #[error("there is nothing to commit")]
     NothingToCommit,
+    #[error("the commit has no changes left, skip it or abort")]
+    NothingLeft { operation: Operation },
     #[error(
         "the last commit changed from {} to {} since Amend was turned on, check the commit and try again",
         expected.short(),

@@ -136,6 +136,11 @@ pub fn view_row(model: &DiffModel, row: DiffRow, selection: Option<&LineSelectio
                 .unwrap_or_default()
                 .into();
         }
+        DiffRow::LineEndings { hunk, change } => {
+            view.kind = DiffViewRowKind::LineEndings;
+            view.hunk = int(hunk.hunk);
+            view.title = change.text().into();
+        }
         DiffRow::Line(line) => {
             view.kind = DiffViewRowKind::Line;
             view.hunk = int(line.hunk);
@@ -377,7 +382,7 @@ pub fn int(value: usize) -> i32 {
 fn row_key(row: &DiffRow) -> (usize, usize) {
     match row {
         DiffRow::FileHeader { file } => (*file, 0),
-        DiffRow::HunkHeader(hunk) => (hunk.file, hunk.hunk + 1),
+        DiffRow::HunkHeader(hunk) | DiffRow::LineEndings { hunk, .. } => (hunk.file, hunk.hunk + 1),
         DiffRow::Line(line) => (line.file, line.hunk + 1),
         DiffRow::SplitLine { file, left, right } => (
             *file,

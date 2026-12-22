@@ -1,7 +1,6 @@
 use std::path::Path;
 
-use gitrooter_git::{CancelFlag, Progress};
-use gitrooter_store::RepositoryEntry;
+use gitrooter_git::{CancelFlag, Error, Progress, SubmoduleFailure};
 use slint::platform::WindowEvent;
 use slint::{ComponentHandle, SharedString};
 
@@ -9,8 +8,10 @@ use super::launcher_handle::LauncherHandle;
 use super::path_display::notice_path;
 use crate::github_address::{Protocol, protocol_of, with_protocol};
 use crate::tasks::spawn_ui_future;
+use crate::windows::repository::failure_notice;
 use crate::{
-    CloneError, CloneRequest, CloneService, CloneSource, LauncherWindow, Tone, unique_destination,
+    CloneError, CloneRequest, CloneService, CloneSource, ClonedRepository, LauncherWindow, Tone,
+    unique_destination,
 };
 
 const PERCENT: f32 = 100.0;
@@ -134,7 +135,11 @@ impl LauncherHandle {
         }
     }
 
-    fn clone_finished(&self, window: &LauncherWindow, result: Result<RepositoryEntry, CloneError>) {
+    fn clone_finished(
+        &self,
+        window: &LauncherWindow,
+        result: Result<ClonedRepository, CloneError>,
+    ) {
         self.state().clone_cancel = None;
         window.set_clone_running(false);
         if self.state().closing {
@@ -142,14 +147,26 @@ impl LauncherHandle {
             return;
         }
         match result {
-            Ok(entry) => {
+            Ok(ClonedRepository {
+                entry,
+                failed_submodules,
+            }) => {
                 window.set_clone_open(false);
                 self.reload_repositories(window);
-                self.notify(
-                    Tone::Success,
-                    &format!("Cloned {}", entry.display_name),
-                    &notice_path(&entry.path),
-                );
+                if failed_submodules.is_empty() {
+                    self.notify(
+                        Tone::Success,
+                        &format!("Cloned {}", entry.display_name),
+                        &notice_path(&entry.path),
+                    );
+                } else {
+                    tracing::warn!(?failed_submodules, "some submodules were not cloned");
+                    self.notify(
+                        Tone::Warning,
+                        &format!("Cloned {} without all submodules", entry.display_name),
+                        &submodule_message(&failed_submodules),
+                    );
+                }
                 window.invoke_open_repository(SharedString::from(entry.id.to_string()));
             }
             Err(CloneError::Cancelled) => {
@@ -165,6 +182,30 @@ impl LauncherHandle {
     }
 }
 
+fn submodule_message(failures: &[SubmoduleFailure]) -> String {
+    let reasons: Vec<String> = failures
+        .iter()
+        .map(|failure| format!("{}: {}", failure.path, submodule_reason(&failure.error)))
+        .collect();
+    format!(
+        "{}\nEverything else was cloned. To try again, run “git submodule update --init --recursive” in the repository.",
+        reasons.join("\n")
+    )
+}
+
+fn submodule_reason(error: &Error) -> String {
+    let fatal = match error {
+        Error::GitFailed { stderr, .. } => {
+            stderr.lines().find_map(|line| line.strip_prefix("fatal:"))
+        }
+        _ => None,
+    };
+    match fatal {
+        Some(reason) => reason.trim().to_owned(),
+        None => failure_notice("Clone", error).message,
+    }
+}
+
 fn report_progress(window: &slint::Weak<LauncherWindow>, progress: Progress) {
     let phase = format!("{}… {}%", progress.phase, progress.percent);
     let fraction = f32::from(progress.percent) / PERCENT;
@@ -177,5 +218,33 @@ fn report_progress(window: &slint::Weak<LauncherWindow>, progress: Progress) {
     });
     if let Err(error) = delivered {
         tracing::debug!(%error, "dropped clone progress");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn submodules_that_failed_are_listed_with_their_reasons() {
+        let failure = |path: &str, error| SubmoduleFailure {
+            path: path.to_owned(),
+            error,
+        };
+        let message = submodule_message(&[
+            failure(
+                "libs/gone",
+                Error::GitFailed {
+                    args: vec!["submodule".to_owned()],
+                    code: Some(1),
+                    stderr: "Cloning into 'libs/gone'...\nfatal: repository not found\nfatal: clone failed".to_owned(),
+                },
+            ),
+            failure("libs/private", Error::AuthenticationFailed),
+        ]);
+        let lines: Vec<&str> = message.lines().collect();
+        assert_eq!(lines[0], "libs/gone: repository not found");
+        assert!(lines[1].starts_with("libs/private: Authentication with the remote failed."));
+        assert!(lines[2].contains("git submodule update --init --recursive"));
     }
 }
