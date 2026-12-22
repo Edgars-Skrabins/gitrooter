@@ -88,6 +88,10 @@ const SCENARIOS: &[Scenario] = &[
         launcher::restored_folder,
     ),
     ("eight_worktrees_fit_on_the_screen", layout::many_worktrees),
+    (
+        "conflicts_leave_room_for_the_commit_box",
+        layout::conflicts_in_a_small_window,
+    ),
     ("hunks_can_be_staged_from_the_diff", changes::stage_hunk),
     ("files_can_be_committed", changes::commit),
     (

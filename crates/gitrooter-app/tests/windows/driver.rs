@@ -197,6 +197,15 @@ impl Window {
         settle().await;
     }
 
+    pub async fn scroll(&self, x: f32, y: f32, distance: f32) {
+        self.send(WindowEvent::PointerScrolled {
+            position: LogicalPosition::new(x, y),
+            delta_x: 0.0,
+            delta_y: distance,
+        });
+        settle().await;
+    }
+
     pub async fn hover(&self, x: f32, y: f32) {
         for step in 0..2 {
             let position = LogicalPosition::new(x + step as f32, y);
