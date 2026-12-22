@@ -1,6 +1,8 @@
 use reqwest::Client;
 
-use crate::{Account, Error, GitHubClient, GitHubConfig, Result, SecretToken, TokenStore, http};
+use crate::{
+    Account, Error, GitHubClient, GitHubConfig, ReleaseFeed, Result, SecretToken, TokenStore, http,
+};
 
 pub struct GitHubAuth {
     config: GitHubConfig,
@@ -48,6 +50,10 @@ impl GitHubAuth {
             token,
             self.http.clone(),
         ))
+    }
+
+    pub fn releases(&self) -> ReleaseFeed {
+        ReleaseFeed::new(self.config.clone(), self.http.clone())
     }
 
     pub fn token(&self) -> Result<Option<SecretToken>> {

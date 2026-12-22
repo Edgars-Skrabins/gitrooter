@@ -10,6 +10,7 @@ mod pagination;
 mod pull_request;
 mod pull_request_response;
 mod pull_requests;
+mod releases;
 mod remote_repository;
 mod repository_name;
 mod repository_page;
@@ -26,6 +27,7 @@ pub use pull_request::{
     Check, CheckState, Comment, MergeStatus, PullRequest, PullRequestCommit, PullRequestDetails,
     PullRequestFilter, PullRequestPage, PullRequestState, ReviewDecision, ReviewState, Reviewer,
 };
+pub use releases::{Download, Release, ReleaseAsset, ReleaseFeed};
 pub use remote_repository::RemoteRepository;
 pub use repository_name::RepositoryName;
 pub use repository_page::RepositoryPage;

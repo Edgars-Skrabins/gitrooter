@@ -45,12 +45,19 @@ pub(crate) fn api_get(
     with_headers(http.get(config.api_url(path)), token)
 }
 
+pub(crate) fn public_get(http: &Client, url: &str) -> RequestBuilder {
+    with_public_headers(http.get(url))
+}
+
 fn with_headers(request: RequestBuilder, token: &SecretToken) -> RequestBuilder {
+    with_public_headers(request).bearer_auth(token.expose())
+}
+
+fn with_public_headers(request: RequestBuilder) -> RequestBuilder {
     request
         .header(USER_AGENT, USER_AGENT_VALUE)
         .header(ACCEPT, "application/vnd.github+json")
         .header("X-GitHub-Api-Version", API_VERSION)
-        .bearer_auth(token.expose())
 }
 
 pub(crate) async fn check_status(response: Response) -> Result<Response> {
