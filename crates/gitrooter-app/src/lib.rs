@@ -15,6 +15,9 @@ mod natural_order;
 mod path_display;
 mod relative_time;
 mod requests;
+#[cfg(windows)]
+pub mod search_path;
+pub mod single_instance;
 pub mod tasks;
 pub mod theme;
 mod updates;

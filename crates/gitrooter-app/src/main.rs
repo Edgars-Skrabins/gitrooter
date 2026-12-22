@@ -1,14 +1,22 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::Path;
-use std::process::ExitCode;
+use std::fs::File;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
 use std::rc::Rc;
 use std::time::Duration;
 
-use gitrooter_app::{AppContext, gallery, launch_arguments, logging};
+use gitrooter_app::launch_arguments::{LaunchCommand, attached_arguments, launch_command};
+use gitrooter_app::single_instance::{self, Instance, Start};
+use gitrooter_app::tasks::receive_on_ui;
+use gitrooter_app::{AppContext, gallery, logging};
 use gitrooter_store::StorePaths;
+use tokio::sync::mpsc::unbounded_channel;
 
 const RUNTIME_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(8);
+const RUNNING_APP_PATIENCE: Duration = Duration::from_secs(12);
+const NOT_ANSWERING: &str = "GitRooter is already running but does not answer. Close it, or end it in the task manager, and start it again.";
 
 fn main() -> anyhow::Result<ExitCode> {
     if gitrooter_git::is_askpass_invocation() {
@@ -17,14 +25,46 @@ fn main() -> anyhow::Result<ExitCode> {
             gitrooter_app::windows::ssh_prompt::ask,
         ));
     }
-    if std::env::args().any(|arg| arg == "--gallery") {
-        gallery::run()?;
-        return Ok(ExitCode::SUCCESS);
+    match launch_command(std::env::args_os().skip(1)) {
+        LaunchCommand::Gallery => {
+            gallery::run()?;
+            Ok(ExitCode::SUCCESS)
+        }
+        LaunchCommand::AddToPath => Ok(change_search_path(true)),
+        LaunchCommand::RemoveFromPath => Ok(change_search_path(false)),
+        LaunchCommand::Open {
+            repository,
+            attached,
+        } => open(repository, attached),
     }
+}
+
+fn open(repository: Option<PathBuf>, attached: bool) -> anyhow::Result<ExitCode> {
     let paths = match StorePaths::locate() {
         Ok(paths) => paths,
         Err(error) => return Ok(startup_failed(&error.into())),
     };
+    let instance = match single_instance::start(&paths, repository.clone(), RUNNING_APP_PATIENCE) {
+        Ok(Start::First(instance)) => instance,
+        Ok(Start::HandedOver) => return Ok(ExitCode::SUCCESS),
+        Ok(Start::Unanswered) => return Ok(startup_failed(&anyhow::anyhow!(NOT_ANSWERING))),
+        Err(error) => return Ok(startup_failed(&error.into())),
+    };
+    match repository {
+        Some(repository) if !attached && !cfg!(debug_assertions) => {
+            drop(instance);
+            start_detached(repository)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        repository => run(paths, instance, repository.as_deref()),
+    }
+}
+
+fn run(
+    paths: StorePaths,
+    instance: Instance,
+    repository: Option<&Path>,
+) -> anyhow::Result<ExitCode> {
     let _log_guard = logging::init(Some(&paths.log_dir()));
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting GitRooter");
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -35,16 +75,73 @@ fn main() -> anyhow::Result<ExitCode> {
         Ok(context) => context,
         Err(error) => return Ok(startup_failed(&error)),
     };
-    let repository = launch_arguments::repository_argument(std::env::args_os().skip(1));
-    open_initial_window(&context, repository.as_deref())?;
+    open_window(&context, repository)?;
+    let _lock = accept_requests(&context, instance);
+    if !cfg!(debug_assertions) {
+        context.schedule_update_checks();
+    }
     slint::run_event_loop_until_quit()?;
     context.shutdown();
+    let update = context.take_ready_update();
     drop(context);
     runtime.shutdown_timeout(RUNTIME_SHUTDOWN_TIMEOUT);
+    if let Some(Err(error)) = update.map(|update| update.start()) {
+        return Ok(update_failed(&error));
+    }
     Ok(ExitCode::SUCCESS)
 }
 
-fn open_initial_window(context: &Rc<AppContext>, repository: Option<&Path>) -> anyhow::Result<()> {
+fn accept_requests(context: &Rc<AppContext>, instance: Instance) -> File {
+    let (sender, receiver) = unbounded_channel();
+    let context = Rc::downgrade(context);
+    receive_on_ui(receiver, move |request: single_instance::OpenRequest| {
+        let Some(context) = context.upgrade() else {
+            return;
+        };
+        match open_window(&context, request.repository.as_deref()) {
+            Ok(()) => request.accept(),
+            Err(error) => tracing::error!(%error, "could not open a window"),
+        }
+    });
+    instance.serve(sender)
+}
+
+fn start_detached(repository: PathBuf) -> io::Result<()> {
+    let mut command = Command::new(std::env::current_exe()?);
+    command
+        .args(attached_arguments(repository))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    command.spawn()?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn change_search_path(add: bool) -> ExitCode {
+    use gitrooter_app::search_path;
+    let changed = std::env::current_exe().and_then(|executable| {
+        let folder = executable.parent().ok_or(io::ErrorKind::NotFound)?;
+        if add {
+            search_path::add(folder)
+        } else {
+            search_path::remove(folder)
+        }
+    });
+    match changed {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}
+
+#[cfg(not(windows))]
+fn change_search_path(_add: bool) -> ExitCode {
+    ExitCode::FAILURE
+}
+
+fn open_window(context: &Rc<AppContext>, repository: Option<&Path>) -> anyhow::Result<()> {
     let Some(path) = repository else {
         return context.open_launcher();
     };
@@ -57,10 +154,22 @@ fn open_initial_window(context: &Rc<AppContext>, repository: Option<&Path>) -> a
 
 fn startup_failed(error: &anyhow::Error) -> ExitCode {
     tracing::error!(%error, "GitRooter could not start");
+    show_failure("GitRooter could not start", &startup_message(error))
+}
+
+fn update_failed(error: &io::Error) -> ExitCode {
+    tracing::error!(%error, "GitRooter could not update itself");
+    show_failure(
+        "GitRooter could not be updated",
+        &format!("{error}. You can still start the version you have."),
+    )
+}
+
+fn show_failure(title: &str, message: &str) -> ExitCode {
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
-        .set_title("GitRooter could not start")
-        .set_description(startup_message(error))
+        .set_title(title)
+        .set_description(message)
         .set_buttons(rfd::MessageButtons::Ok)
         .show();
     ExitCode::FAILURE
@@ -74,6 +183,7 @@ fn startup_message(error: &anyhow::Error) -> String {
         Some(gitrooter_git::Error::UnsupportedGitVersion { version }) => format!(
             "Git {version} is too old. Install Git 2.40 or newer, then start GitRooter again."
         ),
+        _ if error.to_string() == NOT_ANSWERING => NOT_ANSWERING.to_owned(),
         _ => format!("GitRooter could not load its settings or find Git: {error:#}"),
     }
 }
