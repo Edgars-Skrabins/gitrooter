@@ -210,6 +210,10 @@ const SCENARIOS: &[Scenario] = &[
         keyboard::folders_in_changes,
     ),
     (
+        "long_conflicts_scroll_with_the_keyboard",
+        keyboard::long_conflict,
+    ),
+    (
         "text_typed_during_a_commit_is_kept",
         changes::typing_during_a_commit,
     ),

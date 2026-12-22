@@ -28,6 +28,14 @@ export component ConflictView inherits Rectangle {
         list.ensure-row-visible(ConflictViewState.reveal-first, ScrollBehavior.instant);
     }
 
+    function scroll-by(distance: length) {
+        list.content-y = min(0px, max(list.visible-height - max(list.content-height, list.visible-height), list.content-y - distance));
+    }
+
+    function scroll-sideways(distance: length) {
+        list.content-x = min(0px, max(-root.overflow, list.content-x - distance));
+    }
+
     background: Theme.surface;
     accessible-role: groupbox;
     accessible-label: "Conflicts in this file";
@@ -153,17 +161,67 @@ export component ConflictView inherits Rectangle {
             background: Theme.border;
         }
 
-        list := ListView {
+        keys := FocusScope {
             vertical-stretch: 1;
-            content-width: self.visible-width + root.overflow;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if !self.has-focus {
+                    return reject;
+                }
+                if event.text == Key.DownArrow {
+                    root.scroll-by(Theme.diff-row-height);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    root.scroll-by(-Theme.diff-row-height);
+                    return accept;
+                }
+                if event.text == Key.PageDown || event.text == " " {
+                    root.scroll-by(list.visible-height - Theme.diff-row-height);
+                    return accept;
+                }
+                if event.text == Key.PageUp {
+                    root.scroll-by(Theme.diff-row-height - list.visible-height);
+                    return accept;
+                }
+                if event.text == Key.Home {
+                    root.scroll-by(-list.content-height);
+                    return accept;
+                }
+                if event.text == Key.End {
+                    root.scroll-by(list.content-height);
+                    return accept;
+                }
+                if event.text == Key.RightArrow {
+                    root.scroll-sideways(4 * root.char-width);
+                    return accept;
+                }
+                if event.text == Key.LeftArrow {
+                    root.scroll-sideways(-4 * root.char-width);
+                    return accept;
+                }
+                reject
+            }
 
-            for row in ConflictViewState.rows: ConflictRowItem {
-                x: -list.content-x;
-                width: list.visible-width;
-                entry: row;
-                number-width: root.number-width;
-                offset: list.content-x;
-                compact: root.compact;
+            VerticalLayout {
+                list := ListView {
+                    vertical-stretch: 1;
+                    content-width: self.visible-width + root.overflow;
+
+                    for row in ConflictViewState.rows: ConflictRowItem {
+                        x: -list.content-x;
+                        width: list.visible-width;
+                        entry: row;
+                        number-width: root.number-width;
+                        offset: list.content-x;
+                        compact: root.compact;
+                    }
+                }
+            }
+
+            if keys.has-focus: Rectangle {
+                border-width: Theme.focus-ring-width;
+                border-color: Theme.focus-ring;
             }
         }
     }

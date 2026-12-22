@@ -250,3 +250,40 @@ pub fn folders_in_changes(app: Rc<App>) -> Finished {
         until("one file is unstaged", || staged().lines().count() == 1).await;
     })
 }
+
+pub fn long_conflict(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        let write = |name: &str| {
+            let lines: String = (1..=200).map(|line| format!("{name} {line}\n")).collect();
+            fixture.write("page.txt", &lines);
+            fixture.commit(name);
+        };
+        write("start");
+        fixture.git(&["checkout", "-q", "-b", "agent"]);
+        write("theirs");
+        fixture.git(&["checkout", "-q", "main"]);
+        write("ours");
+        fixture.try_git(&["merge", "-q", "agent"]);
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.wait_for("ours 1").await;
+        for _ in 0..40 {
+            window.press(Key::Tab).await;
+            window.press(Key::PageDown).await;
+            if !window.shows("ours 1") {
+                break;
+            }
+        }
+        assert!(!window.shows("ours 1"));
+        window.press(Key::End).await;
+        window.wait_for("theirs 200").await;
+        window.press(Key::Home).await;
+        window.wait_for("ours 1").await;
+        assert!(!window.shows("theirs 200"));
+        for _ in 0..40 {
+            window.press(Key::DownArrow).await;
+        }
+        assert!(!window.shows("ours 1"));
+    })
+}
