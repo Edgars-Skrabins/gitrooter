@@ -1,4 +1,5 @@
 pub(crate) const BINARY_PROBE_BYTES: usize = 8_000;
+const SCHEME_END: &str = "://";
 
 pub(crate) fn lossy(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
@@ -9,6 +10,31 @@ pub(crate) fn is_binary(content: &[u8]) -> bool {
         .iter()
         .take(BINARY_PROBE_BYTES)
         .any(|byte| *byte == 0)
+}
+
+pub fn without_credentials(text: &str) -> String {
+    let mut safe = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(position) = rest.find(SCHEME_END) {
+        let (before, after) = rest.split_at(position + SCHEME_END.len());
+        safe.push_str(before);
+        rest = after;
+        let authority = after
+            .find(|c: char| c.is_whitespace() || matches!(c, '/' | '?' | '#' | '\'' | '"'))
+            .map_or(after, |end| &after[..end]);
+        let Some((user, _)) = authority.rsplit_once('@') else {
+            continue;
+        };
+        rest = &after[user.len()..];
+        let scheme = before[..position].to_ascii_lowercase();
+        if scheme.ends_with("http") || scheme.ends_with("https") {
+            rest = &rest[1..];
+        } else {
+            safe.push_str(user.split(':').next().unwrap_or_default());
+        }
+    }
+    safe.push_str(rest);
+    safe
 }
 
 pub(crate) fn unquote(text: &[u8]) -> String {
@@ -54,6 +80,31 @@ pub(crate) fn unquote(text: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn credentials_are_removed_from_addresses() {
+        for (text, safe) in [
+            (
+                "https://token@github.com/a/b.git",
+                "https://github.com/a/b.git",
+            ),
+            (
+                "clone -- HTTPS://dana:p@ss@example.com:8443/a into b",
+                "clone -- HTTPS://example.com:8443/a into b",
+            ),
+            (
+                "unable to access 'http://dana:secret@host/a': no, 'https://x:y@z'",
+                "unable to access 'http://host/a': no, 'https://z'",
+            ),
+            ("ssh://git:secret@host/a", "ssh://git@host/a"),
+            ("ssh://git@host/a", "ssh://git@host/a"),
+            ("https://host/a@b?c://d@e", "https://host/a@b?c://d@e"),
+            ("git@github.com:a/b.git", "git@github.com:a/b.git"),
+            ("https://", "https://"),
+        ] {
+            assert_eq!(without_credentials(text), safe);
+        }
+    }
 
     #[test]
     fn leaves_plain_text_alone() {

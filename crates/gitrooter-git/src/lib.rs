@@ -85,6 +85,7 @@ pub use status::{FileState, FileStatus, WorkingStatus};
 pub use submodules::SubmoduleFailure;
 pub use sync::{ForcePush, Lease, PushOptions};
 pub use tags::Tag;
+pub use text::without_credentials;
 pub use worktree::{HeadCommit, Worktree, WorktreeState};
 pub use worktree_diff::{SkippedFile, WorktreeDiff, WorktreeDiffMode};
 pub use worktree_summary::WorktreeSummary;

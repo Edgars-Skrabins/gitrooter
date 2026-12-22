@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crate::cancel::{isolate, kill_when_cancelled};
 use crate::ref_names::STASH_REF;
-use crate::text::lossy;
+use crate::text::{lossy, without_credentials};
 use crate::{CancelFlag, CommitId, Error, HeadState, Operation, Repository, Result};
 
 const NOT_A_REPOSITORY: &[&str] = &["not a git repository"];
@@ -70,11 +70,11 @@ impl Failure {
             dir,
             args: args
                 .iter()
-                .map(|arg| arg.to_string_lossy().into_owned())
+                .map(|arg| without_credentials(&arg.to_string_lossy()))
                 .collect(),
             code: output.status.code(),
-            stdout: lossy(&output.stdout).trim().to_owned(),
-            stderr: lossy(&output.stderr).trim().to_owned(),
+            stdout: without_credentials(lossy(&output.stdout).trim()),
+            stderr: without_credentials(lossy(&output.stderr).trim()),
         }
     }
 

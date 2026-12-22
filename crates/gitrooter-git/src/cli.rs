@@ -6,7 +6,7 @@ use std::process::{Command, ExitStatus, Output, Stdio};
 use std::sync::OnceLock;
 
 use crate::askpass::SSH_ASKPASS_REQUIRE;
-use crate::text::lossy;
+use crate::text::{lossy, without_credentials};
 use crate::{Error, Result};
 
 const MINIMUM_VERSION: GitVersion = GitVersion {
@@ -232,10 +232,10 @@ fn failed<S: AsRef<OsStr>>(args: &[S], status: ExitStatus, stderr: &[u8]) -> Err
     Error::GitFailed {
         args: args
             .iter()
-            .map(|arg| arg.as_ref().to_string_lossy().into_owned())
+            .map(|arg| without_credentials(&arg.as_ref().to_string_lossy()))
             .collect(),
         code: status.code(),
-        stderr: String::from_utf8_lossy(stderr).trim().to_owned(),
+        stderr: without_credentials(String::from_utf8_lossy(stderr).trim()),
     }
 }
 
