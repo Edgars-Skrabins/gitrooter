@@ -1,4 +1,3 @@
-use std::rc::Rc;
 use std::sync::Arc;
 
 use gitrooter_git::{CommitDetails, CommitId, Diff, DiffRequest, DiffTarget};
@@ -7,47 +6,39 @@ use slint::{ModelRc, VecModel};
 use crate::DiffViewFile;
 use crate::model_index::count;
 use crate::requests::Request;
-use crate::windows::repository::RepositoryController;
 use crate::windows::repository::history::details::{commit_view, file_view};
-use crate::windows::repository::history::{DETAILS, HistoryView, Selection, state_of, with_view};
+use crate::windows::repository::history::{DETAILS, HistoryView, Selection, with_view};
 
 impl HistoryView {
-    pub(super) fn load_details(&self, controller: &Rc<RepositoryController>, id: CommitId) {
+    pub(super) fn load_details(&self, id: CommitId) {
         let request = self.state.borrow().details_requests.start();
-        state_of(controller).set_details_loading(true);
-        let repository = Arc::clone(&controller.workspace.repository);
-        let weak = self.controller.clone();
-        controller.workspace.spawn(
+        self.ui().set_details_loading(true);
+        let repository = Arc::clone(&self.workspace.repository);
+        let weak = self.this.clone();
+        self.workspace.spawn(
             move || repository.commit_details(&id),
             move |result| {
-                with_view(&weak, |view, controller| {
-                    view.details_loaded(controller, &request, result);
+                with_view(&weak, |view| {
+                    view.details_loaded(&request, result);
                 });
             },
         );
     }
 
-    fn details_loaded(
-        &self,
-        controller: &Rc<RepositoryController>,
-        request: &Request,
-        result: gitrooter_git::Result<CommitDetails>,
-    ) {
+    fn details_loaded(&self, request: &Request, result: gitrooter_git::Result<CommitDetails>) {
         if !request.is_latest() {
             return;
         }
-        let ui = state_of(controller);
+        let ui = self.ui();
         ui.set_details_loading(false);
         let details = match result {
             Ok(details) => details,
             Err(error) => {
                 tracing::warn!(%error, "could not load commit details");
-                self.clear_details(controller);
-                controller.workspace.toasts.error(
-                    "Could not load the commit",
-                    &error.to_string(),
-                    "",
-                );
+                self.clear_details();
+                self.workspace
+                    .toasts
+                    .error("Could not load the commit", &error.to_string(), "");
                 return;
             }
         };
@@ -70,15 +61,15 @@ impl HistoryView {
             state.file = None;
         }
         if has_files {
-            self.select_file(controller, 0);
+            self.select_file(0);
         } else {
             ui.set_selected_file(-1);
             self.show_no_diff("No file changes", "This commit does not change any file.");
         }
     }
 
-    pub(super) fn clear_details(&self, controller: &Rc<RepositoryController>) {
-        let ui = state_of(controller);
+    pub(super) fn clear_details(&self) {
+        let ui = self.ui();
         {
             let mut state = self.state.borrow_mut();
             state.details_requests.outdate();
@@ -93,16 +84,16 @@ impl HistoryView {
         self.show_no_diff("No file selected", "");
     }
 
-    pub(super) fn select_file(&self, controller: &Rc<RepositoryController>, file: i32) {
+    pub(super) fn select_file(&self, file: i32) {
         let Ok(file) = usize::try_from(file) else {
             return;
         };
         self.state.borrow_mut().file = Some(file);
-        state_of(controller).set_selected_file(count(file));
-        self.reload_diff(controller);
+        self.ui().set_selected_file(count(file));
+        self.reload_diff();
     }
 
-    pub(super) fn reload_diff(&self, controller: &Rc<RepositoryController>) {
+    pub(super) fn reload_diff(&self) {
         let (current, request) = {
             let state = self.state.borrow_mut();
             let Some(details) = &state.details else {
@@ -121,12 +112,12 @@ impl HistoryView {
             (state.diff_requests.start(), request)
         };
         self.diff.set_loading(true);
-        let repository = Arc::clone(&controller.workspace.repository);
-        let weak = self.controller.clone();
-        controller.workspace.spawn(
+        let repository = Arc::clone(&self.workspace.repository);
+        let weak = self.this.clone();
+        self.workspace.spawn(
             move || repository.diff(&request),
             move |result| {
-                with_view(&weak, |view, _| {
+                with_view(&weak, |view| {
                     view.diff_loaded(&current, result);
                 });
             },
@@ -156,8 +147,8 @@ impl HistoryView {
         self.diff.set_empty(title, message);
     }
 
-    pub(super) fn details_toggled(&self, controller: &Rc<RepositoryController>, visible: bool) {
-        controller.workspace.save_view_choice(DETAILS, visible);
+    pub(super) fn details_toggled(&self, visible: bool) {
+        self.workspace.save_view_choice(DETAILS, visible);
         if !visible {
             return;
         }
@@ -171,7 +162,7 @@ impl HistoryView {
         if let Some(Selection::Commit(id)) = selection
             && loaded.as_ref() != Some(&id)
         {
-            self.load_details(controller, id);
+            self.load_details(id);
         }
     }
 }

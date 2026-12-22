@@ -12,12 +12,12 @@ use tokio::task::JoinError;
 use crate::app_context::{AppContext, OpenedRepository};
 use crate::tasks::{spawn_result, spawn_then};
 use crate::theme::apply_theme;
-use crate::windows::repository::RepositorySnapshot;
 use crate::windows::repository::action_queue::ActionQueue;
 use crate::windows::repository::auto_fetch::NetworkLock;
 use crate::windows::repository::files::FileTarget;
 use crate::windows::repository::reload::{ReloadKind, ReloadSet};
 use crate::windows::repository::tasks::BackgroundTasks;
+use crate::windows::repository::{CheckoutTarget, RepositorySnapshot, StartPoint};
 use crate::windows::toasts::Toasts;
 use crate::{FileViewMode, RepositoryDialog, RepositoryWindow, WorkspaceTab};
 
@@ -40,10 +40,26 @@ pub enum Command {
     },
     CloseFile,
     ReturnToTab,
+    Ref(RefCommand),
     ShowCommit(CommitId),
     ShowPullRequest(u64),
     ShowWorktree(PathBuf),
     PullRequestsChanged,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RefCommand {
+    Checkout(CheckoutTarget),
+    CheckoutRemote(String),
+    CreateBranch(StartPoint),
+    CreateTag(CommitId),
+    Merge(String),
+    Rebase(String),
+    Push(String),
+    DeleteBranch(String),
+    DeleteFromRemote { branch: String, tip: CommitId },
+    DeleteTag { name: String, target: CommitId },
+    PushTag { name: String, remote: String },
 }
 
 type Confirmed = Box<dyn FnOnce(&Rc<Workspace>)>;

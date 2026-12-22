@@ -17,7 +17,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use crate::windows::repository::branches::checkout::CheckoutPlan;
 use crate::windows::repository::branches::delete::DeleteCheck;
 use crate::windows::repository::sync_target::{RemoteBranch, split_remote};
-use crate::windows::repository::{Confirmation, RepositoryController};
+use crate::windows::repository::{Confirmation, RefCommand, RepositoryController};
 use crate::windows::toasts::ToastAction;
 use crate::{BranchesState, WorkspaceTab};
 
@@ -99,6 +99,24 @@ impl RepositoryController {
                 controller.close_branch_dialog();
             }
         });
+    }
+
+    pub(super) fn handle_ref_command(self: &Rc<Self>, command: RefCommand) {
+        match command {
+            RefCommand::Checkout(target) => self.checkout(target),
+            RefCommand::CheckoutRemote(branch) => self.checkout_remote(&branch),
+            RefCommand::CreateBranch(start) => self.open_create_branch_at(Some(start), ""),
+            RefCommand::CreateTag(commit) => self.open_create_tag(Some(commit)),
+            RefCommand::Merge(source) => self.open_merge(&source),
+            RefCommand::Rebase(onto) => self.open_rebase(&onto),
+            RefCommand::Push(branch) => self.open_push(Some(&branch)),
+            RefCommand::DeleteBranch(name) => self.open_delete_branch(&name),
+            RefCommand::DeleteFromRemote { branch, tip } => {
+                self.delete_from_remote(&branch, tip);
+            }
+            RefCommand::DeleteTag { name, target } => self.delete_tag(name, target),
+            RefCommand::PushTag { name, remote } => self.push_tag(name, remote),
+        }
     }
 
     pub(super) fn branch_double_clicked(self: &Rc<Self>, full_ref: &str) {

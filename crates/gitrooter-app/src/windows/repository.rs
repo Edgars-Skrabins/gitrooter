@@ -70,7 +70,7 @@ pub use sidebar::SidebarTarget;
 pub use snapshot::RepositorySnapshot;
 pub use sync_target::PushTarget;
 pub use view::RepositoryView;
-pub use workspace::{Command, Confirmation, Workspace};
+pub use workspace::{Command, Confirmation, RefCommand, Workspace};
 pub use worktrees::WorktreesView;
 
 const RELOAD: &str = "Refresh";
@@ -83,7 +83,7 @@ pub struct RepositoryController {
     auto_fetch: AutoFetch,
     opened_at: Instant,
     diff_panes: DiffPanes,
-    history: HistoryView,
+    history: Rc<HistoryView>,
     changes: ChangesView,
     worktrees: Rc<WorktreesView>,
     branch_dialogs: BranchDialogs,
@@ -110,7 +110,7 @@ impl RepositoryController {
             live: LiveRefresh::default(),
             auto_fetch: AutoFetch::default(),
             opened_at,
-            history: HistoryView::new(weak.clone(), diff_panes.get(DiffPaneId::History)),
+            history: HistoryView::new(&workspace, diff_panes.get(DiffPaneId::History)),
             changes: ChangesView::new(weak.clone(), diff_panes.get(DiffPaneId::Changes)),
             worktrees: WorktreesView::new(&workspace, diff_panes.get(DiffPaneId::Worktrees)),
             branch_dialogs: BranchDialogs::default(),
@@ -197,6 +197,7 @@ impl RepositoryController {
             Command::SelectTab(tab) => self.select_tab(tab),
             Command::AskIdentity(action) => self.ask_identity(&action),
             Command::ShowFile { target, mode } => self.files.show(target, mode),
+            Command::Ref(command) => self.handle_ref_command(command),
             Command::ShowPullRequest(number) => self.show_pull_request(number),
             Command::ShowWorktree(path) => self.show_worktree(&path),
             Command::PullRequestsChanged => {
@@ -214,7 +215,7 @@ impl RepositoryController {
             }
             Command::ShowCommit(id) => {
                 self.select_tab(WorkspaceTab::History);
-                self.history.show_commit(self, id);
+                self.history.show_commit(id);
             }
         }
     }
@@ -226,7 +227,7 @@ impl RepositoryController {
 
     fn views(&self) -> [&dyn RepositoryView; 6] {
         [
-            &self.history,
+            &*self.history,
             &self.changes,
             &*self.worktrees,
             &*self.stashes,
@@ -237,7 +238,7 @@ impl RepositoryController {
 
     fn view(&self, tab: WorkspaceTab) -> &dyn RepositoryView {
         match tab {
-            WorkspaceTab::History => &self.history,
+            WorkspaceTab::History => &*self.history,
             WorkspaceTab::Changes => &self.changes,
             WorkspaceTab::Worktrees => &*self.worktrees,
             WorkspaceTab::PullRequests => &*self.pull_requests,
@@ -246,7 +247,7 @@ impl RepositoryController {
 
     fn view_of(&self, pane: DiffPaneId) -> &dyn RepositoryView {
         match pane {
-            DiffPaneId::History => &self.history,
+            DiffPaneId::History => &*self.history,
             DiffPaneId::Changes => &self.changes,
             DiffPaneId::Worktrees => &*self.worktrees,
             DiffPaneId::Stash => &*self.stashes,

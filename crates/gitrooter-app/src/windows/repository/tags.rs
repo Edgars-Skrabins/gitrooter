@@ -132,7 +132,7 @@ impl RepositoryController {
         let weak = Rc::downgrade(self);
         Timer::single_shot(REVEAL_DELAY, move || {
             if let Some(controller) = weak.upgrade() {
-                controller.history.show_commit(&controller, commit);
+                controller.history.show_commit(commit);
             }
         });
     }
@@ -238,7 +238,7 @@ impl RepositoryController {
         );
     }
 
-    fn push_tag(self: &Rc<Self>, name: String, remote: String) {
+    pub(super) fn push_tag(self: &Rc<Self>, name: String, remote: String) {
         let message = format!("{name} was pushed to {remote}.");
         self.run_git_action_then(
             "Push tag",
@@ -257,7 +257,7 @@ impl RepositoryController {
         );
     }
 
-    fn delete_tag(self: &Rc<Self>, name: String, target: CommitId) {
+    pub(super) fn delete_tag(self: &Rc<Self>, name: String, target: CommitId) {
         let confirmation = Confirmation {
             title: format!("Delete tag {name}?"),
             message: "The tag is deleted from this repository. Copies on remotes are kept."
