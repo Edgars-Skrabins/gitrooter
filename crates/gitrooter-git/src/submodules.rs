@@ -4,7 +4,7 @@ use crate::text::lossy;
 use crate::write::split_nul;
 use crate::{Error, HttpsCredential, Progress, Repository, Result};
 
-const SUBMODULE_MODE: &str = "160000 ";
+pub(crate) const SUBMODULE_MODE: &str = "160000";
 
 #[derive(Debug)]
 pub struct SubmoduleFailure {

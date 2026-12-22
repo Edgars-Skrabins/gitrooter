@@ -212,3 +212,72 @@ fn conflicts_that_cannot_be_split_safely_are_not_offered() {
         }
     }
 }
+
+struct SubmoduleConflict {
+    repo: TestRepo,
+    ours: String,
+    theirs: String,
+}
+
+fn conflicted_submodule(theirs_exists: bool) -> SubmoduleConflict {
+    let repo = TestRepo::new();
+    std::fs::create_dir_all(repo.path.join("lib")).unwrap();
+    let inner = |args: &[&str]| repo.git(&[&["-C", "lib"], args].concat());
+    inner(&["init", "-q", "-b", "main"]);
+    inner(&["config", "user.name", "Test User"]);
+    inner(&["config", "user.email", "test@example.com"]);
+    let commit = |name: &str, start: Option<&str>| {
+        if let Some(start) = start {
+            inner(&["checkout", "-q", start]);
+        }
+        inner(&["commit", "-q", "--allow-empty", "-m", name]);
+        inner(&["rev-parse", "HEAD"])
+    };
+    let base = commit("base", None);
+    let ours = commit("ours", Some(&base));
+    let theirs = commit("theirs", Some(&base));
+    let point_to = |commit: &str, message: &str| {
+        let entry = format!("160000,{commit},lib");
+        repo.git(&["update-index", "--add", "--cacheinfo", &entry]);
+        repo.git(&["commit", "-q", "-m", message]);
+    };
+    point_to(&base, "added lib");
+    repo.git(&["checkout", "-q", "-b", "feature"]);
+    if theirs_exists {
+        point_to(&theirs, "feature change");
+    } else {
+        repo.git(&["update-index", "--force-remove", "lib"]);
+        repo.git(&["commit", "-q", "-m", "feature change"]);
+    }
+    repo.git(&["checkout", "-q", "-f", "main"]);
+    inner(&["checkout", "-q", &ours]);
+    point_to(&ours, "main change");
+    let error = repo.open().merge("feature", false).unwrap_err();
+    assert!(matches!(error, Error::Conflict { .. }), "{error:?}");
+    SubmoduleConflict { repo, ours, theirs }
+}
+
+#[test]
+fn submodules_are_resolved_to_the_chosen_commit() {
+    for side in [ConflictSide::Ours, ConflictSide::Theirs] {
+        let SubmoduleConflict { repo, ours, theirs } = conflicted_submodule(true);
+        repo.open().resolve_with("lib", side).unwrap();
+        assert_eq!(unmerged(&repo), "");
+        let chosen = if side == ConflictSide::Ours {
+            ours
+        } else {
+            theirs
+        };
+        assert_eq!(repo.git(&["rev-parse", ":lib"]), chosen);
+    }
+}
+
+#[test]
+fn submodules_missing_on_the_chosen_side_leave_the_index_only() {
+    let SubmoduleConflict { repo, .. } = conflicted_submodule(false);
+    repo.open()
+        .resolve_with("lib", ConflictSide::Theirs)
+        .unwrap();
+    assert_eq!(repo.git(&["ls-files", "lib"]), "");
+    assert!(repo.exists("lib/.git"));
+}

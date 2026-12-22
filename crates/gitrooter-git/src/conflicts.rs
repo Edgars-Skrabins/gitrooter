@@ -1,6 +1,7 @@
 use std::fs::File;
 use std::io::{BufRead, BufReader, ErrorKind};
 
+use crate::submodules::SUBMODULE_MODE;
 use crate::write::split_nul;
 use crate::{Repository, Result};
 
@@ -34,13 +35,22 @@ impl Repository {
         if entries.is_empty() {
             return Ok(());
         }
-        let has_side = entries.iter().any(|entry| {
-            entry
-                .split_once('\t')
-                .and_then(|(info, _)| info.split(' ').nth(2))
-                == Some(side.stage())
-        });
-        if has_side {
+        let entries: Vec<Vec<&str>> = entries
+            .iter()
+            .filter_map(|entry| Some(entry.split_once('\t')?.0.split(' ').collect()))
+            .collect();
+        let has_submodule = entries.iter().any(|entry| entry[0] == SUBMODULE_MODE);
+        let chosen = entries
+            .iter()
+            .find(|entry| entry.get(2) == Some(&side.stage()));
+        if let Some([SUBMODULE_MODE, commit, ..]) = chosen.map(Vec::as_slice) {
+            let entry = format!("{SUBMODULE_MODE},{commit},{path}");
+            self.write_git(["update-index", "--add", "--cacheinfo", &entry])?;
+            Ok(())
+        } else if chosen.is_none() && has_submodule {
+            self.write_git(["update-index", "--force-remove", "--", path])?;
+            Ok(())
+        } else if chosen.is_some() {
             self.write_git(["checkout", side.flag(), "--", path])?;
             self.mark_resolved(path)
         } else {
