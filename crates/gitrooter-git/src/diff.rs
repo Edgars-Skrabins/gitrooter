@@ -5,6 +5,8 @@ use crate::{ChangeKind, CommitId, Repository, Result};
 const DEFAULT_CONTEXT_LINES: usize = 3;
 pub(crate) const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_FILE_LINES: usize = 20_000;
+const MAX_DIFF_BYTES: usize = 50 * 1024 * 1024;
+const MAX_DIFF_LINES: usize = 200_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiffTarget {
@@ -122,13 +124,16 @@ impl Repository {
         args.push("--".to_owned());
         args.extend(request.original_path.clone());
         args.extend(request.path.clone());
-        let output = match request.target {
+        let dir = match request.target {
             DiffTarget::WorkingTree { .. } | DiffTarget::RangeWorkingTree { .. } => {
-                self.cli().run(&self.work_dir()?, &args)?
+                self.work_dir()?
             }
-            DiffTarget::Commit(_) | DiffTarget::Range { .. } => self.run_git(&args)?,
+            DiffTarget::Commit(_) | DiffTarget::Range { .. } => self.command_dir(),
         };
-        let mut diff = parse_diff(&output);
+        let mut parser = DiffParser::default();
+        self.cli()
+            .run_by_line(&dir, &args, |line| parser.line(line))?;
+        let mut diff = parser.finish();
         for file in &mut diff.files {
             file.ignores_whitespace = request.ignore_whitespace;
         }
@@ -153,8 +158,29 @@ pub(crate) fn diff_options(request: &DiffRequest) -> Vec<String> {
     args
 }
 
+#[derive(Clone, Copy)]
+struct Room {
+    bytes: usize,
+    lines: usize,
+}
+
+impl Room {
+    const DIFF: Room = Room {
+        bytes: MAX_DIFF_BYTES,
+        lines: MAX_DIFF_LINES,
+    };
+
+    fn for_file(self) -> Room {
+        Room {
+            bytes: self.bytes.min(MAX_FILE_BYTES),
+            lines: self.lines.min(MAX_FILE_LINES),
+        }
+    }
+}
+
 struct FileBuilder {
     diff: FileDiff,
+    room: Room,
     is_combined: bool,
     bytes: usize,
     lines: usize,
@@ -164,8 +190,14 @@ struct FileBuilder {
 }
 
 impl FileBuilder {
-    fn new(old_path: Option<String>, new_path: Option<String>, is_combined: bool) -> FileBuilder {
+    fn new(
+        old_path: Option<String>,
+        new_path: Option<String>,
+        is_combined: bool,
+        room: Room,
+    ) -> FileBuilder {
         FileBuilder {
+            room,
             diff: FileDiff {
                 old_path,
                 new_path,
@@ -341,55 +373,93 @@ impl FileBuilder {
     fn track(&mut self, line: &[u8]) {
         self.bytes += line.len() + 1;
         self.lines += 1;
-        if !self.diff.truncated && (self.bytes > MAX_FILE_BYTES || self.lines > MAX_FILE_LINES) {
+        if !self.diff.truncated && (self.bytes > self.room.bytes || self.lines > self.room.lines) {
             self.diff.truncated = true;
             self.diff.hunks = Vec::new();
         }
     }
 }
 
-pub(crate) fn parse_diff(output: &[u8]) -> Diff {
-    let mut files = Vec::new();
-    let mut current: Option<FileBuilder> = None;
-    let mut lines = output.split(|byte| *byte == b'\n').peekable();
-    while let Some(line) = lines.next() {
-        if line.is_empty() && lines.peek().is_none() {
-            break;
+struct DiffParser {
+    files: Vec<FileDiff>,
+    current: Option<FileBuilder>,
+    room: Room,
+}
+
+impl Default for DiffParser {
+    fn default() -> DiffParser {
+        DiffParser {
+            files: Vec::new(),
+            current: None,
+            room: Room::DIFF,
         }
+    }
+}
+
+impl DiffParser {
+    fn line(&mut self, line: &[u8]) {
         if let Some(rest) = line.strip_prefix(b"diff --git ") {
-            files.extend(current.take().map(|builder| builder.diff));
             let (old_path, new_path) = git_header_paths(rest);
-            current = Some(FileBuilder::new(old_path, new_path, false));
-            continue;
-        }
-        if let Some(rest) = line
+            self.start_file(old_path, new_path, false);
+        } else if let Some(rest) = line
             .strip_prefix(b"diff --cc ")
             .or_else(|| line.strip_prefix(b"diff --combined "))
         {
-            files.extend(current.take().map(|builder| builder.diff));
             let path = Some(unquote(rest));
-            current = Some(FileBuilder::new(path.clone(), path, true));
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix(b"* Unmerged path ") {
-            files.extend(current.take().map(|builder| builder.diff));
+            self.start_file(path.clone(), path, true);
+        } else if let Some(rest) = line.strip_prefix(b"* Unmerged path ") {
             let path = Some(unquote(rest));
-            files.push(FileBuilder::new(path.clone(), path, true).diff);
-            continue;
-        }
-        let Some(builder) = current.as_mut() else {
-            continue;
-        };
-        if line.starts_with(b"@@") {
-            builder.hunk_header(line);
-        } else if builder.in_hunk {
-            builder.hunk_line(line);
-        } else {
-            builder.header_line(line);
+            self.start_file(path.clone(), path, true);
+            self.finish_file();
+        } else if let Some(builder) = self.current.as_mut() {
+            if line.starts_with(b"@@") {
+                builder.hunk_header(line);
+            } else if builder.in_hunk {
+                builder.hunk_line(line);
+            } else {
+                builder.header_line(line);
+            }
         }
     }
-    files.extend(current.map(|builder| builder.diff));
-    Diff { files }
+
+    fn start_file(
+        &mut self,
+        old_path: Option<String>,
+        new_path: Option<String>,
+        is_combined: bool,
+    ) {
+        self.finish_file();
+        let room = self.room.for_file();
+        self.current = Some(FileBuilder::new(old_path, new_path, is_combined, room));
+    }
+
+    fn finish_file(&mut self) {
+        let Some(builder) = self.current.take() else {
+            return;
+        };
+        if !builder.diff.truncated {
+            self.room.bytes -= builder.bytes;
+            self.room.lines -= builder.lines;
+        }
+        self.files.push(builder.diff);
+    }
+
+    fn finish(mut self) -> Diff {
+        self.finish_file();
+        Diff { files: self.files }
+    }
+}
+
+pub(crate) fn parse_diff(output: &[u8]) -> Diff {
+    let mut parser = DiffParser::default();
+    for line in output
+        .strip_suffix(b"\n")
+        .unwrap_or(output)
+        .split(|byte| *byte == b'\n')
+    {
+        parser.line(line);
+    }
+    parser.finish()
 }
 
 fn diff_path(path: &[u8], prefix: &[u8]) -> Option<String> {
@@ -574,5 +644,29 @@ mod tests {
         assert!(diff.files[0].truncated);
         assert!(diff.files[0].hunks.is_empty());
         assert_eq!(diff.files[0].additions, 25_000);
+    }
+
+    #[test]
+    fn files_beyond_the_total_limit_keep_their_counts() {
+        const LINES: usize = 15_000;
+        let complete = MAX_DIFF_LINES / LINES;
+        let mut output = String::new();
+        for number in 0..complete + 2 {
+            output.push_str(&format!(
+                "diff --git a/{number}.txt b/{number}.txt\n--- a/{number}.txt\n+++ b/{number}.txt\n@@ -0,0 +1,{LINES} @@\n"
+            ));
+            output.push_str(&"+line\n".repeat(LINES));
+        }
+        output
+            .push_str("diff --git a/z.txt b/z.txt\n--- a/z.txt\n+++ b/z.txt\n@@ -0,0 +1 @@\n+z\n");
+        let files = parse_diff(output.as_bytes()).files;
+        assert_eq!(files.len(), complete + 3);
+        for (number, file) in files.iter().enumerate().take(complete + 2) {
+            assert_eq!(file.truncated, number >= complete, "{number}");
+            assert_eq!(file.hunks.is_empty(), file.truncated);
+            assert_eq!(file.additions, LINES);
+        }
+        let small = files.last().unwrap();
+        assert_eq!((small.path(), small.truncated), ("z.txt", false));
     }
 }

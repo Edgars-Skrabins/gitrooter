@@ -1,7 +1,8 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, ExitStatus, Output, Stdio};
 use std::sync::OnceLock;
 
 use crate::askpass::SSH_ASKPASS_REQUIRE;
@@ -179,15 +180,62 @@ impl GitCli {
         if output.status.success() {
             Ok(output.stdout)
         } else {
-            Err(Error::GitFailed {
-                args: args
-                    .iter()
-                    .map(|arg| arg.as_ref().to_string_lossy().into_owned())
-                    .collect(),
-                code: output.status.code(),
-                stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-            })
+            Err(failed(&args, output.status, &output.stderr))
         }
+    }
+
+    pub(crate) fn run_by_line<S: AsRef<OsStr>>(
+        &self,
+        dir: &Path,
+        args: &[S],
+        mut each: impl FnMut(&[u8]),
+    ) -> Result<()> {
+        let mut command = self.command(dir);
+        command
+            .args(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = command.spawn()?;
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+        let (read, errors) = std::thread::scope(|scope| {
+            let errors = scope.spawn(move || {
+                let mut errors = Vec::new();
+                if let Some(mut stderr) = stderr {
+                    stderr.read_to_end(&mut errors).ok();
+                }
+                errors
+            });
+            let read = stdout.map_or(Ok(()), |stdout| {
+                each_line(BufReader::new(stdout), &mut each)
+            });
+            (read, errors.join().unwrap_or_default())
+        });
+        let status = child.wait()?;
+        if !status.success() {
+            return Err(failed(args, status, &errors));
+        }
+        Ok(read?)
+    }
+}
+
+fn each_line(mut source: impl BufRead, each: &mut impl FnMut(&[u8])) -> std::io::Result<()> {
+    let mut line = Vec::new();
+    while source.read_until(b'\n', &mut line)? > 0 {
+        each(line.strip_suffix(b"\n").unwrap_or(&line));
+        line.clear();
+    }
+    Ok(())
+}
+
+fn failed<S: AsRef<OsStr>>(args: &[S], status: ExitStatus, stderr: &[u8]) -> Error {
+    Error::GitFailed {
+        args: args
+            .iter()
+            .map(|arg| arg.as_ref().to_string_lossy().into_owned())
+            .collect(),
+        code: status.code(),
+        stderr: String::from_utf8_lossy(stderr).trim().to_owned(),
     }
 }
 
@@ -309,6 +357,16 @@ mod tests {
                 patch: 3
             })
         );
+    }
+
+    #[test]
+    fn lines_are_read_without_their_ending() {
+        let mut lines = Vec::new();
+        each_line(&b"one\r\n\ntwo"[..], &mut |line| {
+            lines.push(line.to_vec());
+        })
+        .unwrap();
+        assert_eq!(lines, [&b"one\r"[..], b"", b"two"]);
     }
 
     #[test]
