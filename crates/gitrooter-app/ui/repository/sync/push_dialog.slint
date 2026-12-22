@@ -28,6 +28,7 @@ export component PushDialog inherits Dialog {
             }
 
             Select {
+                accessible-label: "Branch";
                 items: SyncState.branches;
                 current-index <=> SyncState.branch-index;
                 placeholder: "Branch";
@@ -46,6 +47,7 @@ export component PushDialog inherits Dialog {
             }
 
             Select {
+                accessible-label: "To remote";
                 items: SyncState.remotes;
                 current-index <=> SyncState.remote-index;
                 placeholder: "Remote";

@@ -207,6 +207,8 @@ export component RepositoryRow inherits Rectangle {
                     IconButton {
                         icon: Icons.pin;
                         tooltip: root.entry.pinned ? "Unpin" : "Pin";
+                        accessible-label: "Pin";
+                        checkable: true;
                         checked: root.entry.pinned;
                         size: ControlSize.small;
                         clicked => {

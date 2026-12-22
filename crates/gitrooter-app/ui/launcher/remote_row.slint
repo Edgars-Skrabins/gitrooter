@@ -110,6 +110,7 @@ export component RemoteRow inherits Rectangle {
 
                 Button {
                     text: "Clone";
+                    accessible-label: "Clone " + root.entry.full-name;
                     icon: Icons.download;
                     size: ControlSize.small;
                     clicked => {

@@ -51,9 +51,11 @@ export component CloneDialog inherits Dialog {
             color: Theme.text-secondary;
             font-size: Theme.font-size-sm;
             font-weight: Theme.font-weight-medium;
+            accessible-role: none;
         }
 
         url-field := TextField {
+            accessible-label: "Repository URL";
             text <=> root.url;
             placeholder: "https://github.com/owner/repository.git";
             mono: true;
@@ -101,12 +103,14 @@ export component CloneDialog inherits Dialog {
             color: Theme.text-secondary;
             font-size: Theme.font-size-sm;
             font-weight: Theme.font-weight-medium;
+            accessible-role: none;
         }
 
         HorizontalLayout {
             spacing: Theme.space-8;
 
             TextField {
+                accessible-label: "Clone into folder";
                 text <=> root.destination;
                 icon: Icons.folder;
                 enabled: !root.running;
@@ -173,6 +177,7 @@ export component CloneDialog inherits Dialog {
             Text {
                 text: root.error;
                 color: Theme.danger;
+                accessible-live-region: AccessibleLiveness.polite;
                 font-size: Theme.font-size-sm;
                 wrap: word-wrap;
                 horizontal-stretch: 1;

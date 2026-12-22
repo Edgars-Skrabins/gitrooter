@@ -30,6 +30,7 @@ export component CreateBranchDialog inherits Dialog {
         }
 
         Select {
+            accessible-label: "Start point";
             items: BranchesState.start-points;
             current-index <=> BranchesState.start-index;
             placeholder: "Start point";

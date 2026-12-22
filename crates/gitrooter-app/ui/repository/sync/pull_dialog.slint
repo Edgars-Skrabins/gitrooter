@@ -27,6 +27,7 @@ export component PullDialog inherits Dialog {
             }
 
             Select {
+                accessible-label: "Remote";
                 items: SyncState.remotes;
                 current-index <=> SyncState.remote-index;
                 placeholder: "Remote";
@@ -45,6 +46,7 @@ export component PullDialog inherits Dialog {
             }
 
             Select {
+                accessible-label: "Branch";
                 items: SyncState.branches;
                 current-index <=> SyncState.branch-index;
                 placeholder: SyncState.branches.length > 0 ? "Choose a branch" : "No branches";

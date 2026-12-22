@@ -68,11 +68,11 @@ pub fn commit_without_identity(app: Rc<App>) -> Finished {
         assert!(!config.exists());
         window.click("Commit 1 file").await;
         window.wait_for(TITLE).await;
-        window.click("Your name").await;
+        window.click_topmost("Name").await;
         window.type_text("Robin Reed").await;
         window.click("Save for all repositories").await;
         assert!(!config.exists());
-        window.click("you@example.com").await;
+        window.click_topmost("Email").await;
         window.type_text("robin@example.com").await;
         window.click("Save for all repositories").await;
         window.wait_until_gone(TITLE).await;

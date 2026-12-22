@@ -21,11 +21,11 @@ pub fn create_and_switch(app: Rc<App>) -> Finished {
     Box::pin(async move {
         let window = app.open().await;
         window.click("Branch").await;
-        window.click("feature/my-change").await;
+        window.click_topmost("Name").await;
         window.type_text("feature").await;
         window.click_topmost("Create branch").await;
         assert_eq!(head_branch(&app.fixture), "main");
-        window.click("feature/my-change").await;
+        window.click_topmost("Name").await;
         window.type_text("-two").await;
         window.click_topmost("Create branch").await;
         until("the new branch is checked out", || {

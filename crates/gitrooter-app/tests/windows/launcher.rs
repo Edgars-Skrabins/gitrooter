@@ -102,12 +102,12 @@ pub fn token_sign_in(app: Rc<App>) -> Finished {
         launcher.window().set_size(LogicalSize::new(1100.0, 720.0));
         launcher.component().invoke_show_sign_in();
         until("the token field appears", || {
-            find(&launcher, "Paste your token").is_some()
+            find(&launcher, "Personal access token").is_some()
         })
         .await;
         let enabled = || find(&launcher, "Sign in").unwrap().accessible_enabled();
         assert_eq!(enabled(), Some(false));
-        let field = find(&launcher, "Paste your token").unwrap();
+        let field = find(&launcher, "Personal access token").unwrap();
         field.set_accessible_value("ghp_example");
         settle().await;
         assert_eq!(enabled(), Some(true));

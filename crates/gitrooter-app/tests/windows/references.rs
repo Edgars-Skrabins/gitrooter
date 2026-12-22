@@ -11,7 +11,7 @@ pub fn create_and_delete_a_tag(app: Rc<App>) -> Finished {
         let window = app.open().await;
         window.open_menu("Tags").await;
         window.click("Create tag…").await;
-        window.click("v1.0.0").await;
+        window.click_topmost("Name").await;
         window.type_text("v2").await;
         window.click_topmost("Create tag").await;
         window.wait_for("Tag created").await;
@@ -33,11 +33,9 @@ pub fn add_and_remove_a_remote(app: Rc<App>) -> Finished {
         let window = app.open().await;
         window.open_menu("Remotes").await;
         window.click("Add remote…").await;
-        window.click("origin").await;
+        window.click_topmost("Name").await;
         window.type_text("backup").await;
-        window
-            .click("https://github.com/owner/repository.git")
-            .await;
+        window.click_topmost("URL").await;
         window.type_text(URL).await;
         window.click_topmost("Add remote").await;
         window.wait_for("Remote saved").await;

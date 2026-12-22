@@ -11,7 +11,7 @@ pub fn save_apply_and_drop(app: Rc<App>) -> Finished {
         fixture.edit_notes();
         let window = app.open().await;
         window.click("Stash").await;
-        window.click("Optional description").await;
+        window.click_topmost("Message").await;
         window.type_text("half done").await;
         window.click_topmost("Stash").await;
         window.wait_for("Changes stashed").await;

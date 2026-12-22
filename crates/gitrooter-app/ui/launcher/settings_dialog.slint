@@ -45,6 +45,7 @@ export component SettingsDialog inherits Dialog {
             label: "Theme";
 
             Select {
+                accessible-label: "Theme";
                 placeholder: "Theme";
                 items: ["GitRooter", "High contrast", "GitHub", "Coffee", "Paper", "Nature", "Grey"];
                 current-index: root.settings.palette-index;
@@ -72,6 +73,7 @@ export component SettingsDialog inherits Dialog {
             label: "Clone into";
 
             TextField {
+                accessible-label: "Clone into";
                 text: root.settings.clone-root;
                 icon: Icons.folder;
                 horizontal-stretch: 1;
@@ -82,6 +84,7 @@ export component SettingsDialog inherits Dialog {
 
             Button {
                 text: "Browse…";
+                accessible-label: "Browse for the clone folder";
                 clicked => {
                     root.browse-clone-root();
                 }
@@ -92,6 +95,7 @@ export component SettingsDialog inherits Dialog {
             label: "Fetch every";
 
             TextField {
+                accessible-label: "Fetch every";
                 text: root.settings.fetch-interval;
                 preferred-width: Theme.control-height-md * 2;
                 horizontal-stretch: 0;
@@ -115,6 +119,7 @@ export component SettingsDialog inherits Dialog {
             label: "Diff context";
 
             TextField {
+                accessible-label: "Diff context";
                 text: root.settings.diff-context;
                 preferred-width: Theme.control-height-md * 2;
                 horizontal-stretch: 0;
@@ -154,6 +159,7 @@ export component SettingsDialog inherits Dialog {
             label: "Git executable";
 
             TextField {
+                accessible-label: "Git executable";
                 text: root.settings.git-executable;
                 placeholder: "Use git from PATH";
                 icon: Icons.terminal;
@@ -165,6 +171,7 @@ export component SettingsDialog inherits Dialog {
 
             Button {
                 text: "Browse…";
+                accessible-label: "Browse for git";
                 clicked => {
                     root.browse-git-executable();
                 }
@@ -206,6 +213,7 @@ export component SettingsDialog inherits Dialog {
         if root.error != "": Text {
             text: root.error;
             color: Theme.danger;
+            accessible-live-region: AccessibleLiveness.polite;
             font-size: Theme.font-size-sm;
             wrap: word-wrap;
         }
@@ -290,6 +298,7 @@ export component SettingsDialog inherits Dialog {
         if root.update.phase == LauncherUpdatePhase.failed && root.update.version == "": Text {
             text: "Could not check for updates: " + root.update.error;
             color: Theme.danger;
+            accessible-live-region: AccessibleLiveness.polite;
             font-size: Theme.font-size-sm;
             wrap: word-wrap;
         }

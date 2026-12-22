@@ -23,6 +23,7 @@ export component UpstreamDialog inherits Dialog {
         }
 
         Select {
+            accessible-label: "Upstream of " + BranchesState.subject;
             items: BranchesState.upstreams;
             current-index <=> BranchesState.upstream-index;
             placeholder: "Upstream branch";

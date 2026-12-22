@@ -34,9 +34,11 @@ export component SignInDialog inherits Dialog {
             color: Theme.text-secondary;
             font-size: Theme.font-size-sm;
             font-weight: Theme.font-weight-medium;
+            accessible-role: none;
         }
 
         token-field := TextField {
+            accessible-label: "Personal access token";
             placeholder: "Paste your token";
             input-type: InputType.password;
             mono: true;
@@ -51,6 +53,7 @@ export component SignInDialog inherits Dialog {
         if root.error != "": Text {
             text: root.error;
             color: Theme.danger;
+            accessible-live-region: AccessibleLiveness.polite;
             font-size: Theme.font-size-sm;
             wrap: word-wrap;
         }

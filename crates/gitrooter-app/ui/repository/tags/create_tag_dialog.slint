@@ -54,9 +54,11 @@ export component CreateTagDialog inherits Dialog {
             text: "Name";
             color: Theme.text-secondary;
             font-size: Theme.font-size-sm;
+            accessible-role: none;
         }
 
         field := TextField {
+            accessible-label: "Name";
             text <=> root.name;
             placeholder: "v1.0.0";
             mono: true;
@@ -73,6 +75,7 @@ export component CreateTagDialog inherits Dialog {
         if TagDialogState.error != "": Text {
             text: TagDialogState.error;
             color: Theme.danger;
+            accessible-live-region: AccessibleLiveness.polite;
             font-size: Theme.font-size-xs;
             wrap: word-wrap;
         }
@@ -85,9 +88,11 @@ export component CreateTagDialog inherits Dialog {
             text: "Commit";
             color: Theme.text-secondary;
             font-size: Theme.font-size-sm;
+            accessible-role: none;
         }
 
         TextField {
+            accessible-label: "Commit";
             text <=> root.commit;
             placeholder: "HEAD, a branch or a commit id";
             mono: true;
@@ -111,6 +116,7 @@ export component CreateTagDialog inherits Dialog {
         }
 
         if root.annotated: TextField {
+            accessible-label: "Tag message";
             text <=> root.message;
             placeholder: "Tag message";
             enabled: !root.busy;
@@ -135,6 +141,7 @@ export component CreateTagDialog inherits Dialog {
         }
 
         if root.has-remotes: Select {
+            accessible-label: "Push to";
             items: TagDialogState.remotes;
             current-index <=> root.remote-index;
             enabled: !root.busy && root.push;

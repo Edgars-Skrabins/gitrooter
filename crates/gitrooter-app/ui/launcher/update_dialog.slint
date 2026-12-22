@@ -46,6 +46,7 @@ export component UpdateDialog inherits Dialog {
     if root.update.phase == LauncherUpdatePhase.failed: Text {
         text: "The update failed: " + root.update.error;
         color: Theme.danger;
+        accessible-live-region: AccessibleLiveness.polite;
         font-size: Theme.font-size-sm;
         wrap: word-wrap;
     }

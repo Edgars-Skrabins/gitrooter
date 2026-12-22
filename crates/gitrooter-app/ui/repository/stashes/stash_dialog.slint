@@ -34,9 +34,11 @@ export component StashDialog inherits Dialog {
             text: "Message";
             color: Theme.text-secondary;
             font-size: Theme.font-size-sm;
+            accessible-role: none;
         }
 
         field := TextField {
+            accessible-label: "Message";
             text <=> root.message;
             placeholder: "Optional description";
             enabled: !root.busy;

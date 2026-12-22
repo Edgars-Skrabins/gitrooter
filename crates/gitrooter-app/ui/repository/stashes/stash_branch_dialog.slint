@@ -32,9 +32,11 @@ export component StashBranchDialog inherits Dialog {
             text: "Name";
             color: Theme.text-secondary;
             font-size: Theme.font-size-sm;
+            accessible-role: none;
         }
 
         field := TextField {
+            accessible-label: "Name";
             text <=> root.name;
             placeholder: "feature/from-stash";
             mono: true;

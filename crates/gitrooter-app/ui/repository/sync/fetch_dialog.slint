@@ -23,6 +23,7 @@ export component FetchDialog inherits Dialog {
         }
 
         Select {
+            accessible-label: "From";
             items: SyncState.remotes;
             current-index <=> SyncState.remote-index;
             placeholder: "Remote";

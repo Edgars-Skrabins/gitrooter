@@ -33,6 +33,7 @@ export component GroupDialog inherits Dialog {
     }
 
     group-field := TextField {
+        accessible-label: "Group name";
         text <=> root.group;
         placeholder: "Group name";
         icon: Icons.list-tree;

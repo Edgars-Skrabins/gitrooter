@@ -48,9 +48,11 @@ export component RemoteDialog inherits Dialog {
             text: "Name";
             color: Theme.text-secondary;
             font-size: Theme.font-size-sm;
+            accessible-role: none;
         }
 
         name-field := TextField {
+            accessible-label: "Name";
             text <=> root.name;
             placeholder: "origin";
             mono: true;
@@ -67,6 +69,7 @@ export component RemoteDialog inherits Dialog {
         if RemoteDialogState.error != "": Text {
             text: RemoteDialogState.error;
             color: Theme.danger;
+            accessible-live-region: AccessibleLiveness.polite;
             font-size: Theme.font-size-xs;
             wrap: word-wrap;
         }
@@ -79,9 +82,11 @@ export component RemoteDialog inherits Dialog {
             text: "URL";
             color: Theme.text-secondary;
             font-size: Theme.font-size-sm;
+            accessible-role: none;
         }
 
         url-field := TextField {
+            accessible-label: "URL";
             text <=> root.url;
             placeholder: "https://github.com/owner/repository.git";
             mono: true;
@@ -102,6 +107,7 @@ export component RemoteDialog inherits Dialog {
         }
 
         if root.separate-push: TextField {
+            accessible-label: "Push URL";
             text <=> root.push-url;
             placeholder: "git@github.com:owner/repository.git";
             mono: true;

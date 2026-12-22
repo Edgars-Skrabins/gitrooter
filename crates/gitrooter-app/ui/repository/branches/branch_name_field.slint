@@ -15,6 +15,7 @@ export component BranchNameField inherits VerticalLayout {
     }
 
     field := TextField {
+        accessible-label: root.label;
         text <=> BranchesState.name;
         placeholder: root.placeholder;
         mono: true;
@@ -42,6 +43,7 @@ export component BranchNameField inherits VerticalLayout {
     if BranchesState.name-error != "": Text {
         text: BranchesState.name-error;
         color: Theme.danger;
+        accessible-live-region: AccessibleLiveness.polite;
         font-size: Theme.font-size-xs;
         wrap: word-wrap;
     }

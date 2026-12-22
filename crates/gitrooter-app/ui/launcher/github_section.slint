@@ -56,7 +56,7 @@ export component GitHubSection inherits Rectangle {
                 }
 
                 if root.signed-in: Text {
-                    text: root.status == LauncherRemoteStatus.loaded ? "\{root.remote-count} repositories available to " + root.account-login : "Repositories available to " + root.account-login;
+                    text: root.status == LauncherRemoteStatus.loaded ? (root.remote-count == 1 ? "1 repository" : root.remote-count + " repositories") + " available to " + root.account-login : "Repositories available to " + root.account-login;
                     color: Theme.text-muted;
                     font-size: Theme.font-size-sm;
                     accessible-role: none;
