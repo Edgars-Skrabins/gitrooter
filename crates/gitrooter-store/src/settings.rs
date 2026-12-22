@@ -16,10 +16,24 @@ pub enum ThemePreference {
     Dark,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PalettePreference {
+    #[default]
+    Standard,
+    HighContrast,
+    Github,
+    Coffee,
+    Paper,
+    Nature,
+    Grey,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub theme: ThemePreference,
+    pub palette: PalettePreference,
     pub clone_root: PathBuf,
     pub clone_with_ssh: bool,
     pub fetch_interval_minutes: u32,
@@ -36,6 +50,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: ThemePreference::System,
+            palette: PalettePreference::Standard,
             clone_root: default_clone_root(),
             clone_with_ssh: false,
             fetch_interval_minutes: 10,
@@ -86,6 +101,7 @@ mod tests {
         let paths = temp_paths(&dir);
         let settings = Settings {
             theme: ThemePreference::Dark,
+            palette: PalettePreference::Coffee,
             clone_root: dir.path().join("clones"),
             fetch_interval_minutes: 0,
             default_diff_context: 8,
@@ -105,12 +121,14 @@ mod tests {
         let paths = temp_paths(&dir);
         let settings = Settings {
             theme: ThemePreference::Light,
+            palette: PalettePreference::HighContrast,
             ..Settings::default()
         };
         settings.save(&paths).unwrap();
         let raw: Value = serde_json::from_slice(&fs::read(paths.settings_file()).unwrap()).unwrap();
         assert_eq!(raw["version"], 1);
         assert_eq!(raw["theme"], "light");
+        assert_eq!(raw["palette"], "high_contrast");
         assert_eq!(raw["fetch_interval_minutes"], 10);
         assert_eq!(raw["confirm_destructive"], true);
         assert_eq!(raw["git_executable"], Value::Null);
@@ -128,6 +146,7 @@ mod tests {
         .unwrap();
         let mut settings = Settings::load(&paths).unwrap().value;
         assert_eq!(settings.theme, ThemePreference::Dark);
+        assert_eq!(settings.palette, PalettePreference::Standard);
         assert_eq!(settings.fetch_interval_minutes, 10);
         settings.default_diff_context = 5;
         settings.save(&paths).unwrap();
