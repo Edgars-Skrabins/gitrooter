@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gitrooter_git::Worktree;
+use gitrooter_git::{Head, Worktree};
 use rfd::AsyncFileDialog;
 
 use crate::path_display::folder_name;
@@ -69,10 +69,7 @@ impl WorktreesView {
         self.workspace.confirm(
             Confirmation {
                 title: format!("Prune {name}?"),
-                message: format!(
-                    "Git's record of the missing worktree at {} will be removed. Its branch is kept.",
-                    path.display()
-                ),
+                message: prune_message(std::slice::from_ref(&entry.worktree)),
                 confirm_text: "Prune".to_owned(),
                 danger: true,
             },
@@ -157,16 +154,45 @@ fn prune_title(count: usize) -> String {
 }
 
 fn prune_message(stale: &[Worktree]) -> String {
-    let list: Vec<String> = stale
+    let is_one = stale.len() == 1;
+    let (on_branches, detached): (Vec<&Worktree>, Vec<&Worktree>) = stale
         .iter()
-        .map(|worktree| format!("• {}", worktree.path.display()))
-        .collect();
-    let intro = if stale.len() == 1 {
-        "Git's record of this missing worktree will be removed. Its branch is kept."
+        .partition(|worktree| matches!(worktree.head, Some(Head::Branch(_) | Head::Unborn(_))));
+    let intro = if is_one {
+        "Git's record of this missing worktree will be removed. Changes that were staged there but not committed are lost."
     } else {
-        "Git's records of these missing worktrees will be removed. Their branches are kept."
+        "Git's records of these missing worktrees will be removed. Changes that were staged there but not committed are lost."
     };
-    format!("{intro}\n\n{}", list.join("\n"))
+    let mut parts = vec![intro.to_owned()];
+    if !detached.is_empty() {
+        parts.push(format!(
+            "Warning: not on a branch, so commits made there can be lost for good. Create a branch at the commit first if you still need it:\n{}",
+            prune_list(&detached)
+        ));
+    }
+    if !on_branches.is_empty() {
+        let kept = if is_one {
+            "Its branch is kept:"
+        } else {
+            "Branches are kept:"
+        };
+        parts.push(format!("{kept}\n{}", prune_list(&on_branches)));
+    }
+    parts.join("\n\n")
+}
+
+fn prune_list(worktrees: &[&Worktree]) -> String {
+    worktrees
+        .iter()
+        .map(|worktree| {
+            let path = worktree.path.display();
+            match &worktree.head {
+                Some(Head::Detached(commit)) => format!("• {path} at commit {}", commit.short()),
+                _ => format!("• {path}"),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn prune_done(count: usize) -> String {
@@ -180,7 +206,7 @@ fn prune_done(count: usize) -> String {
 mod tests {
     use std::path::Path;
 
-    use gitrooter_git::{Head, WorktreeState};
+    use gitrooter_git::WorktreeState;
 
     use super::*;
 
@@ -212,6 +238,17 @@ mod tests {
         assert!(message.contains(&format!("• {}", Path::new("/w/gone").display())));
         assert!(message.starts_with("Git's records of these"));
         assert!(prune_message(&stale[..1]).starts_with("Git's record of this"));
+        assert!(!message.contains("Warning"));
+        let detached = Worktree {
+            head: Some(Head::Detached("3f2a91c".repeat(6)[..40].parse().unwrap())),
+            ..worktree("/w/loose")
+        };
+        let message = prune_message(&[worktree("/w/gone"), detached.clone()]);
+        let (lost, kept) = message.split_once("Branches are kept").unwrap();
+        assert!(lost.contains("Warning: not on a branch"));
+        assert!(kept.contains("gone") && !kept.contains("loose"));
+        assert!(lost.contains("loose at commit 3f2a91c") && !lost.contains("gone"));
+        assert!(!prune_message(&[detached]).contains("branch is kept"));
         assert_eq!(prune_done(3), "Pruned 3 worktrees");
         assert_eq!(prune_done(1), "Pruned 1 worktree");
     }
