@@ -25,6 +25,7 @@ mod log_reader;
 mod network;
 #[cfg(windows)]
 mod process_tree;
+mod programs;
 mod progress;
 mod ref_names;
 mod remote_ops;

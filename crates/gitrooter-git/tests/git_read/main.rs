@@ -11,5 +11,6 @@ mod info;
 mod log;
 mod log_reader;
 mod performance;
+mod programs;
 mod refs;
 mod status;
