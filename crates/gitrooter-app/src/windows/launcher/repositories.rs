@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
-use chrono::Utc;
 use gitrooter_store::{AddedRepository, RepositoryRegistry};
+use jiff::Timestamp;
 use slint::{Model, ModelRc, SharedString, VecModel};
 use uuid::Uuid;
 
@@ -65,7 +65,7 @@ impl LauncherHandle {
                     &state.details,
                     &state.query,
                     state.path_chars,
-                    Utc::now(),
+                    Timestamp::now(),
                 ),
                 state.repositories.len(),
             )

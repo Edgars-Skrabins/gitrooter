@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use uuid::Uuid;
@@ -20,7 +20,7 @@ pub struct RepositoryEntry {
     #[serde(default)]
     pub pinned: bool,
     #[serde(default)]
-    pub last_opened: Option<DateTime<Utc>>,
+    pub last_opened: Option<Timestamp>,
     #[serde(default)]
     pub remote_url: Option<String>,
     #[serde(flatten)]
@@ -133,7 +133,7 @@ impl RepositoryRegistry {
     }
 
     pub fn touch_opened(&mut self, id: Uuid) -> Result<()> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         self.update_entry(id, |entry| entry.last_opened = Some(now))
     }
 
@@ -217,7 +217,6 @@ fn compare_entries(left: &RepositoryEntry, right: &RepositoryEntry) -> Ordering 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
     use std::fs;
     use tempfile::TempDir;
 
@@ -259,8 +258,8 @@ mod tests {
         }
     }
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 1, 1, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-01-01T{hour:02}:00:00Z").parse().unwrap()
     }
 
     fn names(registry: &RepositoryRegistry) -> Vec<&str> {
@@ -454,10 +453,10 @@ mod tests {
             .unwrap()
             .entry()
             .id;
-        let before = Utc::now();
+        let before = Timestamp::now();
         registry.touch_opened(id).unwrap();
         let opened = registry.get(id).unwrap().last_opened.unwrap();
-        assert!(opened >= before && opened <= Utc::now());
+        assert!(opened >= before && opened <= Timestamp::now());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,8 +44,8 @@ pub struct PullRequest {
     pub head_commit: String,
     pub base_branch: String,
     pub is_from_fork: bool,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
     pub additions: usize,
     pub deletions: usize,
     pub changed_files: usize,
@@ -103,7 +103,7 @@ pub struct PullRequestCommit {
     pub id: String,
     pub subject: String,
     pub author: String,
-    pub authored_at: DateTime<Utc>,
+    pub authored_at: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,7 +112,7 @@ pub struct Comment {
     pub body: String,
     pub location: Option<String>,
     pub review: Option<ReviewState>,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

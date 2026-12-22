@@ -1,8 +1,8 @@
-use chrono::{TimeZone, Utc};
 use gitrooter_github::{PullRequest, PullRequestState};
+use jiff::Timestamp;
 
 pub fn pull_request(number: u64, head: &str, base: &str) -> PullRequest {
-    let created_at = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap();
+    let created_at: Timestamp = "2026-01-02T03:04:05Z".parse().unwrap();
     PullRequest {
         number,
         title: format!("Change {number}"),

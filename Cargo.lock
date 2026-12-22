@@ -838,7 +838,6 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
- "serde",
  "wasm-bindgen",
  "windows-link 0.2.1",
 ]
@@ -1851,13 +1850,13 @@ name = "gitrooter-app"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "chrono",
  "dunce",
  "gitrooter-git",
  "gitrooter-github",
  "gitrooter-store",
  "gitrooter-watch",
  "i-slint-backend-testing",
+ "jiff",
  "rfd",
  "serde",
  "serde_json",
@@ -1894,7 +1893,7 @@ dependencies = [
 name = "gitrooter-github"
 version = "0.1.0"
 dependencies = [
- "chrono",
+ "jiff",
  "keyring",
  "reqwest",
  "serde",
@@ -1909,9 +1908,9 @@ dependencies = [
 name = "gitrooter-store"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "directories",
  "dunce",
+ "jiff",
  "serde",
  "serde_json",
  "tempfile",

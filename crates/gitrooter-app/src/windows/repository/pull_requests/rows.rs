@@ -1,8 +1,8 @@
-use chrono::{DateTime, Utc};
 use gitrooter_github::{
     Check, CheckState, Comment, MergeStatus, PullRequest, PullRequestCommit, PullRequestDetails,
     PullRequestState, ReviewDecision, ReviewState, Reviewer,
 };
+use jiff::Timestamp;
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::initials::initials;
@@ -89,7 +89,7 @@ pub fn request_item(pull_request: &PullRequest, worktree: &str, now: i64) -> Pul
         Some(CheckState::Passed) => ("Checks passed", Tone::Success),
         Some(CheckState::Skipped) | None => ("", Tone::Neutral),
     };
-    let updated = pull_request.updated_at.timestamp();
+    let updated = pull_request.updated_at.as_second();
     PullRequestItem {
         number: number_view(pull_request.number),
         title: pull_request.title.as_str().into(),
@@ -121,8 +121,8 @@ pub fn header(pull_request: &PullRequest, commits: usize, now: i64) -> PullReque
         author: pull_request.author.as_str().into(),
         updated: format!(
             "opened {}, updated {}",
-            relative_time(now, pull_request.created_at.timestamp()),
-            relative_time(now, pull_request.updated_at.timestamp())
+            relative_time(now, pull_request.created_at.as_second()),
+            relative_time(now, pull_request.updated_at.as_second())
         )
         .into(),
         head: head_name(pull_request).into(),
@@ -298,7 +298,7 @@ pub fn comment_item(comment: &Comment, now: i64) -> CommentItem {
     CommentItem {
         author: comment.author.as_str().into(),
         initials: initials(&comment.author, "").into(),
-        when: relative_time(now, comment.created_at.timestamp()).into(),
+        when: relative_time(now, comment.created_at.as_second()).into(),
         location: comment.location.clone().unwrap_or_default().into(),
         review: review.into(),
         review_tone,
@@ -312,14 +312,14 @@ pub fn commit_item(commit: &PullRequestCommit, now: i64) -> FileCommitItem {
         subject: commit.subject.as_str().into(),
         author: commit.author.as_str().into(),
         initials: initials(&commit.author, "").into(),
-        date: relative_time(now, commit.authored_at.timestamp()).into(),
+        date: relative_time(now, commit.authored_at.as_second()).into(),
         date_tooltip: full_date(commit.authored_at).into(),
         renamed_from: "".into(),
     }
 }
 
-fn full_date(date: DateTime<Utc>) -> String {
-    date.format("%Y-%m-%d %H:%M UTC").to_string()
+fn full_date(date: Timestamp) -> String {
+    date.strftime("%Y-%m-%d %H:%M UTC").to_string()
 }
 
 pub fn number_view(value: u64) -> i32 {
@@ -336,7 +336,7 @@ mod tests {
         let mut one = pull_request(1, "feature", "main");
         one.review_decision = Some(ReviewDecision::Approved);
         one.checks = Some(CheckState::Failed);
-        let now = one.updated_at.timestamp() + 7200;
+        let now = one.updated_at.as_second() + 7200;
         let item = request_item(&one, "agent", now);
         assert_eq!(item.review.as_str(), "Approved");
         assert_eq!(item.checks.as_str(), "Checks failed");

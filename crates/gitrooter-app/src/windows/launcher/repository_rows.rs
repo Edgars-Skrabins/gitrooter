@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use chrono::{DateTime, Utc};
 use gitrooter_store::RepositoryEntry;
+use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::path_display::middle_truncate;
@@ -18,7 +18,7 @@ pub struct RepositorySummary {
     pub path: PathBuf,
     pub group: Option<String>,
     pub pinned: bool,
-    pub last_opened: Option<DateTime<Utc>>,
+    pub last_opened: Option<Timestamp>,
 }
 
 impl From<&RepositoryEntry> for RepositorySummary {
@@ -77,7 +77,7 @@ pub fn repository_rows(
     details: &HashMap<Uuid, RepositoryDetails>,
     query: &str,
     path_chars: usize,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<RepositoryRow> {
     let matching: Vec<&RepositorySummary> = repositories
         .iter()
@@ -143,7 +143,7 @@ fn item(
     repository: &RepositorySummary,
     details: &HashMap<Uuid, RepositoryDetails>,
     path_chars: usize,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> RepositoryItem {
     let path = repository.path.display().to_string();
     RepositoryItem {
@@ -158,23 +158,23 @@ fn item(
     }
 }
 
-fn opened_label(then: Option<DateTime<Utc>>, now: DateTime<Utc>) -> String {
+fn opened_label(then: Option<Timestamp>, now: Timestamp) -> String {
     then.map_or_else(
         || "never".to_owned(),
-        |then| relative_time(now.timestamp(), then.timestamp()),
+        |then| relative_time(now.as_second(), then.as_second()),
     )
 }
 
 #[cfg(test)]
 mod tests {
-    use chrono::{Duration, TimeZone};
+    use jiff::SignedDuration;
 
     use super::*;
 
     const PATH_CHARS: usize = 48;
 
-    fn now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 6, 15, 12, 0, 0).unwrap()
+    fn now() -> Timestamp {
+        "2026-06-15T12:00:00Z".parse().unwrap()
     }
 
     fn repository(name: &str, group: Option<&str>, pinned: bool) -> RepositorySummary {
@@ -257,7 +257,7 @@ mod tests {
     fn items_carry_details_labels_and_short_paths() {
         let mut alpha = repository("alpha", None, false);
         alpha.path = PathBuf::from(format!("D:\\{}\\alpha", "nested".repeat(20)));
-        alpha.last_opened = Some(now() - Duration::days(1));
+        alpha.last_opened = Some(now() - SignedDuration::from_hours(24));
         let details = HashMap::from([(
             alpha.id,
             RepositoryDetails {

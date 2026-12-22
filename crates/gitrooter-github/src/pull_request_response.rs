@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 
 use crate::pull_request::{
@@ -82,8 +82,8 @@ pub(crate) struct SummaryResponse {
     head_ref_name: String,
     head_ref_oid: String,
     base_ref_name: String,
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
+    created_at: Timestamp,
+    updated_at: Timestamp,
     additions: usize,
     deletions: usize,
     changed_files: usize,
@@ -201,7 +201,7 @@ struct CommitNode {
 struct CommitResponse {
     oid: String,
     message_headline: String,
-    authored_date: DateTime<Utc>,
+    authored_date: Timestamp,
     author: Option<CommitAuthor>,
 }
 
@@ -230,7 +230,7 @@ struct ReviewResponse {
     author: Option<Actor>,
     state: String,
     body: String,
-    submitted_at: Option<DateTime<Utc>>,
+    submitted_at: Option<Timestamp>,
     comments: Option<Nodes<LineCommentResponse>>,
 }
 
@@ -248,7 +248,7 @@ struct LineCommentResponse {
     path: String,
     line: Option<u64>,
     body: String,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 #[derive(Deserialize)]
@@ -256,7 +256,7 @@ struct LineCommentResponse {
 struct CommentResponse {
     author: Option<Actor>,
     body: String,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 #[derive(Deserialize)]

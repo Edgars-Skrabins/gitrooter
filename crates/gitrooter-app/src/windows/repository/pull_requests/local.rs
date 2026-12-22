@@ -230,7 +230,7 @@ mod tests {
         let mut merged = open.clone();
         merged.number = 2;
         merged.state = PullRequestState::Merged;
-        merged.created_at += chrono::Duration::days(1);
+        merged.created_at += jiff::SignedDuration::from_hours(24);
         let all = [merged.clone(), open];
         assert_eq!(feature.main_pull_request(all.iter()).unwrap().number, 1);
         assert_eq!(

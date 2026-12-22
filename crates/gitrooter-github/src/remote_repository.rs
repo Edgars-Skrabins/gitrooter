@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -13,7 +13,7 @@ pub struct RemoteRepository {
     pub default_branch: String,
     pub https_url: String,
     pub ssh_url: String,
-    pub pushed_at: Option<DateTime<Utc>>,
+    pub pushed_at: Option<Timestamp>,
     pub language: Option<String>,
     pub stargazers: u32,
 }
@@ -35,7 +35,7 @@ struct RepositoryResponse {
     default_branch: String,
     clone_url: String,
     ssh_url: String,
-    pushed_at: Option<DateTime<Utc>>,
+    pushed_at: Option<Timestamp>,
     language: Option<String>,
     #[serde(default)]
     stargazers_count: u32,
@@ -62,7 +62,6 @@ impl From<RepositoryResponse> for RemoteRepository {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use serde_json::json;
 
     use super::*;
@@ -97,7 +96,7 @@ mod tests {
                 default_branch: "main".to_string(),
                 https_url: "https://github.com/octo-org/hello-world.git".to_string(),
                 ssh_url: "git@github.com:octo-org/hello-world.git".to_string(),
-                pushed_at: Some(Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap()),
+                pushed_at: Some("2026-01-02T03:04:05Z".parse().unwrap()),
                 language: Some("Rust".to_string()),
                 stargazers: 42,
             }

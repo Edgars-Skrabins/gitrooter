@@ -27,12 +27,12 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
-chrono.workspace = true
 dunce.workspace = true
 gitrooter-git = { path = "../gitrooter-git" }
 gitrooter-github = { path = "../gitrooter-github" }
 gitrooter-store = { path = "../gitrooter-store" }
 gitrooter-watch = { path = "../gitrooter-watch" }
+jiff.workspace = true
 rfd.workspace = true
 serde.workspace = true
 serde_json.workspace = true

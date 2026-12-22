@@ -2,7 +2,7 @@ use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
+use jiff::Timestamp;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -123,7 +123,7 @@ where
 }
 
 fn backup_path(path: &Path) -> PathBuf {
-    let timestamp = Utc::now().format("%Y%m%d-%H%M%S-%3f");
+    let timestamp = Timestamp::now().strftime("%Y%m%d-%H%M%S-%3f");
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".corrupt-{timestamp}"));
     path.with_file_name(name)

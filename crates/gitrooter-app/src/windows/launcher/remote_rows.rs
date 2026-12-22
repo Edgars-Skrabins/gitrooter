@@ -1,5 +1,5 @@
-use chrono::{DateTime, Utc};
 use gitrooter_github::RemoteRepository;
+use jiff::Timestamp;
 
 use crate::relative_time::relative_time;
 
@@ -30,7 +30,7 @@ pub fn matches_remote(repository: &RemoteRepository, query: &str) -> bool {
 pub fn remote_rows(
     repositories: &[RemoteRepository],
     query: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<RemoteRow> {
     repositories
         .iter()
@@ -46,7 +46,7 @@ pub fn remote_rows(
                 .map(|pushed| {
                     format!(
                         "Updated {}",
-                        relative_time(now.timestamp(), pushed.timestamp())
+                        relative_time(now.as_second(), pushed.as_second())
                     )
                 })
                 .unwrap_or_default(),
@@ -58,12 +58,12 @@ pub fn remote_rows(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{Duration, TimeZone};
+    use jiff::SignedDuration;
 
     use super::*;
 
-    fn now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 6, 15, 12, 0, 0).unwrap()
+    fn now() -> Timestamp {
+        "2026-06-15T12:00:00Z".parse().unwrap()
     }
 
     fn remote(
@@ -126,7 +126,7 @@ mod tests {
         let mut repository = remote("octo/fork", None, Some("Go"));
         repository.is_private = true;
         repository.is_fork = true;
-        repository.pushed_at = Some(now() - Duration::days(3));
+        repository.pushed_at = Some(now() - SignedDuration::from_hours(72));
         let rows = remote_rows(&[repository], "", now());
         assert_eq!(
             rows[0],

@@ -1,5 +1,5 @@
-use chrono::Utc;
 use gitrooter_github::{Account, Error, SecretToken};
+use jiff::Timestamp;
 use slint::{ModelRc, SharedString, VecModel};
 use tokio_util::sync::CancellationToken;
 
@@ -145,7 +145,7 @@ impl LauncherHandle {
         let (rows, count) = {
             let state = self.state();
             (
-                remote_rows(&state.remote, &state.remote_query, Utc::now()),
+                remote_rows(&state.remote, &state.remote_query, Timestamp::now()),
                 state.remote.len(),
             )
         };

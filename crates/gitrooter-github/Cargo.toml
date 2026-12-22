@@ -6,7 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-chrono.workspace = true
+jiff.workspace = true
 keyring.workspace = true
 reqwest.workspace = true
 serde.workspace = true
