@@ -57,7 +57,7 @@ query($owner: String!, $name: String!, $number: Int!) {
         nodes {
           author { login }
           state body submittedAt
-          comments(first: 50) { nodes { path line body createdAt } }
+          comments(first: 100) { pageInfo { hasNextPage } nodes { path line body createdAt } }
         }
       }
       comments(last: 100) {

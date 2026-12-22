@@ -287,6 +287,19 @@ async fn details_combine_reviews_requests_and_checks() {
 }
 
 #[tokio::test]
+async fn reviews_with_unread_line_comments_are_reported() {
+    let complete = load_details(details()).await;
+    assert!(!complete.has_more_comments);
+    let mut pull_request = details();
+    pull_request["reviews"]["nodes"] = json!([{
+        "author": { "login": "mona" }, "state": "COMMENTED", "body": "",
+        "submittedAt": "2026-01-06T00:00:00Z",
+        "comments": { "pageInfo": { "hasNextPage": true }, "nodes": [] }
+    }]);
+    assert!(load_details(pull_request).await.has_more_comments);
+}
+
+#[tokio::test]
 async fn conflicts_win_over_other_merge_states() {
     let mut pull_request = details();
     pull_request["mergeable"] = json!("CONFLICTING");

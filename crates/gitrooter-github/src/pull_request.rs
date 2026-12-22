@@ -128,5 +128,5 @@ pub struct PullRequestDetails {
     pub commits: Vec<PullRequestCommit>,
     pub total_commits: usize,
     pub comments: Vec<Comment>,
-    pub has_older_comments: bool,
+    pub has_more_comments: bool,
 }

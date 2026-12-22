@@ -432,7 +432,7 @@ export component PullRequestOverview inherits Rectangle {
 
             if PullRequestsViewState.comments.length > 0: Section {
                 title: "Conversation";
-                detail: PullRequestsViewState.has-older-comments ? "Older comments are on GitHub" : "";
+                detail: PullRequestsViewState.has-more-comments ? "More comments are on GitHub" : "";
 
                 VerticalLayout {
                     spacing: Theme.space-8;

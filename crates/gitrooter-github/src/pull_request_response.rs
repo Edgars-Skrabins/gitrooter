@@ -234,6 +234,14 @@ struct ReviewResponse {
     comments: Option<Nodes<LineCommentResponse>>,
 }
 
+impl ReviewResponse {
+    fn has_more_comments(&self) -> bool {
+        self.comments
+            .as_ref()
+            .is_some_and(|comments| comments.page_info.has_next_page)
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LineCommentResponse {
@@ -380,8 +388,9 @@ impl DetailsResponse {
             .reviews
             .as_ref()
             .is_some_and(|reviews| reviews.page_info.has_previous_page);
-        let has_older_comments = self.comments.page_info.has_previous_page || older_reviews;
+        let older_comments = self.comments.page_info.has_previous_page;
         let reviews = items(self.reviews);
+        let unread_lines = reviews.iter().any(ReviewResponse::has_more_comments);
         let reviewers = reviewers(&reviews, requested, &summary.author);
         let comments = conversation(self.comments.into_items(), reviews);
         let contexts = self.status.map(|status| status.contexts);
@@ -399,7 +408,7 @@ impl DetailsResponse {
             commits,
             total_commits,
             comments,
-            has_older_comments,
+            has_more_comments: older_comments || older_reviews || unread_lines,
             summary,
         };
         let next = NextPages {

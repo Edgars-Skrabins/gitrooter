@@ -188,7 +188,7 @@ impl PullRequestsView {
         self.ui(|ui| {
             ui.set_details_error("".into());
             ui.set_body(markdown_blocks(&details.body));
-            ui.set_has_older_comments(details.has_older_comments);
+            ui.set_has_more_comments(details.has_more_comments);
         });
         *self.details.borrow_mut() = Some(details);
         self.settle_commit();
