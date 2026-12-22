@@ -7,6 +7,7 @@ import { KeyboardShortcut } from "keyboard_shortcut.slint";
 export component SearchField inherits TextField {
     in property <[string]> shortcut;
     callback cleared();
+    callback left-downwards();
 
     icon: Icons.search;
     placeholder: "Search";
@@ -16,6 +17,10 @@ export component SearchField inherits TextField {
         if event.text == Key.Escape && root.text != "" {
             root.clear();
             root.cleared();
+            return accept;
+        }
+        if event.text == Key.DownArrow {
+            root.left-downwards();
             return accept;
         }
         reject

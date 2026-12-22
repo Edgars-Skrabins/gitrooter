@@ -21,6 +21,7 @@ export struct SidebarRow {
 export component SidebarRowItem inherits Rectangle {
     in property <SidebarRow> entry;
     in property <bool> selected;
+    in property <bool> focused;
     callback clicked();
     callback double-clicked();
     callback toggled();
@@ -38,13 +39,17 @@ export component SidebarRowItem inherits Rectangle {
     border-radius: Theme.radius-md;
     accessible-role: list-item;
     accessible-label: root.entry.text;
-    accessible-description: root.entry.badge;
+    accessible-description: (root.entry.current ? "current branch" : root.entry.elsewhere ? "checked out in another worktree" : "") + ((root.entry.current || root.entry.elsewhere) && root.entry.badge != "" ? ", " : "") + root.entry.badge;
     accessible-item-selectable: !root.is-section && !root.is-placeholder;
     accessible-item-selected: root.selected;
     accessible-expandable: root.entry.expandable;
     accessible-expanded: root.entry.expanded;
     accessible-action-default => {
-        root.clicked();
+        if root.is-section {
+            root.toggled();
+        } else if !root.is-placeholder {
+            root.clicked();
+        }
     }
     accessible-action-expand => {
         root.toggled();
@@ -194,5 +199,11 @@ export component SidebarRowItem inherits Rectangle {
             horizontal-stretch: 0;
             accessible-role: none;
         }
+    }
+
+    if root.focused: Rectangle {
+        border-radius: Theme.radius-md;
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
     }
 }
