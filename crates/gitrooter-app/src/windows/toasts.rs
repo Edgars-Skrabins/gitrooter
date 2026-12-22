@@ -10,7 +10,8 @@ use slint::{Model, ModelRc, Timer, VecModel};
 use crate::windows::repository::PushTarget;
 use crate::{ToastItem, Tone};
 
-const DISMISS_AFTER: Duration = Duration::from_secs(5);
+const DISMISS_AFTER: Duration = Duration::from_secs(8);
+const DISMISS_WITH_ACTION_AFTER: Duration = Duration::from_secs(20);
 const MAX_TOASTS: usize = 4;
 const SIGN_IN_TEXT: &str = "Sign in to GitHub";
 const SHOW_WORKTREE_TEXT: &str = "Show worktree";
@@ -94,7 +95,7 @@ impl Toasts {
     }
 
     pub fn warning(&self, title: &str, message: &str, details: &str) {
-        self.show(Tone::Warning, false, title, message, details, Vec::new());
+        self.show(Tone::Warning, true, title, message, details, Vec::new());
     }
 
     pub fn error(&self, title: &str, message: &str, details: &str) {
@@ -176,6 +177,11 @@ impl Toasts {
                 .map(ToastAction::text)
                 .unwrap_or_default()
         };
+        let dismiss_after = if actions.is_empty() {
+            DISMISS_AFTER
+        } else {
+            DISMISS_WITH_ACTION_AFTER
+        };
         let (action_text, alternative_text) = (text(0), text(1));
         if !actions.is_empty() {
             self.actions.borrow_mut().insert(id, actions);
@@ -191,7 +197,7 @@ impl Toasts {
         });
         if !lasting {
             let weak = self.weak.clone();
-            Timer::single_shot(DISMISS_AFTER, move || {
+            Timer::single_shot(dismiss_after, move || {
                 if let Some(toasts) = weak.upgrade() {
                     toasts.dismiss(id);
                 }
