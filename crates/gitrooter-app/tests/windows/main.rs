@@ -83,6 +83,22 @@ const SCENARIOS: &[Scenario] = &[
         keyboard::confirmation_focus,
     ),
     ("the_filter_says_when_nothing_matches", keyboard::filter),
+    ("the_sidebar_works_with_the_keyboard", keyboard::sidebar),
+    ("arrow_keys_select_worktrees", keyboard::worktrees),
+    (
+        "the_commit_menu_opens_with_the_keyboard",
+        keyboard::commit_menu,
+    ),
+    (
+        "the_file_menu_opens_with_the_keyboard",
+        keyboard::change_menu,
+    ),
+    (
+        "the_base_branch_is_chosen_with_the_keyboard",
+        keyboard::base_branch_picker,
+    ),
+    ("fields_are_named_once", keyboard::field_names),
+    ("dialogs_keep_the_focus", keyboard::dialog_keeps_focus),
     (
         "buttons_stay_inside_the_default_window",
         layout::buttons_fit,

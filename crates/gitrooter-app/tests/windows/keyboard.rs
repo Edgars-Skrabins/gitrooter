@@ -1,10 +1,12 @@
 use std::pin::Pin;
 use std::rc::Rc;
 
-use gitrooter_app::WorkspaceTab;
+use gitrooter_app::{WorkspaceTab, WorktreesViewState};
+use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
+use slint::{ComponentHandle, Model};
 
-use crate::driver::App;
+use crate::driver::{App, until};
 
 type Finished = Pin<Box<dyn Future<Output = ()>>>;
 
@@ -63,5 +65,153 @@ pub fn filter(app: Rc<App>) -> Finished {
         window.wait_for("Nothing matches “nowhere”").await;
         assert!(window.shows("Worktrees"));
         assert!(!window.shows("Branches"));
+    })
+}
+
+pub fn sidebar(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.git(&["branch", "aside"]);
+        let window = app.open().await;
+        window.control("f").await;
+        window.press(Key::DownArrow).await;
+        window.press(Key::LeftArrow).await;
+        window.wait_until_gone("Worktrees").await;
+        window.press(Key::RightArrow).await;
+        window.wait_for("Worktrees").await;
+        window.press(Key::DownArrow).await;
+        window.press(Key::DownArrow).await;
+        window.press(Key::Return).await;
+        assert_eq!(window.tab(), WorkspaceTab::Changes);
+        window.control("f").await;
+        window.type_text("aside").await;
+        window.press(Key::DownArrow).await;
+        window.press(Key::End).await;
+        window.press(Key::Menu).await;
+        window.wait_for("Rename…").await;
+        window.press(Key::Escape).await;
+        window.wait_until_gone("Rename…").await;
+        window.press(Key::Return).await;
+        window.wait_for("Current branch aside").await;
+    })
+}
+
+pub fn worktrees(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.add_worktrees(2);
+        let window = app.open().await;
+        window.show(WorkspaceTab::Worktrees).await;
+        let selected = || {
+            window
+                .component()
+                .global::<WorktreesViewState>()
+                .get_selected_id()
+        };
+        until("a worktree is selected", || !selected().is_empty()).await;
+        let first = selected();
+        window.press(Key::DownArrow).await;
+        let second = selected();
+        assert_ne!(first, second);
+        window.press(Key::UpArrow).await;
+        assert_eq!(selected(), first);
+        window.click("Filter worktrees").await;
+        window.press(Key::DownArrow).await;
+        assert_eq!(selected(), second);
+    })
+}
+
+pub fn commit_menu(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let window = app.open().await;
+        window.show(WorkspaceTab::History).await;
+        window.click("Search message, author or SHA").await;
+        window.press(Key::DownArrow).await;
+        window.press(Key::DownArrow).await;
+        window.press(Key::Menu).await;
+        window.wait_for("Copy subject").await;
+        for _ in 0..4 {
+            window.press(Key::DownArrow).await;
+        }
+        window.press(Key::Return).await;
+        until("the commit is reverted", || {
+            app.fixture
+                .git(&["log", "-1", "--format=%s"])
+                .starts_with("Revert")
+        })
+        .await;
+    })
+}
+
+pub fn change_menu(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.edit_notes();
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.wait_for("notes.txt").await;
+        window.press(Key::DownArrow).await;
+        window.press(Key::Menu).await;
+        window.wait_for("Copy path").await;
+    })
+}
+
+pub fn dialog_keeps_focus(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let window = app.open().await;
+        for key in [Key::Tab, Key::Backtab] {
+            for presses in 1..10 {
+                window.click("Branch").await;
+                window.wait_for("Start point").await;
+                for _ in 0..presses {
+                    window.press(key).await;
+                }
+                window.press(Key::Escape).await;
+                window.wait_until_gone("Start point").await;
+            }
+        }
+    })
+}
+
+pub fn base_branch_picker(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.add_worktrees(1);
+        let window = app.open().await;
+        window.show(WorkspaceTab::Worktrees).await;
+        window.click("Choose base branch").await;
+        window.wait_for("Base branch").await;
+        let base = || {
+            window
+                .component()
+                .global::<WorktreesViewState>()
+                .get_base_branch()
+        };
+        let choices = window
+            .component()
+            .global::<WorktreesViewState>()
+            .get_branch_choices();
+        let second = choices.row_data(1).unwrap();
+        assert_ne!(base(), second);
+        window.press(Key::DownArrow).await;
+        window.press(Key::Return).await;
+        until("the base branch is changed", || base() == second).await;
+        window.wait_until_gone("Base branch").await;
+    })
+}
+
+pub fn field_names(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let window = app.open().await;
+        window.click("Branch").await;
+        window.wait_for("Start point").await;
+        let roles: Vec<_> = window
+            .elements()
+            .iter()
+            .filter(|element| element.accessible_label().as_deref() == Some("Name"))
+            .map(|element| element.accessible_role())
+            .collect();
+        assert!(!roles.is_empty());
+        assert!(
+            roles
+                .iter()
+                .all(|role| *role == Some(AccessibleRole::TextInput))
+        );
     })
 }
