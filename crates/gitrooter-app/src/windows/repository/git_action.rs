@@ -139,6 +139,12 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
             format!("{label} stopped on conflicts")
         }
         Error::StashBranchIncomplete { .. } => "Branch created without all changes".to_owned(),
+        Error::NothingLeft { operation } => {
+            format!(
+                "Nothing left to {}",
+                operation_label(*operation).to_lowercase()
+            )
+        }
         _ => format!("{label} failed"),
     };
     let (message, details) = match error {
@@ -203,6 +209,10 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
                 "Git was stopped and left {} behind, which blocks further changes. Delete that file once no other Git command is running in this repository.",
                 path.display()
             ),
+            String::new(),
+        ),
+        Error::NothingLeft { .. } => (
+            "The current branch already has these changes, so there is nothing to commit. Press Skip to go on without this commit, or Abort to go back to where you started.".to_owned(),
             String::new(),
         ),
         Error::RemoteChanged => (
@@ -391,6 +401,16 @@ mod tests {
             "You chose to abort merge, but it is no longer in progress. Nothing was changed."
         );
         assert!(message(Operation::Rebase).contains("a rebase is in progress now"));
+    }
+
+    #[test]
+    fn a_commit_without_changes_can_be_skipped() {
+        let error = Error::NothingLeft {
+            operation: Operation::CherryPick,
+        };
+        let notice = failure_notice("Continue cherry-pick", &error);
+        assert_eq!(notice.title, "Nothing left to cherry-pick");
+        assert!(notice.message.contains("Press Skip"));
     }
 
     #[test]

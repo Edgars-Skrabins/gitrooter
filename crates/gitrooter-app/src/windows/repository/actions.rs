@@ -106,12 +106,57 @@ impl RepositoryController {
             move |controller, result| {
                 controller.window.set_operation_busy(false);
                 if result.is_ok() {
+                    controller.dismiss_operation_reports(label);
                     controller
                         .toasts
                         .success(&format!("{label} completed"), "The operation finished.");
                 }
             },
         );
+    }
+
+    pub fn skip_commit(self: &Rc<Self>) {
+        let operation = self.operation();
+        let label = operation_label(operation);
+        let lower = label.to_lowercase();
+        let Some(head) = self.expected_head() else {
+            return;
+        };
+        let confirmation = Confirmation {
+            title: "Skip this commit?".to_owned(),
+            message: format!(
+                "The {lower} goes on without the commit it stopped at. Conflicts you resolved for that commit are discarded."
+            ),
+            confirm_text: "Skip commit".to_owned(),
+            danger: true,
+        };
+        self.confirm(confirmation, move |controller| {
+            controller.window.set_operation_busy(true);
+            controller.run_git_action_then(
+                "Skip commit",
+                move |action| {
+                    let repository = action.repository();
+                    repository.expect_operation(operation)?;
+                    repository.expect_head(&head)?;
+                    repository.skip_commit()
+                },
+                move |controller, result| {
+                    controller.window.set_operation_busy(false);
+                    if result.is_ok() {
+                        controller.dismiss_operation_reports(label);
+                        controller
+                            .toasts
+                            .success("Commit skipped", &format!("The {lower} finished."));
+                    }
+                },
+            );
+        });
+    }
+
+    fn dismiss_operation_reports(&self, label: &str) {
+        self.toasts.dismiss_reports_of(label);
+        self.toasts
+            .dismiss_reports_of(&format!("Continue {}", label.to_lowercase()));
     }
 
     pub fn abort_operation(self: &Rc<Self>) {
@@ -142,6 +187,7 @@ impl RepositoryController {
                 move |controller, result| {
                     controller.window.set_operation_busy(false);
                     if result.is_ok() {
+                        controller.dismiss_operation_reports(label);
                         controller.toasts.info(
                             &format!("{label} aborted"),
                             "The branch is back where it was.",

@@ -7,7 +7,9 @@ export component OperationBanner inherits Rectangle {
     in property <int> conflicts;
     in property <bool> busy;
     in property <bool> can-continue: true;
+    in property <bool> can-skip;
     callback continue-operation();
+    callback skip-commit();
     callback abort-operation();
 
     background: Theme.warning-bg;
@@ -56,6 +58,15 @@ export component OperationBanner inherits Rectangle {
             enabled: !root.busy;
             clicked => {
                 root.abort-operation();
+            }
+        }
+
+        if root.can-skip: Button {
+            text: "Skip";
+            size: ControlSize.small;
+            enabled: !root.busy;
+            clicked => {
+                root.skip-commit();
             }
         }
 

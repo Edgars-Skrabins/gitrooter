@@ -103,6 +103,10 @@ const SCENARIOS: &[Scenario] = &[
         "reverting_a_merge_names_the_first_parent",
         operations::revert_a_merge,
     ),
+    (
+        "empty_cherry_picks_can_be_skipped",
+        operations::skip_an_empty_cherry_pick,
+    ),
 ];
 
 fn main() -> std::process::ExitCode {

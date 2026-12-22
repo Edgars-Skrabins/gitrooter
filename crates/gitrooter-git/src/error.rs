@@ -66,6 +66,8 @@ pub enum Error {
     BranchInUse { branch: String, path: PathBuf },
     #[error("there is nothing to commit")]
     NothingToCommit,
+    #[error("the commit has no changes left, skip it or abort")]
+    NothingLeft { operation: Operation },
     #[error(
         "the last commit changed from {} to {} since Amend was turned on, check the commit and try again",
         expected.short(),

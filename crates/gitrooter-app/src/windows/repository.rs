@@ -456,6 +456,10 @@ impl RepositoryController {
         self.window.set_operation(operation_label(operation).into());
         self.window
             .set_operation_can_continue(operation != Operation::Bisect);
+        self.window.set_operation_can_skip(matches!(
+            operation,
+            Operation::Rebase | Operation::CherryPick | Operation::Revert
+        ));
         self.window
             .set_operation_conflicts(count(snapshot.conflict_count()));
         let (ahead, behind) = snapshot.ahead_behind();

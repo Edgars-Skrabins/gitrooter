@@ -17,6 +17,7 @@ impl RepositoryController {
         window.on_open_folder(self.handler(|controller| controller.open_folder()));
         window.on_cancel_task(self.handler(|controller| controller.cancel_task()));
         window.on_continue_operation(self.handler(|controller| controller.continue_operation()));
+        window.on_skip_commit(self.handler(|controller| controller.skip_commit()));
         window.on_abort_operation(self.handler(|controller| controller.abort_operation()));
         window.on_confirm_accepted(self.handler(|controller| controller.confirm_accepted()));
         window.on_dialog_cancelled(self.handler(|controller| controller.dialog_cancelled()));
