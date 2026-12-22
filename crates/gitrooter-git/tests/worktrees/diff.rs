@@ -355,3 +355,29 @@ fn survives_files_that_vanish_while_diffing() {
         assert_eq!(find(&diff, "kept.txt").status, ChangeKind::Added);
     }
 }
+
+#[test]
+fn hooks_do_not_run_while_a_diff_is_made() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    let ran = repo.path.join(".git").join("ran");
+    let hooks = repo.path.join(".git").join("own-hooks");
+    std::fs::create_dir_all(&hooks).unwrap();
+    let hook = hooks.join("post-index-change");
+    std::fs::write(&hook, "#!/bin/sh\ntouch .git/ran\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    repo.git(&["config", "core.hooksPath", ".git/own-hooks"]);
+    write(&repo.path, "new.txt", "new\n");
+    let open = repo.open();
+    open.untracked_diff("new.txt").unwrap();
+    assert!(!ran.exists());
+    open.worktree_diff(&repo.path, &WorktreeDiffMode::Uncommitted)
+        .unwrap();
+    assert!(!ran.exists());
+    repo.git(&["add", "new.txt"]);
+    assert!(ran.exists());
+}

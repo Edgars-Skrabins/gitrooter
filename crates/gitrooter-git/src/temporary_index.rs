@@ -9,6 +9,7 @@ use crate::{Error, GitCli, Repository, Result};
 
 const INDEX_PREFIX: &str = "gitrooter-index-";
 const INDEX_SUFFIX: &str = ".lock";
+const WITHOUT_HOOKS: [&str; 2] = ["-c", "core.hooksPath=/dev/null"];
 const CREATE_ATTEMPTS: usize = 16;
 
 pub(crate) struct TemporaryIndex {
@@ -65,6 +66,7 @@ impl TemporaryIndex {
         let mut command = cli.command(dir);
         command
             .env("GIT_INDEX_FILE", &self.path)
+            .args(WITHOUT_HOOKS)
             .args(args.iter().map(AsRef::as_ref));
         let output = run_with_input(command, input, None)?;
         if output.status.success() {
