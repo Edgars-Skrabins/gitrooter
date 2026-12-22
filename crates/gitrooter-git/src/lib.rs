@@ -1,3 +1,4 @@
+mod ahead_behind;
 mod askpass;
 mod blame;
 mod branch_ops;

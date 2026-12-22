@@ -30,7 +30,7 @@ impl Repository {
         let work_dir = worktree.work_dir()?;
         let status = worktree.status()?;
         let operation = worktree.info()?.operation;
-        let repo = worktree.gix();
+        let mut repo = worktree.gix();
         let head = status
             .head
             .as_ref()
@@ -44,7 +44,7 @@ impl Repository {
                         revision: base.to_owned(),
                     })?
                     .detach();
-                let counts = repo.ahead_behind_counts(head, base_id)?;
+                let counts = self.ahead_behind().count(&mut repo, head, base_id)?;
                 (counts.ahead, counts.behind)
             }
             _ => (0, 0),

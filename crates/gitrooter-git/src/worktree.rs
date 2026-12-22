@@ -176,7 +176,7 @@ impl Repository {
                 path: path.to_path_buf(),
             });
         }
-        Ok(worktree)
+        Ok(worktree.sharing_counts_of(self))
     }
 }
 

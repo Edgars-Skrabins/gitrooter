@@ -283,3 +283,60 @@ fn damaged_references_do_not_hide_the_others() {
     assert_eq!(page.rows.len(), 1);
     assert_eq!(page.rows[0].refs.len(), 2);
 }
+
+#[test]
+fn counts_follow_moving_branches() {
+    let repo = TestRepo::new();
+    let _origin = with_origin(&repo);
+    repo.commit_file("a.txt", "a\n", "base");
+    repo.git(&["push", "-q", "-u", "origin", "main"]);
+    let open = repo.open();
+    let counts = || {
+        let branches = open.branches().unwrap();
+        let main = find(&branches, "main");
+        (main.ahead, main.behind)
+    };
+    assert_eq!(counts(), (0, 0));
+    repo.commit_file("a.txt", "b\n", "one");
+    assert_eq!(counts(), (1, 0));
+    assert_eq!(counts(), (1, 0));
+    repo.commit_file("a.txt", "c\n", "two");
+    assert_eq!(counts(), (2, 0));
+    repo.git(&["push", "-q"]);
+    repo.git(&["reset", "-q", "--hard", "HEAD~1"]);
+    assert_eq!(counts(), (0, 1));
+}
+
+#[test]
+fn counts_change_when_a_shallow_clone_gets_more_history() {
+    let source = TestRepo::new();
+    source.commit_file("a.txt", "0\n", "base");
+    source.git(&["branch", "old"]);
+    for number in 1..=5 {
+        source.commit_file("a.txt", &format!("{number}\n"), "more");
+    }
+    let clone = source.sibling("clone");
+    let url = format!("file://{}", source.path.display()).replace('\\', "/");
+    let path = clone.display().to_string();
+    source.git(&[
+        "clone",
+        "-q",
+        "--no-single-branch",
+        "--depth=1",
+        &url,
+        &path,
+    ]);
+    source.git_in(
+        &clone,
+        &["branch", "-q", "--set-upstream-to=origin/old", "main"],
+    );
+    let open = Repository::open(&clone).unwrap();
+    let counts = || {
+        let branches = open.branches().unwrap();
+        let main = find(&branches, "main");
+        (main.ahead, main.behind)
+    };
+    assert_eq!(counts(), (1, 1));
+    source.git_in(&clone, &["fetch", "-q", "--unshallow"]);
+    assert_eq!(counts(), (5, 0));
+}

@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
+use crate::ahead_behind::AheadBehindCounts;
 use crate::askpass::SSH_ASKPASS_REQUIRE;
 use crate::{CancelFlag, Error, GitCli, Result};
 
@@ -17,6 +18,7 @@ pub struct Repository {
     cli: GitCli,
     cancel: Option<CancelFlag>,
     transfer_cancel: Option<CancelFlag>,
+    ahead_behind: AheadBehindCounts,
 }
 
 impl Repository {
@@ -33,6 +35,7 @@ impl Repository {
             cli,
             cancel: None,
             transfer_cancel: None,
+            ahead_behind: AheadBehindCounts::default(),
         })
     }
 
@@ -62,6 +65,15 @@ impl Repository {
             cli,
             ..self.clone()
         }
+    }
+
+    pub(crate) fn sharing_counts_of(mut self, other: &Repository) -> Repository {
+        self.ahead_behind = other.ahead_behind.clone();
+        self
+    }
+
+    pub(crate) fn ahead_behind(&self) -> &AheadBehindCounts {
+        &self.ahead_behind
     }
 
     pub(crate) fn cancel(&self) -> Option<&CancelFlag> {

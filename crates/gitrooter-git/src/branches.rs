@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use crate::ahead_behind::AheadBehind;
 use crate::ref_names::short_ref_name;
 use crate::text::lossy;
 use crate::{CommitId, Error, Repository, Result};
@@ -27,13 +28,13 @@ pub struct Branch {
 
 struct Upstream {
     name: String,
-    ahead: usize,
-    behind: usize,
+    counts: AheadBehind,
 }
 
 impl Repository {
     pub fn branches(&self) -> Result<Vec<Branch>> {
         let repo = self.fresh_gix()?;
+        let mut history = repo.clone();
         let head_ref = repo.head_name()?.map(|name| lossy(name.as_bstr()));
         let mut checked_out = checked_out_branches(&repo)?;
         let platform = repo.references()?;
@@ -43,7 +44,10 @@ impl Repository {
             let Ok(target) = reference.peel_to_id().map(gix::Id::detach) else {
                 continue;
             };
-            let upstream = upstream(&repo, reference.name(), target);
+            let upstream = self.upstream(&mut history, reference.name(), target);
+            let counts = upstream
+                .as_ref()
+                .map_or_else(AheadBehind::default, |upstream| upstream.counts);
             branches.push(Branch {
                 name: lossy(reference.name().shorten()),
                 is_head: head_ref.as_deref() == Some(full_ref.as_str()),
@@ -51,8 +55,8 @@ impl Repository {
                 full_ref,
                 is_local: true,
                 target: CommitId::from_object_id(target),
-                ahead: upstream.as_ref().map_or(0, |upstream| upstream.ahead),
-                behind: upstream.as_ref().map_or(0, |upstream| upstream.behind),
+                ahead: counts.ahead,
+                behind: counts.behind,
                 upstream: upstream.map(|upstream| upstream.name),
             });
         }
@@ -104,31 +108,28 @@ impl Repository {
             full_ref.strip_prefix("refs/heads/").map(str::to_owned)
         }))
     }
-}
 
-fn upstream(
-    repo: &gix::Repository,
-    name: &gix::refs::FullNameRef,
-    target: gix::ObjectId,
-) -> Option<Upstream> {
-    let tracking = repo
-        .branch_remote_tracking_ref_name(name, gix::remote::Direction::Fetch)?
-        .ok()?;
-    let name = lossy(tracking.as_ref().shorten());
-    let counts = repo
-        .try_find_reference(tracking.as_ref())
-        .ok()
-        .flatten()
-        .and_then(|mut reference| reference.peel_to_id().ok())
-        .and_then(|id| repo.ahead_behind_counts(target, id.detach()).ok());
-    Some(Upstream {
-        name,
-        ahead: counts.as_ref().map_or(0, |counts| counts.ahead),
-        behind: counts.as_ref().map_or(0, |counts| counts.behind),
-    })
-}
+    fn upstream(
+        &self,
+        repo: &mut gix::Repository,
+        name: &gix::refs::FullNameRef,
+        target: gix::ObjectId,
+    ) -> Option<Upstream> {
+        let tracking = repo
+            .branch_remote_tracking_ref_name(name, gix::remote::Direction::Fetch)?
+            .ok()?;
+        let name = lossy(tracking.as_ref().shorten());
+        let tip = repo
+            .try_find_reference(tracking.as_ref())
+            .ok()
+            .flatten()
+            .and_then(|mut reference| reference.peel_to_id().map(gix::Id::detach).ok());
+        let counts = tip
+            .and_then(|tip| self.ahead_behind().count(repo, target, tip).ok())
+            .unwrap_or_default();
+        Some(Upstream { name, counts })
+    }
 
-impl Repository {
     pub(crate) fn expect_unused_branch(&self, full_ref: &str) -> Result<()> {
         let repo = self.fresh_gix()?;
         let in_use = |path: PathBuf| Error::BranchInUse {
