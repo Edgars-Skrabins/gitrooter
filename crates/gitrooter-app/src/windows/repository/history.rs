@@ -16,7 +16,9 @@ use std::hash::{Hash, Hasher};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-use gitrooter_git::{CommitDetails, CommitId, GraphRow, Head, HeadState, RefLabel};
+use gitrooter_git::{
+    CancelFlag, CommitDetails, CommitId, GraphRow, Head, HeadState, LogReader, RefLabel,
+};
 use slint::{ComponentHandle, Model, ModelRc, Timer, VecModel};
 
 use crate::model_index::{count, index};
@@ -52,11 +54,13 @@ enum Selection {
 #[derive(Default)]
 struct HistoryState {
     filter: HistoryFilter,
-    start: Vec<String>,
+    reader: Option<LogReader>,
+    reading: CancelFlag,
     branch_names: Vec<String>,
     refs_signature: Option<u64>,
     has_more: bool,
     loading: bool,
+    shown_end: usize,
     pages: Requests,
     selection: Option<Selection>,
     pending: Option<CommitId>,
@@ -79,6 +83,7 @@ pub struct HistoryView {
     stale: Cell<bool>,
     search_timer: Timer,
     reload_timer: Timer,
+    release_timer: Timer,
     details_timer: Timer,
 }
 
@@ -93,6 +98,7 @@ impl HistoryView {
             stale: Cell::new(false),
             search_timer: Timer::default(),
             reload_timer: Timer::default(),
+            release_timer: Timer::default(),
             details_timer: Timer::default(),
         }
     }
@@ -180,6 +186,11 @@ impl HistoryView {
             _ => None,
         };
         state_of(controller).set_selected_index(index.map_or(-1, count));
+        let may_arrive =
+            self.state.borrow().loading && matches!(selection, Some(Selection::Commit(_)));
+        if index.is_none() && may_arrive {
+            return;
+        }
         if index.is_none() && selection.is_some() {
             self.state.borrow_mut().selection = None;
             self.clear_details(controller);

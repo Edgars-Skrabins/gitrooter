@@ -1,6 +1,6 @@
 use std::cell::{Cell, RefCell};
 
-use gitrooter_git::{CommitId, EdgeKind, GraphEdge, GraphRow, RefKind, RefLabel};
+use gitrooter_git::{CommitId, EdgeKind, GraphEdge, GraphRow, LogPart, RefKind, RefLabel};
 use slint::{Model, ModelNotify, ModelRc, ModelTracker, VecModel};
 
 use crate::initials::initials;
@@ -28,14 +28,17 @@ impl HistoryRows {
         self.notify.reset();
     }
 
-    pub fn append(&self, more: Vec<GraphRow>) {
-        if more.is_empty() {
-            return;
-        }
+    pub fn append(&self, part: LogPart) {
         let start = self.row_count();
-        let count = more.len();
-        self.commits.borrow_mut().extend(more);
-        self.notify.row_added(start, count);
+        let count = part.rows.len();
+        let joins_previous = part.previous_edges.is_some() && self.commit_count() > 0;
+        part.append_to(&mut self.commits.borrow_mut());
+        if joins_previous {
+            self.notify.row_changed(start - 1);
+        }
+        if count > 0 {
+            self.notify.row_added(start, count);
+        }
     }
 
     pub fn set_changed_files(&self, files: usize) -> bool {
@@ -448,7 +451,10 @@ mod tests {
             Vec::new(),
             vec![straight(0, 0), straight(1, 1)],
         )]);
-        rows.append(vec![graph_row('b', 1, Vec::new(), Vec::new())]);
+        rows.append(LogPart {
+            previous_edges: None,
+            rows: vec![graph_row('b', 1, Vec::new(), Vec::new())],
+        });
         let second = rows.row_data(1).unwrap();
         assert_eq!(second.lanes, 2);
         let commands: Vec<String> = second
@@ -458,6 +464,16 @@ mod tests {
             .collect();
         assert_eq!(commands, ["M 0.5 0 L 0.5 0.5", "M 1.5 0 L 1.5 0.5"]);
         assert_eq!(rows.commit_count(), 2);
+        rows.append(LogPart {
+            previous_edges: Some(vec![straight(0, 0)]),
+            rows: vec![graph_row('c', 0, Vec::new(), Vec::new())],
+        });
+        let third = rows.row_data(2).unwrap();
+        assert_eq!(
+            third.paths.row_data(0).unwrap().commands.as_str(),
+            "M 0.5 0 L 0.5 0.5"
+        );
+        assert_eq!(rows.commit(1).unwrap().edges, [straight(0, 0)]);
     }
 
     #[test]

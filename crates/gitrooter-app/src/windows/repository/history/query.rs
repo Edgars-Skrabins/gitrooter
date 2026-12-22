@@ -64,14 +64,12 @@ impl HistoryFilter {
         }
     }
 
-    pub fn query(&self, start: Vec<String>, skip: usize, limit: usize) -> LogQuery {
+    pub fn query(&self, start: Vec<String>) -> LogQuery {
         let search = self.search.trim();
         LogQuery {
             start,
-            skip,
-            limit,
-            path: None,
             search: (!search.is_empty()).then(|| search.to_owned()),
+            ..LogQuery::default()
         }
     }
 
@@ -220,22 +218,20 @@ mod tests {
     }
 
     #[test]
-    fn queries_carry_paging_and_a_trimmed_search() {
+    fn queries_carry_the_start_and_a_trimmed_search() {
         let filter = HistoryFilter {
             search: "  fix parser ".to_owned(),
             ..HistoryFilter::default()
         };
-        let query = filter.query(vec!["HEAD".to_owned()], 500, 500);
+        let query = filter.query(vec!["HEAD".to_owned()]);
         assert_eq!(query.start, ["HEAD"]);
-        assert_eq!(query.skip, 500);
-        assert_eq!(query.limit, 500);
         assert_eq!(query.search.as_deref(), Some("fix parser"));
         assert!(filter.is_searching());
         let blank = HistoryFilter {
             search: "   ".to_owned(),
             ..HistoryFilter::default()
         };
-        assert_eq!(blank.query(Vec::new(), 0, 10).search, None);
+        assert_eq!(blank.query(Vec::new()).search, None);
         assert!(!blank.is_searching());
     }
 

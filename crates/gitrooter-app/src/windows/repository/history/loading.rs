@@ -1,10 +1,12 @@
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use gitrooter_git::{GraphRow, Head, LogPage};
+use gitrooter_git::{CancelFlag, GraphRow, Head, LogPart, LogReader, Result};
+use tokio::sync::mpsc::unbounded_channel;
 
 use crate::requests::Request;
+use crate::tasks::receive_on_ui;
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::history::anchor::{anchor_shift, first_visible, shifted_scroll};
 use crate::windows::repository::history::query::RefSource;
@@ -15,6 +17,19 @@ const PAGE_GROWTH: usize = 4;
 const PREFETCH_ROWS: usize = 200;
 const MIN_LANES: usize = 6;
 const MAX_LANES: usize = 12;
+const RELEASE_DELAY: Duration = Duration::from_secs(30);
+
+struct Page {
+    request: Request,
+    limit: usize,
+    is_first: bool,
+    is_gradual: bool,
+}
+
+enum PageEvent {
+    Part(LogPart),
+    Finished(Result<(Box<LogReader>, bool)>),
+}
 
 impl HistoryView {
     fn fit_graph(&self, controller: &Rc<RepositoryController>) {
@@ -37,6 +52,7 @@ impl HistoryView {
 
     pub(super) fn restart(&self, controller: &Rc<RepositoryController>) {
         state_of(controller).set_scroll_y(0.0);
+        self.state.borrow_mut().shown_end = 0;
         self.update_uncommitted(controller);
         self.load_first_page(controller, 0);
     }
@@ -88,6 +104,8 @@ impl HistoryView {
         };
         let (request, query) = {
             let mut state = self.state.borrow_mut();
+            state.reading.cancel();
+            state.reader = None;
             let request = state.pages.start();
             state.has_more = false;
             let Some(start) = start else {
@@ -101,45 +119,133 @@ impl HistoryView {
                 return;
             };
             state.loading = true;
-            state.start = start.clone();
-            (request, state.filter.query(start, 0, keep.max(PAGE_SIZE)))
+            (request, state.filter.query(start))
         };
         ui.set_loading(true);
         let repository = Arc::clone(controller.repository());
+        let page = Page {
+            request,
+            limit: keep.max(PAGE_SIZE),
+            is_first: true,
+            is_gradual: keep == 0,
+        };
+        self.read_page(controller, page, move || repository.read_log(&query));
+    }
+
+    fn read_page(
+        &self,
+        controller: &Rc<RepositoryController>,
+        page: Page,
+        open: impl FnOnce() -> Result<LogReader> + Send + 'static,
+    ) {
+        let cancel = CancelFlag::new();
+        self.state.borrow_mut().reading = cancel.clone();
+        let stopped = cancel.or(&controller.closing);
+        let (sender, receiver) = unbounded_channel();
         let weak = self.controller.clone();
         let started = Instant::now();
+        let mut replaces = page.is_first;
+        receive_on_ui(receiver, move |event| {
+            with_view(&weak, |view, controller| {
+                if !page.request.is_latest() {
+                    return;
+                }
+                match event {
+                    PageEvent::Part(part) => {
+                        view.show_part(controller, part, replaces);
+                        replaces = false;
+                    }
+                    PageEvent::Finished(result) => {
+                        if replaces {
+                            view.replace_rows(controller, Vec::new());
+                        }
+                        tracing::info!(
+                            rows = view.rows.commit_count(),
+                            elapsed_ms = started.elapsed().as_millis(),
+                            "history page read"
+                        );
+                        view.page_finished(controller, page.is_first, result);
+                    }
+                }
+            });
+        });
         controller.spawn(
-            move || repository.log(&query),
-            move |result| {
-                with_view(&weak, |view, controller| {
-                    view.first_page_loaded(controller, &request, started, result);
+            move || {
+                let result = open().and_then(|mut reader| {
+                    let mut whole = Vec::new();
+                    let has_more = reader.read(page.limit, &stopped, |part| {
+                        if page.is_gradual {
+                            sender.send(PageEvent::Part(part)).ok();
+                        } else {
+                            part.append_to(&mut whole);
+                        }
+                    })?;
+                    if !whole.is_empty() {
+                        let part = LogPart {
+                            previous_edges: None,
+                            rows: whole,
+                        };
+                        sender.send(PageEvent::Part(part)).ok();
+                    }
+                    Ok((Box::new(reader), has_more))
                 });
+                sender.send(PageEvent::Finished(result)).ok();
             },
+            |()| {},
         );
     }
 
-    fn first_page_loaded(
+    fn show_part(&self, controller: &Rc<RepositoryController>, part: LogPart, replaces: bool) {
+        if replaces {
+            self.replace_rows(controller, part.rows);
+        } else {
+            self.rows.append(part);
+        }
+        state_of(controller).set_loading_more(true);
+        self.update_status(controller);
+        self.sync_selection(controller);
+    }
+
+    fn page_finished(
         &self,
         controller: &Rc<RepositoryController>,
-        request: &Request,
-        started: Instant,
-        result: gitrooter_git::Result<LogPage>,
+        is_first: bool,
+        result: Result<(Box<LogReader>, bool)>,
     ) {
-        if !request.is_latest() {
-            return;
-        }
-        let ui = state_of(controller);
+        let result = result.map(|(reader, has_more)| {
+            let mut state = self.state.borrow_mut();
+            state.has_more = has_more;
+            state.reader = has_more.then_some(*reader);
+        });
         self.state.borrow_mut().loading = false;
+        state_of(controller).set_loading_more(false);
+        self.release_later();
+        if is_first {
+            self.first_page_loaded(controller, result);
+        } else {
+            self.next_page_loaded(controller, result);
+        }
+        let shown_end = self.state.borrow().shown_end;
+        self.rows_shown(controller, shown_end);
+    }
+
+    fn release_later(&self) {
+        let weak = self.controller.clone();
+        self.release_timer
+            .start(slint::TimerMode::SingleShot, RELEASE_DELAY, move || {
+                with_view(&weak, |view, _| {
+                    if let Some(reader) = view.state.borrow_mut().reader.as_mut() {
+                        reader.release();
+                    }
+                });
+            });
+    }
+
+    fn first_page_loaded(&self, controller: &Rc<RepositoryController>, result: Result<()>) {
+        let ui = state_of(controller);
         ui.set_loading(false);
         match result {
-            Ok(page) => {
-                tracing::info!(
-                    rows = page.rows.len(),
-                    elapsed_ms = started.elapsed().as_millis(),
-                    "history loaded"
-                );
-                self.state.borrow_mut().has_more = page.has_more;
-                self.replace_rows(controller, page.rows);
+            Ok(()) => {
                 let searching = self.state.borrow().filter.is_searching();
                 ui.set_empty_title(
                     if searching {
@@ -172,62 +278,37 @@ impl HistoryView {
     }
 
     pub(super) fn rows_shown(&self, controller: &Rc<RepositoryController>, end: usize) {
+        self.state.borrow_mut().shown_end = end;
         if end + PREFETCH_ROWS >= self.rows.commit_count() {
             self.load_next_page(controller);
         }
     }
 
     pub(super) fn load_next_page(&self, controller: &Rc<RepositoryController>) {
-        let (request, query) = {
+        let (page, reader) = {
             let mut state = self.state.borrow_mut();
             if state.loading || !state.has_more {
                 return;
             }
+            let Some(reader) = state.reader.take() else {
+                return;
+            };
             state.loading = true;
-            let loaded = self.rows.commit_count();
-            let query = state
-                .filter
-                .query(state.start.clone(), loaded, page_size(loaded));
-            (state.pages.current(), query)
+            let page = Page {
+                request: state.pages.current(),
+                limit: page_size(self.rows.commit_count()),
+                is_first: false,
+                is_gradual: true,
+            };
+            (page, reader)
         };
         state_of(controller).set_loading_more(true);
-        let repository = Arc::clone(controller.repository());
-        let weak = self.controller.clone();
-        let started = Instant::now();
-        controller.spawn(
-            move || repository.log(&query),
-            move |result| {
-                with_view(&weak, |view, controller| {
-                    view.next_page_loaded(controller, &request, started, result);
-                });
-            },
-        );
+        self.read_page(controller, page, move || Ok(reader));
     }
 
-    fn next_page_loaded(
-        &self,
-        controller: &Rc<RepositoryController>,
-        request: &Request,
-        started: Instant,
-        result: gitrooter_git::Result<LogPage>,
-    ) {
-        if !request.is_latest() {
-            return;
-        }
-        state_of(controller).set_loading_more(false);
-        self.state.borrow_mut().loading = false;
+    fn next_page_loaded(&self, controller: &Rc<RepositoryController>, result: Result<()>) {
         match result {
-            Ok(page) => {
-                tracing::info!(
-                    skip = self.rows.commit_count(),
-                    rows = page.rows.len(),
-                    elapsed_ms = started.elapsed().as_millis(),
-                    "history page loaded"
-                );
-                self.state.borrow_mut().has_more = page.has_more;
-                self.rows.append(page.rows);
-                self.fit_graph(controller);
-            }
+            Ok(()) => self.fit_graph(controller),
             Err(error) => {
                 tracing::warn!(%error, "could not load more history");
                 self.state.borrow_mut().has_more = false;
@@ -250,7 +331,11 @@ impl HistoryView {
         } else {
             "commits"
         };
-        let more = if state.has_more { "+" } else { "" };
+        let more = if state.has_more || state.loading {
+            "+"
+        } else {
+            ""
+        };
         let text = if rows == 0 {
             String::new()
         } else {
