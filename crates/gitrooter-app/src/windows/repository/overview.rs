@@ -31,7 +31,7 @@ impl RepositoryController {
             .set_operation_can_continue(operation != Operation::Bisect);
         self.workspace.window.set_operation_can_skip(matches!(
             operation,
-            Operation::Rebase | Operation::CherryPick | Operation::Revert
+            Operation::Rebase | Operation::CherryPick | Operation::Revert | Operation::PatchSeries
         ));
         self.workspace
             .window

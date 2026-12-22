@@ -144,6 +144,9 @@ fn failure_title(label: &str, error: &Error) -> String {
         Error::Conflict { .. } | Error::StashConflict { .. } => {
             format!("{label} stopped on conflicts")
         }
+        Error::PatchNotStaged | Error::PatchNotApplied => {
+            "The patch series is waiting for you".to_owned()
+        }
         Error::AutostashConflict { .. } => format!("{label} finished with conflicts"),
         Error::StashBranchIncomplete { .. } => "Branch created without all changes".to_owned(),
         Error::NothingLeft { operation } => {
@@ -212,6 +215,8 @@ fn failure_message(label: &str, error: &Error) -> String {
                 path.display()
             ),
         Error::NothingLeft { .. } => "The current branch already has these changes, so there is nothing to commit. Press Skip to go on without this commit, or Abort to go back to where you started.".to_owned(),
+        Error::PatchNotStaged => "Nothing is staged, so there is nothing to commit for the current patch. Make its changes in the files, stage them and press Continue, or press Skip to leave the patch out.".to_owned(),
+        Error::PatchNotApplied => "The current patch does not fit the files. Make its changes in the files, stage them and press Continue, or press Skip to leave the patch out.".to_owned(),
         Error::RemoteChanged => "The branch on the remote has commits this repository has not seen, or it was moved or deleted there. Fetch, look at the changes and try again. Nothing was changed on the remote.".to_owned(),
         Error::RefMoved { name, expected, actual } => ref_moved(name, expected.as_ref(), actual.as_ref()),
         Error::StashChanged { .. } =>

@@ -109,7 +109,11 @@ pub enum Error {
     WorktreeNotMissing { path: PathBuf },
     #[error("{} is still missing after the repair", path.display())]
     WorktreeStillMissing { path: PathBuf },
-    #[error("no merge, rebase, cherry-pick or revert is in progress")]
+    #[error("nothing is staged for the current patch")]
+    PatchNotStaged,
+    #[error("the current patch does not fit the files")]
+    PatchNotApplied,
+    #[error("no merge, rebase, cherry-pick, revert or patch series is in progress")]
     NoOperationInProgress,
     #[error("the operation was cancelled")]
     Cancelled,

@@ -64,3 +64,27 @@ pub fn revert_a_merge(app: Rc<App>) -> Finished {
         assert!(!fixture.repository().join("agent.txt").exists());
     })
 }
+
+pub fn unfinished_patches(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        fixture.git(&["checkout", "-q", "feature"]);
+        fixture.write("notes.txt", "first\nwritten by an agent\nthird\n");
+        fixture.commit("agent work");
+        fixture.git(&["format-patch", "-1", "-o", "../patches"]);
+        fixture.git(&["checkout", "-q", "main"]);
+        fixture.edit_notes();
+        fixture.commit("main work");
+        let head = fixture.git(&["rev-parse", "HEAD"]);
+        fixture.try_git(&["am", "../patches/0001-agent-work.patch"]);
+        let window = app.open().await;
+        window.wait_for("Patch series in progress").await;
+        window.click("Continue").await;
+        window.wait_for("The patch series is waiting for you").await;
+        window.wait_for("Skip").await;
+        window.click("Abort").await;
+        window.click("Abort patch series").await;
+        window.wait_until_gone("Patch series in progress").await;
+        assert_eq!(fixture.git(&["rev-parse", "HEAD"]), head);
+    })
+}

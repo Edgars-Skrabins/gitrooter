@@ -529,3 +529,80 @@ fn local_changes_that_fit_after_a_merge_are_put_back() {
     repo.open().merge("feature", false).unwrap();
     assert_eq!(repo.read("b.txt"), "local\n");
 }
+
+fn unfinished_patches(args: &[&str]) -> (Diverged, Repository) {
+    let setup = diverged("feature\n");
+    let repo = &setup.repo;
+    repo.git(&["checkout", "-q", "feature"]);
+    repo.commit_file("b.txt", "b\n", "second patch");
+    repo.git(&["format-patch", "-2", "-o", "patches"]);
+    repo.git(&["checkout", "-q", "main"]);
+    let mut command = vec!["am", "-q"];
+    command.extend(args);
+    command.extend([
+        "patches/0001-feature-change.patch",
+        "patches/0002-second-patch.patch",
+    ]);
+    assert!(!repo.git_succeeds(&command));
+    let open = repo.open();
+    assert_eq!(operation(&open), Operation::PatchSeries);
+    (setup, open)
+}
+
+#[test]
+fn patches_are_continued_after_staging() {
+    let (setup, open) = unfinished_patches(&[]);
+    let error = open.continue_operation().unwrap_err();
+    assert!(matches!(error, Error::PatchNotStaged), "{error:?}");
+    setup.repo.write("a.txt", "combined\n");
+    open.stage_paths(&["a.txt".to_owned()]).unwrap();
+    open.continue_operation().unwrap();
+    assert_eq!(operation(&open), Operation::None);
+    assert_eq!(setup.repo.subject("HEAD"), "second patch");
+    assert_eq!(setup.repo.subject("HEAD~1"), "feature change");
+    assert_eq!(setup.repo.read("a.txt"), "combined\n");
+}
+
+#[test]
+fn patches_with_conflicts_are_resolved_like_a_rebase() {
+    let (setup, open) = unfinished_patches(&["--3way"]);
+    assert_conflict(open.continue_operation().unwrap_err());
+    open.resolve_with("a.txt", ConflictSide::Theirs).unwrap();
+    open.continue_operation().unwrap();
+    assert_eq!(operation(&open), Operation::None);
+    assert_eq!(setup.repo.read("a.txt"), "feature\n");
+}
+
+#[test]
+fn patches_can_be_skipped_or_aborted() {
+    let (setup, open) = unfinished_patches(&[]);
+    open.skip_commit().unwrap();
+    assert_eq!(operation(&open), Operation::None);
+    assert_eq!(setup.repo.subject("HEAD"), "second patch");
+    assert_eq!(setup.repo.read("a.txt"), "main\n");
+
+    let (setup, open) = unfinished_patches(&[]);
+    open.abort_operation().unwrap();
+    assert_eq!(operation(&open), Operation::None);
+    assert_eq!(setup.repo.head(), setup.main);
+}
+
+#[test]
+fn a_later_patch_that_does_not_fit_is_reported() {
+    let setup = diverged("feature\n");
+    let repo = &setup.repo;
+    repo.git(&["checkout", "-q", "feature"]);
+    repo.commit_file("a.txt", "again\n", "second patch");
+    repo.git(&["format-patch", "-2", "-o", "patches"]);
+    repo.git(&["checkout", "-q", "main"]);
+    assert!(!repo.git_succeeds(&[
+        "am",
+        "-q",
+        "patches/0001-feature-change.patch",
+        "patches/0002-second-patch.patch",
+    ]));
+    let open = repo.open();
+    let error = open.skip_commit().unwrap_err();
+    assert!(matches!(error, Error::PatchNotApplied), "{error:?}");
+    assert_eq!(operation(&open), Operation::PatchSeries);
+}

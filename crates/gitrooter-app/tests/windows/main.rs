@@ -239,6 +239,10 @@ const SCENARIOS: &[Scenario] = &[
         "diff_lines_are_selected_with_the_keyboard",
         keyboard::diff_lines,
     ),
+    (
+        "unfinished_patches_are_shown",
+        operations::unfinished_patches,
+    ),
 ];
 
 fn main() -> std::process::ExitCode {

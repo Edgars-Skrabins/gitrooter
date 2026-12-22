@@ -210,6 +210,7 @@ pub fn operation_text(operation: Operation) -> &'static str {
         Operation::CherryPick => "cherry-picking",
         Operation::Revert => "reverting",
         Operation::Bisect => "bisecting",
+        Operation::PatchSeries => "applying patches",
     }
 }
 

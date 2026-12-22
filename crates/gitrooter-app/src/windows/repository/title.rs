@@ -22,6 +22,7 @@ pub fn operation_label(operation: Operation) -> &'static str {
         Operation::CherryPick => "Cherry-pick",
         Operation::Revert => "Revert",
         Operation::Bisect => "Bisect",
+        Operation::PatchSeries => "Patch series",
     }
 }
 

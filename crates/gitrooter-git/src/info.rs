@@ -38,6 +38,7 @@ pub enum Operation {
     CherryPick,
     Revert,
     Bisect,
+    PatchSeries,
 }
 
 impl Repository {
@@ -84,7 +85,8 @@ pub(crate) fn read_head(repo: &gix::Repository) -> Result<Head> {
 
 fn operation(state: Option<InProgress>) -> Operation {
     match state {
-        None | Some(InProgress::ApplyMailbox) => Operation::None,
+        None => Operation::None,
+        Some(InProgress::ApplyMailbox) => Operation::PatchSeries,
         Some(InProgress::Merge) => Operation::Merge,
         Some(
             InProgress::Rebase | InProgress::RebaseInteractive | InProgress::ApplyMailboxRebase,

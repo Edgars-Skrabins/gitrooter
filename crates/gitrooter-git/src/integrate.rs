@@ -88,6 +88,7 @@ impl Repository {
             Operation::CherryPick => ["cherry-pick", "--abort"],
             Operation::Revert => ["revert", "--abort"],
             Operation::Bisect => ["bisect", "reset"],
+            Operation::PatchSeries => ["am", "--abort"],
         };
         self.write_git(args)?;
         Ok(())
@@ -100,6 +101,7 @@ impl Repository {
             Operation::Rebase => ["rebase", "--continue"],
             Operation::CherryPick => ["cherry-pick", "--continue"],
             Operation::Revert => ["revert", "--continue"],
+            Operation::PatchSeries => ["am", "--continue"],
         };
         let paths = self.unmerged_paths()?;
         if !paths.is_empty() {
@@ -116,6 +118,7 @@ impl Repository {
             Operation::Rebase => ["rebase", "--skip"],
             Operation::CherryPick => ["cherry-pick", "--skip"],
             Operation::Revert => ["revert", "--skip"],
+            Operation::PatchSeries => ["am", "--skip"],
         };
         self.advance(args)
     }

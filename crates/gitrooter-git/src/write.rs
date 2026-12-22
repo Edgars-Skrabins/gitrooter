@@ -43,12 +43,22 @@ const PUSH_FAILED: &str = "failed to push some refs";
 const INDEX_LOCK: &str = "index.lock";
 const INDEX_LOCKED: &str = "index.lock': File exists";
 const CONFLICT_MARKER: &str = "CONFLICT";
+const AM: &str = "am";
+const PATCH_NOT_STAGED: &[&str] = &["No changes - did you forget to use 'git add'?"];
+const PATCH_NOT_APPLIED: &[&str] = &["Patch failed at "];
 const STASH: &str = "stash";
 const INDEX_COMMANDS: &[&str] = &[
     "add", "apply", "checkout", "commit", "reset", "rm", "switch",
 ];
-const INTEGRATION_COMMANDS: &[&str] =
-    &["cherry-pick", "merge", "rebase", "revert", STASH, "switch"];
+const INTEGRATION_COMMANDS: &[&str] = &[
+    AM,
+    "cherry-pick",
+    "merge",
+    "rebase",
+    "revert",
+    STASH,
+    "switch",
+];
 const AUTOSTASH_COMMANDS: &[&str] = &["merge", "rebase"];
 const COMMIT: &str = "commit";
 const MERGE_AUTOSTASH: &str = "MERGE_AUTOSTASH";
@@ -113,6 +123,14 @@ impl Failure {
             } else {
                 Error::Conflict { paths }
             };
+        }
+        if command_name(&self.args) == Some(AM) {
+            if contains_any(&text, PATCH_NOT_STAGED) {
+                return Error::PatchNotStaged;
+            }
+            if contains_any(&text, PATCH_NOT_APPLIED) {
+                return Error::PatchNotApplied;
+            }
         }
         if contains_any(&text, UNCOMMITTED_CHANGES) {
             return Error::UncommittedChanges;

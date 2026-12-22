@@ -99,6 +99,13 @@ fn reports_in_progress_operations() {
     repo.git_allow_failure(&["rebase", "other"]);
     assert_eq!(repo.open().info().unwrap().operation, Operation::Rebase);
     repo.git(&["rebase", "--abort"]);
+    repo.git(&["format-patch", "-1", "-o", "patches", "other"]);
+    repo.git_allow_failure(&["am", "patches/0001-other.patch"]);
+    assert_eq!(
+        repo.open().info().unwrap().operation,
+        Operation::PatchSeries
+    );
+    repo.git(&["am", "--abort"]);
     repo.git(&["bisect", "start"]);
     assert_eq!(repo.open().info().unwrap().operation, Operation::Bisect);
     repo.git(&["bisect", "reset"]);
