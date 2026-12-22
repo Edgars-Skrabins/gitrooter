@@ -135,3 +135,80 @@ fn deleted_and_binary_files_have_no_conflicts_to_choose_from() {
     let binary = conflicted(Some("feature\0\n"));
     assert_eq!(binary.open().conflict_file("a.txt").unwrap(), None);
 }
+
+fn conflicted_between(base: &str, ours: &str, theirs: &str) -> TestRepo {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", base, "base");
+    repo.git(&["checkout", "-q", "-b", "feature"]);
+    repo.commit_file("a.txt", theirs, "feature change");
+    repo.git(&["checkout", "-q", "main"]);
+    repo.commit_file("a.txt", ours, "main change");
+    repo
+}
+
+const HEADING: &str = "License\n=======\nMIT, see file\n";
+
+#[test]
+fn heading_underlines_stay_on_their_side() {
+    for style in ["merge", "diff3", "zdiff3"] {
+        for (ours, theirs) in [(HEADING, "Apache\n"), ("Apache\n", HEADING)] {
+            let repo = conflicted_between("base\n", ours, theirs);
+            repo.git(&["config", "merge.conflictStyle", style]);
+            let open = repo.open();
+            open.merge("feature", false).unwrap_err();
+            let file = open.conflict_file("a.txt").unwrap().unwrap();
+            let conflicts: Vec<_> = file.conflicts().collect();
+            assert_eq!(conflicts.len(), 1);
+            assert_eq!(conflicts[0].ours, ours.as_bytes(), "{style}");
+            assert_eq!(conflicts[0].theirs, theirs.as_bytes(), "{style}");
+            assert_eq!(
+                conflicts[0].original.as_deref(),
+                Some(b"base\n".as_slice()),
+                "{style}"
+            );
+        }
+    }
+}
+
+#[test]
+fn heading_underlines_on_both_sides_are_told_apart() {
+    let theirs = "Terms\n=======\nApache, see file\n";
+    let repo = conflicted_between("base\n", HEADING, theirs);
+    let open = repo.open();
+    open.merge("feature", false).unwrap_err();
+    let file = open.conflict_file("a.txt").unwrap().unwrap();
+    let ours: Vec<Vec<u8>> = file
+        .conflicts()
+        .map(|conflict| conflict.ours.clone())
+        .collect();
+    let theirs: Vec<Vec<u8>> = file
+        .conflicts()
+        .map(|conflict| conflict.theirs.clone())
+        .collect();
+    assert!(ours.concat().starts_with(b"License\n"));
+    assert!(theirs.concat().starts_with(b"Terms\n"));
+    open.resolve_conflicts(&file, &ours).unwrap();
+    assert_eq!(repo.read("a.txt"), HEADING);
+}
+
+#[test]
+fn conflicts_that_cannot_be_split_safely_are_not_offered() {
+    let repo = conflicted_between("base\n", HEADING, "Apache\n");
+    let open = repo.open();
+    open.merge("feature", false).unwrap_err();
+    let edited = repo.read("a.txt").replace("Apache", "Edited elsewhere");
+    repo.write("a.txt", &edited);
+    assert_eq!(open.conflict_file("a.txt").unwrap(), None);
+
+    for ours in [
+        "one\n>>>>>>> quoted\ntwo\n",
+        "one\n<<<<<<< a\nx\n=======\ny\n>>>>>>> b\ntwo\n",
+    ] {
+        for (ours, theirs) in [(ours, "theirs\n"), ("ours\n", ours)] {
+            let repo = conflicted_between("base\n", ours, theirs);
+            let open = repo.open();
+            open.merge("feature", false).unwrap_err();
+            assert_eq!(open.conflict_file("a.txt").unwrap(), None, "{ours}{theirs}");
+        }
+    }
+}

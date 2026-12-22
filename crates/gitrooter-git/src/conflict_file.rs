@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::hash_map::RandomState;
 use std::fs;
 use std::hash::BuildHasher;
@@ -42,6 +43,14 @@ pub struct ConflictFile {
 
 impl ConflictFile {
     pub fn parse(path: &str, contents: &[u8]) -> Option<ConflictFile> {
+        ConflictFile::parse_with(path, contents, |_| None)
+    }
+
+    fn parse_with(
+        path: &str,
+        contents: &[u8],
+        choose: impl Fn(Vec<Sides>) -> Option<Sides>,
+    ) -> Option<ConflictFile> {
         let mut file = ConflictFile {
             path: path.to_owned(),
             parts: Vec::new(),
@@ -53,17 +62,28 @@ impl ConflictFile {
         let mut position = 0;
         while position < lines.len() {
             match read_conflict(&lines[position..]) {
-                Some((conflict, length, ours, theirs)) => {
+                Some(found) => {
+                    let mut sides = found.sides;
+                    let sides = if sides.len() == 1 {
+                        sides.pop()?
+                    } else {
+                        choose(sides)?
+                    };
                     if !text.is_empty() {
                         file.parts
                             .push(ConflictPart::Text(std::mem::take(&mut text)));
                     }
                     if file.conflicts().next().is_none() {
-                        file.ours_name = ours;
-                        file.theirs_name = theirs;
+                        file.ours_name = found.ours_name;
+                        file.theirs_name = found.theirs_name;
                     }
-                    file.parts.push(ConflictPart::Conflict(conflict));
-                    position += length;
+                    file.parts.push(ConflictPart::Conflict(ConflictBlock {
+                        ours: sides.ours,
+                        original: sides.original,
+                        theirs: sides.theirs,
+                        source: lines[position..position + found.length].concat(),
+                    }));
+                    position += found.length;
                 }
                 None => {
                     text.extend_from_slice(lines[position]);
@@ -96,6 +116,15 @@ impl ConflictFile {
             .collect()
     }
 
+    fn has_other_markers(&self) -> bool {
+        self.parts.iter().any(|part| match part {
+            ConflictPart::Text(text) => text
+                .split(|byte| *byte == b'\n')
+                .any(|line| marker(line, b'<').is_some() || marker(line, b'>').is_some()),
+            ConflictPart::Conflict(_) => false,
+        })
+    }
+
     fn resolved(&self, replacements: &[Vec<u8>]) -> Vec<u8> {
         let mut replacements = replacements.iter();
         self.parts
@@ -124,39 +153,52 @@ impl ConflictFile {
     }
 }
 
-type FoundConflict = (ConflictBlock, usize, String, String);
+struct Sides {
+    ours: Vec<u8>,
+    original: Option<Vec<u8>>,
+    theirs: Vec<u8>,
+}
+
+struct FoundConflict {
+    sides: Vec<Sides>,
+    length: usize,
+    ours_name: String,
+    theirs_name: String,
+}
 
 fn read_conflict(lines: &[&[u8]]) -> Option<FoundConflict> {
     let ours_name = marker(lines.first()?, b'<')?;
-    let mut ours = Vec::new();
-    let mut original: Option<Vec<u8>> = None;
-    let mut theirs: Option<Vec<u8>> = None;
     for (index, line) in lines.iter().enumerate().skip(1) {
         if let Some(theirs_name) = marker(line, b'>') {
-            let conflict = ConflictBlock {
-                ours,
-                original,
-                theirs: theirs?,
-                source: lines[..=index].concat(),
-            };
-            return Some((conflict, index + 1, ours_name, theirs_name));
+            let sides = possible_sides(&lines[1..index]);
+            return (!sides.is_empty()).then_some(FoundConflict {
+                sides,
+                length: index + 1,
+                ours_name,
+                theirs_name,
+            });
         }
         if marker(line, b'<').is_some() {
             return None;
         }
-        if theirs.is_none() && original.is_none() && marker(line, b'|').is_some() {
-            original = Some(Vec::new());
-        } else if theirs.is_none() && marker(line, b'=').is_some_and(|name| name.is_empty()) {
-            theirs = Some(Vec::new());
-        } else {
-            theirs
-                .as_mut()
-                .or(original.as_mut())
-                .unwrap_or(&mut ours)
-                .extend_from_slice(line);
-        }
     }
     None
+}
+
+fn possible_sides(lines: &[&[u8]]) -> Vec<Sides> {
+    let is_divider = |line: &[u8]| marker(line, b'=').is_some_and(|name| name.is_empty());
+    let dividers = (0..lines.len()).filter(|index| is_divider(lines[*index]));
+    dividers
+        .map(|divider| {
+            let before = &lines[..divider];
+            let original = before.iter().position(|line| marker(line, b'|').is_some());
+            Sides {
+                ours: before[..original.unwrap_or(divider)].concat(),
+                original: original.map(|start| before[start + 1..].concat()),
+                theirs: lines[divider + 1..].concat(),
+            }
+        })
+        .collect()
 }
 
 fn marker(line: &[u8], symbol: u8) -> Option<String> {
@@ -166,6 +208,21 @@ fn marker(line: &[u8], symbol: u8) -> Option<String> {
     let is_marker =
         marker.iter().all(|byte| *byte == symbol) && (name.is_empty() || name.starts_with(b" "));
     is_marker.then(|| lossy(name).trim().to_owned())
+}
+
+fn has_lines(version: &[u8], part: &[u8]) -> bool {
+    let version = plain_lines(version);
+    let part = plain_lines(part);
+    part.is_empty() || version.windows(part.len()).any(|lines| lines == part)
+}
+
+fn plain_lines(text: &[u8]) -> Vec<&[u8]> {
+    text.split_inclusive(|byte| *byte == b'\n')
+        .map(|line| {
+            let line = line.strip_suffix(b"\n").unwrap_or(line);
+            line.strip_suffix(b"\r").unwrap_or(line)
+        })
+        .collect()
 }
 
 fn same_text(left: &[u8], right: &[u8]) -> bool {
@@ -196,7 +253,7 @@ impl Repository {
         let Some(contents) = self.conflicted_contents(path)? else {
             return Ok(None);
         };
-        let Some(mut file) = ConflictFile::parse(path, &contents) else {
+        let Some(mut file) = self.parse_conflicts(path, &contents) else {
             return Ok(None);
         };
         if file.conflicts().any(|conflict| conflict.original.is_none()) {
@@ -239,6 +296,30 @@ impl Repository {
         Ok((!contents.contains(&0)).then_some(contents))
     }
 
+    fn parse_conflicts(&self, path: &str, contents: &[u8]) -> Option<ConflictFile> {
+        let stored = OnceCell::new();
+        let file = ConflictFile::parse_with(path, contents, |sides| {
+            let [ours, original, theirs] = stored.get_or_init(|| {
+                STAGES.map(|stage| self.stored_version(path, stage).unwrap_or_default())
+            });
+            let mut fitting = sides.into_iter().filter(|sides| {
+                has_lines(ours, &sides.ours)
+                    && has_lines(original, sides.original.as_deref().unwrap_or_default())
+                    && has_lines(theirs, &sides.theirs)
+            });
+            let sides = fitting.next()?;
+            fitting.next().is_none().then_some(sides)
+        })?;
+        (!file.has_other_markers()).then_some(file)
+    }
+
+    fn stored_version(&self, path: &str, stage: &str) -> Result<Vec<u8>> {
+        self.cli().run(
+            &self.work_dir()?,
+            ["cat-file", "blob", &format!(":{stage}:{path}")],
+        )
+    }
+
     fn merge_with_originals(&self, path: &str) -> Result<Option<ConflictFile>> {
         let dir = self.work_dir()?;
         let folder = MergeFolder::create(self.gix().git_dir())?;
@@ -248,15 +329,13 @@ impl Repository {
             "--diff3".to_owned(),
         ];
         for stage in STAGES {
-            let contents = self
-                .cli()
-                .run(&dir, ["cat-file", "blob", &format!(":{stage}:{path}")])?;
+            let contents = self.stored_version(path, stage)?;
             let file = folder.0.join(stage);
             fs::write(&file, contents)?;
             args.push(file.display().to_string());
         }
         let output = self.cli().output(&dir, &args)?;
-        Ok(ConflictFile::parse(path, &output.stdout))
+        Ok(self.parse_conflicts(path, &output.stdout))
     }
 }
 
