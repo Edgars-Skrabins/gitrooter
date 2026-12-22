@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::repository_rows::{RepositoryDetails, RepositorySummary};
+use crate::app_context::UntrustedPrograms;
 use crate::requests::Requests;
 use crate::windows::toasts::Toasts;
 use crate::{LauncherWindow, Tone};
@@ -29,6 +30,7 @@ pub struct LauncherState {
     pub clone_remote: Option<RemoteRepository>,
     pub clone_cancel: Option<CancelFlag>,
     pub sign_in_cancel: Option<CancellationToken>,
+    pub untrusted: Option<UntrustedPrograms>,
     pub closing: bool,
 }
 

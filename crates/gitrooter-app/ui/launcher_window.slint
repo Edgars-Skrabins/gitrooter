@@ -69,6 +69,11 @@ export component LauncherWindow inherits Window {
     in-out property <bool> close-confirm-open;
     in property <string> close-confirm-message;
 
+    in-out property <bool> trust-open;
+    in property <string> trust-title;
+    in property <string> trust-message;
+    callback trust-confirmed();
+
     in property <[ToastItem]> toasts;
     callback toast-dismissed(id: int);
 
@@ -108,7 +113,7 @@ export component LauncherWindow inherits Window {
     callback restore-theme();
     callback close-confirmed();
 
-    property <bool> dialog-open: root.clone-open || root.sign-in-open || root.settings-open || root.update-open || root.group-open || root.close-confirm-open;
+    property <bool> dialog-open: root.clone-open || root.sign-in-open || root.settings-open || root.update-open || root.group-open || root.trust-open || root.close-confirm-open;
 
     public function reveal-repository(index: int) {
         root.section = LauncherSection.repositories;
@@ -378,6 +383,21 @@ export component LauncherWindow inherits Window {
         }
         cancel => {
             root.group-open = false;
+            root.focus-content();
+        }
+    }
+
+    if root.trust-open: ConfirmDialog {
+        title: root.trust-title;
+        message: root.trust-message;
+        confirm-text: "Trust and open";
+        danger: true;
+        confirmed => {
+            root.trust-open = false;
+            root.trust-confirmed();
+        }
+        cancelled => {
+            root.trust-open = false;
             root.focus-content();
         }
     }

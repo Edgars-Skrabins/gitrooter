@@ -151,6 +151,8 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Command line and updates
 
+- Before a repository is opened, its own Git settings (includes, worktree settings and checked out submodules too) are searched for programs, such as `core.fsmonitor`, filters, `core.sshCommand` or a `reference-transaction` hook. If there are any that were not trusted before, the launcher asks first. Trust is kept per repository and asked for again when a program is added or changed. Usual values (Git LFS, plain credential helpers) are not asked about. Settings changed while the window is open, what a trusted script contains, and hooks that only run on an action like committing are not checked.
+- Opening a file that would run (programs, shortcuts, scripts whose default app is an interpreter) shows it in its folder instead.
 - Only one GitRooter runs per settings folder. A later start hands its folder over through a local port with a random token; `cargo run` therefore opens its window in a GitRooter that is already running. Set `GITROOTER_CONFIG_DIR` to run a development build next to it.
 - In release builds a start with a folder starts the app again without a terminal, so Git Bash is not blocked and closing the terminal does not close the app. Debug builds stay attached and do not look for updates by themselves.
 - Updates are checked against the SHA-256 that GitHub lists for the file. That protects against broken downloads, not against someone who can publish releases. Signed updates are waiting for the owner: a key kept in GitHub would not help, so it has to stay on the owner's PC, needs a backup, and adds one manual step to every release. Until then, two-factor sign-in on the GitHub account is the protection.

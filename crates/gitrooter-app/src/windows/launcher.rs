@@ -12,6 +12,7 @@ mod repository_events;
 mod repository_rows;
 mod settings_events;
 mod settings_form;
+mod trust;
 mod updating;
 
 use std::cell::RefCell;
@@ -72,6 +73,7 @@ impl LauncherController {
         controller.wire_github(Rc::downgrade(context));
         controller.wire_settings(Rc::downgrade(context));
         controller.wire_updates(Rc::downgrade(context));
+        controller.wire_trust(Rc::downgrade(context));
         controller.show_update(context.update_view());
         controller.wire_closing();
         controller.start_clock();

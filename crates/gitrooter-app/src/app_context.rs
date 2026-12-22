@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use gitrooter_git::{GitCli, Repository, RepositoryPaths};
@@ -45,6 +45,13 @@ pub struct OpenedRepository {
 #[error("{} no longer exists", path.display())]
 pub struct FolderMissing {
     path: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{} is set up to run programs", path.display())]
+pub struct UntrustedPrograms {
+    pub path: PathBuf,
+    pub programs: Vec<String>,
 }
 
 pub struct AppContext {
@@ -235,6 +242,26 @@ impl AppContext {
         Ok(())
     }
 
+    pub fn trust_and_open(self: &Rc<Self>, untrusted: UntrustedPrograms) {
+        let registry = Arc::clone(&self.registry);
+        let git = self.git.clone();
+        let context = Rc::downgrade(self);
+        spawn_then(
+            &self.runtime,
+            move || {
+                let UntrustedPrograms { path, programs } = untrusted;
+                trust(&registry, &path, programs)
+                    .and_then(|()| open_and_register(&registry, &git, &path))
+                    .map_err(|error| (path, error))
+            },
+            move |opened| {
+                if let Some(context) = context.upgrade() {
+                    context.show_or_report(opened);
+                }
+            },
+        );
+    }
+
     fn show_or_report(self: &Rc<Self>, opened: Result<OpenedRepository, (PathBuf, anyhow::Error)>) {
         let shown = opened.and_then(|opened| {
             let path = opened.entry.path.clone();
@@ -309,7 +336,9 @@ impl AppContext {
         let Some(launcher) = self.launcher() else {
             return;
         };
-        if error.downcast_ref::<FolderMissing>().is_some() {
+        if let Some(untrusted) = error.downcast_ref::<UntrustedPrograms>() {
+            launcher.ask_for_trust(untrusted.clone());
+        } else if error.downcast_ref::<FolderMissing>().is_some() {
             launcher.notify(
                 Tone::Warning,
                 "Folder not found",
@@ -420,6 +449,11 @@ fn open_and_register(
         repository = Repository::open_with_cli(&root, git.clone())?;
         paths = repository.paths();
     }
+    let trusted = lock(registry)
+        .find_by_path(&root)
+        .map(|entry| entry.trusted_programs.clone())
+        .unwrap_or_default();
+    check_programs(&repository, &root, &trusted)?;
     let entry = register_opened(registry, &root)?;
     Ok(OpenedRepository {
         entry,
@@ -445,6 +479,7 @@ fn open_entry(git: &GitCli, entry: RepositoryEntry) -> anyhow::Result<OpenedRepo
         return Err(FolderMissing { path: entry.path }.into());
     }
     let repository = Repository::open_with_cli(&entry.path, git.clone())?;
+    check_programs(&repository, &entry.path, &entry.trusted_programs)?;
     let paths = repository.paths();
     Ok(OpenedRepository {
         entry,
@@ -453,11 +488,38 @@ fn open_entry(git: &GitCli, entry: RepositoryEntry) -> anyhow::Result<OpenedRepo
     })
 }
 
+fn check_programs(repository: &Repository, path: &Path, trusted: &[String]) -> anyhow::Result<()> {
+    let programs = repository.configured_programs()?;
+    if programs.iter().all(|program| trusted.contains(program)) {
+        return Ok(());
+    }
+    Err(UntrustedPrograms {
+        path: path.to_path_buf(),
+        programs,
+    }
+    .into())
+}
+
+fn trust(
+    registry: &Mutex<RepositoryRegistry>,
+    path: &Path,
+    programs: Vec<String>,
+) -> anyhow::Result<()> {
+    let mut registry = lock(registry);
+    let id = registry.add(path)?.entry().id;
+    registry.trust_programs(id, programs)?;
+    Ok(())
+}
+
+fn lock(registry: &Mutex<RepositoryRegistry>) -> MutexGuard<'_, RepositoryRegistry> {
+    registry.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn register_opened(
     registry: &Mutex<RepositoryRegistry>,
     path: &Path,
 ) -> anyhow::Result<RepositoryEntry> {
-    let mut registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut registry = lock(registry);
     let added = registry.add(path)?;
     let id = added.entry().id;
     registry.touch_opened(id)?;

@@ -41,6 +41,47 @@ pub fn restored_folder(app: Rc<App>) -> Finished {
     })
 }
 
+pub fn untrusted_programs(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        fixture.write("monitor.sh", "echo ran >> ran.txt\n");
+        fixture.git(&["config", "core.fsmonitor", "sh ./monitor.sh"]);
+        let ran = fixture.repository().join("ran.txt");
+        let context = app.load();
+        let open = || context.open_repository(&fixture.repository()).unwrap();
+        open();
+        until("the launcher opens", || context.launcher().is_some()).await;
+        let launcher = context.launcher().unwrap();
+        launcher.window().set_size(LogicalSize::new(1100.0, 720.0));
+        click(&launcher, "Cancel").await;
+        assert!(context.repository_windows().is_empty());
+        assert!(context.registry().lock().unwrap().list().is_empty());
+        open();
+        until("the question comes back", || {
+            launcher.component().get_trust_open()
+        })
+        .await;
+        assert!(!ran.exists());
+        click(&launcher, "Trust and open").await;
+        until("the repository opens", || {
+            !context.repository_windows().is_empty()
+        })
+        .await;
+        app.shutdown();
+        app.open().await;
+        fixture.git(&["config", "core.fsmonitor", "sh ./other.sh"]);
+        app.shutdown();
+        let context = app.load();
+        context.open_repository(&fixture.repository()).unwrap();
+        until("a changed program is asked about", || {
+            context
+                .launcher()
+                .is_some_and(|launcher| launcher.component().get_trust_open())
+        })
+        .await;
+    })
+}
+
 fn find(launcher: &LauncherController, label: &str) -> Option<ElementHandle> {
     ElementHandle::find_by_accessible_label(launcher.component(), label).next()
 }

@@ -92,6 +92,10 @@ const SCENARIOS: &[Scenario] = &[
         layout::diff_options,
     ),
     (
+        "repositories_that_run_programs_are_asked_about",
+        launcher::untrusted_programs,
+    ),
+    (
         "a_folder_that_came_back_can_be_opened",
         launcher::restored_folder,
     ),

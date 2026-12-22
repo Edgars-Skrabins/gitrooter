@@ -23,6 +23,8 @@ pub struct RepositoryEntry {
     pub pinned: bool,
     #[serde(default)]
     pub last_opened: Option<Timestamp>,
+    #[serde(default)]
+    pub trusted_programs: Vec<String>,
     #[serde(flatten)]
     extra: Map<String, Value>,
 }
@@ -84,6 +86,7 @@ impl RepositoryRegistry {
             group: None,
             pinned: false,
             last_opened: None,
+            trusted_programs: Vec::new(),
             extra: Map::new(),
         };
         let added = entry.clone();
@@ -136,6 +139,10 @@ impl RepositoryRegistry {
 
     pub fn set_pinned(&mut self, id: Uuid, pinned: bool) -> Result<()> {
         self.update_entry(id, |entry| entry.pinned = pinned)
+    }
+
+    pub fn trust_programs(&mut self, id: Uuid, programs: Vec<String>) -> Result<()> {
+        self.update_entry(id, |entry| entry.trusted_programs = programs)
     }
 
     pub fn touch_opened(&mut self, id: Uuid) -> Result<()> {
