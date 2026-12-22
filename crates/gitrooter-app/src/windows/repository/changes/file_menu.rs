@@ -111,10 +111,10 @@ impl ChangesView {
                     self.ignore(controller, &work_dir, pattern);
                 }
             }
-            FileAction::Open => open_path(controller, &full_path, "Could not open the file"),
+            FileAction::Open => controller.open_file(&full_path),
             FileAction::ShowInFolder => {
                 let folder = full_path.parent().unwrap_or(&work_dir).to_path_buf();
-                open_path(controller, &folder, "Could not open the folder");
+                show_folder(controller, &folder);
             }
             FileAction::CopyPath => return Some(path),
             FileAction::DiffTool => run_external(
@@ -380,9 +380,11 @@ fn absolute(work_dir: &Path, path: &str) -> PathBuf {
         .fold(work_dir.to_path_buf(), |full, part| full.join(part))
 }
 
-fn open_path(controller: &Rc<RepositoryController>, path: &Path, title: &str) {
-    if let Err(error) = open_folder(path) {
-        controller.toasts().error(title, &error.to_string(), "");
+fn show_folder(controller: &Rc<RepositoryController>, folder: &Path) {
+    if let Err(error) = open_folder(folder) {
+        controller
+            .toasts()
+            .error("Could not open the folder", &error.to_string(), "");
     }
 }
 

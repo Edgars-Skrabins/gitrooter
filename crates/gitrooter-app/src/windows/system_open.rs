@@ -2,6 +2,8 @@ use std::ffi::{OsStr, OsString};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use crate::windows::runnable::runs_when_opened;
+
 const TERMINAL_VARIABLE: &str = "TERMINAL";
 const LINUX_TERMINAL: &str = "x-terminal-emulator";
 const WINDOWS_TERMINAL: &str = "wt.exe";
@@ -25,6 +27,12 @@ impl Platform {
             Platform::Linux
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Opened {
+    File,
+    Folder,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,6 +107,31 @@ pub fn open_terminal(path: &Path) -> std::io::Result<()> {
 
 pub fn open_folder(path: &Path) -> std::io::Result<()> {
     spawn(&system_launch(Platform::current(), path.as_os_str()), None)
+}
+
+pub fn open_file(path: &Path) -> std::io::Result<Opened> {
+    if runs_when_opened(path) {
+        show_in_folder(path)?;
+        return Ok(Opened::Folder);
+    }
+    spawn(&system_launch(Platform::current(), path.as_os_str()), None)?;
+    Ok(Opened::File)
+}
+
+#[cfg(windows)]
+fn show_in_folder(path: &Path) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    let mut argument = OsString::from("/select,\"");
+    argument.push(path);
+    argument.push("\"");
+    let mut child = Command::new("explorer").raw_arg(argument).spawn()?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn show_in_folder(path: &Path) -> std::io::Result<()> {
+    open_folder(path.parent().unwrap_or(path))
 }
 
 pub fn open_address(address: &str) -> std::io::Result<()> {

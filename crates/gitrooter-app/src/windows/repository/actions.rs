@@ -10,7 +10,7 @@ use crate::windows::repository::sidebar::{
 };
 use crate::windows::repository::title::operation_label;
 use crate::windows::repository::{Confirmation, RepositoryController};
-use crate::windows::system_open::{open_folder, open_terminal};
+use crate::windows::system_open::{Opened, open_file, open_folder, open_terminal};
 use crate::windows::toasts::ToastAction;
 use crate::{RepositoryDialog, WorkspaceTab};
 
@@ -43,9 +43,20 @@ impl RepositoryController {
             );
             return;
         }
-        if let Err(error) = open_folder(&path) {
-            self.toasts
-                .error("Could not open the file", &error.to_string(), "");
+        self.open_file(&path);
+    }
+
+    pub fn open_file(&self, path: &Path) {
+        match open_file(path) {
+            Ok(Opened::File) => {}
+            Ok(Opened::Folder) => self.toasts.info(
+                "Shown in its folder",
+                "Opening this file would run it, so GitRooter only shows where it is.",
+            ),
+            Err(error) => {
+                self.toasts
+                    .error("Could not open the file", &error.to_string(), "");
+            }
         }
     }
 

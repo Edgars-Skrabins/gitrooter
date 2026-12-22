@@ -1,5 +1,6 @@
 pub mod launcher;
 pub mod repository;
+mod runnable;
 pub mod ssh_prompt;
 mod system_open;
 pub mod toasts;
