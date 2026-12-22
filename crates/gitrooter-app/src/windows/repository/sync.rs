@@ -483,6 +483,13 @@ impl RepositoryController {
     }
 
     fn report_no_remote(&self) {
+        if self.snapshot().remotes.is_none() {
+            self.toasts.info(
+                "Remotes are not loaded",
+                "The remotes of this repository could not be read yet. Try again in a moment.",
+            );
+            return;
+        }
         self.toasts.info(
             "No remote",
             "This repository has no remote to exchange commits with.",
