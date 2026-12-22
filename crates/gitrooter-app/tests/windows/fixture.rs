@@ -8,13 +8,16 @@ use tempfile::TempDir;
 const LONG_FILE_LINES: usize = 200;
 
 pub struct Fixture {
-    dir: TempDir,
+    root: PathBuf,
+    _dir: TempDir,
 }
 
 impl Fixture {
     pub fn new() -> Fixture {
+        let dir = TempDir::new().unwrap();
         let fixture = Fixture {
-            dir: TempDir::new().unwrap(),
+            root: dunce::canonicalize(dir.path()).unwrap(),
+            _dir: dir,
         };
         fs::create_dir_all(fixture.repository()).unwrap();
         fixture.git(&["init", "-q", "-b", "main"]);
@@ -31,11 +34,11 @@ impl Fixture {
     }
 
     pub fn repository(&self) -> PathBuf {
-        self.dir.path().join("repo")
+        self.root.join("repo")
     }
 
     pub fn store(&self) -> StorePaths {
-        StorePaths::new(self.dir.path().join("config"), self.dir.path().join("data"))
+        StorePaths::new(self.root.join("config"), self.root.join("data"))
     }
 
     pub fn write(&self, name: &str, contents: &str) {
@@ -79,7 +82,7 @@ impl Fixture {
     pub fn add_worktree(&self) {
         self.git(&["worktree", "add", "-q", "../agent", "feature"]);
         fs::write(
-            self.dir.path().join("agent").join("notes.txt"),
+            self.root.join("agent").join("notes.txt"),
             "first\nwritten by an agent\nthird\n",
         )
         .unwrap();
@@ -100,9 +103,9 @@ impl Fixture {
     }
 
     pub fn add_remote(&self) {
-        let remote = self.dir.path().join("origin.git");
+        let remote = self.root.join("origin.git");
         run_git(
-            self.dir.path(),
+            &self.root,
             &["init", "-q", "--bare", "-b", "main", "origin.git"],
         );
         self.git(&["remote", "add", "origin", &remote.display().to_string()]);
