@@ -98,7 +98,10 @@ impl LauncherHandle {
             &self.runtime,
             self.window.clone(),
             async move {
-                let token = github.token().ok().flatten();
+                let (token, unreadable) = match github.token() {
+                    Ok(token) => (token, None),
+                    Err(error) => (None, Some(error.to_string())),
+                };
                 let request = CloneRequest {
                     source,
                     destination_root: destination.into(),
@@ -109,6 +112,7 @@ impl LauncherHandle {
                         report_progress(&progress_window, progress)
                     })
                     .await
+                    .map_err(|error| error.explained_by(unreadable))
             },
             move |window, result| launcher.clone_finished(&window, result),
         );
