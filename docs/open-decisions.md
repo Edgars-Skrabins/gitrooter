@@ -134,7 +134,8 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Every window sets `icon` to the 512 px PNG so Linux and macOS show it too. The PNG is embedded in the binary.
 - The workflow runs on pushes to `main` and on all pull requests (task brief). It installs the pinned toolchain with `rustup toolchain install` (reads `rust-toolchain.toml`) rather than a third-party toolchain action. Artifacts are named `gitrooter-Windows`, `gitrooter-Linux` and `gitrooter-macOS`.
 - No test opens a window or touches the keychain, so the Linux job runs without `xvfb-run`. The Linux package list also covers Slint's linuxkms backend (udev, libinput, gbm, drm, libseat), which is in Slint's default features.
-- The workflow has not run yet: the repository has no GitHub remote.
+- Releases are started by hand. macOS is optional in a release, because GitHub often has no free Mac; the notes then say so.
+- Linux packages are built on Ubuntu 22.04 so they run on older systems. Intel Macs are not built for.
 - The release binary is about 40 MB with thin LTO and stripped symbols (gnullvm toolchain). `opt-level = "s"` or `panic = "abort"` would shrink it further; not done.
 
 ## Review fixes

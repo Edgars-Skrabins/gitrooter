@@ -14,7 +14,7 @@ The simplest possible way to produce runnable release binaries for all three pla
 
 ## Out of scope
 
-Installers, code signing, notarization, auto-update.
+Code signing, notarization, auto-update. Installers and releases are made by `.github/workflows/release.yml`, see the README.
 
 ## Acceptance criteria
 

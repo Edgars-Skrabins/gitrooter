@@ -2,6 +2,10 @@
 
 A fast, cross-platform desktop Git client built for working with many parallel agent sessions in Git worktrees. It covers the everyday features of classic Git GUIs, signs in to GitHub, and shows every worktree of a repository with its branch, status and diff, updating live. It also shows GitHub pull requests with their commits, diff, reviewers and checks, and how they relate to your branches and worktrees.
 
+## Download
+
+Each version is on the [releases page](https://github.com/Edgars-Skrabins/gitrooter/releases) with an installer and a plain app for Windows, a disk image for macOS with Apple silicon, and a `.deb` and an `.AppImage` for Linux. Git 2.40 or newer has to be installed. The apps are not signed yet, so Windows and macOS warn you the first time you open them.
+
 ## Prerequisites
 
 - Rust via [rustup](https://rustup.rs) (the pinned version in `rust-toolchain.toml` installs automatically)
@@ -72,7 +76,19 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-`.github/workflows/build.yml` runs these on Windows, Linux and macOS for pushes to `main` and for pull requests, then uploads the release binary for each platform as a build artifact.
+`.github/workflows/build.yml` runs these on Windows, Linux and macOS for pushes to `main` and for pull requests.
+
+### Releasing
+
+Nothing is released by itself. On GitHub, open Actions, choose Release and Run workflow, and pick the kind of version:
+
+- `patch` for fixes (0.1.0 to 0.1.1)
+- `minor` for new features (0.1.1 to 0.2.0)
+- `major` for a big step (0.2.0 to 1.0.0)
+
+The number follows from the newest `v…` tag; the first release is 0.1.0. The workflow requires the checks of the commit to have passed, builds the apps, and publishes a release with the changes since the last one. Untick "Publish it" to only try the build; the files are then attached to the workflow run.
+
+The version in `Cargo.toml` is only used for builds made by hand.
 
 The application icon is drawn in `crates/gitrooter-app/assets/icon.svg`. After changing it, regenerate `icon.ico` and `icon.png`:
 
