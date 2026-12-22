@@ -6,6 +6,10 @@ A fast, cross-platform desktop Git client built for working with many parallel a
 
 Each version is on the [releases page](https://github.com/Edgars-Skrabins/gitrooter/releases) as a Windows installer and as a plain app that runs without installing. Git 2.40 or newer has to be installed. The app is not signed yet, so Windows warns you the first time you open it. On macOS and Linux, build it yourself as described below.
 
+GitRooter looks for new versions and updates itself when you press Update. You can turn the check off in Settings.
+
+The installer can add GitRooter to your `PATH`. Then `gitrooter .` in a terminal opens the repository you are in, or the launcher when there is none.
+
 ## Prerequisites
 
 - Rust via [rustup](https://rustup.rs) (the pinned version in `rust-toolchain.toml` installs automatically)

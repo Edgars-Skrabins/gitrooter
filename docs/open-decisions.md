@@ -138,6 +138,17 @@ Questions and choices collected while building, for the owner to settle. Each en
 - macOS is not checked on GitHub, because no free Mac was available in several tries. It has never been built.
 - The release binary is about 40 MB with thin LTO and stripped symbols (gnullvm toolchain). `opt-level = "s"` or `panic = "abort"` would shrink it further; not done.
 
+- `packaging/installer.nsi` is the installer template of cargo-packager 0.11.8 (MIT or Apache-2.0, CrabNebula Ltd. and the Tauri Programme) with the "Command line" page and the `PATH` steps added. Compare it with the original when cargo-packager is updated.
+- The C runtime is linked statically (`.cargo/config.toml`), because `VCRUNTIME140.dll` is not on every PC.
+
+## Command line and updates
+
+- Only one GitRooter runs per settings folder. A later start hands its folder over through a local port with a random token; `cargo run` therefore opens its window in a GitRooter that is already running. Set `GITROOTER_CONFIG_DIR` to run a development build next to it.
+- In release builds a start with a folder starts the app again without a terminal, so Git Bash is not blocked and closing the terminal does not close the app. Debug builds stay attached and do not look for updates by themselves.
+- Updates are checked against the SHA-256 that GitHub lists for the file. That protects against broken downloads, not against someone who can publish releases. Signed updates need a signing key.
+- After an update the app starts with the launcher; the repository windows that were open are not opened again.
+- Updating needs a release, so nothing is offered until the second one is published.
+
 ## Review fixes
 
 - With wrapping on, the diff viewer estimates the first visible row (for the current file and colouring priority) and the scroll target of a file from the scroll fraction times the row count, because Slint's ListView does not expose per-row positions. Files with many wrapped lines make the estimate drift; exact tracking needs measured row heights.
