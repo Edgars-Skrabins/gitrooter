@@ -195,7 +195,7 @@ async fn clones_a_url_registers_it_and_reports_progress() {
         std::fs::read_to_string(destination.join("a.txt")).unwrap(),
         "base\n"
     );
-    assert_eq!(fixture.registered(), [entry.path.clone()]);
+    assert_eq!(fixture.registered(), std::slice::from_ref(&entry.path));
     let updates: Vec<Progress> = updates.try_iter().collect();
     assert!(
         updates
