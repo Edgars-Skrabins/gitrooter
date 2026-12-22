@@ -310,10 +310,18 @@ impl RepositoryController {
         confirmation: Confirmation,
         confirmed: impl FnOnce(&Rc<Self>) + 'static,
     ) {
-        if !self.settings().confirm_destructive {
+        if self.settings().confirm_destructive {
+            self.ask(confirmation, confirmed);
+        } else {
             confirmed(self);
-            return;
         }
+    }
+
+    pub fn ask(
+        self: &Rc<Self>,
+        confirmation: Confirmation,
+        confirmed: impl FnOnce(&Rc<Self>) + 'static,
+    ) {
         self.window.set_confirm_title(confirmation.title.into());
         self.window.set_confirm_message(confirmation.message.into());
         self.window

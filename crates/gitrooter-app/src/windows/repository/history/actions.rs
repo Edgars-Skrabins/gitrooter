@@ -2,8 +2,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gitrooter_git::{
-    BRANCH_PREFIX, CommitId, GraphRow, HeadState, REMOTE_PREFIX, RefKind, RefLabel, ResetMode,
-    TAG_PREFIX,
+    BRANCH_PREFIX, CommitId, CommitSummary, GraphRow, HeadState, REMOTE_PREFIX, RefKind, RefLabel,
+    ResetMode, TAG_PREFIX,
 };
 use slint::Model;
 
@@ -90,8 +90,17 @@ impl HistoryView {
         let short = row.commit.short_id.clone();
         if CHANGES_HEAD.contains(&action) {
             let head = self.state.borrow().menu_head.clone();
-            if let Some(head) = head.or_else(|| controller.expected_head()) {
-                change_head(controller, action, id, short, head);
+            let Some(head) = head.or_else(|| controller.expected_head()) else {
+                return;
+            };
+            match merge_question(action, &row.commit) {
+                Some(question) => {
+                    let action = action.to_owned();
+                    controller.ask(question, move |controller| {
+                        change_head(controller, &action, id, short, head);
+                    });
+                }
+                None => change_head(controller, action, id, short, head),
             }
             return;
         }
@@ -146,6 +155,36 @@ impl HistoryView {
             RefKind::Head => {}
         }
     }
+}
+
+fn merge_question(action: &str, commit: &CommitSummary) -> Option<Confirmation> {
+    let [first, _, ..] = commit.parents.as_slice() else {
+        return None;
+    };
+    let (merge, first) = (&commit.short_id, first.short());
+    let (title, message, confirm_text) = match action {
+        "cherry-pick" => (
+            format!("Cherry-pick the merge {merge}?"),
+            format!(
+                "{merge} is a merge commit. Everything it changed compared with its first parent {first} is applied to the current branch as one commit."
+            ),
+            "Cherry-pick",
+        ),
+        "revert" => (
+            format!("Revert the merge {merge}?"),
+            format!(
+                "{merge} is a merge commit. Everything it changed compared with its first parent {first} is undone in a new commit. Merging the same commits again later does not bring those changes back."
+            ),
+            "Revert",
+        ),
+        _ => return None,
+    };
+    Some(Confirmation {
+        title,
+        message,
+        confirm_text: confirm_text.to_owned(),
+        danger: false,
+    })
 }
 
 fn change_head(

@@ -173,6 +173,28 @@ fn reverts_a_commit() {
 }
 
 #[test]
+fn cherry_picks_and_reverts_merges_against_the_first_parent() {
+    let repo = TestRepo::new();
+    let base = repo.commit_file("a.txt", "a\n", "base");
+    repo.git(&["checkout", "-q", "-b", "side"]);
+    repo.commit_file("side.txt", "side\n", "side change");
+    repo.git(&["checkout", "-q", "-b", "feature", &base]);
+    repo.commit_file("feature.txt", "feature\n", "feature change");
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merged side", "side"]);
+    let merge = repo.id("HEAD");
+    repo.git(&["checkout", "-q", "main"]);
+    let open = repo.open();
+    open.cherry_pick(std::slice::from_ref(&merge)).unwrap();
+    assert_eq!(repo.parents("HEAD"), [base]);
+    assert_eq!(repo.subject("HEAD"), "merged side");
+    assert!(repo.exists("side.txt") && !repo.exists("feature.txt"));
+    repo.git(&["checkout", "-q", "feature"]);
+    open.revert(&merge).unwrap();
+    assert_eq!(repo.parents("HEAD"), [merge.to_string()]);
+    assert!(!repo.exists("side.txt") && repo.exists("feature.txt"));
+}
+
+#[test]
 fn aborts_and_continues_a_conflicted_revert() {
     let repo = TestRepo::new();
     repo.commit_file("a.txt", "a\n", "base");

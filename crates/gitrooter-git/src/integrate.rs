@@ -2,6 +2,8 @@ use crate::ref_names::{BRANCH_PREFIX, REMOTE_PREFIX, TAG_PREFIX, check_revision}
 use crate::text::lossy;
 use crate::{CommitId, Error, Operation, Repository, Result};
 
+const FIRST_PARENT: &str = "1";
+
 impl Repository {
     pub fn merge(&self, branch: &str, no_ff: bool) -> Result<()> {
         let branch = check_revision(branch)?;
@@ -57,14 +59,21 @@ impl Repository {
         if commits.is_empty() {
             return Ok(());
         }
-        let mut args = vec!["cherry-pick", "--end-of-options"];
+        let mut args = vec!["cherry-pick", "-m", FIRST_PARENT, "--end-of-options"];
         args.extend(commits.iter().map(CommitId::as_str));
         self.write_git(args)?;
         Ok(())
     }
 
     pub fn revert(&self, commit: &CommitId) -> Result<()> {
-        self.write_git(["revert", "--no-edit", "--end-of-options", commit.as_str()])?;
+        self.write_git([
+            "revert",
+            "--no-edit",
+            "-m",
+            FIRST_PARENT,
+            "--end-of-options",
+            commit.as_str(),
+        ])?;
         Ok(())
     }
 

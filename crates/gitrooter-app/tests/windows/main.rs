@@ -8,6 +8,7 @@ mod github;
 mod keyboard;
 mod launcher;
 mod layout;
+mod operations;
 mod pull_requests;
 mod runner;
 
@@ -98,6 +99,10 @@ const SCENARIOS: &[Scenario] = &[
     ("diffs_keep_their_scroll_position", diffs::scroll_position),
     ("files_can_be_collapsed", diffs::collapsed_files),
     ("copied_paths_reach_the_clipboard", diffs::copied_path),
+    (
+        "reverting_a_merge_names_the_first_parent",
+        operations::revert_a_merge,
+    ),
 ];
 
 fn main() -> std::process::ExitCode {
