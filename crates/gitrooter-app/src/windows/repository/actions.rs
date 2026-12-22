@@ -146,7 +146,7 @@ impl RepositoryController {
         match self.workspace.toasts.action(id, index) {
             Some(ToastAction::SignIn) => self.workspace.show_launcher(),
             Some(ToastAction::ShowWorktree(path)) => self.show_worktree(&path),
-            Some(ToastAction::ShowStash(id)) => self.show_stash_by_id(&id),
+            Some(ToastAction::ShowStash(id)) => self.stashes.show_stash_by_id(&id),
             Some(ToastAction::Pull) => self.open_pull(),
             Some(ToastAction::ForcePush { target, tags }) => {
                 self.review_force_push(target, tags);
@@ -178,7 +178,7 @@ impl RepositoryController {
                 };
                 self.select_tab(tab);
             }
-            Some(SidebarTarget::Stash(index)) => self.show_stash(index),
+            Some(SidebarTarget::Stash(index)) => self.stashes.show_stash(index),
             Some(SidebarTarget::Tag(name)) => self.show_tag(name),
             Some(
                 SidebarTarget::Folder(_) | SidebarTarget::Remote(_) | SidebarTarget::Section(_),

@@ -88,7 +88,7 @@ pub struct RepositoryController {
     worktrees: WorktreesView,
     branch_dialogs: BranchDialogs,
     sync_dialogs: SyncDialogs,
-    stashes: StashesView,
+    stashes: Rc<StashesView>,
     files: Rc<FilesView>,
     pull_requests: PullRequestsView,
     remotes: RemotesState,
@@ -115,7 +115,7 @@ impl RepositoryController {
             worktrees: WorktreesView::new(weak.clone(), diff_panes.get(DiffPaneId::Worktrees)),
             branch_dialogs: BranchDialogs::default(),
             sync_dialogs: SyncDialogs::default(),
-            stashes: StashesView::new(weak.clone(), diff_panes.get(DiffPaneId::Stash)),
+            stashes: StashesView::new(&workspace, diff_panes.get(DiffPaneId::Stash)),
             files: FilesView::new(&workspace, diff_panes.get(DiffPaneId::File)),
             pull_requests: PullRequestsView::new(
                 weak.clone(),
@@ -169,7 +169,7 @@ impl RepositoryController {
 
     pub fn select_tab(self: &Rc<Self>, tab: WorkspaceTab) {
         let left_file = self.files.close();
-        let left_stash = self.close_stash();
+        let left_stash = self.stashes.close();
         if self.workspace.window.get_selected_tab() == tab && !left_stash && !left_file {
             self.workspace
                 .window
@@ -197,6 +197,14 @@ impl RepositoryController {
             Command::SelectTab(tab) => self.select_tab(tab),
             Command::AskIdentity(action) => self.ask_identity(&action),
             Command::ShowFile { target, mode } => self.files.show(target, mode),
+            Command::CloseFile => {
+                self.files.close();
+            }
+            Command::ReturnToTab => {
+                let tab = self.workspace.window.get_selected_tab();
+                self.show_tab(tab);
+                self.view(tab).on_shown();
+            }
             Command::ShowCommit(id) => {
                 self.select_tab(WorkspaceTab::History);
                 self.history.show_commit(self, id);
@@ -209,7 +217,7 @@ impl RepositoryController {
             &self.history,
             &self.changes,
             &self.worktrees,
-            &self.stashes,
+            &*self.stashes,
             &*self.files,
             &self.pull_requests,
         ]
@@ -229,7 +237,7 @@ impl RepositoryController {
             DiffPaneId::History => &self.history,
             DiffPaneId::Changes => &self.changes,
             DiffPaneId::Worktrees => &self.worktrees,
-            DiffPaneId::Stash => &self.stashes,
+            DiffPaneId::Stash => &*self.stashes,
             DiffPaneId::File => &*self.files,
             DiffPaneId::PullRequest => &self.pull_requests,
         }

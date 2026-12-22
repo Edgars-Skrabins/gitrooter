@@ -38,6 +38,8 @@ pub enum Command {
         target: FileTarget,
         mode: FileViewMode,
     },
+    CloseFile,
+    ReturnToTab,
     ShowCommit(CommitId),
 }
 

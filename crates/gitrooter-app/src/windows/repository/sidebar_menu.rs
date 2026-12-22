@@ -191,7 +191,7 @@ impl RepositoryController {
                 self.remote_command(None, RemoteAction::Add);
             }
             Some(SidebarTarget::Section(SECTION_TAGS)) => self.open_create_tag(None),
-            Some(SidebarTarget::Section(SECTION_STASHES)) => self.open_stash(),
+            Some(SidebarTarget::Section(SECTION_STASHES)) => self.stashes.open_stash(),
             _ => tracing::debug!(id, "nothing to add here"),
         }
     }
@@ -242,9 +242,9 @@ impl RepositoryController {
             }
             (MenuCommand::Branch(BranchAction::Create), _) => self.open_create_branch(),
             (MenuCommand::Stash(action), MenuSubject::Stash(stash)) => {
-                self.stash_command(Some(stash), action);
+                self.stashes.stash_command(Some(stash), action);
             }
-            (MenuCommand::Stash(action), _) => self.stash_command(None, action),
+            (MenuCommand::Stash(action), _) => self.stashes.stash_command(None, action),
             (MenuCommand::Tag(action), MenuSubject::Tag(tag)) => {
                 return self.tag_command(Some((&tag.name, &tag.target)), action);
             }

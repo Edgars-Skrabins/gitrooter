@@ -12,7 +12,7 @@ impl RepositoryController {
         window.on_push(self.handler(|controller| controller.open_push(None)));
         window
             .on_create_branch_requested(self.handler(|controller| controller.open_create_branch()));
-        window.on_stash_requested(self.handler(|controller| controller.open_stash()));
+        window.on_stash_requested(self.handler(|controller| controller.stashes.open_stash()));
         window.on_open_terminal(self.handler(|controller| controller.workspace.open_terminal()));
         window.on_open_folder(self.handler(|controller| controller.workspace.open_folder()));
         window.on_cancel_task(self.handler(|controller| controller.workspace.cancel_task()));
@@ -110,7 +110,9 @@ impl RepositoryController {
         let weak = Rc::downgrade(self);
         window.on_stash(move |message, include_untracked, keep_index| {
             if let Some(controller) = weak.upgrade() {
-                controller.stash(message.trim().to_owned(), include_untracked, keep_index);
+                controller
+                    .stashes
+                    .stash(message.trim().to_owned(), include_untracked, keep_index);
             }
         });
         self.bind_tags();
