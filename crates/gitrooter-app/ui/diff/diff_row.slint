@@ -87,7 +87,7 @@ export component DiffRowItem inherits Rectangle {
                     accessible-role: none;
                 }
 
-                DiffStat {
+                if root.width > Theme.pane-min-size * 1.75: DiffStat {
                     additions: root.diff-row.additions;
                     deletions: root.diff-row.deletions;
                 }

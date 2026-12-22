@@ -18,6 +18,19 @@ export component DiffHeader inherits Rectangle {
     callback file-action(id: string);
     callback line-action(id: string);
 
+    property <bool> compact;
+
+    function fit-width() {
+        root.compact = root.width < Theme.pane-min-size * 2.5;
+    }
+
+    init => {
+        root.fit-width();
+    }
+    changed width => {
+        root.fit-width();
+    }
+
     background: Theme.surface-chrome;
     accessible-role: groupbox;
     accessible-label: "Selected file";
@@ -59,7 +72,7 @@ export component DiffHeader inherits Rectangle {
                 min-width: 0px;
             }
 
-            if root.mode != "": VerticalLayout {
+            if root.mode != "" && !root.compact: VerticalLayout {
                 alignment: center;
 
                 Badge {
@@ -91,6 +104,7 @@ export component DiffHeader inherits Rectangle {
 
                 Button {
                     text: action.text;
+                    min-width: self.preferred-width;
                     icon: action.danger ? Icons.trash : action.id == "unstage" ? Icons.minus : action.id == "mark-resolved" ? Icons.check : Icons.plus;
                     size: ControlSize.small;
                     variant: ButtonVariant.ghost;

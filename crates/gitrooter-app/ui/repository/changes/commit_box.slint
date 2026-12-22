@@ -25,6 +25,19 @@ export component CommitBox inherits Rectangle {
     callback sign-off-toggled(sign-off: bool);
     callback commit(push: bool);
 
+    property <bool> compact;
+
+    function fit-width() {
+        root.compact = root.width < Theme.pane-min-size * 2;
+    }
+
+    init => {
+        root.fit-width();
+    }
+    changed width => {
+        root.fit-width();
+    }
+
     public function focus-summary() {
         summary-field.focus();
     }
@@ -119,7 +132,7 @@ export component CommitBox inherits Rectangle {
 
             Button {
                 text: root.commit-label;
-                icon: Icons.git-commit;
+                icon: root.compact ? @image-url("") : Icons.git-commit;
                 variant: ButtonVariant.primary;
                 horizontal-stretch: 1;
                 enabled: root.can-commit;
@@ -133,7 +146,7 @@ export component CommitBox inherits Rectangle {
 
             Button {
                 text: "Commit and push";
-                icon: Icons.arrow-up;
+                icon: root.compact ? @image-url("") : Icons.arrow-up;
                 enabled: root.can-commit && root.can-push;
                 tooltip: root.can-push ? "" : "Add a remote to push";
                 clicked => {
@@ -148,7 +161,8 @@ export component CommitBox inherits Rectangle {
             font-family: Theme.font-ui;
             font-size: Theme.font-size-xs;
             overflow: elide;
-            accessible-role: none;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.hint;
         }
     }
 }
