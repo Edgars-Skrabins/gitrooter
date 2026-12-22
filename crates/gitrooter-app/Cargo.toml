@@ -13,12 +13,13 @@ homepage = "https://github.com/Edgars-Skrabins/gitrooter"
 description = "A fast desktop Git client for many parallel worktrees"
 category = "DeveloperTool"
 copyright = "Copyright (c) 2026 Edgars Skrabiņš"
-license-file = "../../LICENSE"
+license-file = "../../packaging/license.txt"
 icons = ["assets/icon.png", "assets/icon.ico"]
 out-dir = "../../target/packages"
 
 [package.metadata.packager.nsis]
 installer-mode = "currentUser"
+template = "../../packaging/installer.nsi"
 
 [[bin]]
 name = "gitrooter"
