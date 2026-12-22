@@ -26,7 +26,8 @@ export component HistoryFilterBar inherits Toolbar {
         filter-edited(text) => {
             HistoryViewState.scope-filter-edited(text);
         }
-        min-width: Theme.pane-min-size + Theme.space-32;
+        min-width: Theme.pane-min-size;
+        preferred-width: Theme.pane-min-size + Theme.space-32;
         selected(index, value) => {
             HistoryViewState.scope-selected(value);
         }
@@ -69,6 +70,8 @@ export component HistoryFilterBar inherits Toolbar {
         font-size: Theme.font-size-sm;
         vertical-alignment: center;
         horizontal-stretch: 0;
+        min-width: 0px;
+        overflow: elide;
     }
 
     IconButton {
