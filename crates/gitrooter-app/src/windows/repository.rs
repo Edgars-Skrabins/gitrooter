@@ -36,7 +36,7 @@ mod watching;
 mod workspace;
 mod worktrees;
 
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gitrooter_store::{RepositoryEntry, RepositoryTab};
@@ -84,7 +84,7 @@ pub struct RepositoryController {
     opened_at: Instant,
     diff_panes: DiffPanes,
     history: Rc<HistoryView>,
-    changes: ChangesView,
+    changes: Rc<ChangesView>,
     worktrees: Rc<WorktreesView>,
     branch_dialogs: BranchDialogs,
     sync_dialogs: SyncDialogs,
@@ -104,14 +104,14 @@ impl RepositoryController {
             workspace.window.set_sidebar_width(width);
         }
         let diff_panes = DiffPanes::new();
-        let controller = Rc::new_cyclic(|weak: &Weak<Self>| Self {
+        let controller = Rc::new(Self {
             reloads: Reloads::default(),
             sidebar: SidebarPanel::default(),
             live: LiveRefresh::default(),
             auto_fetch: AutoFetch::default(),
             opened_at,
             history: HistoryView::new(&workspace, diff_panes.get(DiffPaneId::History)),
-            changes: ChangesView::new(weak.clone(), diff_panes.get(DiffPaneId::Changes)),
+            changes: ChangesView::new(&workspace, diff_panes.get(DiffPaneId::Changes)),
             worktrees: WorktreesView::new(&workspace, diff_panes.get(DiffPaneId::Worktrees)),
             branch_dialogs: BranchDialogs::default(),
             sync_dialogs: SyncDialogs::default(),
@@ -198,6 +198,7 @@ impl RepositoryController {
             Command::AskIdentity(action) => self.ask_identity(&action),
             Command::ShowFile { target, mode } => self.files.show(target, mode),
             Command::Ref(command) => self.handle_ref_command(command),
+            Command::PushBranch(branch) => self.push_branch(branch),
             Command::ShowPullRequest(number) => self.show_pull_request(number),
             Command::ShowWorktree(path) => self.show_worktree(&path),
             Command::PullRequestsChanged => {
@@ -228,7 +229,7 @@ impl RepositoryController {
     fn views(&self) -> [&dyn RepositoryView; 6] {
         [
             &*self.history,
-            &self.changes,
+            &*self.changes,
             &*self.worktrees,
             &*self.stashes,
             &*self.files,
@@ -239,7 +240,7 @@ impl RepositoryController {
     fn view(&self, tab: WorkspaceTab) -> &dyn RepositoryView {
         match tab {
             WorkspaceTab::History => &*self.history,
-            WorkspaceTab::Changes => &self.changes,
+            WorkspaceTab::Changes => &*self.changes,
             WorkspaceTab::Worktrees => &*self.worktrees,
             WorkspaceTab::PullRequests => &*self.pull_requests,
         }
@@ -248,7 +249,7 @@ impl RepositoryController {
     fn view_of(&self, pane: DiffPaneId) -> &dyn RepositoryView {
         match pane {
             DiffPaneId::History => &*self.history,
-            DiffPaneId::Changes => &self.changes,
+            DiffPaneId::Changes => &*self.changes,
             DiffPaneId::Worktrees => &*self.worktrees,
             DiffPaneId::Stash => &*self.stashes,
             DiffPaneId::File => &*self.files,

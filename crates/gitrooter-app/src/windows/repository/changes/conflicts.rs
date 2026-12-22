@@ -1,10 +1,10 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use gitrooter_git::{BRANCH_PREFIX, ConflictFile, Operation, REMOTE_PREFIX};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::diff_view::highlight_lines;
 use crate::model_index::{count, index};
@@ -12,9 +12,10 @@ use crate::windows::repository::changes::conflict_draft::{Draft, Resolution};
 use crate::windows::repository::changes::conflict_rows::{
     Colours, Look, Page, conflict_page, lines,
 };
+use crate::windows::repository::handlers::{finished, handler0, handler1, handler2};
 use crate::windows::repository::model_sync::sync_model;
 use crate::windows::repository::title::head_label;
-use crate::windows::repository::{ReloadKind, RepositoryController};
+use crate::windows::repository::{ReloadKind, Workspace};
 use crate::{ConflictRow, ConflictRowKind, ConflictViewState};
 
 const SHOW_ORIGINAL: &str = "conflict-original";
@@ -24,6 +25,8 @@ const REBASE_NOTE: &str =
     "During a rebase “ours” is the branch you are moving onto, and “theirs” is your own commit.";
 
 pub struct ConflictEditor {
+    workspace: Rc<Workspace>,
+    this: Weak<Self>,
     drafts: RefCell<HashMap<String, Draft>>,
     shown: RefCell<Option<String>>,
     colours: RefCell<Colours>,
@@ -31,9 +34,11 @@ pub struct ConflictEditor {
     look: Cell<Look>,
 }
 
-impl Default for ConflictEditor {
-    fn default() -> ConflictEditor {
-        ConflictEditor {
+impl ConflictEditor {
+    pub fn new(workspace: &Rc<Workspace>) -> Rc<ConflictEditor> {
+        Rc::new_cyclic(|this| ConflictEditor {
+            workspace: Rc::clone(workspace),
+            this: this.clone(),
             drafts: RefCell::new(HashMap::new()),
             shown: RefCell::new(None),
             colours: RefCell::new(Colours::default()),
@@ -42,14 +47,12 @@ impl Default for ConflictEditor {
                 stacked: false,
                 original: false,
             }),
-        }
+        })
     }
-}
 
-impl ConflictEditor {
-    pub fn setup(&self, controller: &Rc<RepositoryController>) {
-        let ui = state(controller);
-        let original = controller
+    pub fn setup(&self) {
+        let ui = state(&self.workspace);
+        let original = self
             .workspace
             .window_state()
             .view_choice(SHOW_ORIGINAL)
@@ -60,10 +63,10 @@ impl ConflictEditor {
         });
         ui.set_show_original(original);
         ui.set_rows(ModelRc::from(Rc::clone(&self.rows)));
-        self.bind(controller);
+        self.bind();
     }
 
-    pub fn show(&self, controller: &Rc<RepositoryController>, file: ConflictFile) {
+    pub fn show(&self, file: ConflictFile) {
         let path = file.path.clone();
         let same_file = self.shown.borrow().as_ref() == Some(&path);
         let same_contents = {
@@ -77,7 +80,7 @@ impl ConflictEditor {
                 let draft = match drafts.get(&path) {
                     Some(draft) => draft.carried_over(file),
                     None => {
-                        let saved = controller.workspace.window_state().conflicts.remove(&path);
+                        let saved = self.workspace.window_state().conflicts.remove(&path);
                         Draft::new(file).restored(&saved.unwrap_or_default())
                     }
                 };
@@ -86,8 +89,8 @@ impl ConflictEditor {
             known
         };
         *self.shown.borrow_mut() = Some(path);
-        self.show_names(controller);
-        state(controller).set_shown(true);
+        self.show_names();
+        state(&self.workspace).set_shown(true);
         if same_file && same_contents {
             return;
         }
@@ -95,35 +98,31 @@ impl ConflictEditor {
         if !same_file {
             self.rows.set_vec(Vec::new());
         }
-        self.render(controller);
+        self.render();
         if !same_file {
-            self.reveal_current(controller);
+            self.reveal_current();
         }
-        self.load_colours(controller);
+        self.load_colours();
     }
 
-    pub fn hide(&self, controller: &Rc<RepositoryController>) {
+    pub fn hide(&self) {
         *self.shown.borrow_mut() = None;
-        state(controller).set_shown(false);
+        state(&self.workspace).set_shown(false);
     }
 
-    pub fn keep_only(
-        &self,
-        controller: &Rc<RepositoryController>,
-        is_conflicted: impl Fn(&str) -> bool,
-    ) {
+    pub fn keep_only(&self, is_conflicted: impl Fn(&str) -> bool) {
         self.drafts
             .borrow_mut()
             .retain(|path, _| is_conflicted(path));
-        let saved = controller.workspace.window_state().conflicts;
+        let saved = self.workspace.window_state().conflicts;
         if !saved.keys().all(|path| is_conflicted(path)) {
-            controller.workspace.update_window_state(|state| {
+            self.workspace.update_window_state(|state| {
                 state.conflicts.retain(|path, _| is_conflicted(path));
             });
         }
     }
 
-    pub fn save(&self, controller: &Rc<RepositoryController>, path: &str) -> bool {
+    pub fn save(&self, path: &str) -> bool {
         let ready = {
             let drafts = self.drafts.borrow();
             drafts
@@ -133,31 +132,31 @@ impl ConflictEditor {
         let Some((file, replacements)) = ready else {
             return false;
         };
-        state(controller).set_saving(true);
-        controller.run_git_action_then(
+        state(&self.workspace).set_saving(true);
+        self.workspace.run_git_action_then(
             "Resolve conflicts",
             move |git| git.repository().resolve_conflicts(&file, &replacements),
-            |controller, result| {
-                state(controller).set_saving(false);
+            finished(&self.this, move |view, result| {
+                state(&view.workspace).set_saving(false);
                 if result.is_err() {
-                    controller.reload(ReloadKind::Status);
+                    view.workspace.reload(ReloadKind::Status);
                 }
-            },
+            }),
         );
         true
     }
 
-    fn change(&self, controller: &Rc<RepositoryController>, change: impl FnOnce(&mut Draft)) {
+    fn change(&self, change: impl FnOnce(&mut Draft)) {
         if let Some(path) = self.shown.borrow().as_ref()
             && let Some(draft) = self.drafts.borrow_mut().get_mut(path)
         {
             change(draft);
-            save_draft(controller, path, draft);
+            save_draft(&self.workspace, path, draft);
         }
-        self.render(controller);
+        self.render();
     }
 
-    fn render(&self, controller: &Rc<RepositoryController>) {
+    fn render(&self) {
         let shown = self.shown.borrow();
         let drafts = self.drafts.borrow();
         let Some(draft) = shown.as_ref().and_then(|path| drafts.get(path)) else {
@@ -166,32 +165,32 @@ impl ConflictEditor {
         let Page { rows, columns } = conflict_page(draft, &self.colours.borrow(), self.look.get());
         let (total, left) = (draft.resolutions.len(), draft.left());
         sync_model(&self.rows, rows);
-        let ui = state(controller);
+        let ui = state(&self.workspace);
         ui.set_columns(count(columns));
         ui.set_total(count(total));
         ui.set_left(count(left));
     }
 
-    fn show_names(&self, controller: &Rc<RepositoryController>) {
+    fn show_names(&self) {
         let shown = self.shown.borrow();
         let drafts = self.drafts.borrow();
         let Some(draft) = shown.as_ref().and_then(|path| drafts.get(path)) else {
             return;
         };
-        let snapshot = controller.workspace.snapshot();
+        let snapshot = self.workspace.snapshot();
         let info = snapshot.info.as_ref();
         let rebasing = info.is_some_and(|info| info.operation == Operation::Rebase);
         let current = info
             .filter(|_| !rebasing)
             .map(|info| head_label(&info.head))
             .unwrap_or_default();
-        let ui = state(controller);
+        let ui = state(&self.workspace);
         ui.set_ours_name(side_name(&draft.file.ours_name, &current).into());
         ui.set_theirs_name(side_name(&draft.file.theirs_name, &current).into());
         ui.set_note(if rebasing { REBASE_NOTE } else { "" }.into());
     }
 
-    fn load_colours(&self, controller: &Rc<RepositoryController>) {
+    fn load_colours(&self) {
         let sides = {
             let shown = self.shown.borrow();
             let drafts = self.drafts.borrow();
@@ -203,8 +202,8 @@ impl ConflictEditor {
         let Some((file, ours, theirs)) = sides else {
             return;
         };
-        let weak = Rc::downgrade(controller);
-        controller.workspace.spawn(
+        let weak = self.this.clone();
+        self.workspace.spawn(
             move || {
                 let colour = |side: &[u8]| {
                     let lines = lines(side);
@@ -222,22 +221,14 @@ impl ConflictEditor {
                 (file, colours)
             },
             move |(file, colours)| {
-                if let Some(controller) = weak.upgrade() {
-                    controller
-                        .changes
-                        .conflicts
-                        .colours_arrived(&controller, &file, colours);
+                if let Some(view) = weak.upgrade() {
+                    view.colours_arrived(&file, colours);
                 }
             },
         );
     }
 
-    fn colours_arrived(
-        &self,
-        controller: &Rc<RepositoryController>,
-        file: &Arc<ConflictFile>,
-        colours: Colours,
-    ) {
+    fn colours_arrived(&self, file: &Arc<ConflictFile>, colours: Colours) {
         let current = self.shown.borrow().as_ref().is_some_and(|path| {
             self.drafts
                 .borrow()
@@ -246,12 +237,12 @@ impl ConflictEditor {
         });
         if current {
             *self.colours.borrow_mut() = colours;
-            self.render(controller);
+            self.render();
         }
     }
 
-    fn step(&self, controller: &Rc<RepositoryController>, forward: bool) {
-        self.change(controller, |draft| {
+    fn step(&self, forward: bool) {
+        self.change(|draft| {
             let last = draft.resolutions.len().saturating_sub(1);
             draft.current = if forward {
                 (draft.current + 1).min(last)
@@ -259,12 +250,12 @@ impl ConflictEditor {
                 draft.current.saturating_sub(1)
             };
         });
-        self.reveal_current(controller);
+        self.reveal_current();
     }
 
-    fn after_choice(&self, controller: &Rc<RepositoryController>) {
+    fn after_choice(&self) {
         let mut next = None;
-        self.change(controller, |draft| {
+        self.change(|draft| {
             let total = draft.resolutions.len();
             next = (1..total)
                 .map(|step| (draft.current + step) % total)
@@ -274,11 +265,11 @@ impl ConflictEditor {
             }
         });
         if next.is_some() {
-            self.reveal_current(controller);
+            self.reveal_current();
         }
     }
 
-    fn reveal_current(&self, controller: &Rc<RepositoryController>) {
+    fn reveal_current(&self) {
         let shown = self.shown.borrow();
         let drafts = self.drafts.borrow();
         let Some(draft) = shown.as_ref().and_then(|path| drafts.get(path)) else {
@@ -296,136 +287,115 @@ impl ConflictEditor {
         ) else {
             return;
         };
-        let ui = state(controller);
+        let ui = state(&self.workspace);
         ui.set_reveal_first(count(first));
         ui.set_reveal_last(count(last));
         ui.set_reveal_serial(ui.get_reveal_serial().wrapping_add(1));
     }
 
-    fn act(&self, controller: &Rc<RepositoryController>, conflict: usize, action: &str) {
+    fn act(&self, conflict: usize, action: &str) {
         let resolution = match action {
             "ours" => Resolution::Ours,
             "theirs" => Resolution::Theirs,
             "both" => Resolution::Both,
             "edit" => {
-                self.change(controller, |draft| draft.edit(conflict));
+                self.change(|draft| draft.edit(conflict));
                 return;
             }
             "reopen" => {
-                self.change(controller, |draft| draft.choose(conflict, None));
+                self.change(|draft| draft.choose(conflict, None));
                 return;
             }
             "cancel" => {
-                self.change(controller, |draft| {
+                self.change(|draft| {
                     draft.editing.remove(&conflict);
                 });
                 return;
             }
             "done" => {
-                self.change(controller, |draft| {
+                self.change(|draft| {
                     draft.current = conflict;
                     draft.finish_edit(conflict);
                 });
-                self.after_choice(controller);
+                self.after_choice();
                 return;
             }
             _ => return,
         };
-        self.change(controller, |draft| draft.choose(conflict, Some(resolution)));
-        self.after_choice(controller);
+        self.change(|draft| draft.choose(conflict, Some(resolution)));
+        self.after_choice();
     }
 
-    fn set_look(&self, controller: &Rc<RepositoryController>, look: Look) {
+    fn set_look(&self, look: Look) {
         if self.look.replace(look) != look {
-            self.render(controller);
+            self.render();
         }
     }
 
-    fn bind(&self, controller: &Rc<RepositoryController>) {
-        let ui = state(controller);
-        let weak = Rc::downgrade(controller);
-        let with = move |action: &dyn Fn(&ConflictEditor, &Rc<RepositoryController>)| {
-            if let Some(controller) = weak.upgrade() {
-                action(&controller.changes.conflicts, &controller);
-            }
-        };
-        let on = with.clone();
-        ui.on_action(move |conflict, id| {
-            on(&|editor, controller| editor.act(controller, index(conflict), &id));
-        });
-        let on = with.clone();
-        ui.on_edited(move |conflict, text| {
-            on(&|editor, controller| {
-                if let Some(path) = editor.shown.borrow().as_ref()
-                    && let Some(draft) = editor.drafts.borrow_mut().get_mut(path)
-                {
-                    draft.editing.insert(index(conflict), text.to_string());
-                    save_draft(controller, path, draft);
-                }
+    fn bind(&self) {
+        let ui = state(&self.workspace);
+        let this = &self.this;
+        ui.on_action(handler2(this, |editor, conflict: i32, id: SharedString| {
+            editor.act(index(conflict), &id);
+        }));
+        ui.on_edited(handler2(
+            this,
+            |editor, conflict: i32, text: SharedString| {
+                editor.edited(index(conflict), text.into());
+            },
+        ));
+        ui.on_unfolded(handler1(this, |editor, part: i32| {
+            editor.change(|draft| {
+                draft.unfolded.insert(index(part));
             });
-        });
-        let on = with.clone();
-        ui.on_unfolded(move |part| {
-            on(&|editor, controller| {
-                editor.change(controller, |draft| {
-                    draft.unfolded.insert(index(part));
-                });
-            });
-        });
-        let on = with.clone();
-        ui.on_rest_chosen(move |theirs| {
+        }));
+        ui.on_rest_chosen(handler1(this, |editor, theirs: bool| {
             let resolution = if theirs {
                 Resolution::Theirs
             } else {
                 Resolution::Ours
             };
-            on(&|editor, controller| {
-                editor.change(controller, |draft| draft.choose_rest(&resolution));
+            editor.change(|draft| draft.choose_rest(&resolution));
+        }));
+        ui.on_stepped(handler1(this, |editor, forward: bool| editor.step(forward)));
+        ui.on_original_toggled(handler1(this, |editor, original: bool| {
+            editor.workspace.save_view_choice(SHOW_ORIGINAL, original);
+            editor.set_look(Look {
+                original,
+                ..editor.look.get()
             });
-        });
-        let on = with.clone();
-        ui.on_stepped(move |forward| on(&|editor, controller| editor.step(controller, forward)));
-        let on = with.clone();
-        ui.on_original_toggled(move |original| {
-            on(&|editor, controller| {
-                controller
-                    .workspace
-                    .save_view_choice(SHOW_ORIGINAL, original);
-                let look = Look {
-                    original,
-                    ..editor.look.get()
-                };
-                editor.set_look(controller, look);
+        }));
+        ui.on_stacked_changed(handler1(this, |editor, stacked: bool| {
+            editor.set_look(Look {
+                stacked,
+                ..editor.look.get()
             });
-        });
-        let on = with.clone();
-        ui.on_stacked_changed(move |stacked| {
-            on(&|editor, controller| {
-                let look = Look {
-                    stacked,
-                    ..editor.look.get()
-                };
-                editor.set_look(controller, look);
-            });
-        });
-        ui.on_save(move || {
-            with(&|editor, controller| {
-                let path = editor.shown.borrow().clone();
-                if let Some(path) = path {
-                    editor.save(controller, &path);
-                }
-            });
-        });
+        }));
+        ui.on_save(handler0(this, |editor| {
+            let path = editor.shown.borrow().clone();
+            if let Some(path) = path {
+                editor.save(&path);
+            }
+        }));
+    }
+
+    fn edited(&self, conflict: usize, text: String) {
+        if let Some(path) = self.shown.borrow().as_ref()
+            && let Some(draft) = self.drafts.borrow_mut().get_mut(path)
+        {
+            draft.editing.insert(conflict, text);
+            save_draft(&self.workspace, path, draft);
+        }
     }
 }
 
-fn state(controller: &RepositoryController) -> ConflictViewState<'_> {
-    controller.workspace.window.global::<ConflictViewState>()
+fn state(workspace: &Workspace) -> ConflictViewState<'_> {
+    workspace.window.global::<ConflictViewState>()
 }
 
-fn save_draft(controller: &RepositoryController, path: &str, draft: &Draft) {
+fn save_draft(workspace: &Workspace, path: &str, draft: &Draft) {
     let saved = draft.saved();
-    controller.workspace.update_window_state(|state| {
+    workspace.update_window_state(|state| {
         if saved.is_empty() {
             state.conflicts.remove(path);
         } else {

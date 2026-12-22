@@ -196,7 +196,7 @@ mod tests {
             lock_reason: None,
             is_prunable: true,
             prunable_reason: None,
-            view: WorktreeState::Missing,
+            state: WorktreeState::Missing,
             last_modified: None,
         }
     }

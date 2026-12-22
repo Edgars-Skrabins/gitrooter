@@ -290,17 +290,4 @@ impl RepositoryController {
             }
         });
     }
-
-    pub(super) fn ask(
-        self: &Rc<Self>,
-        confirmation: Confirmation,
-        confirmed: impl FnOnce(&Rc<Self>) + 'static,
-    ) {
-        let weak = Rc::downgrade(self);
-        self.workspace.ask(confirmation, move |_| {
-            if let Some(controller) = weak.upgrade() {
-                confirmed(&controller);
-            }
-        });
-    }
 }

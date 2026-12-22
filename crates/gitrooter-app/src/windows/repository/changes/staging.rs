@@ -11,18 +11,18 @@ use crate::windows::repository::changes::patch_action::{
     PatchOperation, PreparedPatch, hunk_selection, operations,
 };
 use crate::windows::repository::changes::{ChangesView, global, patch_action};
-use crate::windows::repository::{Confirmation, RepositoryController};
+use crate::windows::repository::{Confirmation, Workspace};
 
 impl ChangesView {
-    pub(super) fn refresh_patch_actions(&self, controller: &Rc<RepositoryController>) {
-        let ui = global(controller);
+    pub(super) fn refresh_patch_actions(&self) {
+        let ui = global(&self.workspace);
         let state = self.state.borrow();
         let shown = state.shown.as_ref();
         let file = shown.and_then(|shown| shown.diff.files.first());
         let area = shown.map(|shown| shown.selected.area);
         let sides = shown
             .filter(|shown| shown.selected.area == ChangeArea::Conflicted)
-            .map(|shown| conflict_sides(controller, &shown.selected.path));
+            .map(|shown| conflict_sides(&self.workspace, &shown.selected.path));
         let notice = match (sides, area, file) {
             (Some(sides), ..) if sides.is_one_sided() => None,
             (Some(sides), ..) if sides.explanation().is_some() => sides.explanation(),
@@ -64,12 +64,7 @@ impl ChangesView {
         ui.set_line_actions(actions(&line_actions));
     }
 
-    pub(super) fn hunk_action(
-        &self,
-        controller: &Rc<RepositoryController>,
-        operation: PatchOperation,
-        hunk: HunkRef,
-    ) {
+    pub(super) fn hunk_action(&self, operation: PatchOperation, hunk: HunkRef) {
         let selection = {
             let state = self.state.borrow();
             state
@@ -78,31 +73,21 @@ impl ChangesView {
                 .and_then(|shown| hunk_selection(shown.diff.files.get(hunk.file)?, hunk))
         };
         if let Some(selection) = selection {
-            self.apply_patch(controller, operation, &selection, "this hunk");
+            self.apply_patch(operation, &selection, "this hunk");
         }
     }
 
-    pub(super) fn line_action(
-        &self,
-        controller: &Rc<RepositoryController>,
-        operation: PatchOperation,
-    ) {
+    pub(super) fn line_action(&self, operation: PatchOperation) {
         if let Some(selection) = self.diff.selection() {
             let what = match selection.len() {
                 1 => "the selected line".to_owned(),
                 count => format!("the {count} selected lines"),
             };
-            self.apply_patch(controller, operation, &selection, &what);
+            self.apply_patch(operation, &selection, &what);
         }
     }
 
-    fn apply_patch(
-        &self,
-        controller: &Rc<RepositoryController>,
-        operation: PatchOperation,
-        selection: &LineSelection,
-        what: &str,
-    ) {
+    fn apply_patch(&self, operation: PatchOperation, selection: &LineSelection, what: &str) {
         let prepared = {
             let state = self.state.borrow();
             let Some(shown) = state.shown.as_ref() else {
@@ -119,7 +104,7 @@ impl ChangesView {
         let (patch, path) = match prepared {
             Ok(prepared) => prepared,
             Err(error) => {
-                controller.workspace.toasts.error(
+                self.workspace.toasts.error(
                     &format!("Cannot {} {what}", operation.label().to_lowercase()),
                     &format!("{}.", capitalized(&error.to_string())),
                     "",
@@ -128,13 +113,11 @@ impl ChangesView {
             }
         };
         let label = format!("{} {what}", operation.label());
-        let run = move |controller: &Rc<RepositoryController>| {
-            controller
-                .workspace
-                .run_index_action(label, move |action| patch.apply(action.repository()));
+        let run = move |workspace: &Rc<Workspace>| {
+            workspace.run_index_action(label, move |action| patch.apply(action.repository()));
         };
         if operation.is_destructive() {
-            controller.confirm(
+            self.workspace.confirm(
                 Confirmation {
                     title: "Discard changes?".to_owned(),
                     message: format!(
@@ -146,7 +129,7 @@ impl ChangesView {
                 run,
             );
         } else {
-            run(controller);
+            run(&self.workspace);
         }
     }
 }

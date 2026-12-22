@@ -41,6 +41,7 @@ pub enum Command {
     CloseFile,
     ReturnToTab,
     Ref(RefCommand),
+    PushBranch(Option<String>),
     ShowCommit(CommitId),
     ShowPullRequest(u64),
     ShowWorktree(PathBuf),

@@ -1,4 +1,3 @@
-use std::rc::Rc;
 use std::sync::Arc;
 
 use gitrooter_git::{ConflictFile, Diff};
@@ -6,7 +5,6 @@ use slint::SharedString;
 
 use crate::Tone;
 use crate::requests::Request;
-use crate::windows::repository::RepositoryController;
 use crate::windows::repository::changes::diff_load::DiffLoad;
 use crate::windows::repository::changes::file_list::{ChangeArea, ChangeStatus};
 use crate::windows::repository::changes::file_menu::{conflict_sides, file_actions};
@@ -15,8 +13,8 @@ use crate::windows::repository::changes::staging::actions;
 use crate::windows::repository::changes::{ChangesView, Selected, Shown, global};
 
 impl ChangesView {
-    pub(super) fn show_empty(&self, controller: &Rc<RepositoryController>) {
-        let ui = global(controller);
+    pub(super) fn show_empty(&self) {
+        let ui = global(&self.workspace);
         let state = self.state.borrow();
         ui.set_has_file(false);
         if !state.loaded {
@@ -34,16 +32,16 @@ impl ChangesView {
         }
     }
 
-    pub(super) fn load_diff(&self, controller: &Rc<RepositoryController>, keep: bool) {
+    pub(super) fn load_diff(&self, keep: bool) {
         let current = self.diff_requests.start();
         let Some((area, file)) = self.selected_file() else {
             self.diff.clear();
             self.state.borrow_mut().shown = None;
-            self.conflicts.hide(controller);
-            self.show_empty(controller);
+            self.conflicts.hide();
+            self.show_empty();
             return;
         };
-        let ui = global(controller);
+        let ui = global(&self.workspace);
         let mode = if area == ChangeArea::Unstaged && file.status == ChangeStatus::Untracked {
             ("Untracked", Tone::Info)
         } else {
@@ -60,7 +58,7 @@ impl ChangesView {
         ui.set_file_mode(mode.0.into());
         ui.set_file_mode_tone(mode.1);
         ui.set_file_actions(actions(&file_actions(area)));
-        let sides = conflict_sides(controller, &file.path);
+        let sides = conflict_sides(&self.workspace, &file.path);
         ui.set_one_sided(area == ChangeArea::Conflicted && sides.is_one_sided());
         ui.set_ours_has_file(sides.ours);
         let same =
@@ -68,12 +66,12 @@ impl ChangesView {
                 shown.selected.area == area && shown.selected.path == file.path
             });
         if !same {
-            self.conflicts.hide(controller);
+            self.conflicts.hide();
             self.diff.clear();
             self.state.borrow_mut().shown = None;
             self.diff.set_loading(true);
             self.diff.scroll_to(0.0, 0.0);
-            self.refresh_patch_actions(controller);
+            self.refresh_patch_actions();
         }
         let request = DiffLoad {
             area,
@@ -81,44 +79,37 @@ impl ChangesView {
             context_lines: self.diff.context_lines(),
             ignore_whitespace: self.diff.ignore_whitespace(),
         };
-        let repository = Arc::clone(&controller.workspace.repository);
-        let weak = Rc::downgrade(controller);
-        controller.workspace.spawn(
+        let repository = Arc::clone(&self.workspace.repository);
+        let weak = self.this.clone();
+        self.workspace.spawn(
             move || {
                 let result = request.load(&repository);
                 let conflicts = request.conflicts(&repository);
                 (request, result, conflicts)
             },
             move |(request, result, conflicts)| {
-                if let Some(controller) = weak.upgrade() {
-                    controller
-                        .changes
-                        .diff_loaded(&controller, &current, request, result, keep);
+                if let Some(view) = weak.upgrade() {
+                    view.diff_loaded(&current, request, result, keep);
                     if current.is_latest() {
-                        controller.changes.conflicts_loaded(&controller, conflicts);
+                        view.conflicts_loaded(conflicts);
                     }
                 }
             },
         );
     }
 
-    fn conflicts_loaded(
-        &self,
-        controller: &Rc<RepositoryController>,
-        conflicts: Option<ConflictFile>,
-    ) {
+    fn conflicts_loaded(&self, conflicts: Option<ConflictFile>) {
         match conflicts {
             Some(file) => {
-                global(controller).set_patch_notice(SharedString::new());
-                self.conflicts.show(controller, file);
+                global(&self.workspace).set_patch_notice(SharedString::new());
+                self.conflicts.show(file);
             }
-            None => self.conflicts.hide(controller),
+            None => self.conflicts.hide(),
         }
     }
 
     fn diff_loaded(
         &self,
-        controller: &Rc<RepositoryController>,
         current: &Request,
         load: DiffLoad,
         result: gitrooter_git::Result<Diff>,
@@ -139,7 +130,7 @@ impl ChangesView {
                 self.state.borrow_mut().shown = None;
                 self.diff
                     .set_empty("Could not load the diff", &error.to_string());
-                self.refresh_patch_actions(controller);
+                self.refresh_patch_actions();
                 return;
             }
         };
@@ -180,6 +171,6 @@ impl ChangesView {
         if let Some((x, y)) = scroll {
             self.diff.scroll_to(x, y);
         }
-        self.refresh_patch_actions(controller);
+        self.refresh_patch_actions();
     }
 }

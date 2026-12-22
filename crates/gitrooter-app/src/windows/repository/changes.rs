@@ -37,7 +37,7 @@ use crate::windows::repository::changes::patch_action::PatchOperation;
 use crate::windows::repository::changes::rows::{view_area, view_row};
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::model_sync::sync_model;
-use crate::windows::repository::{ReloadKind, RepositoryController, RepositoryView};
+use crate::windows::repository::{ReloadKind, RepositoryView, Workspace};
 use crate::{ChangesRow, ChangesViewState};
 
 const UNSTAGED_TREE: &str = "changes-unstaged-tree";
@@ -88,28 +88,30 @@ struct State {
 }
 
 pub struct ChangesView {
-    controller: Weak<RepositoryController>,
+    workspace: Rc<Workspace>,
+    this: Weak<Self>,
     diff: Rc<DiffPane>,
     conflicted_rows: Rc<VecModel<ChangesRow>>,
     unstaged_rows: Rc<VecModel<ChangesRow>>,
     staged_rows: Rc<VecModel<ChangesRow>>,
     state: RefCell<State>,
     diff_requests: Requests,
-    conflicts: ConflictEditor,
+    conflicts: Rc<ConflictEditor>,
 }
 
 impl ChangesView {
-    pub fn new(controller: Weak<RepositoryController>, diff: Rc<DiffPane>) -> ChangesView {
-        ChangesView {
-            controller,
+    pub fn new(workspace: &Rc<Workspace>, diff: Rc<DiffPane>) -> Rc<ChangesView> {
+        Rc::new_cyclic(|this| ChangesView {
+            workspace: Rc::clone(workspace),
+            this: this.clone(),
             diff,
             conflicted_rows: Rc::new(VecModel::default()),
             unstaged_rows: Rc::new(VecModel::default()),
             staged_rows: Rc::new(VecModel::default()),
             state: RefCell::new(State::default()),
             diff_requests: Requests::default(),
-            conflicts: ConflictEditor::default(),
-        }
+            conflicts: ConflictEditor::new(workspace),
+        })
     }
 
     fn rows(&self, area: ChangeArea) -> &Rc<VecModel<ChangesRow>> {
@@ -131,8 +133,8 @@ impl ChangesView {
         Some((selected.area, file))
     }
 
-    fn status_changed(&self, controller: &Rc<RepositoryController>) {
-        let Some(lists) = controller
+    fn status_changed(&self) {
+        let Some(lists) = self
             .workspace
             .snapshot()
             .status
@@ -154,16 +156,16 @@ impl ChangesView {
             state.selected = selected;
             keep
         };
-        self.conflicts.keep_only(controller, |path| {
+        self.conflicts.keep_only(|path| {
             let state = self.state.borrow();
             state.lists.find(ChangeArea::Conflicted, path).is_some()
         });
-        self.refresh_lists(controller);
-        self.refresh_selection(controller);
-        self.resume_amend(controller);
-        self.stop_outdated_amend(controller);
-        self.refresh_commit(controller);
-        self.load_diff(controller, keep);
+        self.refresh_lists();
+        self.refresh_selection();
+        self.resume_amend();
+        self.stop_outdated_amend();
+        self.refresh_commit();
+        self.load_diff(keep);
     }
 
     fn entries(&self, area: ChangeArea) -> Vec<ListEntry> {
@@ -177,20 +179,20 @@ impl ChangesView {
         }
     }
 
-    fn refresh_lists(&self, controller: &Rc<RepositoryController>) {
+    fn refresh_lists(&self) {
         for area in AREAS {
             let rows = self.entries(area).iter().map(view_row).collect();
             sync_model(self.rows(area), rows);
         }
         let state = self.state.borrow();
-        let ui = global(controller);
+        let ui = global(&self.workspace);
         ui.set_loaded(state.loaded);
         ui.set_unstaged_count(count(state.lists.unstaged.len()));
         ui.set_staged_count(count(state.lists.staged.len()));
     }
 
-    fn refresh_selection(&self, controller: &Rc<RepositoryController>) {
-        let ui = global(controller);
+    fn refresh_selection(&self) {
+        let ui = global(&self.workspace);
         match self.selected() {
             Some(selected) => {
                 ui.set_selected_area(view_area(selected.area));
@@ -200,22 +202,17 @@ impl ChangesView {
         }
     }
 
-    fn select(&self, controller: &Rc<RepositoryController>, area: ChangeArea, path: String) {
+    fn select(&self, area: ChangeArea, path: String) {
         let selected = Selected { area, path };
         if self.state.borrow().selected.as_ref() == Some(&selected) {
             return;
         }
         self.state.borrow_mut().selected = Some(selected);
-        self.refresh_selection(controller);
-        self.load_diff(controller, false);
+        self.refresh_selection();
+        self.load_diff(false);
     }
 
-    fn row_clicked(
-        &self,
-        controller: &Rc<RepositoryController>,
-        area: ChangeArea,
-        row: &ChangesRow,
-    ) {
+    fn row_clicked(&self, area: ChangeArea, row: &ChangesRow) {
         if row.folder {
             {
                 let mut state = self.state.borrow_mut();
@@ -224,13 +221,13 @@ impl ChangesView {
                     collapsed.insert(row.key.to_string());
                 }
             }
-            self.refresh_lists(controller);
+            self.refresh_lists();
         } else {
-            self.select(controller, area, row.key.to_string());
+            self.select(area, row.key.to_string());
         }
     }
 
-    fn tree_toggled(&self, controller: &Rc<RepositoryController>, area: ChangeArea, tree: bool) {
+    fn tree_toggled(&self, area: ChangeArea, tree: bool) {
         {
             let mut state = self.state.borrow_mut();
             if tree {
@@ -240,20 +237,20 @@ impl ChangesView {
             }
         }
         if let Some(key) = tree_choice(area) {
-            controller.workspace.save_view_choice(key, tree);
+            self.workspace.save_view_choice(key, tree);
         }
-        self.refresh_lists(controller);
+        self.refresh_lists();
     }
 
-    fn move_selection(&self, controller: &Rc<RepositoryController>, delta: isize) {
+    fn move_selection(&self, delta: isize) {
         let Some(selected) = self.selected() else {
             if let Some(first) = first_file(&self.state.borrow().lists) {
-                self.select(controller, first.area, first.path);
+                self.select(first.area, first.path);
             }
             return;
         };
         if let Some(path) = neighbour(&self.entries(selected.area), &selected.path, delta) {
-            self.select(controller, selected.area, path);
+            self.select(selected.area, path);
             return;
         }
         let position = AREAS
@@ -268,7 +265,7 @@ impl ChangesView {
         for area in others {
             let entries = self.entries(area);
             if let Some(path) = neighbour(&entries, "", delta) {
-                self.select(controller, area, path);
+                self.select(area, path);
                 return;
             }
         }
@@ -277,38 +274,30 @@ impl ChangesView {
 
 impl RepositoryView for ChangesView {
     fn start(&self) {
-        if let Some(controller) = self.controller.upgrade() {
-            self.setup(&controller);
-        }
+        self.setup();
     }
 
     fn on_reloaded(&self, kind: ReloadKind) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
         match kind {
-            ReloadKind::Status => self.status_changed(&controller),
-            ReloadKind::Remotes | ReloadKind::Info => self.refresh_commit(&controller),
+            ReloadKind::Status => self.status_changed(),
+            ReloadKind::Remotes | ReloadKind::Info => self.refresh_commit(),
             _ => {}
         }
     }
 
     fn on_diff(&self, event: DiffEvent) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
         match event {
-            DiffEvent::SelectionChanged => self.refresh_patch_actions(&controller),
-            DiffEvent::OptionsChanged => self.load_diff(&controller, true),
+            DiffEvent::SelectionChanged => self.refresh_patch_actions(),
+            DiffEvent::OptionsChanged => self.load_diff(true),
             DiffEvent::OpenFile(_) => {
-                self.file_action(&controller, FileAction::Open);
+                self.file_action(FileAction::Open);
             }
             DiffEvent::ShowHistory(_) => {
-                self.file_action(&controller, FileAction::History);
+                self.file_action(FileAction::History);
             }
             DiffEvent::HunkAction { id, hunk } => {
                 if let Some(operation) = PatchOperation::from_id(&id) {
-                    self.hunk_action(&controller, operation, hunk);
+                    self.hunk_action(operation, hunk);
                 }
             }
         }
@@ -356,8 +345,8 @@ fn tree_choice(area: ChangeArea) -> Option<&'static str> {
     }
 }
 
-fn global(controller: &RepositoryController) -> ChangesViewState<'_> {
-    controller.workspace.window.global::<ChangesViewState>()
+fn global(workspace: &Workspace) -> ChangesViewState<'_> {
+    workspace.window.global::<ChangesViewState>()
 }
 
 #[cfg(test)]
