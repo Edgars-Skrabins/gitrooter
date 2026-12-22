@@ -221,6 +221,7 @@ const SCENARIOS: &[Scenario] = &[
         "broken_worktrees_do_not_hide_others",
         layout::broken_worktree,
     ),
+    ("long_questions_keep_their_buttons", layout::long_question),
 ];
 
 fn main() -> std::process::ExitCode {

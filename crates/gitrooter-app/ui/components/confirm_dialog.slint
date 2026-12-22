@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Dialog } from "dialog.slint";
 import { Button, ButtonVariant } from "button.slint";
@@ -26,30 +27,74 @@ export component ConfirmDialog inherits Dialog {
         }
     }
 
-    Text {
-        text: root.message;
-        color: Theme.text-secondary;
-        font-family: Theme.font-ui;
-        font-size: Theme.font-size-md;
-        wrap: word-wrap;
+    function scroll-by(distance: length) {
+        scroll.content-y = min(0px, max(scroll.visible-height - max(scroll.content-height, scroll.visible-height), scroll.content-y - distance));
     }
 
-    HorizontalLayout {
-        alignment: end;
-        spacing: Theme.space-8;
-
-        cancel-button := Button {
-            text: root.cancel-text;
-            clicked => {
-                root.cancelled();
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if event.text == Key.DownArrow {
+                root.scroll-by(Theme.row-height);
+                return accept;
             }
+            if event.text == Key.UpArrow {
+                root.scroll-by(-Theme.row-height);
+                return accept;
+            }
+            if event.text == Key.PageDown {
+                root.scroll-by(scroll.visible-height - Theme.row-height);
+                return accept;
+            }
+            if event.text == Key.PageUp {
+                root.scroll-by(Theme.row-height - scroll.visible-height);
+                return accept;
+            }
+            reject
         }
 
-        confirm-button := Button {
-            text: root.confirm-text;
-            variant: root.danger ? ButtonVariant.danger : ButtonVariant.primary;
-            clicked => {
-                root.confirmed();
+        VerticalLayout {
+            spacing: Theme.space-16;
+
+            scroll := ScrollView {
+                vertical-stretch: 1;
+                min-height: min(message.preferred-height, Theme.row-height);
+                preferred-height: message.preferred-height;
+                content-width: self.visible-width;
+                content-height: message.preferred-height;
+
+                message := Text {
+                    x: 0px;
+                    y: 0px;
+                    width: scroll.visible-width;
+                    text: root.message;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.font-size-md;
+                    wrap: word-wrap;
+                }
+            }
+
+            HorizontalLayout {
+                vertical-stretch: 0;
+                alignment: end;
+                spacing: Theme.space-8;
+
+                cancel-button := Button {
+                    text: root.cancel-text;
+                    clicked => {
+                        root.cancelled();
+                    }
+                }
+
+                confirm-button := Button {
+                    text: root.confirm-text;
+                    variant: root.danger ? ButtonVariant.danger : ButtonVariant.primary;
+                    clicked => {
+                        root.confirmed();
+                    }
+                }
             }
         }
     }

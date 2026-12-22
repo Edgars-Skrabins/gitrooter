@@ -3,8 +3,9 @@ use std::rc::Rc;
 
 use gitrooter_app::WorkspaceTab;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use slint::platform::Key;
 
-use crate::driver::{App, Window};
+use crate::driver::{App, Window, settle};
 
 type Finished = Pin<Box<dyn Future<Output = ()>>>;
 
@@ -197,5 +198,56 @@ pub fn broken_worktree(app: Rc<App>) -> Finished {
                     .accessible_description()
                     .is_some_and(|text| text.contains("HEAD cannot be read"))
         }));
+    })
+}
+
+pub fn long_question(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        const COUNT: usize = 34;
+        app.fixture.add_worktrees(COUNT);
+        let agent = |number: usize| {
+            app.fixture
+                .repository()
+                .with_file_name(format!("agent-{number}"))
+        };
+        app.fixture
+            .git(&["-C", "../agent-7", "checkout", "-q", "--detach"]);
+        for number in 1..=COUNT {
+            std::fs::remove_dir_all(agent(number)).unwrap();
+        }
+        let window = app.open().await;
+        window.show(WorkspaceTab::Worktrees).await;
+        for (width, height) in [(1100.0, 720.0), (900.0, 480.0)] {
+            window.resize(width, height).await;
+            window.click("Prune stale worktrees").await;
+            window.wait_for("Prune 34 stale worktrees?").await;
+            assert!(
+                window
+                    .component()
+                    .get_confirm_message()
+                    .contains("agent-7 at commit")
+            );
+            for button in ["Cancel", "Prune"] {
+                let button = window.wait_for(button).await;
+                assert!(
+                    bottom(&button) <= window.height(),
+                    "{:?} ends at {} of {height}",
+                    button.accessible_label(),
+                    bottom(&button)
+                );
+                assert!(button.size().height > 20.0);
+            }
+            settle().await;
+            let message = window.component().get_confirm_message();
+            let top = window.wait_for(&message).await.absolute_position().y;
+            window.press(Key::PageDown).await;
+            let scrolled = window.wait_for(&message).await.absolute_position().y;
+            assert!(
+                height > 700.0 || scrolled < top,
+                "{scrolled} is not above {top}"
+            );
+            window.press(Key::Escape).await;
+            window.wait_until_gone("Prune 34 stale worktrees?").await;
+        }
     })
 }
