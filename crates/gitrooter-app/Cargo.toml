@@ -20,10 +20,6 @@ out-dir = "../../target/packages"
 [package.metadata.packager.nsis]
 installer-mode = "currentUser"
 
-[package.metadata.packager.deb]
-package-name = "gitrooter"
-depends = ["git (>= 1:2.40)", "libfontconfig1", "libxkbcommon0", "libxkbcommon-x11-0", "libdbus-1-3"]
-
 [[bin]]
 name = "gitrooter"
 path = "src/main.rs"

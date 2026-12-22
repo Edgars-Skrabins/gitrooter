@@ -18,13 +18,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Linux packages
         if: runner.os == 'Linux'
-        run: bash tools/release/linux-packages.sh
+        run: bash tools/linux-packages.sh
 
       - name: Install Rust toolchain
         shell: bash
