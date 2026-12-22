@@ -131,7 +131,15 @@ pub struct FailureNotice {
 }
 
 pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
-    let title = match error {
+    FailureNotice {
+        title: failure_title(label, error),
+        message: failure_message(label, error),
+        details: failure_details(error),
+    }
+}
+
+fn failure_title(label: &str, error: &Error) -> String {
+    match error {
         Error::Cancelled | Error::CancelledWithLock { .. } => format!("{label} cancelled"),
         Error::Conflict { .. } | Error::StashConflict { .. } => {
             format!("{label} stopped on conflicts")
@@ -144,94 +152,68 @@ pub fn failure_notice(label: &str, error: &Error) -> FailureNotice {
             )
         }
         _ => format!("{label} failed"),
-    };
-    let (message, details) = match error {
-        Error::GitFailed { stderr, .. } => {
-            let summary = stderr
-                .lines()
-                .map(str::trim)
-                .find(|line| !line.is_empty())
-                .map(|line| {
-                    line.trim_start_matches("fatal:")
-                        .trim_start_matches("error:")
-                        .trim()
-                        .to_owned()
-                })
-                .unwrap_or_else(|| error.to_string());
-            (summary, stderr.trim().to_owned())
+    }
+}
+
+fn failure_details(error: &Error) -> String {
+    match error {
+        Error::GitFailed { stderr, .. } => stderr.trim().to_owned(),
+        Error::Conflict { paths } | Error::StashConflict { paths } => paths.join("\n"),
+        Error::ChangesInStash { cause, .. } | Error::StashBranchIncomplete { cause, .. } => {
+            failure_details(cause)
         }
-        Error::Conflict { paths } => (
-            "Resolve the conflicts, then continue or abort.".to_owned(),
-            paths.join("\n"),
-        ),
-        Error::StashConflict { paths } => (
-            "The stashed changes were applied, but some of them conflict with your files. Resolve the conflicts in Changes. The stash is kept; drop it when you no longer need it.".to_owned(),
-            paths.join("\n"),
-        ),
+        _ => String::new(),
+    }
+}
+
+fn git_summary(stderr: &str) -> Option<String> {
+    let line = stderr
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())?;
+    let line = line
+        .trim_start_matches("fatal:")
+        .trim_start_matches("error:")
+        .trim();
+    Some(line.to_owned())
+}
+
+fn failure_message(label: &str, error: &Error) -> String {
+    match error {
+        Error::GitFailed { stderr, .. } => git_summary(stderr).unwrap_or_else(|| error.to_string()),
+        Error::Conflict { .. } => "Resolve the conflicts, then continue or abort.".to_owned(),
+        Error::StashConflict { .. } => "The stashed changes were applied, but some of them conflict with your files. Resolve the conflicts in Changes. The stash is kept; drop it when you no longer need it.".to_owned(),
         Error::ChangesInStash { stash, cause } => {
-            let cause = failure_notice(label, cause);
-            (
+            let cause = failure_message(label, cause);
                 format!(
                     "{} Your changes could not be put back; they are in the stash “{stash}”.",
-                    sentence(&cause.message)
-                ),
-                cause.details,
-            )
+                    sentence(&cause)
+                )
         }
         Error::StashBranchIncomplete { branch, cause } => {
-            let cause = failure_notice(label, cause);
-            (
+            let cause = failure_message(label, cause);
                 format!(
                     "{branch} was created and is checked out, but the stash could not be applied completely. The stash is kept. {}",
-                    sentence(&cause.message)
-                ),
-                cause.details,
-            )
+                    sentence(&cause)
+                )
         }
-        Error::UncommittedChanges => (
-            "Uncommitted changes or untracked files would be overwritten. Commit, stash or move them, then try again.".to_owned(),
-            String::new(),
-        ),
-        Error::HeadChanged { expected, actual } => (head_changed(label, expected, actual), String::new()),
-        Error::OperationChanged { actual, .. } => (operation_changed(label, *actual), String::new()),
-        Error::BranchInUse { branch, path } => (
+        Error::UncommittedChanges => "Uncommitted changes or untracked files would be overwritten. Commit, stash or move them, then try again.".to_owned(),
+        Error::HeadChanged { expected, actual } => head_changed(label, expected, actual),
+        Error::OperationChanged { actual, .. } => operation_changed(label, *actual),
+        Error::BranchInUse { branch, path } =>
             format!("{branch} is in use in {}. Switch that worktree to another branch or finish its rebase or bisect first.", path.display()),
-            String::new(),
-        ),
-        Error::Cancelled => (
-            "Git was stopped. Anything it had finished before that is kept.".to_owned(),
-            String::new(),
-        ),
-        Error::CancelledWithLock { path } => (
-            format!(
+        Error::Cancelled => "Git was stopped. Anything it had finished before that is kept.".to_owned(),
+        Error::CancelledWithLock { path } => format!(
                 "Git was stopped and left {} behind, which blocks further changes. Delete that file once no other Git command is running in this repository.",
                 path.display()
             ),
-            String::new(),
-        ),
-        Error::NothingLeft { .. } => (
-            "The current branch already has these changes, so there is nothing to commit. Press Skip to go on without this commit, or Abort to go back to where you started.".to_owned(),
-            String::new(),
-        ),
-        Error::RemoteChanged => (
-            "The branch on the remote has commits this repository has not seen, or it was moved or deleted there. Fetch, look at the changes and try again. Nothing was changed on the remote.".to_owned(),
-            String::new(),
-        ),
-        Error::RefMoved { name, expected, actual } => (ref_moved(name, expected.as_ref(), actual.as_ref()), String::new()),
-        Error::StashChanged { .. } => (
+        Error::NothingLeft { .. } => "The current branch already has these changes, so there is nothing to commit. Press Skip to go on without this commit, or Abort to go back to where you started.".to_owned(),
+        Error::RemoteChanged => "The branch on the remote has commits this repository has not seen, or it was moved or deleted there. Fetch, look at the changes and try again. Nothing was changed on the remote.".to_owned(),
+        Error::RefMoved { name, expected, actual } => ref_moved(name, expected.as_ref(), actual.as_ref()),
+        Error::StashChanged { .. } =>
             "The stash list changed since it was shown, for example because another tool or agent stashed or dropped something. The list has been refreshed; check the stash and try again.".to_owned(),
-            String::new(),
-        ),
-        Error::AuthenticationFailed => (
-            "Authentication with the remote failed. For HTTPS remotes on github.com, sign in with an access token in the launcher, or change the remote to its SSH address.".to_owned(),
-            String::new(),
-        ),
-        other => (sentence(&other.to_string()), String::new()),
-    };
-    FailureNotice {
-        title,
-        message,
-        details,
+        Error::AuthenticationFailed => "Authentication with the remote failed. For HTTPS remotes on github.com, sign in with an access token in the launcher, or change the remote to its SSH address.".to_owned(),
+        other => sentence(&other.to_string()),
     }
 }
 
