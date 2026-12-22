@@ -1,9 +1,6 @@
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
-
-const POLL_INTERVAL: Duration = Duration::from_millis(20);
 
 #[derive(Debug, Clone, Default)]
 pub struct CancelFlag {
@@ -36,19 +33,30 @@ impl CancelFlag {
     }
 }
 
-pub(crate) fn kill_when_cancelled(child: &mut Child, cancel: &CancelFlag, finished: &AtomicBool) {
+pub(crate) struct ChildTree {
     #[cfg(windows)]
-    let tree = crate::process_tree::ProcessTree::of(child);
-    while !finished.load(Ordering::SeqCst) {
-        if cancel.is_cancelled() {
-            #[cfg(windows)]
-            if tree.is_some_and(|tree| tree.kill()) {
-                return;
-            }
-            kill_tree(child);
+    job: Option<crate::process_tree::ProcessTree>,
+}
+
+impl ChildTree {
+    #[cfg(windows)]
+    pub(crate) fn of(child: &Child) -> ChildTree {
+        ChildTree {
+            job: crate::process_tree::ProcessTree::of(child),
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub(crate) fn of(_child: &Child) -> ChildTree {
+        ChildTree {}
+    }
+
+    pub(crate) fn kill(&self, child: &mut Child) {
+        #[cfg(windows)]
+        if self.job.as_ref().is_some_and(|job| job.kill()) {
             return;
         }
-        std::thread::park_timeout(POLL_INTERVAL);
+        kill_tree(child);
     }
 }
 

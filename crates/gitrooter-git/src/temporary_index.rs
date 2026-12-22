@@ -4,7 +4,7 @@ use std::hash::BuildHasher;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::write::run_with_input;
+use crate::child_process::run_with_input;
 use crate::{Error, GitCli, Repository, Result};
 
 const INDEX_PREFIX: &str = "gitrooter-index-";

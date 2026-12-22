@@ -5,6 +5,7 @@ mod branch_ops;
 mod branches;
 mod cancel;
 mod change_kind;
+mod child_process;
 mod cli;
 mod clone;
 mod commit;

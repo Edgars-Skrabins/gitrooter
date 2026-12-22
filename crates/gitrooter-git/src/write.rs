@@ -1,14 +1,12 @@
 use std::ffi::{OsStr, OsString};
-use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::process::Output;
 use std::time::Duration;
 
-use crate::cancel::{isolate, kill_when_cancelled};
+use crate::child_process::run_with_input;
 use crate::ref_names::STASH_REF;
 use crate::text::{lossy, without_credentials};
-use crate::{CancelFlag, CommitId, Error, HeadState, Operation, Repository, Result};
+use crate::{CommitId, Error, HeadState, Operation, Repository, Result};
 
 const NOT_A_REPOSITORY: &[&str] = &["not a git repository"];
 const AUTHENTICATION_FAILED: &[&str] = &[
@@ -286,67 +284,6 @@ pub(crate) fn split_nul(output: &[u8]) -> Vec<String> {
         .filter(|item| !item.is_empty())
         .map(lossy)
         .collect()
-}
-
-pub(crate) fn run_with_input(
-    mut command: Command,
-    input: Option<&[u8]>,
-    cancel: Option<&CancelFlag>,
-) -> Result<Output> {
-    if cancel.is_some_and(CancelFlag::is_cancelled) {
-        return Err(Error::Cancelled);
-    }
-    if input.is_some() {
-        command.stdin(Stdio::piped());
-    }
-    command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    if cancel.is_some() {
-        isolate(&mut command);
-    }
-    let mut child = command.spawn()?;
-    let stdin = child.stdin.take();
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
-    let finished = AtomicBool::new(false);
-    let (stdout, stderr) = std::thread::scope(|scope| {
-        let killer = cancel.map(|cancel| {
-            let child = &mut child;
-            let finished = &finished;
-            scope.spawn(move || kill_when_cancelled(child, cancel, finished))
-        });
-        scope.spawn(move || {
-            if let (Some(mut stdin), Some(input)) = (stdin, input) {
-                stdin.write_all(input).ok();
-            }
-        });
-        let errors = scope.spawn(move || read_all(stderr));
-        let stdout = read_all(stdout);
-        let stderr = errors
-            .join()
-            .unwrap_or_else(|_| Err(std::io::Error::other("stderr reader panicked")));
-        finished.store(true, Ordering::SeqCst);
-        if let Some(killer) = killer {
-            killer.thread().unpark();
-        }
-        (stdout, stderr)
-    });
-    let status = child.wait()?;
-    if !status.success() && cancel.is_some_and(CancelFlag::is_cancelled) {
-        return Err(Error::Cancelled);
-    }
-    Ok(Output {
-        status,
-        stdout: stdout?,
-        stderr: stderr?,
-    })
-}
-
-fn read_all(source: Option<impl Read>) -> std::io::Result<Vec<u8>> {
-    let mut buffer = Vec::new();
-    if let Some(mut source) = source {
-        source.read_to_end(&mut buffer)?;
-    }
-    Ok(buffer)
 }
 
 fn index_was_locked(output: &Output) -> bool {

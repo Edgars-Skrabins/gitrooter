@@ -1,10 +1,8 @@
-use std::io::Read;
-use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::process::{Command, Output};
 
-use crate::cancel::{isolate, kill_when_cancelled};
+use crate::child_process::run_child;
 use crate::text::lossy;
-use crate::{CancelFlag, Error, Result};
+use crate::{CancelFlag, Result};
 
 const REMOTE_PREFIX: &str = "remote:";
 
@@ -32,93 +30,54 @@ impl Progress {
 }
 
 pub(crate) fn run_streaming(
-    mut command: Command,
+    command: Command,
     cancel: Option<&CancelFlag>,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<Output> {
-    if cancel.is_some_and(CancelFlag::is_cancelled) {
-        return Err(Error::Cancelled);
-    }
-    command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    if cancel.is_some() {
-        isolate(&mut command);
-    }
-    let mut child = command.spawn()?;
-    let stdout = child.stdout.take();
-    let stderr = child.stderr.take();
-    let finished = AtomicBool::new(false);
-    let (stdout, stderr) = std::thread::scope(|scope| {
-        let killer = cancel.map(|cancel| {
-            let child = &mut child;
-            let finished = &finished;
-            scope.spawn(move || kill_when_cancelled(child, cancel, finished))
-        });
-        let reader = scope.spawn(move || {
-            let mut buffer = Vec::new();
-            if let Some(mut stdout) = stdout {
-                stdout.read_to_end(&mut buffer)?;
-            }
-            Ok::<_, std::io::Error>(buffer)
-        });
-        let stderr = match stderr {
-            Some(stderr) => read_progress(stderr, progress),
-            None => Ok(Vec::new()),
-        };
-        let stdout = reader
-            .join()
-            .unwrap_or_else(|_| Err(std::io::Error::other("stdout reader panicked")));
-        finished.store(true, Ordering::SeqCst);
-        if let Some(killer) = killer {
-            killer.thread().unpark();
-        }
-        (stdout, stderr)
-    });
-    let status = child.wait()?;
-    if !status.success() && cancel.is_some_and(CancelFlag::is_cancelled) {
-        return Err(Error::Cancelled);
-    }
+    let mut lines = ProgressLines::default();
+    let output = run_child(command, None, cancel, &mut |chunk| {
+        lines.read(chunk, progress);
+    })?;
     Ok(Output {
-        status,
-        stdout: stdout?,
-        stderr: stderr?,
+        stderr: lines.finish(progress),
+        ..output
     })
 }
 
-fn read_progress(
-    mut stderr: impl Read,
-    progress: &mut dyn FnMut(Progress),
-) -> std::io::Result<Vec<u8>> {
-    let mut kept = Vec::new();
-    let mut line = Vec::new();
-    let mut buffer = [0u8; 4096];
-    loop {
-        let read = stderr.read(&mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        for byte in &buffer[..read] {
+#[derive(Default)]
+struct ProgressLines {
+    line: Vec<u8>,
+    kept: Vec<u8>,
+}
+
+impl ProgressLines {
+    fn read(&mut self, chunk: &[u8], progress: &mut dyn FnMut(Progress)) {
+        for byte in chunk {
             if matches!(byte, b'\r' | b'\n') {
-                finish_line(&mut line, progress, &mut kept);
+                self.finish_line(progress);
             } else {
-                line.push(*byte);
+                self.line.push(*byte);
             }
         }
     }
-    finish_line(&mut line, progress, &mut kept);
-    Ok(kept)
-}
 
-fn finish_line(line: &mut Vec<u8>, progress: &mut dyn FnMut(Progress), kept: &mut Vec<u8>) {
-    if line.is_empty() {
-        return;
+    fn finish(mut self, progress: &mut dyn FnMut(Progress)) -> Vec<u8> {
+        self.finish_line(progress);
+        self.kept
     }
-    let text = lossy(line);
-    line.clear();
-    match Progress::parse(&text) {
-        Some(update) => progress(update),
-        None => {
-            kept.extend_from_slice(text.as_bytes());
-            kept.push(b'\n');
+
+    fn finish_line(&mut self, progress: &mut dyn FnMut(Progress)) {
+        if self.line.is_empty() {
+            return;
+        }
+        let text = lossy(&self.line);
+        self.line.clear();
+        match Progress::parse(&text) {
+            Some(update) => progress(update),
+            None => {
+                self.kept.extend_from_slice(text.as_bytes());
+                self.kept.push(b'\n');
+            }
         }
     }
 }
@@ -160,9 +119,16 @@ mod tests {
 
     #[test]
     fn splits_carriage_return_updates_and_keeps_other_lines() {
-        let stderr = b"Cloning into 'repo'...\nReceiving objects:  50% (1/2)\rReceiving objects: 100% (2/2), done.\nfatal: something\n";
+        let chunks = [
+            b"Cloning into 'repo'...\nReceiving obj".as_slice(),
+            b"ects:  50% (1/2)\rReceiving objects: 100% (2/2), done.\nfatal: something\n",
+        ];
         let mut updates = Vec::new();
-        let kept = read_progress(&stderr[..], &mut |progress| updates.push(progress)).unwrap();
+        let mut lines = ProgressLines::default();
+        for chunk in chunks {
+            lines.read(chunk, &mut |progress| updates.push(progress));
+        }
+        let kept = lines.finish(&mut |progress| updates.push(progress));
         assert_eq!(
             updates
                 .iter()

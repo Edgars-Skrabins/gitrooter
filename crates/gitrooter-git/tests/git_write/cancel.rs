@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use gitrooter_git::{CancelFlag, Error, Repository};
 
 use crate::clone::serve_silently;
-use crate::support::{TestRepo, no_progress};
+use crate::support::{TestRepo, no_progress, with_origin};
 
 const PROMPTLY: Duration = Duration::from_secs(20);
 
@@ -18,14 +18,7 @@ fn cancel_later(flag: &CancelFlag) -> std::thread::JoinHandle<()> {
 fn with_slow_hook() -> TestRepo {
     let repo = TestRepo::new();
     repo.commit_file("a.txt", "a\n", "first");
-    let hooks = repo.git(&["config", "core.hooksPath"]);
-    let hook = std::path::Path::new(&hooks).join("pre-commit");
-    std::fs::write(&hook, "#!/bin/sh\nsleep 60\n").unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    repo.write_hook("pre-commit", "sleep 60\n");
     repo.write("a.txt", "b\n");
     repo.git(&["add", "-A"]);
     repo
@@ -126,4 +119,58 @@ fn background_commands_never_ask_for_credentials() {
             .unwrap();
         assert_eq!(value, expected, "{key}");
     }
+}
+
+fn with_background_hook(script: &str) -> TestRepo {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.write_hook("post-commit", script);
+    repo.write("a.txt", "b\n");
+    repo.git(&["add", "-A"]);
+    repo
+}
+
+#[test]
+fn a_program_left_running_by_a_hook_does_not_hold_up_a_commit() {
+    let repo = with_background_hook("sleep 25 &\n");
+    let (open, _task, _window) = cancellable(&repo.open());
+    let started = Instant::now();
+    open.commit("second", false, false).unwrap();
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(repo.subject("HEAD"), "second");
+}
+
+#[test]
+fn a_program_left_running_by_a_hook_does_not_hold_up_a_push() {
+    let (repo, _origin) = with_origin();
+    repo.write_hook("pre-push", "sleep 25 &\n");
+    repo.commit_file("a.txt", "b\n", "second");
+    let started = Instant::now();
+    repo.open()
+        .push("origin", "main", false, None, no_progress)
+        .unwrap();
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
+fn a_talkative_program_left_running_does_not_hold_up_a_commit() {
+    let repo = with_background_hook("(for n in $(seq 1 200); do echo $n; sleep 0.1; done) &\n");
+    let started = Instant::now();
+    repo.open().commit("second", false, false).unwrap();
+    assert!(started.elapsed() < Duration::from_secs(15));
+}
+
+#[test]
+fn everything_a_failing_hook_wrote_is_kept() {
+    let repo = with_slow_hook();
+    repo.write_hook(
+        "pre-commit",
+        "seq 1 60000 >&2\necho last words >&2\nexit 1\n",
+    );
+    let error = repo.open().commit("second", false, false).unwrap_err();
+    let Error::GitFailed { stderr, .. } = error else {
+        panic!("{error:?}");
+    };
+    assert!(stderr.starts_with("1\n2\n"));
+    assert!(stderr.ends_with("60000\nlast words"));
 }

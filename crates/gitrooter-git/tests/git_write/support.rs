@@ -124,6 +124,16 @@ impl TestRepo {
         std::fs::write(full, contents).unwrap();
     }
 
+    pub fn write_hook(&self, name: &str, script: &str) {
+        let hook = self.dir.path().join("hooks").join(name);
+        std::fs::write(&hook, format!("#!/bin/sh\n{script}")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
     pub fn read(&self, path: &str) -> String {
         std::fs::read_to_string(self.path.join(path)).unwrap()
     }
