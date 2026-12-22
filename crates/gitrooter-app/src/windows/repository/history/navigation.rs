@@ -63,7 +63,7 @@ impl HistoryView {
             self.load_next_page(controller);
         } else {
             self.state.borrow_mut().pending = None;
-            controller.toasts().info(
+            controller.workspace.toasts.info(
                 "Commit not shown",
                 &format!(
                     "{} is not part of the history shown with these filters.",

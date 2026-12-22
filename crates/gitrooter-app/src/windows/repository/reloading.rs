@@ -24,9 +24,9 @@ impl RepositoryController {
     }
 
     fn start_reload(self: &Rc<Self>, kind: ReloadKind) {
-        let repository = Arc::clone(&self.repository);
+        let repository = Arc::clone(&self.workspace.repository);
         let weak = Rc::downgrade(self);
-        self.spawn_result(
+        self.workspace.spawn_result(
             move || load(&repository, kind),
             move |result| {
                 if let Some(controller) = weak.upgrade() {
@@ -44,20 +44,20 @@ impl RepositoryController {
     ) {
         match result {
             Ok(loaded) => {
-                self.snapshot.borrow_mut().apply(loaded);
+                self.workspace.snapshot.borrow_mut().apply(loaded);
                 if self.reloads.recovered(kind) {
-                    self.toasts.dismiss_reports_of(RELOAD);
+                    self.workspace.toasts.dismiss_reports_of(RELOAD);
                 }
             }
             Err(error) => {
                 tracing::warn!(%error, ?kind, "could not reload repository data");
                 if self.reloads.failed(kind) {
-                    self.toasts.error(
+                    self.workspace.toasts.error(
                         "Could not refresh the repository",
                         &failure_notice(RELOAD, &error).message,
                         "",
                     );
-                    self.toasts.mark_newest_as_report_of(RELOAD);
+                    self.workspace.toasts.mark_newest_as_report_of(RELOAD);
                 }
             }
         }

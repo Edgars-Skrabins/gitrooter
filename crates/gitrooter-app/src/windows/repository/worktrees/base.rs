@@ -13,7 +13,7 @@ impl WorktreesState {
             return;
         };
         let weak = self.this.clone();
-        controller.spawn(
+        controller.workspace.spawn(
             move || repository.default_branch(),
             move |result| {
                 let Some(state) = weak.upgrade() else {
@@ -50,6 +50,7 @@ impl WorktreesState {
             return;
         };
         let Some(branches) = controller
+            .workspace
             .snapshot()
             .branches
             .as_deref()
@@ -85,7 +86,9 @@ impl WorktreesState {
     pub(super) fn set_base(&self, base: &str) {
         *self.saved_base.borrow_mut() = Some(base.to_owned());
         if let Some(controller) = self.controller.upgrade() {
-            controller.update_window_state(|state| save_base(state, base));
+            controller
+                .workspace
+                .update_window_state(|state| save_base(state, base));
         }
         if self.update_base() {
             self.base_changed();

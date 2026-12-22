@@ -22,14 +22,16 @@ pub(super) struct AutoFetch {
 
 impl RepositoryController {
     pub fn settings_changed(self: &Rc<Self>) {
-        let minutes = self.settings().fetch_interval_minutes;
+        let minutes = self.workspace.settings().fetch_interval_minutes;
         if let Some(interval) = rescheduled(self.auto_fetch.interval.get(), minutes) {
             self.start_auto_fetch_timer(interval);
         }
     }
 
     pub(super) fn schedule_auto_fetch(self: &Rc<Self>) {
-        self.start_auto_fetch_timer(fetch_interval(self.settings().fetch_interval_minutes));
+        self.start_auto_fetch_timer(fetch_interval(
+            self.workspace.settings().fetch_interval_minutes,
+        ));
     }
 
     fn start_auto_fetch_timer(self: &Rc<Self>, interval: Option<Duration>) {
@@ -50,13 +52,14 @@ impl RepositoryController {
 
     fn network_action_running(&self) -> bool {
         self.auto_fetch.running.get()
-            || self.window.get_fetch_running()
-            || self.window.get_pull_running()
-            || self.window.get_push_running()
+            || self.workspace.window.get_fetch_running()
+            || self.workspace.window.get_pull_running()
+            || self.workspace.window.get_push_running()
     }
 
     fn auto_fetch(self: &Rc<Self>) {
         let has_remotes = self
+            .workspace
             .snapshot()
             .remotes
             .as_ref()
@@ -66,10 +69,12 @@ impl RepositoryController {
         }
         self.auto_fetch.running.set(true);
         let (sender, _) = unbounded_channel();
-        let silent = self.repository.without_prompts();
-        let action = self.git_action_context(&silent, CancelFlag::new(), sender);
+        let silent = self.workspace.repository.without_prompts();
+        let action = self
+            .workspace
+            .git_action_context(&silent, CancelFlag::new(), sender);
         let weak = Rc::downgrade(self);
-        self.spawn_result(
+        self.workspace.spawn_result(
             move || {
                 let _guard = action.try_network_guard()?;
                 Some(
@@ -98,7 +103,7 @@ impl RepositoryController {
                     .record(result.is_ok());
                 if let (true, Err(error)) = (notify, &result) {
                     let notice = failure_notice("Automatic fetch", error);
-                    controller.toasts.error(
+                    controller.workspace.toasts.error(
                         "Automatic fetch failed twice",
                         &notice.message,
                         &notice.details,

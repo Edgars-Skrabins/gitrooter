@@ -69,7 +69,7 @@ impl HistoryView {
             view.details_toggled(controller, visible);
         }));
         ui.on_details_moved(handler(weak, |_, controller, right: bool| {
-            controller.save_view_choice(DETAILS_RIGHT, right);
+            controller.workspace.save_view_choice(DETAILS_RIGHT, right);
         }));
         let weak = self.controller.clone();
         ui.on_rows_shown(move |first, count| {
@@ -92,7 +92,7 @@ impl HistoryView {
         let weak = self.controller.clone();
         ui.on_pane_resized(move |key, size| {
             if let Some(controller) = weak.upgrade() {
-                controller.update_window_state(|state| {
+                controller.workspace.update_window_state(|state| {
                     state
                         .splitter_positions
                         .insert(format!("{SPLITTER_PREFIX}{key}"), size);

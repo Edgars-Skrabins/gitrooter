@@ -119,7 +119,7 @@ impl ChangesView {
         let (patch, path) = match prepared {
             Ok(prepared) => prepared,
             Err(error) => {
-                controller.toasts().error(
+                controller.workspace.toasts.error(
                     &format!("Cannot {} {what}", operation.label().to_lowercase()),
                     &format!("{}.", capitalized(&error.to_string())),
                     "",
@@ -129,7 +129,9 @@ impl ChangesView {
         };
         let label = format!("{} {what}", operation.label());
         let run = move |controller: &Rc<RepositoryController>| {
-            controller.run_index_action(label, move |action| patch.apply(action.repository()));
+            controller
+                .workspace
+                .run_index_action(label, move |action| patch.apply(action.repository()));
         };
         if operation.is_destructive() {
             controller.confirm(

@@ -10,7 +10,6 @@ use slint::ComponentHandle;
 use crate::PullRequestScope;
 use crate::requests::Requests;
 use crate::tasks::spawn_ui_future;
-use crate::windows::WindowController;
 use crate::windows::repository::pull_requests::PullRequestsView;
 
 const MOST_BRANCHES: usize = 100;
@@ -261,11 +260,11 @@ impl PullRequestsView {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
-        let github = Arc::clone(&controller.github);
+        let github = Arc::clone(&controller.workspace.github);
         let weak = self.controller.clone();
         spawn_ui_future(
-            controller.runtime(),
-            controller.component().as_weak(),
+            &controller.workspace.runtime,
+            controller.workspace.window.as_weak(),
             async move { work(github.client()?).await },
             move |_, result| {
                 if let Some(controller) = weak.upgrade() {

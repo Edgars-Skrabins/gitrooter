@@ -71,9 +71,9 @@ impl App {
         let window = Window { controller };
         window.resize(DEFAULT_SIZE.width, DEFAULT_SIZE.height).await;
         until("the repository is loaded", || {
-            window.controller.snapshot().status.is_some()
-                && window.controller.snapshot().worktrees.is_some()
-                && window.controller.snapshot().stashes.is_some()
+            window.controller.workspace().snapshot().status.is_some()
+                && window.controller.workspace().snapshot().worktrees.is_some()
+                && window.controller.workspace().snapshot().stashes.is_some()
         })
         .await;
         settle().await;

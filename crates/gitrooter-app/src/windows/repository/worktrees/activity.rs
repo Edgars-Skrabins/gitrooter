@@ -24,7 +24,7 @@ impl WorktreesState {
             .map(|entry| entry.worktree.path.clone())
             .collect();
         let weak = self.controller.clone();
-        controller.spawn(
+        controller.workspace.spawn(
             move || any_moved(&folders),
             move |moved| {
                 if let (true, Some(controller)) = (moved, weak.upgrade()) {

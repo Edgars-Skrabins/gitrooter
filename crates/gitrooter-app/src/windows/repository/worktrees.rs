@@ -23,7 +23,6 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, Vec
 use crate::model_index::count;
 use crate::relative_time::now_seconds;
 use crate::requests::Requests;
-use crate::windows::WindowController;
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::model_sync::sync_model;
 use crate::windows::repository::pull_requests::BranchPullRequest;
@@ -182,25 +181,25 @@ impl WorktreesState {
 
     fn ui(&self, apply: impl FnOnce(&WorktreesViewState)) {
         if let Some(controller) = self.controller.upgrade() {
-            apply(&controller.component().global::<WorktreesViewState>());
+            apply(&controller.workspace.window.global::<WorktreesViewState>());
         }
     }
 
     fn visible(&self) -> bool {
         self.controller.upgrade().is_some_and(|controller| {
-            controller.component().get_selected_tab() == WorkspaceTab::Worktrees
+            controller.workspace.window.get_selected_tab() == WorkspaceTab::Worktrees
         })
     }
 
     fn repository(&self) -> Option<Arc<Repository>> {
-        Some(Arc::clone(self.controller.upgrade()?.repository()))
+        Some(Arc::clone(&self.controller.upgrade()?.workspace.repository))
     }
 
     fn start(&self) {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
-        let window_state = controller.window_state();
+        let window_state = controller.workspace.window_state();
         let (mode, saved_base) = saved_choice(&window_state);
         self.mode.set(mode);
         *self.saved_base.borrow_mut() = saved_base;
@@ -254,7 +253,7 @@ impl WorktreesState {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
-        let Some(worktrees) = controller.snapshot().worktrees.clone() else {
+        let Some(worktrees) = controller.workspace.snapshot().worktrees.clone() else {
             return;
         };
         let previous_head = self.selected_entry().map(|entry| entry.worktree.head);

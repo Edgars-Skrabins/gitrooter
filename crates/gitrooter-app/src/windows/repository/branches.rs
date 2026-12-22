@@ -116,9 +116,15 @@ impl RepositoryController {
     }
 
     pub fn checkout(self: &Rc<Self>, target: CheckoutTarget) {
-        let elsewhere = target.worktree(self.snapshot().branches.as_deref().unwrap_or_default());
+        let elsewhere = target.worktree(
+            self.workspace
+                .snapshot()
+                .branches
+                .as_deref()
+                .unwrap_or_default(),
+        );
         if let Some(path) = elsewhere {
-            self.toasts.info_with_action(
+            self.workspace.toasts.info_with_action(
                 "Checked out in another worktree",
                 &format!(
                     "{} is checked out in {}. A branch can only be checked out in one worktree.",
@@ -144,7 +150,11 @@ impl RepositoryController {
     pub fn delete_from_remote(self: &Rc<Self>, remote_branch: &str, tip: CommitId) {
         let target = split_remote(
             remote_branch,
-            self.snapshot().remotes.as_deref().unwrap_or_default(),
+            self.workspace
+                .snapshot()
+                .remotes
+                .as_deref()
+                .unwrap_or_default(),
         )
         .map(|(remote, branch)| RemoteBranch {
             remote: remote.to_owned(),
@@ -202,7 +212,7 @@ impl RepositoryController {
     }
 
     fn branches_ui(&self) -> BranchesState<'_> {
-        self.window.global::<BranchesState>()
+        self.workspace.window.global::<BranchesState>()
     }
 }
 

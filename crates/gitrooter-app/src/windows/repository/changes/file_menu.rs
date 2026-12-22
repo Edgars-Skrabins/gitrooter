@@ -75,12 +75,16 @@ impl ChangesView {
                 .flat_map(|file| file_paths(file, target.area))
                 .collect();
             match action {
-                FileAction::Stage => controller.run_index_action("Stage folder", move |git| {
-                    git.repository().stage_paths(&paths)
-                }),
-                FileAction::Unstage => controller.run_index_action("Unstage folder", move |git| {
-                    git.repository().unstage_paths(&paths)
-                }),
+                FileAction::Stage => controller
+                    .workspace
+                    .run_index_action("Stage folder", move |git| {
+                        git.repository().stage_paths(&paths)
+                    }),
+                FileAction::Unstage => controller
+                    .workspace
+                    .run_index_action("Unstage folder", move |git| {
+                        git.repository().unstage_paths(&paths)
+                    }),
                 _ => {}
             }
             return None;
@@ -95,14 +99,16 @@ impl ChangesView {
         action: FileAction,
     ) -> Option<String> {
         let (area, file) = self.selected_file()?;
-        let work_dir = controller.work_dir();
+        let work_dir = controller.workspace.work_dir();
         let full_path = absolute(&work_dir, &file.path);
         let path = file.path.clone();
         let paths = file_paths(&file, area);
         match action {
             FileAction::Stage => controller
+                .workspace
                 .run_index_action("Stage", move |git| git.repository().stage_paths(&paths)),
             FileAction::Unstage => controller
+                .workspace
                 .run_index_action("Unstage", move |git| git.repository().unstage_paths(&paths)),
             FileAction::Discard => self.discard(controller, area, &file, paths),
             FileAction::IgnoreFile => self.ignore(controller, &work_dir, file_pattern(&path)),
@@ -111,7 +117,7 @@ impl ChangesView {
                     self.ignore(controller, &work_dir, pattern);
                 }
             }
-            FileAction::Open => controller.open_file(&full_path),
+            FileAction::Open => controller.workspace.open_file(&full_path),
             FileAction::ShowInFolder => {
                 let folder = full_path.parent().unwrap_or(&work_dir).to_path_buf();
                 show_folder(controller, &folder);
@@ -134,9 +140,11 @@ impl ChangesView {
                     (ConflictSide::Theirs, "theirs", sides.theirs)
                 };
                 controller.confirm(side_confirmation(&path, name, exists), move |controller| {
-                    controller.run_git_action(format!("Use {name}"), move |git| {
-                        git.repository().resolve_with(&path, side)
-                    });
+                    controller
+                        .workspace
+                        .run_git_action(format!("Use {name}"), move |git| {
+                            git.repository().resolve_with(&path, side)
+                        });
                 });
             }
             FileAction::MarkResolved => {
@@ -179,12 +187,14 @@ impl ChangesView {
                 danger: true,
             },
             move |controller| {
-                controller.run_index_action("Discard changes", move |git| {
-                    if area == ChangeArea::Staged {
-                        git.repository().unstage_paths(&paths)?;
-                    }
-                    git.repository().discard_paths(&paths)
-                });
+                controller
+                    .workspace
+                    .run_index_action("Discard changes", move |git| {
+                        if area == ChangeArea::Staged {
+                            git.repository().unstage_paths(&paths)?;
+                        }
+                        git.repository().discard_paths(&paths)
+                    });
             },
         );
     }
@@ -192,17 +202,18 @@ impl ChangesView {
     fn ignore(&self, controller: &Rc<RepositoryController>, work_dir: &Path, pattern: String) {
         match append_pattern(work_dir, &pattern) {
             Ok(true) => controller
-                .toasts()
+                .workspace
+                .toasts
                 .success("Ignored", &format!("Added {pattern} to .gitignore.")),
-            Ok(false) => controller.toasts().info(
+            Ok(false) => controller.workspace.toasts.info(
                 "Already ignored",
                 &format!("{pattern} is already in .gitignore."),
             ),
-            Err(error) => {
-                controller
-                    .toasts()
-                    .error("Could not update .gitignore", &error.to_string(), "")
-            }
+            Err(error) => controller.workspace.toasts.error(
+                "Could not update .gitignore",
+                &error.to_string(),
+                "",
+            ),
         }
         controller.reload(ReloadKind::Status);
     }
@@ -220,15 +231,19 @@ impl ChangesView {
         };
         if conflicted {
             controller
+                .workspace
                 .run_index_action("Stage all", move |git| git.repository().stage_paths(&paths));
         } else {
-            controller.run_index_action("Stage all", |git| git.repository().stage_all());
+            controller
+                .workspace
+                .run_index_action("Stage all", |git| git.repository().stage_all());
         }
     }
 }
 
 pub(super) fn conflict_sides(controller: &Rc<RepositoryController>, path: &str) -> ConflictSides {
     controller
+        .workspace
         .snapshot()
         .status
         .as_ref()
@@ -264,10 +279,10 @@ fn side_confirmation(path: &str, name: &str, exists: bool) -> Confirmation {
 }
 
 fn mark_resolved(controller: &Rc<RepositoryController>, path: String) {
-    let repository = Arc::clone(controller.repository());
+    let repository = Arc::clone(&controller.workspace.repository);
     let checked = path.clone();
     let weak = Rc::downgrade(controller);
-    controller.spawn(
+    controller.workspace.spawn(
         move || repository.has_conflict_markers(&checked),
         move |result| {
             let Some(controller) = weak.upgrade() else {
@@ -297,9 +312,11 @@ fn mark_resolved(controller: &Rc<RepositoryController>, path: String) {
 }
 
 fn run_mark_resolved(controller: &Rc<RepositoryController>, path: String) {
-    controller.run_git_action("Mark resolved", move |git| {
-        git.repository().mark_resolved(&path)
-    });
+    controller
+        .workspace
+        .run_git_action("Mark resolved", move |git| {
+            git.repository().mark_resolved(&path)
+        });
 }
 
 pub(super) fn file_actions(area: ChangeArea) -> Vec<(&'static str, String, bool)> {
@@ -383,7 +400,8 @@ fn absolute(work_dir: &Path, path: &str) -> PathBuf {
 fn show_folder(controller: &Rc<RepositoryController>, folder: &Path) {
     if let Err(error) = open_folder(folder) {
         controller
-            .toasts()
+            .workspace
+            .toasts
             .error("Could not open the folder", &error.to_string(), "");
     }
 }
@@ -395,9 +413,9 @@ fn run_external(
     path: String,
     title: &'static str,
 ) {
-    let repository = Arc::clone(controller.repository());
+    let repository = Arc::clone(&controller.workspace.repository);
     let weak = Rc::downgrade(controller);
-    controller.spawn(
+    controller.workspace.spawn(
         move || run_tool(&repository, &work_dir, tool, &path),
         move |result| {
             let Some(controller) = weak.upgrade() else {
@@ -405,7 +423,8 @@ fn run_external(
             };
             if let Err(failure) = result {
                 controller
-                    .toasts()
+                    .workspace
+                    .toasts
                     .error(title, &failure.message, &failure.details);
             }
             controller.reload(ReloadKind::Status);

@@ -29,7 +29,10 @@ impl RepositoryController {
             move |controller, result| {
                 controller.settle_branch_dialog(opened, result.is_ok());
                 if result.is_ok() {
-                    controller.toasts.success("Branch created", &message);
+                    controller
+                        .workspace
+                        .toasts
+                        .success("Branch created", &message);
                 }
             },
         );
@@ -56,13 +59,15 @@ impl RepositoryController {
                         if checkout.stashed {
                             message.push_str(" Your changes are in the newest stash.");
                         }
-                        controller.toasts.success(title, &message);
+                        controller.workspace.toasts.success(title, &message);
                     }
                     (NextStep::Resolve, Ok(checkout)) => {
                         controller.report_checkout_conflicts(&target, &checkout.switched);
                     }
                     (NextStep::Ask, _) if shown => controller.open_checkout_changes(target),
-                    (NextStep::Ask, Err(error)) => controller.report_failure("Check out", &error),
+                    (NextStep::Ask, Err(error)) => {
+                        controller.workspace.report_failure("Check out", &error)
+                    }
                     _ => {}
                 }
             },
@@ -75,13 +80,13 @@ impl RepositoryController {
         let message = conflict_message(target.name(), switched);
         let details = switched.conflicts.join("\n");
         match &switched.autostash {
-            Some(stash) => self.toasts.error_with_action(
+            Some(stash) => self.workspace.toasts.error_with_action(
                 title,
                 &message,
                 &details,
                 ToastAction::ShowStash(stash.id.clone()),
             ),
-            None => self.toasts.error(title, &message, &details),
+            None => self.workspace.toasts.error(title, &message, &details),
         }
     }
 
@@ -103,7 +108,7 @@ impl RepositoryController {
             move |controller, result| {
                 controller.settle_branch_dialog(opened, true);
                 if result.is_ok() {
-                    controller.toasts.success("Merged", &message);
+                    controller.workspace.toasts.success("Merged", &message);
                 }
             },
         );
@@ -127,7 +132,7 @@ impl RepositoryController {
             move |controller, result| {
                 controller.settle_branch_dialog(opened, true);
                 if result.is_ok() {
-                    controller.toasts.success("Rebased", &message);
+                    controller.workspace.toasts.success("Rebased", &message);
                 }
             },
         );
@@ -163,7 +168,7 @@ impl RepositoryController {
                 let shown = controller.settle_branch_dialog(opened, result.is_ok());
                 match result {
                     Ok(true) => {
-                        controller
+                        controller.workspace
                             .toasts
                             .success("Branch deleted", &format!("{deleted} was deleted."));
                         if let Some((remote, tip)) = remote {
@@ -171,7 +176,7 @@ impl RepositoryController {
                         }
                     }
                     Ok(false) => {
-                        controller.toasts.warning(
+                        controller.workspace.toasts.warning(
                             "Branch not deleted",
                             &format!(
                                 "{deleted} or the current branch changed while the dialog was open. Check it again."
@@ -205,7 +210,10 @@ impl RepositoryController {
             },
             move |controller, result| {
                 if result.is_ok() {
-                    controller.toasts.success("Remote branch deleted", &message);
+                    controller
+                        .workspace
+                        .toasts
+                        .success("Remote branch deleted", &message);
                 }
             },
         );
@@ -229,7 +237,10 @@ impl RepositoryController {
                 if result.is_err() {
                     return;
                 }
-                controller.toasts.success("Branch renamed", &message);
+                controller
+                    .workspace
+                    .toasts
+                    .success("Branch renamed", &message);
                 if let Some(remote) = remote {
                     controller.run_rename_remote(remote, renamed);
                 }
@@ -283,7 +294,10 @@ impl RepositoryController {
             },
             move |controller, result| {
                 if result.is_ok() {
-                    controller.toasts.success("Remote branch renamed", &message);
+                    controller
+                        .workspace
+                        .toasts
+                        .success("Remote branch renamed", &message);
                 }
             },
         );
@@ -314,7 +328,10 @@ impl RepositoryController {
             move |controller, result| {
                 controller.settle_branch_dialog(opened, result.is_ok());
                 if result.is_ok() {
-                    controller.toasts.success("Upstream changed", &message);
+                    controller
+                        .workspace
+                        .toasts
+                        .success("Upstream changed", &message);
                 }
             },
         );

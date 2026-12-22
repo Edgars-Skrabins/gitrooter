@@ -12,7 +12,6 @@ use gitrooter_watch::ChangeSet;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::requests::Requests;
-use crate::windows::WindowController;
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::files::blame_rows::BlameRows;
 use crate::windows::repository::watching::canonical;
@@ -108,7 +107,9 @@ impl FilesView {
 
     fn ui<T>(&self, apply: impl FnOnce(&FileViewState) -> T) -> Option<T> {
         let controller = self.controller.upgrade()?;
-        Some(apply(&controller.component().global::<FileViewState>()))
+        Some(apply(
+            &controller.workspace.window.global::<FileViewState>(),
+        ))
     }
 
     fn mode(&self) -> FileViewMode {
@@ -189,7 +190,9 @@ impl FilesView {
 
     fn open_externally(&self) {
         if let (Some(controller), Some(target)) = (self.controller.upgrade(), self.target()) {
-            controller.open_diff_file(&target.folder, Some(target.path));
+            controller
+                .workspace
+                .open_diff_file(&target.folder, Some(target.path));
         }
     }
 }
@@ -199,10 +202,11 @@ impl RepositoryView for FilesView {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
-        let ui = controller.component().global::<FileViewState>();
+        let ui = controller.workspace.window.global::<FileViewState>();
         ui.set_commits(ModelRc::from(Rc::clone(&self.commit_rows)));
         ui.set_lines(ModelRc::from(Rc::clone(&self.blame_rows)));
         if let Some(width) = controller
+            .workspace
             .window_state()
             .splitter_positions
             .get(LIST_SPLITTER)
@@ -242,7 +246,7 @@ impl RepositoryController {
     pub(super) fn show_file(&self, target: FileTarget, mode: FileViewMode) {
         self.files.close();
         self.files.open(target, mode);
-        self.window.set_file_shown(true);
+        self.workspace.window.set_file_shown(true);
     }
 
     pub(super) fn show_diff_file_history(
@@ -261,10 +265,10 @@ impl RepositoryController {
     }
 
     pub(super) fn close_file(&self) -> bool {
-        if !self.window.get_file_shown() {
+        if !self.workspace.window.get_file_shown() {
             return false;
         }
-        self.window.set_file_shown(false);
+        self.workspace.window.set_file_shown(false);
         self.files.close();
         true
     }

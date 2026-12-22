@@ -148,7 +148,7 @@ pub fn newer_version(app: Rc<App>) -> Finished {
         app.wait_on(serve_release(&server, "v999.0.0"));
         app.use_github(server.uri(), None);
         let repository = app.open().await;
-        let context = repository.controller.context().unwrap();
+        let context = repository.controller.workspace().context().unwrap();
         context.check_for_updates();
         repository.wait_for("GitRooter 999.0.0 is available").await;
         repository.click("Update…").await;

@@ -3,7 +3,6 @@ use std::rc::Rc;
 use slint::ComponentHandle;
 
 use crate::WorktreesViewState;
-use crate::windows::WindowController;
 use crate::windows::repository::worktrees::diff_mode::DiffMode;
 use crate::windows::repository::worktrees::rows::SortOrder;
 use crate::windows::repository::worktrees::{DEFAULT_PATH_CHARS, LIST_SPLITTER, WorktreesState};
@@ -14,7 +13,7 @@ impl WorktreesState {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
-        let ui = controller.component().global::<WorktreesViewState>();
+        let ui = controller.workspace.window.global::<WorktreesViewState>();
         let weak = self.this.clone();
         let with = move |action: &dyn Fn(&WorktreesState)| {
             if let Some(state) = weak.upgrade() {
@@ -53,7 +52,7 @@ impl WorktreesState {
         ui.on_list_resized(move |width| {
             on(&|state| {
                 if let Some(controller) = state.controller.upgrade() {
-                    controller.update_window_state(|window| {
+                    controller.workspace.update_window_state(|window| {
                         window
                             .splitter_positions
                             .insert(LIST_SPLITTER.to_owned(), width);
@@ -91,7 +90,7 @@ impl WorktreesState {
         ui.on_path_copied(move || {
             on(&|state| {
                 if let Some(controller) = state.controller.upgrade() {
-                    controller.toasts().info("Path copied", "");
+                    controller.workspace.toasts.info("Path copied", "");
                 }
             });
         });

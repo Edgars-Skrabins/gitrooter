@@ -36,15 +36,16 @@ impl RepositoryController {
                 controller.handle_changes(&changes);
             }
         });
-        let common_dir = self.paths.common_dir.clone();
+        let common_dir = self.workspace.paths.common_dir.clone();
         let current = self
+            .workspace
             .paths
             .work_dir
             .clone()
-            .zip(Some(self.paths.git_dir.clone()));
+            .zip(Some(self.workspace.paths.git_dir.clone()));
         let watching = Arc::clone(&self.live.watching);
         let weak = Rc::downgrade(self);
-        self.spawn(
+        self.workspace.spawn(
             move || {
                 let current =
                     current.map(|(work_dir, git_dir)| (canonical(&work_dir), canonical(&git_dir)));
@@ -82,7 +83,7 @@ impl RepositoryController {
         let failures = self.live.failures.get() + 1;
         self.live.failures.set(failures);
         if failures == 1 {
-            self.toasts.error(
+            self.workspace.toasts.error(
                 "Live refresh is off",
                 "The repository folder could not be watched. Changes made outside GitRooter appear when the window is focused. GitRooter keeps trying to watch it.",
                 "",
@@ -99,14 +100,14 @@ impl RepositoryController {
     }
 
     pub(super) fn sync_watches(self: &Rc<Self>) {
-        let Some(worktrees) = self.snapshot().worktrees.clone() else {
+        let Some(worktrees) = self.workspace.snapshot().worktrees.clone() else {
             return;
         };
-        let common_dir = self.paths.common_dir.clone();
+        let common_dir = self.workspace.paths.common_dir.clone();
         let request = self.live.requests.start();
         let watching = Arc::clone(&self.live.watching);
         let weak = Rc::downgrade(self);
-        self.spawn(
+        self.workspace.spawn(
             move || {
                 let wanted = watched_worktrees(&worktrees, &common_dir);
                 let mut watching = watching.lock().unwrap_or_else(PoisonError::into_inner);
@@ -121,7 +122,7 @@ impl RepositoryController {
                         1 => "Watching 1 worktree".to_owned(),
                         count => format!("Watching {count} worktrees"),
                     };
-                    controller.window.set_watching_text(text.into());
+                    controller.workspace.window.set_watching_text(text.into());
                 }
             },
         );

@@ -35,10 +35,10 @@ impl FilesView {
         };
         let request = self.history_requests.start();
         self.ui(|ui| ui.set_commits_loading(true));
-        let repository = Arc::clone(controller.repository());
+        let repository = Arc::clone(&controller.workspace.repository);
         let limit = self.limit.get();
         let weak = self.controller.clone();
-        controller.spawn(
+        controller.workspace.spawn(
             move || {
                 repository.file_history(
                     &target.folder,
@@ -172,9 +172,9 @@ impl FilesView {
         };
         let request = self.diff_requests.start();
         self.diff.set_loading(true);
-        let repository = Arc::clone(controller.repository());
+        let repository = Arc::clone(&controller.workspace.repository);
         let weak = self.controller.clone();
-        controller.spawn(
+        controller.workspace.spawn(
             move || repository.diff(&diff_request),
             move |result| {
                 if let Some(controller) = weak.upgrade() {

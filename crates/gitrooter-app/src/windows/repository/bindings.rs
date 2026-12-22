@@ -6,21 +6,25 @@ impl RepositoryController {
     pub(super) fn bind(self: &Rc<Self>) {
         self.bind_branches();
         self.bind_sync();
-        let window = &self.window;
+        let window = &self.workspace.window;
         window.on_fetch(self.handler(|controller| controller.open_fetch()));
         window.on_pull(self.handler(|controller| controller.open_pull()));
         window.on_push(self.handler(|controller| controller.open_push(None)));
         window
             .on_create_branch_requested(self.handler(|controller| controller.open_create_branch()));
         window.on_stash_requested(self.handler(|controller| controller.open_stash()));
-        window.on_open_terminal(self.handler(|controller| controller.open_terminal()));
-        window.on_open_folder(self.handler(|controller| controller.open_folder()));
-        window.on_cancel_task(self.handler(|controller| controller.cancel_task()));
+        window.on_open_terminal(self.handler(|controller| controller.workspace.open_terminal()));
+        window.on_open_folder(self.handler(|controller| controller.workspace.open_folder()));
+        window.on_cancel_task(self.handler(|controller| controller.workspace.cancel_task()));
         window.on_continue_operation(self.handler(|controller| controller.continue_operation()));
         window.on_skip_commit(self.handler(|controller| controller.skip_commit()));
         window.on_abort_operation(self.handler(|controller| controller.abort_operation()));
-        window.on_confirm_accepted(self.handler(|controller| controller.confirm_accepted()));
-        window.on_dialog_cancelled(self.handler(|controller| controller.dialog_cancelled()));
+        window.on_confirm_accepted(
+            self.handler(|controller| controller.workspace.confirm_accepted()),
+        );
+        window.on_dialog_cancelled(
+            self.handler(|controller| controller.workspace.dialog_cancelled()),
+        );
 
         let weak = Rc::downgrade(self);
         window.on_menu_activated(move |id| {
@@ -80,13 +84,15 @@ impl RepositoryController {
         let weak = Rc::downgrade(self);
         window.on_sidebar_resized(move |width| {
             if let Some(controller) = weak.upgrade() {
-                controller.update_window_state(|state| state.sidebar_width = Some(width));
+                controller
+                    .workspace
+                    .update_window_state(|state| state.sidebar_width = Some(width));
             }
         });
         let weak = Rc::downgrade(self);
         window.on_toast_dismissed(move |id| {
             if let Some(controller) = weak.upgrade() {
-                controller.toasts.dismiss(id);
+                controller.workspace.toasts.dismiss(id);
             }
         });
         let weak = Rc::downgrade(self);

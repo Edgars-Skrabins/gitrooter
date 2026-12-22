@@ -87,17 +87,17 @@ impl RepositoryController {
             self.report_no_remote();
             return;
         }
-        let Some(head) = self.expected_head() else {
+        let Some(head) = self.workspace.expected_head() else {
             return;
         };
         *self.sync_dialogs.pull_head.borrow_mut() = Some(head);
-        let index = default_remote(&remotes, self.snapshot().upstream()).unwrap_or(0);
+        let index = default_remote(&remotes, self.workspace.snapshot().upstream()).unwrap_or(0);
         let ui = self.sync_ui();
         ui.set_remotes(string_model(
             remotes.iter().map(|remote| remote.name.as_str()),
         ));
         ui.set_remote_index(count(index));
-        ui.set_current_branch(self.window.get_branch_label());
+        ui.set_current_branch(self.workspace.window.get_branch_label());
         ui.set_rebase(false);
         self.show_pull_branches(count(index));
         ui.set_dialog(SyncDialog::Pull);
@@ -110,7 +110,7 @@ impl RepositoryController {
             return;
         }
         let (names, index) = {
-            let snapshot = self.snapshot();
+            let snapshot = self.workspace.snapshot();
             let names: Vec<String> = snapshot
                 .branches
                 .iter()
@@ -138,7 +138,7 @@ impl RepositoryController {
 
     pub fn push_branch(self: &Rc<Self>, branch: Option<String>) {
         let target = {
-            let snapshot = self.snapshot();
+            let snapshot = self.workspace.snapshot();
             push_target(
                 branch.map(Head::Branch).as_ref(),
                 snapshot.branches.as_deref().unwrap_or_default(),
@@ -148,7 +148,8 @@ impl RepositoryController {
         match target {
             Ok(target) => self.run_push(target, None, false),
             Err(error) => {
-                self.toasts
+                self.workspace
+                    .toasts
                     .error("Push failed", &format!("Cannot push: {error}."), "");
             }
         }
@@ -158,14 +159,14 @@ impl RepositoryController {
         let ui = self.sync_ui();
         let remote = string_at(&ui.get_remotes(), remote);
         let (choices, index) = {
-            let snapshot = self.snapshot();
+            let snapshot = self.workspace.snapshot();
             let choices = remote_branches(
                 &remote,
                 snapshot.remotes.as_deref().unwrap_or_default(),
                 snapshot.branches.as_deref().unwrap_or_default(),
             );
             let index = default_pull_branch(
-                &self.window.get_branch_label(),
+                &self.workspace.window.get_branch_label(),
                 snapshot.upstream(),
                 &remote,
                 &choices,
@@ -179,7 +180,7 @@ impl RepositoryController {
     fn push_branch_selected(self: &Rc<Self>) {
         let ui = self.sync_ui();
         let name = string_at(&ui.get_branches(), ui.get_branch_index());
-        let snapshot = self.snapshot();
+        let snapshot = self.workspace.snapshot();
         let branches = snapshot.branches.as_deref().unwrap_or_default();
         let remotes = snapshot.remotes.as_deref().unwrap_or_default();
         let note = branches
@@ -212,9 +213,9 @@ impl RepositoryController {
         if branch.is_empty() {
             return;
         }
-        let repository = Arc::clone(&self.repository);
+        let repository = Arc::clone(&self.workspace.repository);
         let weak = Rc::downgrade(self);
-        self.spawn(
+        self.workspace.spawn(
             move || {
                 let push = repository.force_push(&remote, &branch);
                 (remote, branch, push)
@@ -310,10 +311,10 @@ impl RepositoryController {
 
     fn run_fetch(self: &Rc<Self>, remote: Option<String>, prune: bool) {
         self.close_sync_dialog();
-        if self.window.get_fetch_running() {
+        if self.workspace.window.get_fetch_running() {
             return;
         }
-        self.window.set_fetch_running(true);
+        self.workspace.window.set_fetch_running(true);
         let message = match &remote {
             Some(remote) => format!("{remote} is up to date."),
             None => "Every remote is up to date.".to_owned(),
@@ -334,9 +335,9 @@ impl RepositoryController {
                 )
             },
             move |controller, result| {
-                controller.window.set_fetch_running(false);
+                controller.workspace.window.set_fetch_running(false);
                 if result.is_ok() {
-                    controller.toasts.success("Fetched", &message);
+                    controller.workspace.toasts.success("Fetched", &message);
                 }
             },
         );
@@ -344,13 +345,13 @@ impl RepositoryController {
 
     fn run_pull(self: &Rc<Self>, remote: String, branch: String, rebase: bool) {
         self.close_sync_dialog();
-        if self.window.get_pull_running() {
+        if self.workspace.window.get_pull_running() {
             return;
         }
         let Some(head) = self.sync_dialogs.pull_head.borrow_mut().take() else {
             return;
         };
-        self.window.set_pull_running(true);
+        self.workspace.window.set_pull_running(true);
         let message = format!("{head} has the latest commits of {remote}/{branch}.");
         self.run_git_action_then(
             "Pull",
@@ -371,9 +372,9 @@ impl RepositoryController {
                 repository.integrate_fetched(&remote, &branch, &commit, rebase)
             },
             move |controller, result| {
-                controller.window.set_pull_running(false);
+                controller.workspace.window.set_pull_running(false);
                 if result.is_ok() {
-                    controller.toasts.success("Pulled", &message);
+                    controller.workspace.toasts.success("Pulled", &message);
                 }
             },
         );
@@ -406,7 +407,7 @@ impl RepositoryController {
             move |controller, result| {
                 controller.push_finished();
                 match result {
-                    Ok(()) => controller.toasts.success("Pushed", &message),
+                    Ok(()) => controller.workspace.toasts.success("Pushed", &message),
                     Err(Error::RefMoved { .. }) => controller.reopen_force_push(&pushed, tags),
                     Err(error) if is_behind(&error) => controller.report_behind(pushed, tags),
                     Err(_) => {}
@@ -417,6 +418,7 @@ impl RepositoryController {
 
     fn report_behind(self: &Rc<Self>, target: PushTarget, tags: bool) {
         let current = self
+            .workspace
             .snapshot()
             .current_branch()
             .is_some_and(|branch| branch.name == target.branch);
@@ -425,17 +427,18 @@ impl RepositoryController {
         if current {
             actions.insert(0, ToastAction::Pull);
         }
-        self.toasts
+        self.workspace
+            .toasts
             .error_with_actions("Push failed", &message, actions);
-        self.toasts.mark_newest_as_report_of("Push");
+        self.workspace.toasts.mark_newest_as_report_of("Push");
     }
 
     pub(super) fn review_force_push(self: &Rc<Self>, target: PushTarget, tags: bool) {
-        if self.window.get_fetch_running() {
+        if self.workspace.window.get_fetch_running() {
             self.reopen_force_push(&target, tags);
             return;
         }
-        self.window.set_fetch_running(true);
+        self.workspace.window.set_fetch_running(true);
         let remote = target.remote.clone();
         self.run_git_action_then(
             "Fetch",
@@ -450,7 +453,7 @@ impl RepositoryController {
                 )
             },
             move |controller, result| {
-                controller.window.set_fetch_running(false);
+                controller.workspace.window.set_fetch_running(false);
                 if result.is_ok() {
                     controller.reopen_force_push(&target, tags);
                 }
@@ -461,13 +464,13 @@ impl RepositoryController {
     fn push_started(&self) {
         let pushes = self.sync_dialogs.pushes.get() + 1;
         self.sync_dialogs.pushes.set(pushes);
-        self.window.set_push_running(true);
+        self.workspace.window.set_push_running(true);
     }
 
     fn push_finished(&self) {
         let pushes = self.sync_dialogs.pushes.get().saturating_sub(1);
         self.sync_dialogs.pushes.set(pushes);
-        self.window.set_push_running(pushes > 0);
+        self.workspace.window.set_push_running(pushes > 0);
     }
 
     fn close_sync_dialog(&self) {
@@ -475,22 +478,26 @@ impl RepositoryController {
     }
 
     fn sync_ui(&self) -> SyncState<'_> {
-        self.window.global::<SyncState>()
+        self.workspace.window.global::<SyncState>()
     }
 
     fn remote_list(&self) -> Vec<Remote> {
-        self.snapshot().remotes.clone().unwrap_or_default()
+        self.workspace
+            .snapshot()
+            .remotes
+            .clone()
+            .unwrap_or_default()
     }
 
     fn report_no_remote(&self) {
-        if self.snapshot().remotes.is_none() {
-            self.toasts.info(
+        if self.workspace.snapshot().remotes.is_none() {
+            self.workspace.toasts.info(
                 "Remotes are not loaded",
                 "The remotes of this repository could not be read yet. Try again in a moment.",
             );
             return;
         }
-        self.toasts.info(
+        self.workspace.toasts.info(
             "No remote",
             "This repository has no remote to exchange commits with.",
         );

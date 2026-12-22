@@ -180,7 +180,7 @@ impl RepositoryController {
     }
 
     fn open_remote_dialog(self: &Rc<Self>, remote: Option<Remote>, focus_url: bool) {
-        let state = self.window.global::<RemoteDialogState>();
+        let state = self.workspace.window.global::<RemoteDialogState>();
         state.set_editing(remote.is_some());
         state.set_focus_url(focus_url);
         state.set_error("".into());
@@ -200,24 +200,24 @@ impl RepositoryController {
             }
         }
         *self.remotes.editing.borrow_mut() = remote;
-        self.open_dialog(RepositoryDialog::Remote);
+        self.workspace.open_dialog(RepositoryDialog::Remote);
     }
 
     fn save_remote(self: &Rc<Self>, form: RemoteForm) {
-        if form.name.is_empty() || form.url.is_empty() || self.window.get_dialog_busy() {
+        if form.name.is_empty() || form.url.is_empty() || self.workspace.window.get_dialog_busy() {
             return;
         }
         let original = self.remotes.editing.borrow().clone();
         let changes = remote_changes(original.as_ref(), &form);
         if changes.is_empty() {
-            self.close_dialog();
+            self.workspace.close_dialog();
             return;
         }
         let (label, message) = match &original {
             Some(_) => ("Edit remote", format!("{} was updated.", form.name)),
             None => ("Add remote", format!("{} was added.", form.name)),
         };
-        self.window.set_dialog_busy(true);
+        self.workspace.window.set_dialog_busy(true);
         let applied = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&applied);
         let work = changes.clone();
@@ -231,23 +231,28 @@ impl RepositoryController {
                 })
             },
             move |controller, result| {
-                controller.window.set_dialog_busy(false);
+                controller.workspace.window.set_dialog_busy(false);
                 match result {
                     Ok(()) => {
                         controller.remotes.editing.borrow_mut().take();
-                        controller.close_dialog();
-                        controller.toasts.success("Remote saved", &message);
+                        controller.workspace.close_dialog();
+                        controller
+                            .workspace
+                            .toasts
+                            .success("Remote saved", &message);
                     }
                     Err(error) => {
                         let applied = &changes[..applied.load(Ordering::SeqCst)];
                         let remote = after_changes(original.as_ref(), applied);
                         controller
+                            .workspace
                             .window
                             .global::<RemoteDialogState>()
                             .set_editing(remote.is_some());
                         *controller.remotes.editing.borrow_mut() = remote;
                         if let Some(text) = remote_error(&error) {
                             controller
+                                .workspace
                                 .window
                                 .global::<RemoteDialogState>()
                                 .set_error(text.into());
@@ -274,7 +279,7 @@ impl RepositoryController {
             },
             move |controller, result| {
                 if result.is_ok() {
-                    controller.toasts.success("Fetched", &message);
+                    controller.workspace.toasts.success("Fetched", &message);
                 }
             },
         );
@@ -294,7 +299,7 @@ impl RepositoryController {
                 move |action| action.repository().remove_remote(&name),
                 move |controller, result| {
                     if result.is_ok() {
-                        controller.toasts.info("Remote removed", &message);
+                        controller.workspace.toasts.info("Remote removed", &message);
                     }
                 },
             );
@@ -302,7 +307,7 @@ impl RepositoryController {
     }
 
     pub(super) fn bind_remotes(self: &Rc<Self>) {
-        let state = self.window.global::<RemoteDialogState>();
+        let state = self.workspace.window.global::<RemoteDialogState>();
         let weak = Rc::downgrade(self);
         state.on_save(move |name, url, separate, push_url| {
             if let Some(controller) = weak.upgrade() {
@@ -318,6 +323,7 @@ impl RepositoryController {
         state.on_edited(move || {
             if let Some(controller) = weak.upgrade() {
                 controller
+                    .workspace
                     .window
                     .global::<RemoteDialogState>()
                     .set_error("".into());

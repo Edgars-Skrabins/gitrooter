@@ -26,7 +26,9 @@ impl WorktreesState {
     pub(super) fn open_diff_file(&self, file: usize) {
         if let (Some(controller), Some(entry)) = (self.controller.upgrade(), self.selected_entry())
         {
-            controller.open_diff_file(&entry.worktree.path, self.diff.file_path(file));
+            controller
+                .workspace
+                .open_diff_file(&entry.worktree.path, self.diff.file_path(file));
         }
     }
 
@@ -79,7 +81,7 @@ impl WorktreesState {
             self.diff.set_loading(true);
         }
         let weak = self.this.clone();
-        controller.spawn(
+        controller.workspace.spawn(
             move || repository.worktree_diff(&request.path, &request.mode.git_mode(&request.base)),
             move |result| {
                 if let Some(state) = weak.upgrade() {
@@ -183,7 +185,7 @@ impl WorktreesState {
         let base = self.base.borrow().clone();
         self.ui(|ui| ui.set_commits_loading(true));
         let weak = self.this.clone();
-        controller.spawn(
+        controller.workspace.spawn(
             move || repository.worktree_commits(&path, &base, COMMIT_LIMIT),
             move |result| {
                 if let Some(state) = weak.upgrade() {
@@ -206,7 +208,7 @@ impl WorktreesState {
             let toasts = self
                 .controller
                 .upgrade()
-                .map(|controller| Rc::clone(&controller.toasts));
+                .map(|controller| Rc::clone(&controller.workspace.toasts));
             if let Some(toasts) = &toasts {
                 toasts.dismiss_reports_of(COMMITS_REPORT);
             }
@@ -244,7 +246,9 @@ impl WorktreesState {
             return;
         }
         if let Some(controller) = self.controller.upgrade() {
-            controller.update_window_state(|state| save_mode(state, mode));
+            controller
+                .workspace
+                .update_window_state(|state| save_mode(state, mode));
         }
         self.diff_ready.set(false);
         self.diff.clear();

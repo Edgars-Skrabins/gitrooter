@@ -3,7 +3,6 @@ use std::rc::Rc;
 use gitrooter_git::{CommitId, Error};
 use slint::ComponentHandle;
 
-use crate::windows::WindowController;
 use crate::windows::repository::sidebar::stash_id;
 use crate::windows::repository::stashes::{NO_FILES, StashAction, StashRef, follow, stash_title};
 use crate::windows::repository::{Confirmation, RepositoryController};
@@ -12,6 +11,7 @@ use crate::{RepositoryDialog, StashViewState, WorkspaceTab};
 impl RepositoryController {
     pub fn show_stash(self: &Rc<Self>, index: usize) {
         let stash = self
+            .workspace
             .snapshot()
             .stashes
             .as_deref()
@@ -21,13 +21,15 @@ impl RepositoryController {
         };
         self.close_file();
         self.stashes.show(&stash);
-        self.window.set_stash_shown(true);
-        self.window
+        self.workspace.window.set_stash_shown(true);
+        self.workspace
+            .window
             .set_sidebar_selected_id(stash_id(stash.index).into());
     }
 
     pub fn show_stash_by_id(self: &Rc<Self>, id: &CommitId) {
         let index = self
+            .workspace
             .snapshot()
             .stashes
             .iter()
@@ -37,30 +39,31 @@ impl RepositoryController {
         match index {
             Some(index) => self.show_stash(index),
             None => self
+                .workspace
                 .toasts
                 .info("Stash not found", "It was applied or dropped already."),
         }
     }
 
     pub fn close_stash(&self) -> bool {
-        if !self.window.get_stash_shown() {
+        if !self.workspace.window.get_stash_shown() {
             return false;
         }
-        self.window.set_stash_shown(false);
+        self.workspace.window.set_stash_shown(false);
         self.stashes.clear();
         true
     }
 
     pub(super) fn leave_stash(self: &Rc<Self>) {
         if self.close_stash() {
-            let tab = self.window.get_selected_tab();
+            let tab = self.workspace.window.get_selected_tab();
             self.show_tab(tab);
             self.view(tab).on_shown();
         }
     }
 
     fn followed(&self, stash: StashRef) -> StashRef {
-        let snapshot = self.snapshot();
+        let snapshot = self.workspace.snapshot();
         follow(&stash, snapshot.stashes.as_deref().unwrap_or_default()).unwrap_or(stash)
     }
 
@@ -83,23 +86,25 @@ impl RepositoryController {
 
     pub fn open_stash(self: &Rc<Self>) {
         let clean = self
+            .workspace
             .snapshot()
             .status
             .as_ref()
             .is_some_and(|status| status.files.is_empty());
         if clean {
-            self.toasts
+            self.workspace
+                .toasts
                 .info("Nothing to stash", "There are no local changes.");
             return;
         }
-        self.open_dialog(RepositoryDialog::Stash);
+        self.workspace.open_dialog(RepositoryDialog::Stash);
     }
 
     pub fn stash(self: &Rc<Self>, message: String, include_untracked: bool, keep_index: bool) {
-        if self.window.get_dialog_busy() {
+        if self.workspace.window.get_dialog_busy() {
             return;
         }
-        self.window.set_dialog_busy(true);
+        self.workspace.window.set_dialog_busy(true);
         self.run_git_action_then(
             "Stash",
             move |action| {
@@ -110,15 +115,18 @@ impl RepositoryController {
                     .map(|_| ())
             },
             move |controller, result| {
-                controller.window.set_dialog_busy(false);
+                controller.workspace.window.set_dialog_busy(false);
                 if result.is_ok() {
-                    controller.close_dialog();
+                    controller.workspace.close_dialog();
                     let message = if keep_index {
                         "Staged changes were kept in the working copy."
                     } else {
                         "The working copy is clean again."
                     };
-                    controller.toasts.success("Changes stashed", message);
+                    controller
+                        .workspace
+                        .toasts
+                        .success("Changes stashed", message);
                 }
             },
         );
@@ -152,7 +160,7 @@ impl RepositoryController {
             stash,
             |repository, stash| repository.stash_apply(stash.index, &stash.id),
             |controller, stash| {
-                controller.toasts.success(
+                controller.workspace.toasts.success(
                     "Stash applied",
                     &format!("{} was applied and kept.", stash.name()),
                 );
@@ -166,7 +174,7 @@ impl RepositoryController {
             stash,
             |repository, stash| repository.stash_pop(stash.index, &stash.id),
             |controller, stash| {
-                controller.toasts.success(
+                controller.workspace.toasts.success(
                     "Stash popped",
                     &format!("{} was applied and dropped.", stash.name()),
                 );
@@ -183,6 +191,7 @@ impl RepositoryController {
 
     fn drop_stash(self: &Rc<Self>, stash: StashRef) {
         let title = self
+            .workspace
             .snapshot()
             .stashes
             .as_deref()
@@ -204,6 +213,7 @@ impl RepositoryController {
                 |repository, stash| repository.stash_drop(stash.index, &stash.id),
                 |controller, stash| {
                     controller
+                        .workspace
                         .toasts
                         .info("Stash dropped", &format!("{} was deleted.", stash.name()));
                 },
@@ -212,22 +222,23 @@ impl RepositoryController {
     }
 
     fn open_stash_branch(self: &Rc<Self>, stash: StashRef) {
-        self.component()
+        self.workspace
+            .window
             .global::<StashViewState>()
             .set_branch_dialog_stash(stash.name().into());
         *self.stashes.branching.borrow_mut() = Some(stash);
-        self.open_dialog(RepositoryDialog::StashBranch);
+        self.workspace.open_dialog(RepositoryDialog::StashBranch);
     }
 
     pub(super) fn create_stash_branch(self: &Rc<Self>, name: String) {
-        if name.is_empty() || self.window.get_dialog_busy() {
+        if name.is_empty() || self.workspace.window.get_dialog_busy() {
             return;
         }
         let Some(stash) = self.stashes.branching.borrow().clone() else {
             return;
         };
         let stash = self.followed(stash);
-        self.window.set_dialog_busy(true);
+        self.workspace.window.set_dialog_busy(true);
         let created = name.clone();
         self.run_git_action_then(
             "Create branch from stash",
@@ -237,18 +248,18 @@ impl RepositoryController {
                     .stash_branch(&name, stash.index, &stash.id)
             },
             move |controller, result| {
-                controller.window.set_dialog_busy(false);
+                controller.workspace.window.set_dialog_busy(false);
                 if result.is_ok() {
                     controller.stashes.branching.borrow_mut().take();
-                    controller.close_dialog();
-                    controller.toasts.success(
+                    controller.workspace.close_dialog();
+                    controller.workspace.toasts.success(
                         "Branch created",
                         &format!("{created} is checked out with the stashed changes."),
                     );
                     controller.select_tab(WorkspaceTab::Changes);
                 } else if matches!(result, Err(Error::StashBranchIncomplete { .. })) {
                     controller.stashes.branching.borrow_mut().take();
-                    controller.close_dialog();
+                    controller.workspace.close_dialog();
                     controller.select_tab(WorkspaceTab::Changes);
                 }
             },
@@ -256,6 +267,9 @@ impl RepositoryController {
     }
 
     fn set_stash_busy(&self, busy: bool) {
-        self.component().global::<StashViewState>().set_busy(busy);
+        self.workspace
+            .window
+            .global::<StashViewState>()
+            .set_busy(busy);
     }
 }

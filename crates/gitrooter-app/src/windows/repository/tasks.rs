@@ -10,6 +10,7 @@ use crate::tasks::{receive_on_ui, task_failure};
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::git_action::{GitActionContext, failure_notice};
 use crate::windows::repository::reload::{ReloadKind, ReloadSet};
+use crate::windows::repository::workspace::{Command, Confirmation, Workspace};
 use crate::windows::toasts::ToastAction;
 use crate::{RepositoryWindow, WorkspaceTab};
 
@@ -78,7 +79,7 @@ impl BackgroundTasks {
     }
 }
 
-impl RepositoryController {
+impl Workspace {
     pub fn run_git_action<T, W>(self: &Rc<Self>, label: impl Into<String>, work: W)
     where
         T: Send + 'static,
@@ -147,9 +148,9 @@ impl RepositoryController {
         receive_on_ui(receiver, {
             let weak = weak.clone();
             move |progress| {
-                if let Some(controller) = weak.upgrade() {
-                    controller.tasks.progress(task, progress);
-                    controller.show_tasks();
+                if let Some(workspace) = weak.upgrade() {
+                    workspace.tasks.progress(task, progress);
+                    workspace.show_tasks();
                 }
             }
         });
@@ -160,23 +161,24 @@ impl RepositoryController {
                 work(&action)
             },
             move |result| {
-                let Some(controller) = weak.upgrade() else {
+                let Some(workspace) = weak.upgrade() else {
                     return;
                 };
                 let result = result.unwrap_or_else(|error| Err(task_failure(&error)));
-                controller.tasks.end(task);
-                controller.show_tasks();
+                workspace.tasks.end(task);
+                workspace.show_tasks();
                 match &result {
-                    Ok(_) => controller.toasts.dismiss_reports_of(&label),
-                    Err(error) if reports(error) => controller.report_failure(&label, error),
+                    Ok(_) => workspace.toasts.dismiss_reports_of(&label),
+                    Err(error) if reports(error) => workspace.report_failure(&label, error),
                     Err(_) => {}
                 }
-                controller.reload_set(if result.is_ok() {
+                let reloads = if result.is_ok() {
                     reloads
                 } else {
                     ReloadSet::all()
-                });
-                finished(&controller, result);
+                };
+                workspace.request(Command::Reload(reloads));
+                finished(&workspace, result);
             },
         );
     }
@@ -208,10 +210,10 @@ impl RepositoryController {
         self.show_tasks();
     }
 
-    pub(super) fn report_failure(self: &Rc<Self>, label: &str, error: &gitrooter_git::Error) {
+    pub(super) fn report_failure(&self, label: &str, error: &gitrooter_git::Error) {
         tracing::warn!(%error, label, "git action failed");
         if matches!(error, gitrooter_git::Error::IdentityUnknown) {
-            self.ask_identity(label);
+            self.request(Command::AskIdentity(label.to_owned()));
             return;
         }
         let notice = failure_notice(label, error);
@@ -238,5 +240,67 @@ impl RepositoryController {
                 .error(&notice.title, &notice.message, &notice.details),
         }
         self.toasts.mark_newest_as_report_of(label);
+    }
+}
+
+impl RepositoryController {
+    pub(super) fn run_git_action_then<T, W, F>(
+        self: &Rc<Self>,
+        label: impl Into<String>,
+        work: W,
+        finished: F,
+    ) where
+        T: Send + 'static,
+        W: FnOnce(&GitActionContext) -> gitrooter_git::Result<T> + Send + 'static,
+        F: FnOnce(&Rc<Self>, gitrooter_git::Result<T>) + 'static,
+    {
+        self.run_git_action_filtered(label, work, |_| true, finished);
+    }
+
+    pub(super) fn run_git_action_filtered<T, W, R, F>(
+        self: &Rc<Self>,
+        label: impl Into<String>,
+        work: W,
+        reports: R,
+        finished: F,
+    ) where
+        T: Send + 'static,
+        W: FnOnce(&GitActionContext) -> gitrooter_git::Result<T> + Send + 'static,
+        R: FnOnce(&gitrooter_git::Error) -> bool + 'static,
+        F: FnOnce(&Rc<Self>, gitrooter_git::Result<T>) + 'static,
+    {
+        let weak = Rc::downgrade(self);
+        self.workspace
+            .run_git_action_filtered(label, work, reports, move |_, result| {
+                if let Some(controller) = weak.upgrade() {
+                    finished(&controller, result);
+                }
+            });
+    }
+
+    pub(super) fn confirm(
+        self: &Rc<Self>,
+        confirmation: Confirmation,
+        confirmed: impl FnOnce(&Rc<Self>) + 'static,
+    ) {
+        let weak = Rc::downgrade(self);
+        self.workspace.confirm(confirmation, move |_| {
+            if let Some(controller) = weak.upgrade() {
+                confirmed(&controller);
+            }
+        });
+    }
+
+    pub(super) fn ask(
+        self: &Rc<Self>,
+        confirmation: Confirmation,
+        confirmed: impl FnOnce(&Rc<Self>) + 'static,
+    ) {
+        let weak = Rc::downgrade(self);
+        self.workspace.ask(confirmation, move |_| {
+            if let Some(controller) = weak.upgrade() {
+                confirmed(&controller);
+            }
+        });
     }
 }

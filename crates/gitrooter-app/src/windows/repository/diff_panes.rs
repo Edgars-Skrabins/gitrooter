@@ -7,7 +7,6 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::diff_view::{DiffLayout, DiffViewController, HunkRef, LineSelection};
 use crate::model_index::{count, index};
-use crate::windows::WindowController;
 use crate::windows::repository::RepositoryController;
 use crate::{
     DiffPaneData, DiffPaneId, DiffPaneScroll, DiffPanes as DiffPanesState, DiffViewAction,
@@ -203,8 +202,8 @@ const WRAP: &str = "wrap";
 
 impl RepositoryController {
     pub(super) fn start_diff_panes(self: &Rc<Self>) {
-        let saved = self.window_state();
-        let settings = self.settings();
+        let saved = self.workspace.window_state();
+        let settings = self.workspace.settings();
         for id in PANES {
             let choice = |name: &str| {
                 saved
@@ -224,7 +223,7 @@ impl RepositoryController {
     }
 
     fn bind_diff_panes(self: &Rc<Self>) {
-        let ui = self.component().global::<DiffPanesState>();
+        let ui = self.workspace.window.global::<DiffPanesState>();
         ui.set_panes(ModelRc::from(Rc::clone(&self.diff_panes.states)));
         let weak = Rc::downgrade(self);
         ui.on_scroll_position(move |id| {
@@ -244,7 +243,9 @@ impl RepositoryController {
         ui.on_layout_toggled(move |id, split| {
             if let Some(controller) = weak.upgrade() {
                 controller.diff_panes.pane(id).set_split(split);
-                controller.save_view_choice(&choice_name(id, SPLIT), split);
+                controller
+                    .workspace
+                    .save_view_choice(&choice_name(id, SPLIT), split);
                 controller.diff_event(id, DiffEvent::SelectionChanged);
             }
         });
@@ -253,7 +254,9 @@ impl RepositoryController {
             if let Some(controller) = weak.upgrade() {
                 let pane = controller.diff_panes.pane(id);
                 pane.update(|state| state.wrap = wrap);
-                controller.save_view_choice(&choice_name(id, WRAP), wrap);
+                controller
+                    .workspace
+                    .save_view_choice(&choice_name(id, WRAP), wrap);
             }
         });
         let weak = Rc::downgrade(self);

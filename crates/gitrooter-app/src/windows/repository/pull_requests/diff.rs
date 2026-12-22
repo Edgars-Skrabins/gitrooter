@@ -67,7 +67,11 @@ impl PullRequestsView {
             .filter_map(|id| id.parse().ok())
             .collect();
         let (sender, receiver) = unbounded_channel();
-        let action = controller.git_action_context(controller.repository(), cancel, sender);
+        let action = controller.workspace.git_action_context(
+            &controller.workspace.repository,
+            cancel,
+            sender,
+        );
         let weak = self.controller.clone();
         receive_on_ui(receiver, {
             let (weak, current) = (weak.clone(), current.clone());
@@ -81,7 +85,7 @@ impl PullRequestsView {
                 }
             }
         });
-        controller.spawn_result(
+        controller.workspace.spawn_result(
             move || {
                 let repository = action.repository();
                 if !repository.has_commits(&commits)? {
@@ -141,8 +145,10 @@ impl PullRequestsView {
             .borrow()
             .as_ref()
             .and_then(|details| self.worktree_of(&details.summary))
-            .unwrap_or_else(|| controller.work_dir());
-        controller.open_diff_file(&folder, self.diff.file_path(file));
+            .unwrap_or_else(|| controller.workspace.work_dir());
+        controller
+            .workspace
+            .open_diff_file(&folder, self.diff.file_path(file));
     }
 
     pub(super) fn show_file_history(&self, file: usize) {
@@ -153,7 +159,7 @@ impl PullRequestsView {
         };
         if let Some(controller) = self.controller.upgrade() {
             let path = self.diff.file_path(file);
-            controller.show_diff_file_history(&controller.work_dir(), revision, path);
+            controller.show_diff_file_history(&controller.workspace.work_dir(), revision, path);
         }
     }
 

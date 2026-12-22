@@ -149,7 +149,7 @@ impl PullRequestsView {
                 tracing::warn!(%error, "could not load a pull request");
                 if ready {
                     if let Some(controller) = self.controller.upgrade() {
-                        controller.toasts().error(
+                        controller.workspace.toasts.error(
                             "Could not refresh the pull request",
                             &error.to_string(),
                             "",
@@ -314,12 +314,13 @@ impl PullRequestsView {
             return;
         };
         if !is_web_address(address) {
-            controller.toasts().info("Link not opened", address);
+            controller.workspace.toasts.info("Link not opened", address);
             return;
         }
         if let Err(error) = open_address(address) {
             controller
-                .toasts()
+                .workspace
+                .toasts
                 .error("Could not open the browser", &error.to_string(), "");
         }
     }

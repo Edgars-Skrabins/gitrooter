@@ -197,7 +197,7 @@ impl RepositoryController {
     }
 
     pub(super) fn sidebar_context_requested(self: &Rc<Self>, id: &str) {
-        let snapshot = self.snapshot();
+        let snapshot = self.workspace.snapshot();
         let opened = parse_target(id).and_then(|target| {
             let subject = MenuSubject::capture(target, &snapshot)?;
             let mut items = subject.items(target, &snapshot);
@@ -222,7 +222,9 @@ impl RepositoryController {
             None => (None, Vec::new()),
         };
         self.sidebar.open_menu(menu);
-        self.window.set_sidebar_menu_entries(menu_entries(&items));
+        self.workspace
+            .window
+            .set_sidebar_menu_entries(menu_entries(&items));
     }
 
     pub(super) fn sidebar_menu_activated(self: &Rc<Self>, action: &str) -> String {

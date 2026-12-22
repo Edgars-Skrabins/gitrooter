@@ -81,9 +81,9 @@ impl ChangesView {
             context_lines: self.diff.context_lines(),
             ignore_whitespace: self.diff.ignore_whitespace(),
         };
-        let repository = Arc::clone(controller.repository());
+        let repository = Arc::clone(&controller.workspace.repository);
         let weak = Rc::downgrade(controller);
-        controller.spawn(
+        controller.workspace.spawn(
             move || {
                 let result = request.load(&repository);
                 let conflicts = request.conflicts(&repository);

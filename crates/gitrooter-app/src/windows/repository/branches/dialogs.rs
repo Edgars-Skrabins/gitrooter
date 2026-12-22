@@ -29,6 +29,7 @@ impl RepositoryController {
             .chain(self.selected_commit())
             .collect();
         let head = self
+            .workspace
             .snapshot()
             .info
             .as_ref()
@@ -45,7 +46,7 @@ impl RepositoryController {
     }
 
     pub fn open_merge(&self, source: &str) {
-        let Some(head) = self.expected_head() else {
+        let Some(head) = self.workspace.expected_head() else {
             return;
         };
         let ui = self.branches_ui();
@@ -62,7 +63,7 @@ impl RepositoryController {
     }
 
     pub fn open_rebase(&self, onto: &str) {
-        let Some(head) = self.expected_head() else {
+        let Some(head) = self.workspace.expected_head() else {
             return;
         };
         let ui = self.branches_ui();
@@ -101,9 +102,9 @@ impl RepositoryController {
             },
         );
         let opened = self.branch_dialogs.opened.get();
-        let repository = Arc::clone(&self.repository);
+        let repository = Arc::clone(&self.workspace.repository);
         let weak = Rc::downgrade(self);
-        self.spawn(
+        self.workspace.spawn(
             move || {
                 let upstream = branch.upstream.as_deref();
                 DeleteCheck::load(&repository, &branch.name, upstream, remote.as_ref())
@@ -134,6 +135,7 @@ impl RepositoryController {
 
     pub(super) fn open_set_upstream(&self, branch: &Branch) {
         let choices: Vec<String> = self
+            .workspace
             .snapshot()
             .branches
             .iter()
@@ -162,6 +164,7 @@ impl RepositoryController {
 
     pub(super) fn open_checkout_changes(&self, target: CheckoutTarget) {
         let files = self
+            .workspace
             .snapshot()
             .status
             .as_ref()
@@ -283,7 +286,8 @@ impl RepositoryController {
             Err(error) => {
                 self.close_branch_dialog();
                 let notice = failure_notice("Delete branch", &error);
-                self.toasts
+                self.workspace
+                    .toasts
                     .error(&notice.title, &notice.message, &notice.details);
                 return;
             }
@@ -307,7 +311,11 @@ impl RepositoryController {
         };
         let feedback = name_feedback(
             name.trim(),
-            self.snapshot().branches.as_deref().unwrap_or_default(),
+            self.workspace
+                .snapshot()
+                .branches
+                .as_deref()
+                .unwrap_or_default(),
             original.as_deref(),
         );
         let ui = self.branches_ui();

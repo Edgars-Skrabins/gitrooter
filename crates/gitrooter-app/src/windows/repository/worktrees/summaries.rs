@@ -55,7 +55,7 @@ impl WorktreesState {
             let base = self.base.borrow().clone();
             let repository = Arc::clone(&repository);
             let weak = self.this.clone();
-            controller.spawn(
+            controller.workspace.spawn(
                 move || load_summary(&repository, &path, &base).map(|summary| (summary, base)),
                 move |result| {
                     if let Some(state) = weak.upgrade() {

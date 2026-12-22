@@ -112,6 +112,7 @@ pub struct TagRequest {
 impl RepositoryController {
     pub(super) fn show_tag(self: &Rc<Self>, name: &str) {
         let target = self
+            .workspace
             .snapshot()
             .tags
             .as_deref()
@@ -121,7 +122,9 @@ impl RepositoryController {
             return;
         };
         self.select_history_commit(target);
-        self.window.set_sidebar_selected_id(tag_id(name).into());
+        self.workspace
+            .window
+            .set_sidebar_selected_id(tag_id(name).into());
     }
 
     pub fn select_history_commit(self: &Rc<Self>, commit: CommitId) {
@@ -158,7 +161,7 @@ impl RepositoryController {
                 self.delete_remote_tag(name.to_owned(), remote.to_owned());
             }
             TagAction::CopyName => {
-                self.toasts.info("Tag name copied", name);
+                self.workspace.toasts.info("Tag name copied", name);
                 return name.to_owned();
             }
         }
@@ -167,7 +170,7 @@ impl RepositoryController {
 
     pub fn open_create_tag(self: &Rc<Self>, commit: Option<CommitId>) {
         let (remotes, selected) = {
-            let snapshot = self.snapshot();
+            let snapshot = self.workspace.snapshot();
             let remotes = snapshot.remotes.clone().unwrap_or_default();
             let selected = default_remote(&remotes, snapshot.upstream());
             (remotes, selected)
@@ -176,7 +179,7 @@ impl RepositoryController {
             .iter()
             .map(|remote| remote.name.as_str().into())
             .collect();
-        let state = self.window.global::<TagDialogState>();
+        let state = self.workspace.window.global::<TagDialogState>();
         state.set_commit(
             commit
                 .map(|commit| commit.as_str().to_owned())
@@ -186,14 +189,14 @@ impl RepositoryController {
         state.set_remotes(ModelRc::from(Rc::new(VecModel::from(names))));
         state.set_remote_index(selected.map_or(-1, |index| i32::try_from(index).unwrap_or(0)));
         state.set_error("".into());
-        self.open_dialog(RepositoryDialog::CreateTag);
+        self.workspace.open_dialog(RepositoryDialog::CreateTag);
     }
 
     pub(super) fn create_tag(self: &Rc<Self>, request: TagRequest) {
-        if request.name.is_empty() || self.window.get_dialog_busy() {
+        if request.name.is_empty() || self.workspace.window.get_dialog_busy() {
             return;
         }
-        self.window.set_dialog_busy(true);
+        self.workspace.window.set_dialog_busy(true);
         let TagRequest {
             name,
             commit,
@@ -209,11 +212,12 @@ impl RepositoryController {
                 repository.create_tag(&name, &commit, message.as_deref())
             },
             move |controller, result| {
-                controller.window.set_dialog_busy(false);
+                controller.workspace.window.set_dialog_busy(false);
                 match result {
                     Ok(()) => {
-                        controller.close_dialog();
+                        controller.workspace.close_dialog();
                         controller
+                            .workspace
                             .toasts
                             .success("Tag created", &format!("{created} was created."));
                         if let Some(remote) = push_to {
@@ -223,6 +227,7 @@ impl RepositoryController {
                     Err(error) => {
                         if let Some(text) = tag_error(&error) {
                             controller
+                                .workspace
                                 .window
                                 .global::<TagDialogState>()
                                 .set_error(text.into());
@@ -246,7 +251,7 @@ impl RepositoryController {
             },
             move |controller, result| {
                 if result.is_ok() {
-                    controller.toasts.success("Tag pushed", &message);
+                    controller.workspace.toasts.success("Tag pushed", &message);
                 }
             },
         );
@@ -271,7 +276,7 @@ impl RepositoryController {
                 },
                 move |controller, result| {
                     if result.is_ok() {
-                        controller.toasts.info("Tag deleted", &message);
+                        controller.workspace.toasts.info("Tag deleted", &message);
                     }
                 },
             );
@@ -300,7 +305,10 @@ impl RepositoryController {
                 },
                 move |controller, result| {
                     if result.is_ok() {
-                        controller.toasts.info("Remote tag deleted", &message);
+                        controller
+                            .workspace
+                            .toasts
+                            .info("Remote tag deleted", &message);
                     }
                 },
             );
@@ -308,7 +316,7 @@ impl RepositoryController {
     }
 
     pub(super) fn bind_tags(self: &Rc<Self>) {
-        let state = self.window.global::<TagDialogState>();
+        let state = self.workspace.window.global::<TagDialogState>();
         let weak = Rc::downgrade(self);
         state.on_create(move |name, commit, annotated, message, push, remote| {
             if let Some(controller) = weak.upgrade() {
@@ -325,6 +333,7 @@ impl RepositoryController {
         state.on_edited(move || {
             if let Some(controller) = weak.upgrade() {
                 controller
+                    .workspace
                     .window
                     .global::<TagDialogState>()
                     .set_error("".into());

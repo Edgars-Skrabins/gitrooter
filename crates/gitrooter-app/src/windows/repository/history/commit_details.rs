@@ -15,9 +15,9 @@ impl HistoryView {
     pub(super) fn load_details(&self, controller: &Rc<RepositoryController>, id: CommitId) {
         let request = self.state.borrow().details_requests.start();
         state_of(controller).set_details_loading(true);
-        let repository = Arc::clone(controller.repository());
+        let repository = Arc::clone(&controller.workspace.repository);
         let weak = self.controller.clone();
-        controller.spawn(
+        controller.workspace.spawn(
             move || repository.commit_details(&id),
             move |result| {
                 with_view(&weak, |view, controller| {
@@ -43,9 +43,11 @@ impl HistoryView {
             Err(error) => {
                 tracing::warn!(%error, "could not load commit details");
                 self.clear_details(controller);
-                controller
-                    .toasts()
-                    .error("Could not load the commit", &error.to_string(), "");
+                controller.workspace.toasts.error(
+                    "Could not load the commit",
+                    &error.to_string(),
+                    "",
+                );
                 return;
             }
         };
@@ -119,9 +121,9 @@ impl HistoryView {
             (state.diff_requests.start(), request)
         };
         self.diff.set_loading(true);
-        let repository = Arc::clone(controller.repository());
+        let repository = Arc::clone(&controller.workspace.repository);
         let weak = self.controller.clone();
-        controller.spawn(
+        controller.workspace.spawn(
             move || repository.diff(&request),
             move |result| {
                 with_view(&weak, |view, _| {
@@ -155,7 +157,7 @@ impl HistoryView {
     }
 
     pub(super) fn details_toggled(&self, controller: &Rc<RepositoryController>, visible: bool) {
-        controller.save_view_choice(DETAILS, visible);
+        controller.workspace.save_view_choice(DETAILS, visible);
         if !visible {
             return;
         }

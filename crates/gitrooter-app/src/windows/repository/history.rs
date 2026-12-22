@@ -23,7 +23,6 @@ use slint::{ComponentHandle, Model, ModelRc, Timer, VecModel};
 
 use crate::model_index::{count, index};
 use crate::requests::Requests;
-use crate::windows::WindowController;
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::history::actions::RefClick;
 use crate::windows::repository::history::details::commit_view;
@@ -112,7 +111,7 @@ impl HistoryView {
 
     fn restore_layout(&self, controller: &Rc<RepositoryController>) {
         let ui = state_of(controller);
-        let state = controller.window_state();
+        let state = controller.workspace.window_state();
         let size = |key: &str| {
             state
                 .splitter_positions
@@ -139,7 +138,7 @@ impl HistoryView {
     }
 
     fn refs_changed(&self, controller: &Rc<RepositoryController>) {
-        let signature = refs_signature(&controller.snapshot());
+        let signature = refs_signature(&controller.workspace.snapshot());
         let Some(signature) = signature else {
             return;
         };
@@ -158,11 +157,12 @@ impl HistoryView {
     }
 
     fn visible(&self, controller: &RepositoryController) -> bool {
-        controller.component().get_selected_tab() == WorkspaceTab::History
+        controller.workspace.window.get_selected_tab() == WorkspaceTab::History
     }
 
     fn update_uncommitted(&self, controller: &Rc<RepositoryController>) {
         let files = controller
+            .workspace
             .snapshot()
             .status
             .as_ref()
@@ -257,6 +257,7 @@ impl HistoryView {
     fn branches_reloaded(&self, controller: &Rc<RepositoryController>) {
         let names = local_branch_names(
             controller
+                .workspace
                 .snapshot()
                 .branches
                 .as_deref()
@@ -284,6 +285,7 @@ impl HistoryView {
 
     fn head_reloaded(&self, controller: &Rc<RepositoryController>) {
         let head = controller
+            .workspace
             .snapshot()
             .info
             .as_ref()
@@ -347,10 +349,12 @@ impl RepositoryView for HistoryView {
         match event {
             DiffEvent::OptionsChanged => self.reload_diff(&controller),
             DiffEvent::OpenFile(file) => {
-                controller.open_diff_file(&controller.work_dir(), self.diff.file_path(file));
+                controller
+                    .workspace
+                    .open_diff_file(&controller.workspace.work_dir(), self.diff.file_path(file));
             }
             DiffEvent::ShowHistory(file) => controller.show_diff_file_history(
-                &controller.work_dir(),
+                &controller.workspace.work_dir(),
                 self.selected_commit(),
                 self.diff.file_path(file),
             ),
@@ -360,7 +364,7 @@ impl RepositoryView for HistoryView {
 }
 
 fn state_of(controller: &RepositoryController) -> HistoryViewState<'_> {
-    controller.component().global::<HistoryViewState>()
+    controller.workspace.window.global::<HistoryViewState>()
 }
 
 fn with_view(

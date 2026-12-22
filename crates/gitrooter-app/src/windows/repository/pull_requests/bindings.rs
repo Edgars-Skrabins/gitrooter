@@ -4,7 +4,6 @@ use slint::ComponentHandle;
 
 use crate::PullRequestsViewState;
 use crate::model_index::index;
-use crate::windows::WindowController;
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::pull_requests::{
     COMMITS_ABOVE_SPLITTER, COMMITS_SPLITTER, LIST_SPLITTER, PullRequestsView,
@@ -12,7 +11,10 @@ use crate::windows::repository::pull_requests::{
 
 impl PullRequestsView {
     pub(super) fn bind(&self, controller: &Rc<RepositoryController>) {
-        let ui = controller.component().global::<PullRequestsViewState>();
+        let ui = controller
+            .workspace
+            .window
+            .global::<PullRequestsViewState>();
         let weak = Rc::downgrade(controller);
         let with = move |action: &dyn Fn(&Rc<RepositoryController>)| {
             if let Some(controller) = weak.upgrade() {
@@ -22,7 +24,7 @@ impl PullRequestsView {
         let on = with.clone();
         ui.on_refresh(move || on(&|controller| controller.pull_requests.refresh()));
         let on = with.clone();
-        ui.on_open_launcher(move || on(&|controller| controller.show_launcher()));
+        ui.on_open_launcher(move || on(&|controller| controller.workspace.show_launcher()));
         let on = with.clone();
         ui.on_repository_selected(move |row| {
             on(&|controller| controller.pull_requests.choose_repository(index(row)));
@@ -85,7 +87,7 @@ impl PullRequestsView {
         let on = with.clone();
         ui.on_address_copied(move || {
             on(&|controller| {
-                controller.toasts().info("Link copied", "");
+                controller.workspace.toasts.info("Link copied", "");
             });
         });
         ui.on_worktree_shown(move || {
@@ -95,7 +97,7 @@ impl PullRequestsView {
 }
 
 fn save_size(controller: &RepositoryController, splitter: &str, size: f32) {
-    controller.update_window_state(|state| {
+    controller.workspace.update_window_state(|state| {
         state.splitter_positions.insert(splitter.to_owned(), size);
     });
 }

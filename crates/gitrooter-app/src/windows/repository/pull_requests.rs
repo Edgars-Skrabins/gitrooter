@@ -22,7 +22,6 @@ use crate::model_index::count;
 use crate::path_display::folder_name;
 use crate::relative_time::now_seconds;
 use crate::requests::Requests;
-use crate::windows::WindowController;
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::model_sync::sync_model;
 use crate::windows::repository::pull_requests::listing::Listing;
@@ -178,13 +177,18 @@ impl PullRequestsView {
 
     fn ui(&self, apply: impl FnOnce(&PullRequestsViewState)) {
         if let Some(controller) = self.controller.upgrade() {
-            apply(&controller.component().global::<PullRequestsViewState>());
+            apply(
+                &controller
+                    .workspace
+                    .window
+                    .global::<PullRequestsViewState>(),
+            );
         }
     }
 
     fn visible(&self) -> bool {
         self.controller.upgrade().is_some_and(|controller| {
-            controller.component().get_selected_tab() == WorkspaceTab::PullRequests
+            controller.workspace.window.get_selected_tab() == WorkspaceTab::PullRequests
         })
     }
 
@@ -240,7 +244,7 @@ impl PullRequestsView {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
-        let snapshot = controller.snapshot();
+        let snapshot = controller.workspace.snapshot();
         let (Some(branches), Some(remotes)) = (&snapshot.branches, &snapshot.remotes) else {
             return;
         };
@@ -439,7 +443,7 @@ impl RepositoryView for PullRequestsView {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
-        let splitters = controller.window_state().splitter_positions;
+        let splitters = controller.workspace.window_state().splitter_positions;
         self.ui(|ui| {
             ui.set_rows(ModelRc::from(Rc::clone(&self.rows)));
             ui.set_reviewers(ModelRc::from(Rc::clone(&self.reviewers)));

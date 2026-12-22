@@ -4,13 +4,12 @@ use slint::ComponentHandle;
 
 use crate::FileViewState;
 use crate::model_index::index;
-use crate::windows::WindowController;
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::files::{FilesView, LIST_SPLITTER};
 
 impl FilesView {
     pub(super) fn bind(&self, controller: &Rc<RepositoryController>) {
-        let ui = controller.component().global::<FileViewState>();
+        let ui = controller.workspace.window.global::<FileViewState>();
         let weak = Rc::downgrade(controller);
         let with = move |action: &dyn Fn(&Rc<RepositoryController>)| {
             if let Some(controller) = weak.upgrade() {
@@ -38,7 +37,7 @@ impl FilesView {
         let on = with.clone();
         ui.on_list_resized(move |width| {
             on(&|controller| {
-                controller.update_window_state(|state| {
+                controller.workspace.update_window_state(|state| {
                     state
                         .splitter_positions
                         .insert(LIST_SPLITTER.to_owned(), width);

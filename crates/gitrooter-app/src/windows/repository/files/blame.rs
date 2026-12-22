@@ -40,9 +40,9 @@ impl FilesView {
         self.blame_running.set(true);
         self.blame_again.set(false);
         let request = self.blame_requests.current();
-        let repository = Arc::clone(controller.repository());
+        let repository = Arc::clone(&controller.workspace.repository);
         let weak = self.controller.clone();
-        controller.spawn_result(
+        controller.workspace.spawn_result(
             move || repository.blame(&target.folder, target.revision.as_ref(), &target.path),
             move |result| {
                 let Some(controller) = weak.upgrade() else {
@@ -124,7 +124,7 @@ impl FilesView {
             return;
         }
         let weak = self.controller.clone();
-        controller.spawn(
+        controller.workspace.spawn(
             move || {
                 let lines: Vec<&str> = blame.lines.iter().map(|line| line.text.as_str()).collect();
                 let spans = highlight_lines(&target.path, &lines);

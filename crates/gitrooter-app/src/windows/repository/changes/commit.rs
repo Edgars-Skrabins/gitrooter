@@ -14,7 +14,7 @@ use crate::windows::repository::changes::{Amending, ChangesView, global};
 
 impl ChangesView {
     pub(super) fn restore_message(&self, controller: &Rc<RepositoryController>) {
-        let saved = controller.window_state();
+        let saved = controller.workspace.window_state();
         show_message(controller, saved.commit_message);
         self.state.borrow_mut().unfinished_amend = saved.amend;
     }
@@ -64,9 +64,9 @@ impl ChangesView {
                 None => (shown, state.unfinished_amend.clone()),
             }
         };
-        let saved = controller.window_state();
+        let saved = controller.workspace.window_state();
         if saved.commit_message != message || saved.amend != amend {
-            controller.update_window_state(|state| {
+            controller.workspace.update_window_state(|state| {
                 state.commit_message = message;
                 state.amend = amend;
             });
@@ -93,7 +93,7 @@ impl ChangesView {
             conflicts,
             busy,
         });
-        let snapshot = controller.snapshot();
+        let snapshot = controller.workspace.snapshot();
         let has_head = snapshot
             .status
             .as_ref()
@@ -142,9 +142,9 @@ impl ChangesView {
             });
         }
         self.refresh_commit(controller);
-        let repository = Arc::clone(controller.repository());
+        let repository = Arc::clone(&controller.workspace.repository);
         let weak = Rc::downgrade(controller);
-        controller.spawn(
+        controller.workspace.spawn(
             move || {
                 let details = repository.commit_details(&head);
                 (head, details)
@@ -174,9 +174,11 @@ impl ChangesView {
                 }
             }
             Err(error) => {
-                controller
-                    .toasts()
-                    .error("Could not read the last commit", &error.to_string(), "");
+                controller.workspace.toasts.error(
+                    "Could not read the last commit",
+                    &error.to_string(),
+                    "",
+                );
                 return;
             }
         };
@@ -220,7 +222,7 @@ impl ChangesView {
             Some(head) => format!("The last commit is now {}", head.short()),
             None => "The last commit is gone".to_owned(),
         };
-        controller.toasts().error(
+        controller.workspace.toasts.error(
             "Amend was turned off",
             &format!("{now}. Turn Amend on again to change it."),
             "",
@@ -275,7 +277,7 @@ impl ChangesView {
                         state.draft = None;
                         state.amending = None;
                     }
-                    controller.toasts().success(
+                    controller.workspace.toasts.success(
                         if amend { "Amended" } else { "Committed" },
                         &format!("{} {summary}", id.short()),
                     );
@@ -291,6 +293,7 @@ impl ChangesView {
 
 fn head_commit(controller: &RepositoryController) -> Option<CommitId> {
     controller
+        .workspace
         .snapshot()
         .status
         .as_ref()

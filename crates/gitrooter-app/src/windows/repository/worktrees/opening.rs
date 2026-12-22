@@ -21,7 +21,10 @@ impl WorktreesState {
             return;
         };
         if let Err(error) = open(&path) {
-            controller.toasts().error(failure, &error.to_string(), "");
+            controller
+                .workspace
+                .toasts
+                .error(failure, &error.to_string(), "");
         }
     }
 
@@ -30,7 +33,7 @@ impl WorktreesState {
         else {
             return;
         };
-        let Some(context) = controller.context() else {
+        let Some(context) = controller.workspace.context() else {
             return;
         };
         let main = context
@@ -50,9 +53,11 @@ impl WorktreesState {
             _ => context.open_repository(&path),
         };
         if let Err(error) = opened {
-            controller
-                .toasts()
-                .error("Could not open the worktree", &error.to_string(), "");
+            controller.workspace.toasts.error(
+                "Could not open the worktree",
+                &error.to_string(),
+                "",
+            );
         }
     }
 }

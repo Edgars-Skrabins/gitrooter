@@ -17,7 +17,7 @@ pub(super) struct IdentityQuestion {
 
 impl RepositoryController {
     pub(super) fn bind_identity(self: &Rc<Self>) {
-        let ui = self.window.global::<IdentityState>();
+        let ui = self.workspace.window.global::<IdentityState>();
         ui.on_edited(self.handler(|controller| controller.identity_edited()));
         ui.on_accepted(self.handler(|controller| controller.save_identity()));
         ui.on_cancelled(self.handler(|controller| controller.identity_cancelled()));
@@ -25,15 +25,15 @@ impl RepositoryController {
 
     pub(super) fn ask_identity(self: &Rc<Self>, action: &str) {
         action.clone_into(&mut self.identity.action.borrow_mut());
-        let repository = Arc::clone(&self.repository);
+        let repository = Arc::clone(&self.workspace.repository);
         let weak = Rc::downgrade(self);
-        self.spawn(
+        self.workspace.spawn(
             move || repository.global_identity().unwrap_or_default(),
             move |identity| {
                 let Some(controller) = weak.upgrade() else {
                     return;
                 };
-                let ui = controller.window.global::<IdentityState>();
+                let ui = controller.workspace.window.global::<IdentityState>();
                 ui.set_name(identity.name.into());
                 ui.set_email(identity.email.into());
                 ui.set_busy(false);
@@ -44,13 +44,13 @@ impl RepositoryController {
     }
 
     fn identity_edited(&self) {
-        let ui = self.window.global::<IdentityState>();
+        let ui = self.workspace.window.global::<IdentityState>();
         ui.set_error("".into());
         ui.set_valid(is_complete(&self.entered_identity()));
     }
 
     fn entered_identity(&self) -> Identity {
-        let ui = self.window.global::<IdentityState>();
+        let ui = self.workspace.window.global::<IdentityState>();
         Identity {
             name: ui.get_name().trim().to_owned(),
             email: ui.get_email().trim().to_owned(),
@@ -58,7 +58,7 @@ impl RepositoryController {
     }
 
     fn save_identity(self: &Rc<Self>) {
-        let ui = self.window.global::<IdentityState>();
+        let ui = self.workspace.window.global::<IdentityState>();
         let identity = self.entered_identity();
         if ui.get_busy() || !is_complete(&identity) {
             return;
@@ -69,13 +69,13 @@ impl RepositoryController {
             move |action| action.repository().save_global_identity(&identity),
             |_| false,
             move |controller, result| {
-                let ui = controller.window.global::<IdentityState>();
+                let ui = controller.workspace.window.global::<IdentityState>();
                 ui.set_busy(false);
                 match result {
                     Ok(()) => {
                         ui.set_shown(false);
                         let action = controller.identity.action.borrow();
-                        controller.toasts.success(
+                        controller.workspace.toasts.success(
                             "Name and email saved",
                             &format!("Choose “{action}” again to finish."),
                         );
@@ -87,13 +87,13 @@ impl RepositoryController {
     }
 
     fn identity_cancelled(&self) {
-        let ui = self.window.global::<IdentityState>();
+        let ui = self.workspace.window.global::<IdentityState>();
         if ui.get_busy() {
             return;
         }
         ui.set_shown(false);
         let action = self.identity.action.borrow();
-        self.toasts.info(
+        self.workspace.toasts.info(
             &format!("{action} was not finished"),
             "Git needs your name and email to create commits.",
         );

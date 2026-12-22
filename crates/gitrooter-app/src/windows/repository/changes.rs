@@ -26,7 +26,6 @@ use slint::{ComponentHandle, SharedString, VecModel};
 
 use crate::model_index::count;
 use crate::requests::Requests;
-use crate::windows::WindowController;
 use crate::windows::repository::changes::conflicts::ConflictEditor;
 use crate::windows::repository::changes::diff_load::DiffLoad;
 use crate::windows::repository::changes::file_action::FileAction;
@@ -134,6 +133,7 @@ impl ChangesView {
 
     fn status_changed(&self, controller: &Rc<RepositoryController>) {
         let Some(lists) = controller
+            .workspace
             .snapshot()
             .status
             .as_ref()
@@ -240,7 +240,7 @@ impl ChangesView {
             }
         }
         if let Some(key) = tree_choice(area) {
-            controller.save_view_choice(key, tree);
+            controller.workspace.save_view_choice(key, tree);
         }
         self.refresh_lists(controller);
     }
@@ -357,7 +357,7 @@ fn tree_choice(area: ChangeArea) -> Option<&'static str> {
 }
 
 fn global(controller: &RepositoryController) -> ChangesViewState<'_> {
-    controller.component().global::<ChangesViewState>()
+    controller.workspace.window.global::<ChangesViewState>()
 }
 
 #[cfg(test)]

@@ -51,7 +51,8 @@ impl WorktreesState {
             move |controller, result| {
                 if result.is_ok() {
                     controller
-                        .toasts()
+                        .workspace
+                        .toasts
                         .success("Worktree repaired", &format!("{name} is linked again."));
                 }
             },
@@ -96,7 +97,7 @@ impl WorktreesState {
         };
         self.ui(|ui| ui.set_pruning(true));
         let weak = self.this.clone();
-        controller.spawn(
+        controller.workspace.spawn(
             move || repository.prune_worktrees(true),
             move |result| {
                 if let Some(state) = weak.upgrade() {
@@ -114,7 +115,7 @@ impl WorktreesState {
         let stale: Vec<Worktree> = match result {
             Ok(worktrees) => worktrees.into_iter().filter(can_prune).collect(),
             Err(error) => {
-                controller.toasts().error(
+                controller.workspace.toasts.error(
                     "Could not check for stale worktrees",
                     &error.to_string(),
                     "",
@@ -123,7 +124,7 @@ impl WorktreesState {
             }
         };
         if stale.is_empty() {
-            controller.toasts().info(
+            controller.workspace.toasts.info(
                 "Nothing to prune",
                 "Every registered worktree folder exists.",
             );
@@ -162,11 +163,14 @@ impl WorktreesState {
                     state.ui(|ui| ui.set_pruning(false));
                 }
                 match result {
-                    Ok(pruned) if pruned.is_empty() => controller.toasts().info(
+                    Ok(pruned) if pruned.is_empty() => controller.workspace.toasts.info(
                         "Nothing was pruned",
                         "The worktrees were found again or are locked.",
                     ),
-                    Ok(pruned) => controller.toasts().success(&prune_done(pruned.len()), ""),
+                    Ok(pruned) => controller
+                        .workspace
+                        .toasts
+                        .success(&prune_done(pruned.len()), ""),
                     Err(_) => {}
                 }
             },

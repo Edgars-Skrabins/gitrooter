@@ -1,100 +1,21 @@
-use std::path::Path;
 use std::rc::Rc;
 
 use gitrooter_git::Operation;
 use slint::ComponentHandle;
 use slint::platform::WindowEvent;
 
+use crate::WorkspaceTab;
 use crate::windows::repository::sidebar::{
     SidebarTarget, VIEW_CHANGES, VIEW_HISTORY, VIEW_PULL_REQUESTS, VIEW_WORKTREES, parse_target,
 };
 use crate::windows::repository::title::operation_label;
 use crate::windows::repository::{Confirmation, RepositoryController};
-use crate::windows::system_open::{Opened, open_file, open_folder, open_terminal};
 use crate::windows::toasts::ToastAction;
-use crate::{RepositoryDialog, WorkspaceTab};
 
 impl RepositoryController {
-    pub fn open_terminal(self: &Rc<Self>) {
-        let path = self.work_dir();
-        if let Err(error) = open_terminal(&path) {
-            self.toasts
-                .error("Could not open a terminal", &error.to_string(), "");
-        }
-    }
-
-    pub fn open_folder(self: &Rc<Self>) {
-        let path = self.work_dir();
-        if let Err(error) = open_folder(&path) {
-            self.toasts
-                .error("Could not open the folder", &error.to_string(), "");
-        }
-    }
-
-    pub fn open_diff_file(&self, folder: &Path, file: Option<String>) {
-        let Some(file) = file else {
-            return;
-        };
-        let path = folder.join(file);
-        if !path.exists() {
-            self.toasts.info(
-                "File not found",
-                "The file no longer exists in the working copy.",
-            );
-            return;
-        }
-        self.open_file(&path);
-    }
-
-    pub fn open_file(&self, path: &Path) {
-        match open_file(path) {
-            Ok(Opened::File) => {}
-            Ok(Opened::Folder) => self.toasts.info(
-                "Shown in its folder",
-                "Opening this file would run it, so GitRooter only shows where it is.",
-            ),
-            Err(error) => {
-                self.toasts
-                    .error("Could not open the file", &error.to_string(), "");
-            }
-        }
-    }
-
-    pub fn show_launcher(self: &Rc<Self>) {
-        let opened = match self.context() {
-            Some(context) => context.open_launcher(),
-            None => return,
-        };
-        if let Err(error) = opened {
-            self.toasts
-                .error("Could not open the launcher", &error.to_string(), "");
-        }
-    }
-
-    fn show_update(self: &Rc<Self>) {
-        let opened = match self.context() {
-            Some(context) => context.open_update(),
-            None => return,
-        };
-        if let Err(error) = opened {
-            self.toasts
-                .error("Could not open the launcher", &error.to_string(), "");
-        }
-    }
-
-    pub fn open_settings(self: &Rc<Self>) {
-        let opened = match self.context() {
-            Some(context) => context.open_settings(),
-            None => return,
-        };
-        if let Err(error) = opened {
-            self.toasts
-                .error("Could not open the settings", &error.to_string(), "");
-        }
-    }
-
     pub fn close_window(&self) {
-        self.window
+        self.workspace
+            .window
             .window()
             .dispatch_event(WindowEvent::CloseRequested);
     }
@@ -102,10 +23,10 @@ impl RepositoryController {
     pub fn continue_operation(self: &Rc<Self>) {
         let operation = self.operation();
         let label = operation_label(operation);
-        let Some(head) = self.expected_head() else {
+        let Some(head) = self.workspace.expected_head() else {
             return;
         };
-        self.window.set_operation_busy(true);
+        self.workspace.window.set_operation_busy(true);
         self.run_git_action_then(
             format!("Continue {}", label.to_lowercase()),
             move |action| {
@@ -115,10 +36,11 @@ impl RepositoryController {
                 repository.continue_operation()
             },
             move |controller, result| {
-                controller.window.set_operation_busy(false);
+                controller.workspace.window.set_operation_busy(false);
                 if result.is_ok() {
                     controller.dismiss_operation_reports(label);
                     controller
+                        .workspace
                         .toasts
                         .success(&format!("{label} completed"), "The operation finished.");
                 }
@@ -130,7 +52,7 @@ impl RepositoryController {
         let operation = self.operation();
         let label = operation_label(operation);
         let lower = label.to_lowercase();
-        let Some(head) = self.expected_head() else {
+        let Some(head) = self.workspace.expected_head() else {
             return;
         };
         let confirmation = Confirmation {
@@ -142,7 +64,7 @@ impl RepositoryController {
             danger: true,
         };
         self.confirm(confirmation, move |controller| {
-            controller.window.set_operation_busy(true);
+            controller.workspace.window.set_operation_busy(true);
             controller.run_git_action_then(
                 "Skip commit",
                 move |action| {
@@ -152,10 +74,11 @@ impl RepositoryController {
                     repository.skip_commit()
                 },
                 move |controller, result| {
-                    controller.window.set_operation_busy(false);
+                    controller.workspace.window.set_operation_busy(false);
                     if result.is_ok() {
                         controller.dismiss_operation_reports(label);
                         controller
+                            .workspace
                             .toasts
                             .success("Commit skipped", &format!("The {lower} finished."));
                     }
@@ -165,8 +88,9 @@ impl RepositoryController {
     }
 
     fn dismiss_operation_reports(&self, label: &str) {
-        self.toasts.dismiss_reports_of(label);
-        self.toasts
+        self.workspace.toasts.dismiss_reports_of(label);
+        self.workspace
+            .toasts
             .dismiss_reports_of(&format!("Continue {}", label.to_lowercase()));
     }
 
@@ -174,7 +98,7 @@ impl RepositoryController {
         let operation = self.operation();
         let label = operation_label(operation);
         let lower = label.to_lowercase();
-        let Some(head) = self.expected_head() else {
+        let Some(head) = self.workspace.expected_head() else {
             return;
         };
         let confirmation = Confirmation {
@@ -186,7 +110,7 @@ impl RepositoryController {
             danger: true,
         };
         self.confirm(confirmation, move |controller| {
-            controller.window.set_operation_busy(true);
+            controller.workspace.window.set_operation_busy(true);
             controller.run_git_action_then(
                 format!("Abort {lower}"),
                 move |action| {
@@ -196,10 +120,10 @@ impl RepositoryController {
                     repository.abort_operation()
                 },
                 move |controller, result| {
-                    controller.window.set_operation_busy(false);
+                    controller.workspace.window.set_operation_busy(false);
                     if result.is_ok() {
                         controller.dismiss_operation_reports(label);
-                        controller.toasts.info(
+                        controller.workspace.toasts.info(
                             &format!("{label} aborted"),
                             "The branch is back where it was.",
                         );
@@ -211,39 +135,23 @@ impl RepositoryController {
 
     pub(super) fn menu_activated(self: &Rc<Self>, id: &str) {
         match id {
-            "launcher" => self.show_launcher(),
-            "settings" => self.open_settings(),
+            "launcher" => self.workspace.show_launcher(),
+            "settings" => self.workspace.open_settings(),
             "close" => self.close_window(),
             other => tracing::debug!(id = other, "unknown menu entry"),
         }
     }
 
-    pub(super) fn confirm_accepted(self: &Rc<Self>) {
-        let confirmed = self.confirmed.borrow_mut().take();
-        self.close_dialog();
-        if let Some(confirmed) = confirmed {
-            confirmed(self);
-        }
-    }
-
-    pub(super) fn dialog_cancelled(self: &Rc<Self>) {
-        if self.window.get_dialog_busy() {
-            return;
-        }
-        self.confirmed.borrow_mut().take();
-        self.close_dialog();
-    }
-
     pub(super) fn toast_action(self: &Rc<Self>, id: i32, index: usize) {
-        match self.toasts.action(id, index) {
-            Some(ToastAction::SignIn) => self.show_launcher(),
+        match self.workspace.toasts.action(id, index) {
+            Some(ToastAction::SignIn) => self.workspace.show_launcher(),
             Some(ToastAction::ShowWorktree(path)) => self.show_worktree(&path),
             Some(ToastAction::ShowStash(id)) => self.show_stash_by_id(&id),
             Some(ToastAction::Pull) => self.open_pull(),
             Some(ToastAction::ForcePush { target, tags }) => {
                 self.review_force_push(target, tags);
             }
-            Some(ToastAction::Update) => self.show_update(),
+            Some(ToastAction::Update) => self.workspace.show_update(),
             None => {}
         }
     }
@@ -277,7 +185,7 @@ impl RepositoryController {
             ) => {
                 self.toggle_sidebar_row(id);
             }
-            Some(_) => self.window.set_sidebar_selected_id(id.into()),
+            Some(_) => self.workspace.window.set_sidebar_selected_id(id.into()),
             None => {}
         }
     }
@@ -292,18 +200,10 @@ impl RepositoryController {
     }
 
     fn operation(&self) -> Operation {
-        self.snapshot()
+        self.workspace
+            .snapshot()
             .info
             .as_ref()
             .map_or(Operation::None, |info| info.operation)
-    }
-
-    pub(super) fn open_dialog(&self, dialog: RepositoryDialog) {
-        self.window.set_dialog_busy(false);
-        self.window.set_dialog(dialog);
-    }
-
-    pub(super) fn close_dialog(&self) {
-        self.window.set_dialog(RepositoryDialog::None);
     }
 }

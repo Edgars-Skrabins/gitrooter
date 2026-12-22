@@ -39,7 +39,7 @@ impl HistoryView {
         }
         let mut state = self.state.borrow_mut();
         state.menu_commit = commit;
-        state.menu_head = controller.snapshot().head_state();
+        state.menu_head = controller.workspace.snapshot().head_state();
     }
 
     pub(super) fn ref_context(&self, controller: &Rc<RepositoryController>, row: i32, label: i32) {
@@ -90,7 +90,7 @@ impl HistoryView {
         let short = row.commit.short_id.clone();
         if CHANGES_HEAD.contains(&action) {
             let head = self.state.borrow().menu_head.clone();
-            let Some(head) = head.or_else(|| controller.expected_head()) else {
+            let Some(head) = head.or_else(|| controller.workspace.expected_head()) else {
                 return;
             };
             match merge_question(action, &row.commit) {
@@ -204,7 +204,7 @@ fn change_head(
             },
             move |controller, result| {
                 if result.is_ok() {
-                    controller.toasts().success(
+                    controller.workspace.toasts.success(
                         "Cherry-picked",
                         &format!("{short} was applied to the current branch."),
                     );
@@ -221,7 +221,8 @@ fn change_head(
             move |controller, result| {
                 if result.is_ok() {
                     controller
-                        .toasts()
+                        .workspace
+                        .toasts
                         .success("Reverted", &format!("A commit undoing {short} was added."));
                 }
             },
@@ -274,7 +275,8 @@ fn reset(controller: &Rc<RepositoryController>, id: CommitId, mode: ResetMode, h
         move |controller, result| {
             if result.is_ok() {
                 controller
-                    .toasts()
+                    .workspace
+                    .toasts
                     .success("Reset", &format!("{target} now points at {short}."));
             }
         },
@@ -283,7 +285,7 @@ fn reset(controller: &Rc<RepositoryController>, id: CommitId, mode: ResetMode, h
 
 fn push_tag(controller: &Rc<RepositoryController>, name: &str, target: &CommitId) {
     let remote = {
-        let snapshot = controller.snapshot();
+        let snapshot = controller.workspace.snapshot();
         let remotes = snapshot.remotes.as_deref().unwrap_or_default();
         default_remote(remotes, snapshot.upstream()).map(|index| remotes[index].name.clone())
     };
@@ -291,7 +293,7 @@ fn push_tag(controller: &Rc<RepositoryController>, name: &str, target: &CommitId
         Some(remote) => {
             controller.tag_command(Some((name, target)), TagAction::Push(&remote));
         }
-        None => controller.toasts().error(
+        None => controller.workspace.toasts.error(
             "Push failed",
             "Cannot push: the repository has no remote.",
             "",

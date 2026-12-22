@@ -34,6 +34,7 @@ enum PageEvent {
 impl HistoryView {
     fn fit_graph(&self, controller: &Rc<RepositoryController>) {
         let resized = controller
+            .workspace
             .window_state()
             .splitter_positions
             .contains_key(&format!("{SPLITTER_PREFIX}graph"));
@@ -89,7 +90,7 @@ impl HistoryView {
         let ui = state_of(controller);
         ui.set_loading_more(false);
         let start = {
-            let snapshot = controller.snapshot();
+            let snapshot = controller.workspace.snapshot();
             let branches = snapshot.branches.as_deref().unwrap_or_default();
             let tags = snapshot.tags.as_deref().unwrap_or_default();
             let detached = matches!(
@@ -122,7 +123,7 @@ impl HistoryView {
             (request, state.filter.query(start))
         };
         ui.set_loading(true);
-        let repository = Arc::clone(controller.repository());
+        let repository = Arc::clone(&controller.workspace.repository);
         let page = Page {
             request,
             limit: keep.max(PAGE_SIZE),
@@ -140,7 +141,7 @@ impl HistoryView {
     ) {
         let cancel = CancelFlag::new();
         self.state.borrow_mut().reading = cancel.clone();
-        let stopped = cancel.or(&controller.closing);
+        let stopped = cancel.or(&controller.workspace.closing);
         let (sender, receiver) = unbounded_channel();
         let weak = self.controller.clone();
         let started = Instant::now();
@@ -169,7 +170,7 @@ impl HistoryView {
                 }
             });
         });
-        controller.spawn(
+        controller.workspace.spawn(
             move || {
                 let result = open().and_then(|mut reader| {
                     let mut whole = Vec::new();
@@ -312,9 +313,11 @@ impl HistoryView {
             Err(error) => {
                 tracing::warn!(%error, "could not load more history");
                 self.state.borrow_mut().has_more = false;
-                controller
-                    .toasts()
-                    .error("Could not load more history", &error.to_string(), "");
+                controller.workspace.toasts.error(
+                    "Could not load more history",
+                    &error.to_string(),
+                    "",
+                );
             }
         }
         self.update_status(controller);

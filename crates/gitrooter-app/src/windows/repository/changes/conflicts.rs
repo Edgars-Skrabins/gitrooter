@@ -8,7 +8,6 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::diff_view::highlight_lines;
 use crate::model_index::{count, index};
-use crate::windows::WindowController;
 use crate::windows::repository::changes::conflict_draft::{Draft, Resolution};
 use crate::windows::repository::changes::conflict_rows::{
     Colours, Look, Page, conflict_page, lines,
@@ -51,6 +50,7 @@ impl ConflictEditor {
     pub fn setup(&self, controller: &Rc<RepositoryController>) {
         let ui = state(controller);
         let original = controller
+            .workspace
             .window_state()
             .view_choice(SHOW_ORIGINAL)
             .unwrap_or_default();
@@ -77,7 +77,7 @@ impl ConflictEditor {
                 let draft = match drafts.get(&path) {
                     Some(draft) => draft.carried_over(file),
                     None => {
-                        let saved = controller.window_state().conflicts.remove(&path);
+                        let saved = controller.workspace.window_state().conflicts.remove(&path);
                         Draft::new(file).restored(&saved.unwrap_or_default())
                     }
                 };
@@ -115,9 +115,9 @@ impl ConflictEditor {
         self.drafts
             .borrow_mut()
             .retain(|path, _| is_conflicted(path));
-        let saved = controller.window_state().conflicts;
+        let saved = controller.workspace.window_state().conflicts;
         if !saved.keys().all(|path| is_conflicted(path)) {
-            controller.update_window_state(|state| {
+            controller.workspace.update_window_state(|state| {
                 state.conflicts.retain(|path, _| is_conflicted(path));
             });
         }
@@ -178,7 +178,7 @@ impl ConflictEditor {
         let Some(draft) = shown.as_ref().and_then(|path| drafts.get(path)) else {
             return;
         };
-        let snapshot = controller.snapshot();
+        let snapshot = controller.workspace.snapshot();
         let info = snapshot.info.as_ref();
         let rebasing = info.is_some_and(|info| info.operation == Operation::Rebase);
         let current = info
@@ -204,7 +204,7 @@ impl ConflictEditor {
             return;
         };
         let weak = Rc::downgrade(controller);
-        controller.spawn(
+        controller.workspace.spawn(
             move || {
                 let colour = |side: &[u8]| {
                     let lines = lines(side);
@@ -388,7 +388,9 @@ impl ConflictEditor {
         let on = with.clone();
         ui.on_original_toggled(move |original| {
             on(&|editor, controller| {
-                controller.save_view_choice(SHOW_ORIGINAL, original);
+                controller
+                    .workspace
+                    .save_view_choice(SHOW_ORIGINAL, original);
                 let look = Look {
                     original,
                     ..editor.look.get()
@@ -418,12 +420,12 @@ impl ConflictEditor {
 }
 
 fn state(controller: &RepositoryController) -> ConflictViewState<'_> {
-    controller.component().global::<ConflictViewState>()
+    controller.workspace.window.global::<ConflictViewState>()
 }
 
 fn save_draft(controller: &RepositoryController, path: &str, draft: &Draft) {
     let saved = draft.saved();
-    controller.update_window_state(|state| {
+    controller.workspace.update_window_state(|state| {
         if saved.is_empty() {
             state.conflicts.remove(path);
         } else {

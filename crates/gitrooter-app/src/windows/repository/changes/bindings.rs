@@ -21,6 +21,7 @@ impl ChangesView {
         state.set_unstaged_rows(ModelRc::from(Rc::clone(&self.unstaged_rows)));
         state.set_staged_rows(ModelRc::from(Rc::clone(&self.staged_rows)));
         if let Some(width) = controller
+            .workspace
             .window_state()
             .splitter_positions
             .get(LIST_SPLITTER)
@@ -37,7 +38,7 @@ impl ChangesView {
 
     fn restore_choices(&self, controller: &Rc<RepositoryController>) {
         let ui = global(controller);
-        let saved = controller.window_state();
+        let saved = controller.workspace.window_state();
         let choice = |key: &str| saved.view_choice(key).unwrap_or_default();
         ui.set_unstaged_tree(choice(UNSTAGED_TREE));
         ui.set_staged_tree(choice(STAGED_TREE));
@@ -100,7 +101,9 @@ impl ChangesView {
             view.stage_all(controller)
         }));
         state.on_unstage_all(handler0(&weak, |_, controller| {
-            controller.run_index_action("Unstage all", |action| action.repository().unstage_all());
+            controller
+                .workspace
+                .run_index_action("Unstage all", |action| action.repository().unstage_all());
         }));
         state.on_toggle_selected(handler0(&weak, |view, controller| {
             if let Some(selected) = view.selected() {
@@ -119,7 +122,7 @@ impl ChangesView {
             view.move_selection(controller, isize::try_from(delta).unwrap_or_default());
         }));
         state.on_list_resized(handler1(&weak, |_, controller, width: f32| {
-            controller.update_window_state(|state| {
+            controller.workspace.update_window_state(|state| {
                 state
                     .splitter_positions
                     .insert(LIST_SPLITTER.to_owned(), width);

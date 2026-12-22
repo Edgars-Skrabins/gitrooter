@@ -8,7 +8,6 @@ use slint::ComponentHandle;
 use crate::StashViewState;
 use crate::relative_time::{now_seconds, relative_time};
 use crate::requests::{Request, Requests};
-use crate::windows::WindowController;
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::sidebar::stash_id;
 use crate::windows::repository::stashes::{StashAction, StashRef, follow, stash_name, stash_title};
@@ -35,7 +34,7 @@ impl StashesView {
 
     fn ui(&self, apply: impl FnOnce(&StashViewState)) {
         if let Some(controller) = self.controller.upgrade() {
-            apply(&controller.component().global::<StashViewState>());
+            apply(&controller.workspace.window.global::<StashViewState>());
         }
     }
 
@@ -84,9 +83,9 @@ impl StashesView {
             return;
         };
         let request = self.diff_requests.start();
-        let repository = Arc::clone(controller.repository());
+        let repository = Arc::clone(&controller.workspace.repository);
         let weak = Rc::downgrade(&controller);
-        controller.spawn(
+        controller.workspace.spawn(
             move || repository.stash_diff(&id),
             move |result| {
                 if let Some(controller) = weak.upgrade() {
@@ -122,7 +121,7 @@ impl StashesView {
             return;
         };
         let followed = {
-            let snapshot = controller.snapshot();
+            let snapshot = controller.workspace.snapshot();
             let stashes = snapshot.stashes.as_deref().unwrap_or_default();
             follow(&shown, stashes).and_then(|reference| stashes.get(reference.index).cloned())
         };
@@ -131,6 +130,7 @@ impl StashesView {
                 *self.shown.borrow_mut() = Some(StashRef::of(&stash));
                 self.show_header(&stash);
                 controller
+                    .workspace
                     .window
                     .set_sidebar_selected_id(stash_id(stash.index).into());
             }
@@ -142,7 +142,7 @@ impl StashesView {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
-        let ui = controller.component().global::<StashViewState>();
+        let ui = controller.workspace.window.global::<StashViewState>();
         let weak = Rc::downgrade(&controller);
         ui.on_action(move |id| {
             if let (Some(controller), Some(action)) = (weak.upgrade(), StashAction::parse(&id)) {
@@ -174,10 +174,12 @@ impl RepositoryView for StashesView {
         let Some(controller) = self.controller.upgrade() else {
             return;
         };
-        let work_dir = controller.work_dir();
+        let work_dir = controller.workspace.work_dir();
         match event {
             DiffEvent::OpenFile(file) => {
-                controller.open_diff_file(&work_dir, self.diff.file_path(file));
+                controller
+                    .workspace
+                    .open_diff_file(&work_dir, self.diff.file_path(file));
             }
             DiffEvent::ShowHistory(file) => {
                 controller.show_diff_file_history(&work_dir, None, self.diff.file_path(file));
