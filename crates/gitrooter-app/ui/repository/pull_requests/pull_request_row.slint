@@ -17,12 +17,13 @@ export component PullRequestIcon inherits Image {
 export component PullRequestRow inherits Rectangle {
     in property <PullRequestItem> item;
     in property <bool> selected;
+    in property <bool> focused;
     callback clicked();
 
     background: root.selected ? Theme.selection-subtle : touch.has-hover ? Theme.hover : transparent;
     border-radius: Theme.radius-lg;
     border-width: Theme.border-width;
-    border-color: root.selected ? Theme.selection-border : transparent;
+    border-color: root.selected ? (root.focused ? Theme.focus-ring : Theme.selection-border) : transparent;
     accessible-role: list-item;
     accessible-label: root.item.title;
     accessible-description: "#" + root.item.number + ", " + root.item.state + ", " + root.item.author + ", " + root.item.updated + (root.item.review != "" ? ", " + root.item.review : "") + (root.item.checks != "" ? ", " + root.item.checks : "") + (root.item.worktree != "" ? ", in " + root.item.worktree : "");

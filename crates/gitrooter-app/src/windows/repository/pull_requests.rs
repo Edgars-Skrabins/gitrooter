@@ -339,6 +339,11 @@ impl PullRequestsView {
         }
     }
 
+    fn refresh_position(&self) {
+        let position = self.selected_position();
+        self.ui(|ui| ui.set_selected_index(position.map_or(-1, count)));
+    }
+
     fn render(&self) {
         let shown = self.shown();
         let scope = self.scope.get();
@@ -356,6 +361,7 @@ impl PullRequestsView {
             .map(|pull_request| request_item(pull_request, &self.worktree_name(pull_request), now))
             .collect();
         sync_model(&self.rows, rows);
+        self.refresh_position();
         let error = listing.error();
         let notice = if listing.is_loaded() && !error.is_empty() {
             format!("Not up to date: {error}")

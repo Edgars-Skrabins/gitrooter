@@ -21,6 +21,7 @@ export component DiffFileList inherits Rectangle {
     background: Theme.surface-sidebar;
     accessible-role: AccessibleRole.list;
     accessible-label: "Changed files";
+    accessible-delegate-focus: root.cursor;
 
     VerticalLayout {
         Rectangle {
@@ -61,6 +62,8 @@ export component DiffFileList inherits Rectangle {
             }
 
             list := ListView {
+                accessible-role: none;
+
                 for file[index] in root.files: Rectangle {
                     height: Theme.row-height;
 

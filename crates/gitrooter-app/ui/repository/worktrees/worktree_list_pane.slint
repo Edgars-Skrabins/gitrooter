@@ -10,11 +10,14 @@ import { SkeletonBar } from "skeleton_bar.slint";
 import { WorktreeRowItem } from "worktree_row.slint";
 import { MissingWorktreeRow } from "missing_worktree_row.slint";
 import { WorktreesViewState } from "worktrees_view_state.slint";
+import { ViewFocus } from "../view_focus.slint";
 
 export component WorktreeListPane inherits Rectangle {
     property <int> path-chars: max(8, floor((root.width - Theme.space-12 * 2 - Theme.space-8 * 2 - Theme.dot-size - Theme.space-8) / (Theme.font-size-xs * 0.55)));
     property <length> missing-row-height: Theme.row-height-lg + Theme.space-8;
     property <length> missing-height: min(WorktreesViewState.missing.length, 5) * root.missing-row-height;
+
+    property <bool> listed: !WorktreesViewState.loading && WorktreesViewState.rows.length > 0;
 
     background: Theme.surface;
     accessible-role: groupbox;
@@ -98,26 +101,45 @@ export component WorktreeListPane inherits Rectangle {
             message: WorktreesViewState.total == 0 ? "This repository has no working trees." : "Nothing matches “" + WorktreesViewState.filter + "”.";
         }
 
-        if !WorktreesViewState.loading && WorktreesViewState.rows.length > 0: list := ListView {
-            property <int> reveal-serial: WorktreesViewState.reveal-serial;
+        keys := FocusScope {
+            property <int> focus-serial: ViewFocus.serial;
 
-            vertical-stretch: 1;
-            min-height: Theme.row-height-lg * 2;
-            changed reveal-serial => {
-                list.ensure-row-visible(WorktreesViewState.reveal-index, ScrollBehavior.instant);
+            vertical-stretch: root.listed ? 1 : 0;
+            enabled: root.listed;
+            accessible-role: AccessibleRole.list;
+            accessible-label: "Worktrees";
+            accessible-delegate-focus: WorktreesViewState.selected-index;
+            changed focus-serial => {
+                self.focus();
             }
 
-            for row in WorktreesViewState.rows: HorizontalLayout {
-                padding-left: Theme.space-6;
-                padding-right: Theme.space-6;
-                padding-top: Theme.space-2;
-                padding-bottom: Theme.space-2;
+            VerticalLayout {
+                if root.listed: list := ListView {
+                    property <int> reveal-serial: WorktreesViewState.reveal-serial;
 
-                WorktreeRowItem {
-                    item: row;
-                    selected: row.id == WorktreesViewState.selected-id;
-                    clicked => {
-                        WorktreesViewState.row-clicked(row.id);
+                    accessible-role: none;
+                    vertical-stretch: 1;
+                    min-height: Theme.row-height-lg * 2;
+                    changed reveal-serial => {
+                        list.ensure-row-visible(WorktreesViewState.reveal-index, ScrollBehavior.instant);
+                    }
+
+                    for row[index] in WorktreesViewState.rows: HorizontalLayout {
+                        padding-left: Theme.space-6;
+                        padding-right: Theme.space-6;
+                        padding-top: Theme.space-2;
+                        padding-bottom: Theme.space-2;
+
+                        WorktreeRowItem {
+                            focused: keys.has-focus;
+                            accessible-item-index: index;
+                            item: row;
+                            selected: row.id == WorktreesViewState.selected-id;
+                            clicked => {
+                                keys.focus();
+                                WorktreesViewState.row-clicked(row.id);
+                            }
+                        }
                     }
                 }
             }

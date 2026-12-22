@@ -393,8 +393,10 @@ impl WorktreesView {
         drop(filter);
         sync_model(&self.rows, rows);
         sync_model(&self.missing, missing);
+        let position = self.rows.iter().position(|row| row.id == selected_id);
         self.ui(|ui| {
             ui.set_total(count(total));
+            ui.set_selected_index(position.map_or(-1, count));
             ui.set_selected_id(selected_id.into());
         });
     }

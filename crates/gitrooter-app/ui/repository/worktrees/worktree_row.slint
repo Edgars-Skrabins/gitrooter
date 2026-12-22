@@ -10,6 +10,7 @@ import { WorktreeListItem, WorktreeActivity } from "worktree_types.slint";
 export component WorktreeRowItem inherits Rectangle {
     in property <WorktreeListItem> item;
     in property <bool> selected;
+    in property <bool> focused;
     callback clicked();
 
     property <bool> clean: root.item.loaded && !root.item.failed && root.item.changes == "";
@@ -18,7 +19,7 @@ export component WorktreeRowItem inherits Rectangle {
     background: root.selected ? Theme.selection-subtle : touch.has-hover ? Theme.hover : transparent;
     border-radius: Theme.radius-lg;
     border-width: Theme.border-width;
-    border-color: root.selected ? Theme.selection-border : transparent;
+    border-color: root.selected ? (root.focused ? Theme.focus-ring : Theme.selection-border) : transparent;
     accessible-role: list-item;
     accessible-label: root.item.name;
     accessible-description: root.item.branch + (root.item.loaded ? "" : ", loading") + (root.item.changes != "" ? ", " + root.item.changes : "") + (root.item.activity-label != "" ? ", " + root.item.activity-label : "");

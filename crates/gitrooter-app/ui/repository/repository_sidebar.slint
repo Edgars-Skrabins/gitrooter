@@ -90,6 +90,9 @@ export component RepositorySidebar inherits Rectangle {
 
         keys := FocusScope {
             vertical-stretch: 1;
+            accessible-role: AccessibleRole.list;
+            accessible-label: "Repository";
+            accessible-delegate-focus: root.cursor;
             focus-gained => {
                 root.move-to(root.cursor);
             }
@@ -136,12 +139,15 @@ export component RepositorySidebar inherits Rectangle {
             }
 
             list := ListView {
+                accessible-role: none;
+
                 for row[index] in root.rows: HorizontalLayout {
                     padding-left: Theme.space-8;
                     padding-right: Theme.space-8;
 
                     SidebarRowItem {
                         entry: row;
+                        accessible-item-index: index;
                         property <int> menu-serial: root.menu-serial;
 
                         selected: row.id == root.selected-id;

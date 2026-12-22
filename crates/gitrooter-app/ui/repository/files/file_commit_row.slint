@@ -6,12 +6,13 @@ import { FileCommitItem } from "file_view_state.slint";
 export component FileCommitRow inherits Rectangle {
     in property <FileCommitItem> item;
     in property <bool> selected;
+    in property <bool> focused;
     callback clicked();
 
     background: root.selected ? Theme.selection-subtle : touch.has-hover ? Theme.hover : transparent;
     border-radius: Theme.radius-md;
     border-width: Theme.border-width;
-    border-color: root.selected ? Theme.selection-border : transparent;
+    border-color: root.selected ? (root.focused ? Theme.focus-ring : Theme.selection-border) : transparent;
     accessible-role: list-item;
     accessible-label: root.item.subject;
     accessible-description: root.item.author + ", " + root.item.date + ", " + root.item.short-id;

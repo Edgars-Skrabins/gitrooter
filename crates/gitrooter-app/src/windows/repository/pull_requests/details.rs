@@ -64,18 +64,22 @@ impl PullRequestsView {
         }
     }
 
+    pub(super) fn selected_position(&self) -> Option<usize> {
+        let selected = self.selected.get()?;
+        self.rows
+            .iter()
+            .position(|row| is_number(row.number, selected))
+    }
+
     pub(super) fn move_selection(&self, rows: i32) {
         if self.tab.get() == PullRequestTab::Commits {
             let selected = self.commit_position().unwrap_or_default();
             self.select_commit(moved(selected, rows, self.commits.row_count()));
             return;
         }
-        let selected = self.selected.get();
-        let position = self
-            .rows
-            .iter()
-            .position(|row| selected.is_some_and(|number| is_number(row.number, number)));
-        let next = position.map_or(0, |position| moved(position, rows, self.rows.row_count()));
+        let next = self
+            .selected_position()
+            .map_or(0, |position| moved(position, rows, self.rows.row_count()));
         let number = self
             .rows
             .row_data(next)
@@ -212,6 +216,7 @@ impl PullRequestsView {
             ui.set_has_selection(summary.is_some());
             ui.set_details_ready(details.is_some());
         });
+        self.refresh_position();
         let Some(summary) = summary else {
             return;
         };

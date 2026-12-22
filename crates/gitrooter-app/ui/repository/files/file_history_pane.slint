@@ -8,6 +8,7 @@ import { SplitView } from "../../components/split_view.slint";
 import { DiffPane, DiffPaneId } from "../../diff/diff_pane.slint";
 import { FileViewState } from "file_view_state.slint";
 import { FileCommitRow } from "file_commit_row.slint";
+import { ViewFocus } from "../view_focus.slint";
 
 export component FileHistoryPane inherits Rectangle {
     property <length> row-height: Theme.row-height-lg;
@@ -45,15 +46,30 @@ export component FileHistoryPane inherits Rectangle {
         }
 
         keys := FocusScope {
+            property <int> focus-serial: ViewFocus.serial;
+
             width: split.pane-size;
             accessible-role: AccessibleRole.list;
             accessible-label: "Commits of this file";
+            accessible-delegate-focus: FileViewState.selected-commit;
+            changed focus-serial => {
+                self.focus();
+            }
+
+            Timer {
+                interval: 1ms;
+                triggered => {
+                    self.running = false;
+                    keys.focus();
+                }
+            }
 
             VerticalLayout {
                 list := ListView {
                     property <int> reveal-serial: FileViewState.reveal-serial;
 
                     vertical-stretch: 1;
+                    accessible-role: none;
                     changed reveal-serial => {
                         if FileViewState.selected-commit >= 0 {
                             list.ensure-row-visible(FileViewState.selected-commit, ScrollBehavior.instant);
@@ -69,6 +85,8 @@ export component FileHistoryPane inherits Rectangle {
                         FileCommitRow {
                             item: commit;
                             selected: index == FileViewState.selected-commit;
+                            focused: keys.has-focus;
+                            accessible-item-index: index;
                             clicked => {
                                 keys.focus();
                                 FileViewState.commit-selected(index);

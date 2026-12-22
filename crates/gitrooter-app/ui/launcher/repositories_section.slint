@@ -209,6 +209,9 @@ export component RepositoriesSection inherits Rectangle {
 
             keys := FocusScope {
                 visible: root.rows.length > 0;
+                accessible-role: AccessibleRole.list;
+                accessible-label: "Repositories";
+                accessible-delegate-focus: root.selected-index;
                 key-pressed(event) => {
                     if event.text == Key.DownArrow {
                         root.step(1);
@@ -242,7 +245,7 @@ export component RepositoriesSection inherits Rectangle {
                 }
 
                 list := ListView {
-                    accessible-label: "Repositories";
+                    accessible-role: none;
 
                     for row[index] in root.rows: Rectangle {
                         height: row.header ? LauncherMetrics.header-height : LauncherMetrics.row-height + Theme.space-2;

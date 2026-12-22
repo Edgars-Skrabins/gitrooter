@@ -94,6 +94,9 @@ export component HistoryList inherits Rectangle {
     }
 
     keys := FocusScope {
+        accessible-role: AccessibleRole.list;
+        accessible-label: "Commits";
+        accessible-delegate-focus: HistoryViewState.selected-index;
         key-pressed(event) => {
             if event.text == Key.DownArrow {
                 root.select(HistoryViewState.selected-index + 1);
@@ -158,6 +161,7 @@ export component HistoryList inherits Rectangle {
                 vertical-stretch: 1;
 
                 list := ListView {
+                    accessible-role: none;
                     content-y <=> HistoryViewState.scroll-y;
 
                     for row[index] in HistoryViewState.rows: HistoryRowItem {

@@ -10,8 +10,11 @@ import { EmptyState } from "../../components/empty_state.slint";
 import { Spinner } from "../../components/spinner.slint";
 import { PullRequestRow } from "pull_request_row.slint";
 import { PullRequestsViewState, PullRequestScope, PullRequestListStatus } from "pull_requests_state.slint";
+import { ViewFocus } from "../view_focus.slint";
 
 export component PullRequestListPane inherits Rectangle {
+    property <bool> listed: PullRequestsViewState.status == PullRequestListStatus.loaded && PullRequestsViewState.rows.length > 0;
+
     background: Theme.surface;
     accessible-role: groupbox;
     accessible-label: "Pull request list";
@@ -141,26 +144,45 @@ export component PullRequestListPane inherits Rectangle {
             message: PullRequestsViewState.filter != "" ? "Nothing matches “" + PullRequestsViewState.filter + "”" + (PullRequestsViewState.has-more ? " among the pull requests loaded so far." : ".") : PullRequestsViewState.scope == PullRequestScope.local ? "None of the branches in this repository has a pull request." : "";
         }
 
-        if PullRequestsViewState.status == PullRequestListStatus.loaded && PullRequestsViewState.rows.length > 0: list := ListView {
-            property <int> reveal-serial: PullRequestsViewState.reveal-serial;
+        keys := FocusScope {
+            property <int> focus-serial: ViewFocus.serial;
 
-            vertical-stretch: 1;
-            min-height: Theme.row-height-lg * 2;
-            changed reveal-serial => {
-                list.ensure-row-visible(PullRequestsViewState.reveal-index, ScrollBehavior.instant);
+            vertical-stretch: root.listed ? 1 : 0;
+            enabled: root.listed;
+            accessible-role: AccessibleRole.list;
+            accessible-label: "Pull requests";
+            accessible-delegate-focus: PullRequestsViewState.selected-index;
+            changed focus-serial => {
+                self.focus();
             }
 
-            for row in PullRequestsViewState.rows: HorizontalLayout {
-                padding-left: Theme.space-6;
-                padding-right: Theme.space-6;
-                padding-top: Theme.space-2;
-                padding-bottom: Theme.space-2;
+            VerticalLayout {
+                if root.listed: list := ListView {
+                    property <int> reveal-serial: PullRequestsViewState.reveal-serial;
 
-                PullRequestRow {
-                    item: row;
-                    selected: row.number == PullRequestsViewState.selected-number;
-                    clicked => {
-                        PullRequestsViewState.selected(row.number);
+                    accessible-role: none;
+                    vertical-stretch: 1;
+                    min-height: Theme.row-height-lg * 2;
+                    changed reveal-serial => {
+                        list.ensure-row-visible(PullRequestsViewState.reveal-index, ScrollBehavior.instant);
+                    }
+
+                    for row[index] in PullRequestsViewState.rows: HorizontalLayout {
+                        padding-left: Theme.space-6;
+                        padding-right: Theme.space-6;
+                        padding-top: Theme.space-2;
+                        padding-bottom: Theme.space-2;
+
+                        PullRequestRow {
+                            focused: keys.has-focus;
+                            accessible-item-index: index;
+                            item: row;
+                            selected: row.number == PullRequestsViewState.selected-number;
+                            clicked => {
+                                keys.focus();
+                                PullRequestsViewState.selected(row.number);
+                            }
+                        }
                     }
                 }
             }
