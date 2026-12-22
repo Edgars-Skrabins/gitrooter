@@ -203,6 +203,9 @@ export component ChangesView inherits Rectangle {
                         summary-edited(text) => {
                             ChangesViewState.summary-edited(text);
                         }
+                        description-edited => {
+                            ChangesViewState.description-edited();
+                        }
                         amend-toggled(amend) => {
                             ChangesViewState.amend-toggled(amend);
                         }

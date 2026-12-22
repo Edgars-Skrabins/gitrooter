@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use gitrooter_git::{ConflictBlock, ConflictFile, ConflictPart};
+use gitrooter_store::{ConflictChoice, ConflictDraft};
+use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolution {
@@ -31,6 +33,28 @@ impl Resolution {
     }
 }
 
+impl From<&Resolution> for ConflictChoice {
+    fn from(resolution: &Resolution) -> ConflictChoice {
+        match resolution {
+            Resolution::Ours => ConflictChoice::Ours,
+            Resolution::Theirs => ConflictChoice::Theirs,
+            Resolution::Both => ConflictChoice::Both,
+            Resolution::Edited(text) => ConflictChoice::Edited(text.clone()),
+        }
+    }
+}
+
+impl From<&ConflictChoice> for Resolution {
+    fn from(choice: &ConflictChoice) -> Resolution {
+        match choice {
+            ConflictChoice::Ours => Resolution::Ours,
+            ConflictChoice::Theirs => Resolution::Theirs,
+            ConflictChoice::Both => Resolution::Both,
+            ConflictChoice::Edited(text) => Resolution::Edited(text.clone()),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Draft {
     pub file: Arc<ConflictFile>,
@@ -49,6 +73,44 @@ impl Draft {
             unfolded: HashSet::new(),
             current: 0,
         }
+    }
+
+    pub fn saved(&self) -> Vec<ConflictDraft> {
+        self.file
+            .conflicts()
+            .enumerate()
+            .filter_map(|(index, conflict)| {
+                let choice = self.resolutions[index].as_ref().map(ConflictChoice::from);
+                let editing = self.editing.get(&index).cloned();
+                (choice.is_some() || editing.is_some()).then(|| ConflictDraft {
+                    sides: sides_digest(conflict),
+                    choice,
+                    editing,
+                })
+            })
+            .collect()
+    }
+
+    pub fn restored(mut self, saved: &[ConflictDraft]) -> Draft {
+        let mut left: Vec<&ConflictDraft> = saved.iter().collect();
+        let file = Arc::clone(&self.file);
+        for (index, conflict) in file.conflicts().enumerate() {
+            if left.is_empty() {
+                break;
+            }
+            let sides = sides_digest(conflict);
+            if let Some(position) = left.iter().position(|saved| saved.sides == sides) {
+                let saved = left.remove(position);
+                self.resolutions[index] = saved.choice.as_ref().map(Resolution::from);
+                if let Some(text) = &saved.editing {
+                    self.editing.insert(index, text.clone());
+                }
+            }
+        }
+        self.current = (0..self.resolutions.len())
+            .find(|index| self.is_open(*index))
+            .unwrap_or_default();
+        self
     }
 
     pub fn carried_over(&self, file: Arc<ConflictFile>) -> Draft {
@@ -155,6 +217,17 @@ impl Draft {
             .copied()
             .collect()
     }
+}
+
+fn sides_digest(conflict: &ConflictBlock) -> String {
+    let mut hasher = Sha256::new();
+    for side in [&conflict.ours, &conflict.theirs] {
+        let side: Vec<u8> = side.iter().copied().filter(|byte| *byte != b'\r').collect();
+        hasher.update(side.len().to_le_bytes());
+        hasher.update(side);
+    }
+    let digest = hasher.finalize();
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn joined(first: &[u8], second: &[u8]) -> Vec<u8> {

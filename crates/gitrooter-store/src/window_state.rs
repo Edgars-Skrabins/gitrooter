@@ -37,6 +37,36 @@ pub enum WorktreeDiffMode {
     AgainstBranch,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CommitMessage {
+    pub summary: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AmendDraft {
+    pub head: String,
+    pub original: CommitMessage,
+    pub edited: CommitMessage,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictChoice {
+    Ours,
+    Theirs,
+    Both,
+    Edited(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConflictDraft {
+    pub sides: String,
+    pub choice: Option<ConflictChoice>,
+    pub editing: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WindowState {
@@ -49,6 +79,9 @@ pub struct WindowState {
     pub view_choices: BTreeMap<String, bool>,
     pub worktree_diff_mode: WorktreeDiffMode,
     pub worktree_base_branch: Option<String>,
+    pub commit_message: CommitMessage,
+    pub amend: Option<AmendDraft>,
+    pub conflicts: BTreeMap<String, Vec<ConflictDraft>>,
     #[serde(flatten)]
     extra: Map<String, Value>,
 }

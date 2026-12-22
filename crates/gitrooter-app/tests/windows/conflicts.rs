@@ -96,6 +96,26 @@ pub fn choices_stay(app: Rc<App>) -> Finished {
     })
 }
 
+pub fn choices_survive_a_restart(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        start_merge(&app);
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.wait_for("Conflict 1 of 2").await;
+        window.click("Take theirs").await;
+        window.wait_for("1 of 2 left").await;
+        drop(window);
+        let window = app.restart().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.wait_for("1 of 2 left").await;
+        window.wait_for("Resolved with theirs").await;
+        app.fixture.git(&["merge", "--abort"]);
+        window.wait_until_gone("1 of 2 left").await;
+        app.fixture.try_git(&["merge", "-q", "agent"]);
+        window.wait_for("2 of 2 left").await;
+    })
+}
+
 pub fn deleted_on_one_side(app: Rc<App>) -> Finished {
     Box::pin(async move {
         let fixture = &app.fixture;

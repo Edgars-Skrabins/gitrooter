@@ -21,6 +21,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use gitrooter_git::{CommitId, Diff};
+use gitrooter_store::{AmendDraft, CommitMessage};
 use slint::{ComponentHandle, SharedString, VecModel};
 
 use crate::model_index::count;
@@ -69,7 +70,7 @@ struct MenuTarget {
 
 struct Amending {
     head: CommitId,
-    loaded: Option<(String, String)>,
+    loaded: Option<CommitMessage>,
 }
 
 #[derive(Default)]
@@ -81,7 +82,8 @@ struct State {
     collapsed: HashMap<ChangeArea, HashSet<String>>,
     shown: Option<Shown>,
     menu_target: Option<MenuTarget>,
-    draft: Option<(String, String)>,
+    draft: Option<CommitMessage>,
+    unfinished_amend: Option<AmendDraft>,
     amending: Option<Amending>,
     committing: bool,
 }
@@ -152,12 +154,13 @@ impl ChangesView {
             state.selected = selected;
             keep
         };
-        self.conflicts.keep_only(|path| {
+        self.conflicts.keep_only(controller, |path| {
             let state = self.state.borrow();
             state.lists.find(ChangeArea::Conflicted, path).is_some()
         });
         self.refresh_lists(controller);
         self.refresh_selection(controller);
+        self.resume_amend(controller);
         self.stop_outdated_amend(controller);
         self.refresh_commit(controller);
         self.load_diff(controller, keep);

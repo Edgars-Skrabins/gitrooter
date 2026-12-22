@@ -76,7 +76,10 @@ impl ConflictEditor {
                 let file = Arc::new(file);
                 let draft = match drafts.get(&path) {
                     Some(draft) => draft.carried_over(file),
-                    None => Draft::new(file),
+                    None => {
+                        let saved = controller.window_state().conflicts.remove(&path);
+                        Draft::new(file).restored(&saved.unwrap_or_default())
+                    }
                 };
                 drafts.insert(path.clone(), draft);
             }
@@ -104,10 +107,20 @@ impl ConflictEditor {
         state(controller).set_shown(false);
     }
 
-    pub fn keep_only(&self, is_conflicted: impl Fn(&str) -> bool) {
+    pub fn keep_only(
+        &self,
+        controller: &Rc<RepositoryController>,
+        is_conflicted: impl Fn(&str) -> bool,
+    ) {
         self.drafts
             .borrow_mut()
             .retain(|path, _| is_conflicted(path));
+        let saved = controller.window_state().conflicts;
+        if !saved.keys().all(|path| is_conflicted(path)) {
+            controller.update_window_state(|state| {
+                state.conflicts.retain(|path, _| is_conflicted(path));
+            });
+        }
     }
 
     pub fn save(&self, controller: &Rc<RepositoryController>, path: &str) -> bool {
@@ -139,6 +152,7 @@ impl ConflictEditor {
             && let Some(draft) = self.drafts.borrow_mut().get_mut(path)
         {
             change(draft);
+            save_draft(controller, path, draft);
         }
         self.render(controller);
     }
@@ -341,11 +355,12 @@ impl ConflictEditor {
         });
         let on = with.clone();
         ui.on_edited(move |conflict, text| {
-            on(&|editor, _| {
+            on(&|editor, controller| {
                 if let Some(path) = editor.shown.borrow().as_ref()
                     && let Some(draft) = editor.drafts.borrow_mut().get_mut(path)
                 {
                     draft.editing.insert(index(conflict), text.to_string());
+                    save_draft(controller, path, draft);
                 }
             });
         });
@@ -404,6 +419,17 @@ impl ConflictEditor {
 
 fn state(controller: &RepositoryController) -> ConflictViewState<'_> {
     controller.component().global::<ConflictViewState>()
+}
+
+fn save_draft(controller: &RepositoryController, path: &str, draft: &Draft) {
+    let saved = draft.saved();
+    controller.update_window_state(|state| {
+        if saved.is_empty() {
+            state.conflicts.remove(path);
+        } else {
+            state.conflicts.insert(path.to_owned(), saved);
+        }
+    });
 }
 
 fn side_name(marker: &str, current: &str) -> String {

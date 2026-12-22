@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gitrooter_git::{CommitDetails, CommitId};
+use gitrooter_store::{AmendDraft, CommitMessage};
 use slint::SharedString;
 
 use crate::windows::repository::RepositoryController;
@@ -12,7 +13,68 @@ use crate::windows::repository::changes::commit_message::{
 use crate::windows::repository::changes::{Amending, ChangesView, global};
 
 impl ChangesView {
+    pub(super) fn restore_message(&self, controller: &Rc<RepositoryController>) {
+        let saved = controller.window_state();
+        show_message(controller, saved.commit_message);
+        self.state.borrow_mut().unfinished_amend = saved.amend;
+    }
+
+    pub(super) fn resume_amend(&self, controller: &Rc<RepositoryController>) {
+        let Some(unfinished) = self.state.borrow_mut().unfinished_amend.take() else {
+            return;
+        };
+        let draft = shown_message(controller);
+        let head = head_commit(controller).filter(|head| head.as_str() == unfinished.head);
+        let Some(head) = head else {
+            show_message(
+                controller,
+                message_after_amend_stopped(
+                    unfinished.edited,
+                    Some(unfinished.original),
+                    Some(draft),
+                ),
+            );
+            return;
+        };
+        {
+            let mut state = self.state.borrow_mut();
+            state.draft = Some(draft);
+            state.amending = Some(Amending {
+                head,
+                loaded: Some(unfinished.original),
+            });
+        }
+        show_message(controller, unfinished.edited);
+        global(controller).set_amend(true);
+    }
+
+    pub(super) fn save_message(&self, controller: &Rc<RepositoryController>) {
+        let shown = shown_message(controller);
+        let (message, amend) = {
+            let state = self.state.borrow();
+            match &state.amending {
+                Some(amending) => (
+                    state.draft.clone().unwrap_or_default(),
+                    amending.loaded.clone().map(|original| AmendDraft {
+                        head: amending.head.to_string(),
+                        original,
+                        edited: shown,
+                    }),
+                ),
+                None => (shown, state.unfinished_amend.clone()),
+            }
+        };
+        let saved = controller.window_state();
+        if saved.commit_message != message || saved.amend != amend {
+            controller.update_window_state(|state| {
+                state.commit_message = message;
+                state.amend = amend;
+            });
+        }
+    }
+
     pub(super) fn refresh_commit(&self, controller: &Rc<RepositoryController>) {
+        self.save_message(controller);
         let ui = global(controller);
         let summary = ui.get_summary();
         let amend = ui.get_amend();
@@ -59,9 +121,8 @@ impl ChangesView {
                 state.amending = None;
                 state.draft.take()
             };
-            if let Some((summary, description)) = draft {
-                ui.set_summary(summary.into());
-                ui.set_description(description.into());
+            if let Some(draft) = draft {
+                show_message(controller, draft);
             }
             self.refresh_commit(controller);
             return;
@@ -73,7 +134,8 @@ impl ChangesView {
         };
         {
             let mut state = self.state.borrow_mut();
-            state.draft = Some((ui.get_summary().into(), ui.get_description().into()));
+            state.unfinished_amend = None;
+            state.draft = Some(shown_message(controller));
             state.amending = Some(Amending {
                 head: head.clone(),
                 loaded: None,
@@ -104,7 +166,13 @@ impl ChangesView {
         details: gitrooter_git::Result<CommitDetails>,
     ) {
         let message = match details {
-            Ok(details) => split_message(&details.message),
+            Ok(details) => {
+                let (summary, description) = split_message(&details.message);
+                CommitMessage {
+                    summary,
+                    description,
+                }
+            }
             Err(error) => {
                 controller
                     .toasts()
@@ -123,9 +191,7 @@ impl ChangesView {
             };
             amending.loaded = Some(message.clone());
         }
-        let ui = global(controller);
-        ui.set_summary(message.0.into());
-        ui.set_description(message.1.into());
+        show_message(controller, message);
         self.refresh_commit(controller);
     }
 
@@ -143,15 +209,13 @@ impl ChangesView {
             }
             (state.amending.take(), state.draft.take())
         };
-        let ui = global(controller);
-        let (summary, description) = message_after_amend_stopped(
-            (ui.get_summary().into(), ui.get_description().into()),
+        let message = message_after_amend_stopped(
+            shown_message(controller),
             amending.and_then(|amending| amending.loaded),
             draft,
         );
-        ui.set_summary(summary.into());
-        ui.set_description(description.into());
-        ui.set_amend(false);
+        show_message(controller, message);
+        global(controller).set_amend(false);
         let now = match &head {
             Some(head) => format!("The last commit is now {}", head.short()),
             None => "The last commit is gone".to_owned(),
@@ -233,11 +297,25 @@ fn head_commit(controller: &RepositoryController) -> Option<CommitId> {
         .and_then(|status| status.head.clone())
 }
 
+fn shown_message(controller: &RepositoryController) -> CommitMessage {
+    let ui = global(controller);
+    CommitMessage {
+        summary: ui.get_summary().into(),
+        description: ui.get_description().into(),
+    }
+}
+
+fn show_message(controller: &RepositoryController, message: CommitMessage) {
+    let ui = global(controller);
+    ui.set_summary(message.summary.into());
+    ui.set_description(message.description.into());
+}
+
 fn message_after_amend_stopped(
-    current: (String, String),
-    loaded: Option<(String, String)>,
-    draft: Option<(String, String)>,
-) -> (String, String) {
+    current: CommitMessage,
+    loaded: Option<CommitMessage>,
+    draft: Option<CommitMessage>,
+) -> CommitMessage {
     if loaded.as_ref() == Some(&current) {
         draft.unwrap_or_default()
     } else {
@@ -251,7 +329,10 @@ mod tests {
 
     #[test]
     fn stopping_an_amend_restores_the_draft_unless_the_message_was_edited() {
-        let text = |summary: &str| (summary.to_owned(), String::new());
+        let text = |summary: &str| CommitMessage {
+            summary: summary.to_owned(),
+            description: String::new(),
+        };
         assert_eq!(
             message_after_amend_stopped(text("old"), Some(text("old")), Some(text("draft"))),
             text("draft")

@@ -172,6 +172,14 @@ const SCENARIOS: &[Scenario] = &[
         references::add_and_remove_a_remote,
     ),
     ("the_last_commit_can_be_amended", changes::amend),
+    (
+        "unsaved_messages_survive_a_restart",
+        changes::unsaved_message,
+    ),
+    (
+        "conflict_choices_survive_a_restart",
+        conflicts::choices_survive_a_restart,
+    ),
     ("discarding_a_file_asks_first", changes::discard),
     (
         "thousands_of_new_files_are_listed",

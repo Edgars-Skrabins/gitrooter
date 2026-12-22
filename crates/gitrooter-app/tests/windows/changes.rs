@@ -2,7 +2,8 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::rc::Rc;
 
-use gitrooter_app::WorkspaceTab;
+use gitrooter_app::{ChangesViewState, WorkspaceTab};
+use slint::ComponentHandle;
 
 use crate::driver::{App, until};
 use crate::runner::GLOBAL_CONFIG_VARIABLE;
@@ -104,6 +105,44 @@ pub fn amend(app: Rc<App>) -> Finished {
                 .git(&["show", "HEAD:notes.txt"])
                 .contains("edited here")
         );
+    })
+}
+
+pub fn unsaved_message(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let window = app.open().await;
+        let ui = window.component().global::<ChangesViewState>();
+        window.show(WorkspaceTab::Changes).await;
+        window.click("Summary (required)").await;
+        window.type_text("half written").await;
+        window.click("Description").await;
+        window.type_text("more words").await;
+        assert_eq!(ui.get_description(), "more words");
+        window.click("Amend last commit").await;
+        until("the last message is shown", || {
+            ui.get_summary() == "second commit"
+        })
+        .await;
+        window.click("Summary (required)").await;
+        window.type_text("better ").await;
+        let edited = ui.get_summary();
+        assert_ne!(edited, "second commit");
+        drop(window);
+
+        let window = app.restart().await;
+        let ui = window.component().global::<ChangesViewState>();
+        window.show(WorkspaceTab::Changes).await;
+        until("the amend is resumed", || ui.get_amend()).await;
+        assert_eq!(ui.get_summary(), edited);
+        window.click("Amend last commit").await;
+        assert_eq!(ui.get_summary(), "half written");
+        assert_eq!(ui.get_description(), "more words");
+        drop(window);
+
+        let window = app.restart().await;
+        let ui = window.component().global::<ChangesViewState>();
+        assert_eq!(ui.get_summary(), "half written");
+        assert!(!ui.get_amend());
     })
 }
 

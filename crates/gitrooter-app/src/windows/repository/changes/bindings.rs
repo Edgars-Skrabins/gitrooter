@@ -28,6 +28,7 @@ impl ChangesView {
             state.set_list_width(*width);
         }
         self.restore_choices(controller);
+        self.restore_message(controller);
         self.conflicts.setup(controller);
         self.show_empty(controller);
         self.refresh_commit(controller);
@@ -136,6 +137,9 @@ impl ChangesView {
         }));
         state.on_summary_edited(handler1(&weak, |view, controller, _: SharedString| {
             view.refresh_commit(controller);
+        }));
+        state.on_description_edited(handler0(&weak, |view, controller| {
+            view.save_message(controller);
         }));
         state.on_amend_toggled(handler1(&weak, |view, controller, amend: bool| {
             view.amend_toggled(controller, amend);

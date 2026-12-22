@@ -47,7 +47,7 @@ Operations: `add` (deduplicates by canonical path, and by common dir so a linked
 
 ## Window state
 
-Per repository id: window position, size, maximized flag, selected tab, sidebar width, splitter positions, and the worktree tab's chosen diff mode and base branch. Saved on change with a 500 ms debounce by the app; the store just exposes `load` and `save`.
+Per repository id: window position, size, maximized flag, selected tab, sidebar width, splitter positions, the worktree tab's chosen diff mode and base branch, and what was not saved yet: the commit message, an unfinished amend and conflict choices. Saved on change with a 500 ms debounce by the app; the store just exposes `load` and `save`.
 
 ## Tests
 
