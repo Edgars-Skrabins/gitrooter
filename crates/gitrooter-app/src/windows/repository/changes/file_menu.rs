@@ -75,10 +75,10 @@ impl ChangesView {
                 .flat_map(|file| file_paths(file, target.area))
                 .collect();
             match action {
-                FileAction::Stage => controller.run_git_action("Stage folder", move |git| {
+                FileAction::Stage => controller.run_index_action("Stage folder", move |git| {
                     git.repository().stage_paths(&paths)
                 }),
-                FileAction::Unstage => controller.run_git_action("Unstage folder", move |git| {
+                FileAction::Unstage => controller.run_index_action("Unstage folder", move |git| {
                     git.repository().unstage_paths(&paths)
                 }),
                 _ => {}
@@ -100,11 +100,10 @@ impl ChangesView {
         let path = file.path.clone();
         let paths = file_paths(&file, area);
         match action {
-            FileAction::Stage => {
-                controller.run_git_action("Stage", move |git| git.repository().stage_paths(&paths))
-            }
+            FileAction::Stage => controller
+                .run_index_action("Stage", move |git| git.repository().stage_paths(&paths)),
             FileAction::Unstage => controller
-                .run_git_action("Unstage", move |git| git.repository().unstage_paths(&paths)),
+                .run_index_action("Unstage", move |git| git.repository().unstage_paths(&paths)),
             FileAction::Discard => self.discard(controller, area, &file, paths),
             FileAction::IgnoreFile => self.ignore(controller, &work_dir, file_pattern(&path)),
             FileAction::IgnoreExtension => {
@@ -180,7 +179,7 @@ impl ChangesView {
                 danger: true,
             },
             move |controller| {
-                controller.run_git_action("Discard changes", move |git| {
+                controller.run_index_action("Discard changes", move |git| {
                     if area == ChangeArea::Staged {
                         git.repository().unstage_paths(&paths)?;
                     }
@@ -220,9 +219,10 @@ impl ChangesView {
             (!state.lists.conflicted.is_empty(), paths)
         };
         if conflicted {
-            controller.run_git_action("Stage all", move |git| git.repository().stage_paths(&paths));
+            controller
+                .run_index_action("Stage all", move |git| git.repository().stage_paths(&paths));
         } else {
-            controller.run_git_action("Stage all", |git| git.repository().stage_all());
+            controller.run_index_action("Stage all", |git| git.repository().stage_all());
         }
     }
 }

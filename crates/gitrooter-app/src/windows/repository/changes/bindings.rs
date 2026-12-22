@@ -99,7 +99,7 @@ impl ChangesView {
             view.stage_all(controller)
         }));
         state.on_unstage_all(handler0(&weak, |_, controller| {
-            controller.run_git_action("Unstage all", |action| action.repository().unstage_all());
+            controller.run_index_action("Unstage all", |action| action.repository().unstage_all());
         }));
         state.on_toggle_selected(handler0(&weak, |view, controller| {
             if let Some(selected) = view.selected() {

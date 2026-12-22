@@ -129,7 +129,7 @@ impl ChangesView {
         };
         let label = format!("{} {what}", operation.label());
         let run = move |controller: &Rc<RepositoryController>| {
-            controller.run_git_action(label, move |action| patch.apply(action.repository()));
+            controller.run_index_action(label, move |action| patch.apply(action.repository()));
         };
         if operation.is_destructive() {
             controller.confirm(

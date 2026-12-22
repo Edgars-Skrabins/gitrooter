@@ -9,6 +9,7 @@ use crate::model_index::count;
 use crate::tasks::{receive_on_ui, task_failure};
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::git_action::{GitActionContext, failure_notice};
+use crate::windows::repository::reload::{ReloadKind, ReloadSet};
 use crate::windows::toasts::ToastAction;
 use crate::{RepositoryWindow, WorkspaceTab};
 
@@ -86,6 +87,15 @@ impl RepositoryController {
         self.run_git_action_then(label, work, |_, _| {});
     }
 
+    pub fn run_index_action<T, W>(self: &Rc<Self>, label: impl Into<String>, work: W)
+    where
+        T: Send + 'static,
+        W: FnOnce(&GitActionContext) -> gitrooter_git::Result<T> + Send + 'static,
+    {
+        let after = ReloadSet::from_iter([ReloadKind::Status]);
+        self.run_action(label, work, after, |_| true, |_, _| {});
+    }
+
     pub fn run_git_action_then<T, W, F>(
         self: &Rc<Self>,
         label: impl Into<String>,
@@ -103,6 +113,22 @@ impl RepositoryController {
         self: &Rc<Self>,
         label: impl Into<String>,
         work: W,
+        reports: R,
+        finished: F,
+    ) where
+        T: Send + 'static,
+        W: FnOnce(&GitActionContext) -> gitrooter_git::Result<T> + Send + 'static,
+        R: FnOnce(&gitrooter_git::Error) -> bool + 'static,
+        F: FnOnce(&Rc<Self>, gitrooter_git::Result<T>) + 'static,
+    {
+        self.run_action(label, work, ReloadSet::all(), reports, finished);
+    }
+
+    fn run_action<T, W, R, F>(
+        self: &Rc<Self>,
+        label: impl Into<String>,
+        work: W,
+        reloads: ReloadSet,
         reports: R,
         finished: F,
     ) where
@@ -145,7 +171,11 @@ impl RepositoryController {
                     Err(error) if reports(error) => controller.report_failure(&label, error),
                     Err(_) => {}
                 }
-                controller.reload_all();
+                controller.reload_set(if result.is_ok() {
+                    reloads
+                } else {
+                    ReloadSet::all()
+                });
                 finished(&controller, result);
             },
         );
