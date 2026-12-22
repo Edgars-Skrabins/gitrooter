@@ -120,8 +120,7 @@ pub(crate) fn start_tips(repo: &gix::Repository, query: &LogQuery) -> Result<Vec
     let mut tips = Vec::new();
     if query.start.is_empty() {
         let platform = repo.references()?;
-        for reference in platform.all()? {
-            let mut reference = reference?;
+        for mut reference in platform.all()?.flatten() {
             let included = matches!(
                 reference.name().category(),
                 Some(Category::LocalBranch | Category::RemoteBranch | Category::Tag)
@@ -171,8 +170,7 @@ pub(crate) fn ref_labels(repo: &gix::Repository) -> Result<HashMap<gix::ObjectId
         });
     }
     let platform = repo.references()?;
-    for reference in platform.all()? {
-        let mut reference = reference?;
+    for mut reference in platform.all()?.flatten() {
         if reference.target().try_name().is_some() {
             continue;
         }

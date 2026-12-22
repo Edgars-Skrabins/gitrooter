@@ -38,10 +38,11 @@ impl Repository {
         let mut checked_out = checked_out_branches(&repo)?;
         let platform = repo.references()?;
         let mut branches = Vec::new();
-        for reference in platform.local_branches()? {
-            let mut reference = reference?;
+        for mut reference in platform.local_branches()?.flatten() {
             let full_ref = lossy(reference.name().as_bstr());
-            let target = reference.peel_to_id()?.detach();
+            let Ok(target) = reference.peel_to_id().map(gix::Id::detach) else {
+                continue;
+            };
             let upstream = upstream(&repo, reference.name(), target);
             branches.push(Branch {
                 name: lossy(reference.name().shorten()),
@@ -55,12 +56,13 @@ impl Repository {
                 upstream: upstream.map(|upstream| upstream.name),
             });
         }
-        for reference in platform.remote_branches()? {
-            let mut reference = reference?;
+        for mut reference in platform.remote_branches()?.flatten() {
             if reference.target().try_name().is_some() {
                 continue;
             }
-            let target = reference.peel_to_id()?.detach();
+            let Ok(target) = reference.peel_to_id().map(gix::Id::detach) else {
+                continue;
+            };
             branches.push(Branch {
                 name: lossy(reference.name().shorten()),
                 full_ref: lossy(reference.name().as_bstr()),

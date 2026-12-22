@@ -20,14 +20,15 @@ impl Repository {
         let repo = self.gix();
         let platform = repo.references()?;
         let mut tags = Vec::new();
-        for reference in platform.tags()? {
-            let mut reference = reference?;
+        for mut reference in platform.tags()?.flatten() {
             let direct = reference.target().try_id().map(ToOwned::to_owned);
+            let Ok(target) = reference.peel_to_id().map(gix::Id::detach) else {
+                continue;
+            };
             let annotation = match direct {
                 Some(id) => annotation(&repo, id)?,
                 None => None,
             };
-            let target = reference.peel_to_id()?.detach();
             let time = match &annotation {
                 Some(annotation) => annotation.time.or_else(|| commit_time(&repo, target)),
                 None => commit_time(&repo, target),

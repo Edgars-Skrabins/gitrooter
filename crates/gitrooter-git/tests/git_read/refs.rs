@@ -253,3 +253,33 @@ fn lists_nothing_in_an_unborn_repository() {
     assert!(opened.remotes().unwrap().is_empty());
     assert_eq!(opened.default_branch().unwrap().as_deref(), Some("main"));
 }
+
+#[test]
+fn damaged_references_do_not_hide_the_others() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.git(&["tag", "good"]);
+    let missing = format!("{}\n", "12".repeat(20));
+    for (name, contents) in [
+        ("refs/heads/lost", missing.as_str()),
+        ("refs/heads/empty", ""),
+        ("refs/heads/garbled", "\0\0\0\0"),
+        ("refs/remotes/origin/lost", missing.as_str()),
+        ("refs/tags/lost", missing.as_str()),
+        ("refs/tags/empty", ""),
+    ] {
+        let path = repo.path.join(".git").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, contents).unwrap();
+    }
+    let open = repo.open();
+    let branches = open.branches().unwrap();
+    let names: Vec<&str> = branches.iter().map(|branch| branch.name.as_str()).collect();
+    assert_eq!(names, ["main"]);
+    let tags = open.tags().unwrap();
+    let names: Vec<&str> = tags.iter().map(|tag| tag.name.as_str()).collect();
+    assert_eq!(names, ["good"]);
+    let page = open.log(&gitrooter_git::LogQuery::default()).unwrap();
+    assert_eq!(page.rows.len(), 1);
+    assert_eq!(page.rows[0].refs.len(), 2);
+}
