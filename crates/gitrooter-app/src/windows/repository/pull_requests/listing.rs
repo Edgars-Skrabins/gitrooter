@@ -257,18 +257,15 @@ impl PullRequestsView {
         W: FnOnce(GitHubClient) -> F + Send + 'static,
         F: Future<Output = Result<T>> + Send + 'static,
     {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
-        let github = Arc::clone(&controller.workspace.github);
-        let weak = self.controller.clone();
+        let github = Arc::clone(&self.workspace.github);
+        let weak = self.this.clone();
         spawn_ui_future(
-            &controller.workspace.runtime,
-            controller.workspace.window.as_weak(),
+            &self.workspace.runtime,
+            self.workspace.window.as_weak(),
             async move { work(github.client()?).await },
             move |_, result| {
-                if let Some(controller) = weak.upgrade() {
-                    apply(&controller.pull_requests, result);
+                if let Some(view) = weak.upgrade() {
+                    apply(&view, result);
                 }
             },
         );

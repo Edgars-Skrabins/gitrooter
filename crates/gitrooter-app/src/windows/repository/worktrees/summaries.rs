@@ -3,9 +3,9 @@ use std::sync::Arc;
 
 use gitrooter_git::{Error, Repository, WorktreeSummary};
 
-use crate::windows::repository::worktrees::WorktreesState;
+use crate::windows::repository::worktrees::WorktreesView;
 
-impl WorktreesState {
+impl WorktreesView {
     pub(super) fn request_all_summaries(&self) {
         let mut first = self.urgent.take();
         first.extend(self.selected.borrow().clone());
@@ -34,10 +34,7 @@ impl WorktreesState {
         if !self.base_ready.get() || !self.visible() {
             return;
         }
-        let (Some(controller), Some(repository)) = (self.controller.upgrade(), self.repository())
-        else {
-            return;
-        };
+        let repository = Arc::clone(&self.workspace.repository);
         loop {
             let Some(key) = self.queue.borrow_mut().next() else {
                 break;
@@ -55,11 +52,11 @@ impl WorktreesState {
             let base = self.base.borrow().clone();
             let repository = Arc::clone(&repository);
             let weak = self.this.clone();
-            controller.workspace.spawn(
+            self.workspace.spawn(
                 move || load_summary(&repository, &path, &base).map(|summary| (summary, base)),
                 move |result| {
-                    if let Some(state) = weak.upgrade() {
-                        state.summary_loaded(key, result);
+                    if let Some(view) = weak.upgrade() {
+                        view.summary_loaded(key, result);
                     }
                 },
             );

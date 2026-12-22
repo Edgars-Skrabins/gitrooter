@@ -5,35 +5,30 @@ use uuid::Uuid;
 
 use crate::path_display::folder_name;
 use crate::windows::repository::watching::canonical;
-use crate::windows::repository::worktrees::WorktreesState;
+use crate::windows::repository::worktrees::WorktreesView;
 
 const FNV_OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
 const FNV_PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
 
-impl WorktreesState {
+impl WorktreesView {
     fn selected_path(&self) -> Option<PathBuf> {
         self.selected_entry().map(|entry| entry.worktree.path)
     }
 
     pub(super) fn open_selected(&self, open: fn(&Path) -> std::io::Result<()>, failure: &str) {
-        let (Some(controller), Some(path)) = (self.controller.upgrade(), self.selected_path())
-        else {
+        let Some(path) = self.selected_path() else {
             return;
         };
         if let Err(error) = open(&path) {
-            controller
-                .workspace
-                .toasts
-                .error(failure, &error.to_string(), "");
+            self.workspace.toasts.error(failure, &error.to_string(), "");
         }
     }
 
     pub(super) fn open_window(&self) {
-        let (Some(controller), Some(path)) = (self.controller.upgrade(), self.selected_path())
-        else {
+        let Some(path) = self.selected_path() else {
             return;
         };
-        let Some(context) = controller.workspace.context() else {
+        let Some(context) = self.workspace.context() else {
             return;
         };
         let main = context
@@ -53,11 +48,9 @@ impl WorktreesState {
             _ => context.open_repository(&path),
         };
         if let Err(error) = opened {
-            controller.workspace.toasts.error(
-                "Could not open the worktree",
-                &error.to_string(),
-                "",
-            );
+            self.workspace
+                .toasts
+                .error("Could not open the worktree", &error.to_string(), "");
         }
     }
 }

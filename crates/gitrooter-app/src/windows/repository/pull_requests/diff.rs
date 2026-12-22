@@ -25,7 +25,7 @@ impl PullRequestsView {
     }
 
     pub(super) fn load_diff(&self) {
-        let (Some(controller), Some(remote)) = (self.controller.upgrade(), self.remote()) else {
+        let Some(remote) = self.remote() else {
             return;
         };
         let details = self.details.borrow();
@@ -67,25 +67,21 @@ impl PullRequestsView {
             .filter_map(|id| id.parse().ok())
             .collect();
         let (sender, receiver) = unbounded_channel();
-        let action = controller.workspace.git_action_context(
-            &controller.workspace.repository,
-            cancel,
-            sender,
-        );
-        let weak = self.controller.clone();
+        let action = self
+            .workspace
+            .git_action_context(&self.workspace.repository, cancel, sender);
+        let weak = self.this.clone();
         receive_on_ui(receiver, {
             let (weak, current) = (weak.clone(), current.clone());
             move |progress: Progress| {
-                if let Some(controller) = weak.upgrade()
+                if let Some(view) = weak.upgrade()
                     && current.is_latest()
                 {
-                    controller
-                        .pull_requests
-                        .show_diff_progress(&progress.phase, Some(progress.percent));
+                    view.show_diff_progress(&progress.phase, Some(progress.percent));
                 }
             }
         });
-        controller.workspace.spawn_result(
+        self.workspace.spawn_result(
             move || {
                 let repository = action.repository();
                 if !repository.has_commits(&commits)? {
@@ -105,9 +101,9 @@ impl PullRequestsView {
                 repository.diff(&request)
             },
             move |result| {
-                if let Some(controller) = weak.upgrade() {
+                if let Some(view) = weak.upgrade() {
                     let result = result.unwrap_or_else(|error| Err(task_failure(&error)));
-                    controller.pull_requests.diff_arrived(&current, result);
+                    view.diff_arrived(&current, result);
                 }
             },
         );
@@ -137,17 +133,13 @@ impl PullRequestsView {
     }
 
     pub(super) fn open_diff_file(&self, file: usize) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
         let folder = self
             .details
             .borrow()
             .as_ref()
             .and_then(|details| self.worktree_of(&details.summary))
-            .unwrap_or_else(|| controller.workspace.work_dir());
-        controller
-            .workspace
+            .unwrap_or_else(|| self.workspace.work_dir());
+        self.workspace
             .open_diff_file(&folder, self.diff.file_path(file));
     }
 
@@ -157,14 +149,9 @@ impl PullRequestsView {
             Some(DiffTarget::Range { head, .. }) => head.parse().ok(),
             _ => None,
         };
-        if let Some(controller) = self.controller.upgrade() {
-            let path = self.diff.file_path(file);
-            controller.workspace.show_file_history(
-                &controller.workspace.work_dir(),
-                revision,
-                path,
-            );
-        }
+        let path = self.diff.file_path(file);
+        self.workspace
+            .show_file_history(&self.workspace.work_dir(), revision, path);
     }
 
     fn show_diff_progress(&self, phase: &str, percent: Option<u8>) {

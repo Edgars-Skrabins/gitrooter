@@ -16,7 +16,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gitrooter_git::{Diff, Repository, Worktree};
+use gitrooter_git::{Diff, Worktree};
 use gitrooter_watch::ChangeSet;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
@@ -33,7 +33,7 @@ use crate::windows::repository::worktrees::rows::{
     visible_entries, with_pull_request,
 };
 use crate::windows::repository::worktrees::summary_queue::{SUMMARY_CONCURRENCY, SummaryQueue};
-use crate::windows::repository::{ReloadKind, RepositoryController, RepositoryView};
+use crate::windows::repository::{ReloadKind, RepositoryView, Workspace};
 use crate::{
     MissingWorktreeItem, WorkspaceTab, WorktreeCommitItem, WorktreeListItem, WorktreesViewState,
 };
@@ -43,54 +43,45 @@ const LIST_SPLITTER: &str = "worktrees";
 const DEFAULT_LIST_WIDTH: f32 = 380.0;
 const DEFAULT_PATH_CHARS: usize = 48;
 
-pub struct WorktreesView {
-    state: Rc<WorktreesState>,
-}
-
 impl WorktreesView {
-    pub fn new(controller: Weak<RepositoryController>, diff: Rc<DiffPane>) -> WorktreesView {
-        WorktreesView {
-            state: Rc::new_cyclic(|this| WorktreesState::new(controller, this.clone(), diff)),
-        }
-    }
-
-    pub fn pull_requests_changed(&self) {
-        self.state.refresh_rows();
-        self.state.refresh_detail();
+    pub fn show_pull_requests(&self, pull_requests: HashMap<String, BranchPullRequest>) {
+        *self.pull_requests.borrow_mut() = pull_requests;
+        self.refresh_rows();
+        self.refresh_detail();
     }
 
     pub fn reveal(&self, path: &Path) {
-        self.state.reveal(canonical(path));
+        self.reveal_key(canonical(path));
     }
 }
 
 impl RepositoryView for WorktreesView {
     fn on_diff(&self, event: DiffEvent) {
         match event {
-            DiffEvent::OpenFile(file) => self.state.open_diff_file(file),
-            DiffEvent::ShowHistory(file) => self.state.show_file_history(file),
+            DiffEvent::OpenFile(file) => self.open_diff_file(file),
+            DiffEvent::ShowHistory(file) => self.show_file_history(file),
             _ => {}
         }
     }
 
     fn start(&self) {
-        self.state.start();
+        self.set_up();
     }
 
     fn on_shown(&self) {
-        self.state.shown();
+        self.shown();
     }
 
     fn on_reloaded(&self, kind: ReloadKind) {
         match kind {
-            ReloadKind::Worktrees => self.state.worktrees_reloaded(),
-            ReloadKind::Branches => self.state.branches_reloaded(),
+            ReloadKind::Worktrees => self.worktrees_reloaded(),
+            ReloadKind::Branches => self.branches_reloaded(),
             _ => {}
         }
     }
 
     fn on_change(&self, changes: &ChangeSet) {
-        self.state.changed(changes);
+        self.changed(changes);
     }
 }
 
@@ -102,9 +93,9 @@ struct Load {
     requests: Requests,
 }
 
-struct WorktreesState {
-    controller: Weak<RepositoryController>,
-    this: Weak<WorktreesState>,
+pub struct WorktreesView {
+    workspace: Rc<Workspace>,
+    this: Weak<Self>,
     entries: RefCell<Vec<WorktreeEntry>>,
     queue: RefCell<SummaryQueue<PathBuf>>,
     sort: Cell<SortOrder>,
@@ -123,6 +114,7 @@ struct WorktreesState {
     missing: Rc<VecModel<MissingWorktreeItem>>,
     commits: Rc<VecModel<WorktreeCommitItem>>,
     branches: Rc<VecModel<SharedString>>,
+    pull_requests: RefCell<HashMap<String, BranchPullRequest>>,
     diff: Rc<DiffPane>,
     diff_load: RefCell<Load>,
     shown_diff: RefCell<Option<Arc<Diff>>>,
@@ -137,15 +129,11 @@ struct WorktreesState {
     activity_timer: Timer,
 }
 
-impl WorktreesState {
-    fn new(
-        controller: Weak<RepositoryController>,
-        this: Weak<WorktreesState>,
-        diff: Rc<DiffPane>,
-    ) -> WorktreesState {
-        WorktreesState {
-            controller,
-            this,
+impl WorktreesView {
+    pub fn new(workspace: &Rc<Workspace>, diff: Rc<DiffPane>) -> Rc<WorktreesView> {
+        Rc::new_cyclic(|this| WorktreesView {
+            workspace: Rc::clone(workspace),
+            this: this.clone(),
             entries: RefCell::new(Vec::new()),
             queue: RefCell::new(SummaryQueue::new(SUMMARY_CONCURRENCY)),
             sort: Cell::new(SortOrder::default()),
@@ -164,6 +152,7 @@ impl WorktreesState {
             missing: Rc::new(VecModel::default()),
             commits: Rc::new(VecModel::default()),
             branches: Rc::new(VecModel::default()),
+            pull_requests: RefCell::new(HashMap::new()),
             diff,
             diff_load: RefCell::new(Load::default()),
             shown_diff: RefCell::new(None),
@@ -176,30 +165,19 @@ impl WorktreesState {
             pulsing: RefCell::new(HashMap::new()),
             pulse_timer: Timer::default(),
             activity_timer: Timer::default(),
-        }
-    }
-
-    fn ui(&self, apply: impl FnOnce(&WorktreesViewState)) {
-        if let Some(controller) = self.controller.upgrade() {
-            apply(&controller.workspace.window.global::<WorktreesViewState>());
-        }
-    }
-
-    fn visible(&self) -> bool {
-        self.controller.upgrade().is_some_and(|controller| {
-            controller.workspace.window.get_selected_tab() == WorkspaceTab::Worktrees
         })
     }
 
-    fn repository(&self) -> Option<Arc<Repository>> {
-        Some(Arc::clone(&self.controller.upgrade()?.workspace.repository))
+    fn ui(&self, apply: impl FnOnce(&WorktreesViewState)) {
+        apply(&self.workspace.window.global::<WorktreesViewState>());
     }
 
-    fn start(&self) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
-        let window_state = controller.workspace.window_state();
+    fn visible(&self) -> bool {
+        self.workspace.window.get_selected_tab() == WorkspaceTab::Worktrees
+    }
+
+    fn set_up(&self) {
+        let window_state = self.workspace.window_state();
         let (mode, saved_base) = saved_choice(&window_state);
         self.mode.set(mode);
         *self.saved_base.borrow_mut() = saved_base;
@@ -221,13 +199,13 @@ impl WorktreesState {
         let weak = self.this.clone();
         self.activity_timer
             .start(TimerMode::Repeated, ACTIVITY_REFRESH, move || {
-                if let Some(state) = weak.upgrade()
-                    && state.visible()
+                if let Some(view) = weak.upgrade()
+                    && view.visible()
                 {
-                    state.refresh_rows();
-                    state.find_moved_worktrees();
-                    if state.diff_outdated.get() {
-                        state.request_diff(false);
+                    view.refresh_rows();
+                    view.find_moved_worktrees();
+                    if view.diff_outdated.get() {
+                        view.request_diff(false);
                     }
                 }
             });
@@ -250,10 +228,7 @@ impl WorktreesState {
     }
 
     fn worktrees_reloaded(&self) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
-        let Some(worktrees) = controller.workspace.snapshot().worktrees.clone() else {
+        let Some(worktrees) = self.workspace.snapshot().worktrees.clone() else {
             return;
         };
         let previous_head = self.selected_entry().map(|entry| entry.worktree.head);
@@ -328,7 +303,7 @@ impl WorktreesState {
         self.selection_changed();
     }
 
-    fn reveal(&self, key: PathBuf) {
+    fn reveal_key(&self, key: PathBuf) {
         *self.filter.borrow_mut() = String::new();
         self.ui(|ui| ui.set_filter(SharedString::new()));
         *self.revealing.borrow_mut() = Some(key);
@@ -411,8 +386,8 @@ impl WorktreesState {
     }
 
     fn pull_request_of(&self, entry: &WorktreeEntry) -> Option<BranchPullRequest> {
-        let controller = self.controller.upgrade()?;
-        controller.pull_requests.of_branch(entry.branch_name()?)
+        let name = entry.branch_name()?;
+        self.pull_requests.borrow().get(name).cloned()
     }
 
     fn reveal_selected(&self) {

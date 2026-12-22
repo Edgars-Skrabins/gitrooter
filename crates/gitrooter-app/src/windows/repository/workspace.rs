@@ -41,6 +41,9 @@ pub enum Command {
     CloseFile,
     ReturnToTab,
     ShowCommit(CommitId),
+    ShowPullRequest(u64),
+    ShowWorktree(PathBuf),
+    PullRequestsChanged,
 }
 
 type Confirmed = Box<dyn FnOnce(&Rc<Workspace>)>;

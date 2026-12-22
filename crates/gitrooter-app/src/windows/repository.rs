@@ -85,12 +85,12 @@ pub struct RepositoryController {
     diff_panes: DiffPanes,
     history: HistoryView,
     changes: ChangesView,
-    worktrees: WorktreesView,
+    worktrees: Rc<WorktreesView>,
     branch_dialogs: BranchDialogs,
     sync_dialogs: SyncDialogs,
     stashes: Rc<StashesView>,
     files: Rc<FilesView>,
-    pull_requests: PullRequestsView,
+    pull_requests: Rc<PullRequestsView>,
     remotes: RemotesState,
     identity: IdentityQuestion,
 }
@@ -112,13 +112,13 @@ impl RepositoryController {
             opened_at,
             history: HistoryView::new(weak.clone(), diff_panes.get(DiffPaneId::History)),
             changes: ChangesView::new(weak.clone(), diff_panes.get(DiffPaneId::Changes)),
-            worktrees: WorktreesView::new(weak.clone(), diff_panes.get(DiffPaneId::Worktrees)),
+            worktrees: WorktreesView::new(&workspace, diff_panes.get(DiffPaneId::Worktrees)),
             branch_dialogs: BranchDialogs::default(),
             sync_dialogs: SyncDialogs::default(),
             stashes: StashesView::new(&workspace, diff_panes.get(DiffPaneId::Stash)),
             files: FilesView::new(&workspace, diff_panes.get(DiffPaneId::File)),
             pull_requests: PullRequestsView::new(
-                weak.clone(),
+                &workspace,
                 diff_panes.get(DiffPaneId::PullRequest),
             ),
             remotes: RemotesState::default(),
@@ -197,6 +197,13 @@ impl RepositoryController {
             Command::SelectTab(tab) => self.select_tab(tab),
             Command::AskIdentity(action) => self.ask_identity(&action),
             Command::ShowFile { target, mode } => self.files.show(target, mode),
+            Command::ShowPullRequest(number) => self.show_pull_request(number),
+            Command::ShowWorktree(path) => self.show_worktree(&path),
+            Command::PullRequestsChanged => {
+                self.refresh();
+                self.worktrees
+                    .show_pull_requests(self.pull_requests.of_branches());
+            }
             Command::CloseFile => {
                 self.files.close();
             }
@@ -212,14 +219,19 @@ impl RepositoryController {
         }
     }
 
+    fn show_pull_request(self: &Rc<Self>, number: u64) {
+        self.select_tab(WorkspaceTab::PullRequests);
+        self.pull_requests.reveal(number);
+    }
+
     fn views(&self) -> [&dyn RepositoryView; 6] {
         [
             &self.history,
             &self.changes,
-            &self.worktrees,
+            &*self.worktrees,
             &*self.stashes,
             &*self.files,
-            &self.pull_requests,
+            &*self.pull_requests,
         ]
     }
 
@@ -227,8 +239,8 @@ impl RepositoryController {
         match tab {
             WorkspaceTab::History => &self.history,
             WorkspaceTab::Changes => &self.changes,
-            WorkspaceTab::Worktrees => &self.worktrees,
-            WorkspaceTab::PullRequests => &self.pull_requests,
+            WorkspaceTab::Worktrees => &*self.worktrees,
+            WorkspaceTab::PullRequests => &*self.pull_requests,
         }
     }
 
@@ -236,10 +248,10 @@ impl RepositoryController {
         match pane {
             DiffPaneId::History => &self.history,
             DiffPaneId::Changes => &self.changes,
-            DiffPaneId::Worktrees => &self.worktrees,
+            DiffPaneId::Worktrees => &*self.worktrees,
             DiffPaneId::Stash => &*self.stashes,
             DiffPaneId::File => &*self.files,
-            DiffPaneId::PullRequest => &self.pull_requests,
+            DiffPaneId::PullRequest => &*self.pull_requests,
         }
     }
 

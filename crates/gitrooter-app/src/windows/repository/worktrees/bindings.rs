@@ -1,111 +1,77 @@
-use std::rc::Rc;
-
-use slint::ComponentHandle;
+use slint::{ComponentHandle, SharedString};
 
 use crate::WorktreesViewState;
+use crate::windows::repository::Command;
+use crate::windows::repository::handlers::{handler0, handler1};
 use crate::windows::repository::worktrees::diff_mode::DiffMode;
 use crate::windows::repository::worktrees::rows::SortOrder;
-use crate::windows::repository::worktrees::{DEFAULT_PATH_CHARS, LIST_SPLITTER, WorktreesState};
+use crate::windows::repository::worktrees::{DEFAULT_PATH_CHARS, LIST_SPLITTER, WorktreesView};
 use crate::windows::system_open::{open_folder, open_terminal};
 
-impl WorktreesState {
+impl WorktreesView {
     pub(super) fn bind(&self) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
-        let ui = controller.workspace.window.global::<WorktreesViewState>();
-        let weak = self.this.clone();
-        let with = move |action: &dyn Fn(&WorktreesState)| {
-            if let Some(state) = weak.upgrade() {
-                action(&state);
-            }
-        };
-        let handler = Rc::new(with);
+        let ui = self.workspace.window.global::<WorktreesViewState>();
+        self.bind_list(&ui);
+        self.bind_selected(&ui);
+        self.bind_diff_choices(&ui);
+    }
 
-        let on = Rc::clone(&handler);
-        ui.on_row_clicked(move |id| on(&|state| state.select(&id)));
-        let on = Rc::clone(&handler);
-        ui.on_filter_edited(move |text| {
-            on(&|state| {
-                *state.filter.borrow_mut() = text.to_string();
-                state.refresh_rows();
-            });
-        });
-        let on = Rc::clone(&handler);
-        ui.on_sort_selected(move |index| {
-            on(&|state| {
-                state.sort.set(SortOrder::from_index(index));
-                state.refresh_rows();
-                state.reveal_selected();
-            });
-        });
-        let on = Rc::clone(&handler);
-        ui.on_path_chars_changed(move |chars| {
-            on(&|state| {
-                let chars = usize::try_from(chars).unwrap_or(DEFAULT_PATH_CHARS);
-                if state.path_chars.replace(chars) != chars {
-                    state.refresh_rows();
-                }
-            });
-        });
-        let on = Rc::clone(&handler);
-        ui.on_list_resized(move |width| {
-            on(&|state| {
-                if let Some(controller) = state.controller.upgrade() {
-                    controller.workspace.update_window_state(|window| {
-                        window
-                            .splitter_positions
-                            .insert(LIST_SPLITTER.to_owned(), width);
-                    });
-                }
-            });
-        });
-        let on = Rc::clone(&handler);
-        ui.on_locate(move |id| on(&|state| state.locate(&id)));
-        let on = Rc::clone(&handler);
-        ui.on_prune(move |id| on(&|state| state.prune_one(&id)));
-        let on = Rc::clone(&handler);
-        ui.on_prune_stale(move || on(&|state| state.prune_stale()));
-        let on = Rc::clone(&handler);
-        ui.on_open_folder(move || {
-            on(&|state| state.open_selected(open_folder, "Could not open the folder"));
-        });
-        let on = Rc::clone(&handler);
-        ui.on_open_terminal(move || {
-            on(&|state| state.open_selected(open_terminal, "Could not open a terminal"));
-        });
-        let on = Rc::clone(&handler);
-        ui.on_pull_request_shown(move |number| {
-            on(&|state| {
-                if let (Some(controller), Ok(number)) =
-                    (state.controller.upgrade(), u64::try_from(number))
-                {
-                    controller.show_pull_request(number);
-                }
-            });
-        });
-        let on = Rc::clone(&handler);
-        ui.on_open_window(move || on(&|state| state.open_window()));
-        let on = Rc::clone(&handler);
-        ui.on_path_copied(move || {
-            on(&|state| {
-                if let Some(controller) = state.controller.upgrade() {
-                    controller.workspace.toasts.info("Path copied", "");
-                }
-            });
-        });
-        let on = Rc::clone(&handler);
-        ui.on_diff_mode_selected(move |mode| {
-            on(&|state| state.set_mode(DiffMode::from_index(mode)))
-        });
-        let on = Rc::clone(&handler);
-        ui.on_base_selected(move |branch| on(&|state| state.set_base(&branch)));
-        let on = Rc::clone(&handler);
-        ui.on_branch_filter_edited(move |text| {
-            on(&|state| {
-                *state.branch_filter.borrow_mut() = text.to_string();
-                state.refresh_branch_choices();
-            });
-        });
+    fn bind_list(&self, ui: &WorktreesViewState) {
+        let this = &self.this;
+        ui.on_row_clicked(handler1(this, |view, id: SharedString| view.select(&id)));
+        ui.on_filter_edited(handler1(this, |view, text: SharedString| {
+            *view.filter.borrow_mut() = text.into();
+            view.refresh_rows();
+        }));
+        ui.on_sort_selected(handler1(this, |view, index: i32| {
+            view.sort.set(SortOrder::from_index(index));
+            view.refresh_rows();
+            view.reveal_selected();
+        }));
+        ui.on_path_chars_changed(handler1(this, |view, chars: i32| {
+            let chars = usize::try_from(chars).unwrap_or(DEFAULT_PATH_CHARS);
+            if view.path_chars.replace(chars) != chars {
+                view.refresh_rows();
+            }
+        }));
+        ui.on_list_resized(handler1(this, |view, width: f32| {
+            view.workspace.save_splitter(LIST_SPLITTER, width);
+        }));
+        ui.on_locate(handler1(this, |view, id: SharedString| view.locate(&id)));
+        ui.on_prune(handler1(this, |view, id: SharedString| view.prune_one(&id)));
+        ui.on_prune_stale(handler0(this, WorktreesView::prune_stale));
+    }
+
+    fn bind_selected(&self, ui: &WorktreesViewState) {
+        let this = &self.this;
+        ui.on_open_folder(handler0(this, |view| {
+            view.open_selected(open_folder, "Could not open the folder");
+        }));
+        ui.on_open_terminal(handler0(this, |view| {
+            view.open_selected(open_terminal, "Could not open a terminal");
+        }));
+        ui.on_pull_request_shown(handler1(this, |view, number: i32| {
+            if let Ok(number) = u64::try_from(number) {
+                view.workspace.request(Command::ShowPullRequest(number));
+            }
+        }));
+        ui.on_open_window(handler0(this, WorktreesView::open_window));
+        ui.on_path_copied(handler0(this, |view| {
+            view.workspace.toasts.info("Path copied", "");
+        }));
+    }
+
+    fn bind_diff_choices(&self, ui: &WorktreesViewState) {
+        let this = &self.this;
+        ui.on_diff_mode_selected(handler1(this, |view, mode: i32| {
+            view.set_mode(DiffMode::from_index(mode));
+        }));
+        ui.on_base_selected(handler1(this, |view, branch: SharedString| {
+            view.set_base(&branch);
+        }));
+        ui.on_branch_filter_edited(handler1(this, |view, text: SharedString| {
+            *view.branch_filter.borrow_mut() = text.into();
+            view.refresh_branch_choices();
+        }));
     }
 }

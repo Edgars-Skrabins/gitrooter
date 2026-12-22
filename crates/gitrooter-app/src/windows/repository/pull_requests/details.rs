@@ -10,6 +10,7 @@ use crate::markdown::{is_web_address, markdown_blocks};
 use crate::model_index::count;
 use crate::path_display::folder_name;
 use crate::relative_time::now_seconds;
+use crate::windows::repository::Command;
 use crate::windows::repository::model_sync::sync_model;
 use crate::windows::repository::pull_requests::PullRequestsView;
 use crate::windows::repository::pull_requests::related::related;
@@ -36,7 +37,7 @@ impl PullRequestsView {
         self.render_details();
     }
 
-    pub(super) fn reveal(&self, number: u64) {
+    pub fn reveal(&self, number: u64) {
         let hidden = !self.rows.iter().any(|row| is_number(row.number, number));
         if hidden {
             self.filter.borrow_mut().clear();
@@ -111,11 +112,11 @@ impl PullRequestsView {
     }
 
     fn load_details_after(&self, delay: Duration) {
-        let weak = self.controller.clone();
+        let weak = self.this.clone();
         self.details_timer
             .start(TimerMode::SingleShot, delay, move || {
-                if let Some(controller) = weak.upgrade() {
-                    controller.pull_requests.load_details();
+                if let Some(view) = weak.upgrade() {
+                    view.load_details();
                 }
             });
     }
@@ -148,13 +149,11 @@ impl PullRequestsView {
             Err(error) => {
                 tracing::warn!(%error, "could not load a pull request");
                 if ready {
-                    if let Some(controller) = self.controller.upgrade() {
-                        controller.workspace.toasts.error(
-                            "Could not refresh the pull request",
-                            &error.to_string(),
-                            "",
-                        );
-                    }
+                    self.workspace.toasts.error(
+                        "Could not refresh the pull request",
+                        &error.to_string(),
+                        "",
+                    );
                 } else {
                     self.ui(|ui| ui.set_details_error(error.to_string().into()));
                 }
@@ -304,22 +303,18 @@ impl PullRequestsView {
             .get()
             .and_then(|number| self.find(number))
             .and_then(|pull_request| self.worktree_of(&pull_request));
-        if let (Some(controller), Some(path)) = (self.controller.upgrade(), path) {
-            controller.show_worktree(&path);
+        if let Some(path) = path {
+            self.workspace.request(Command::ShowWorktree(path));
         }
     }
 
     pub(super) fn open_link(&self, address: &str) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
         if !is_web_address(address) {
-            controller.workspace.toasts.info("Link not opened", address);
+            self.workspace.toasts.info("Link not opened", address);
             return;
         }
         if let Err(error) = open_address(address) {
-            controller
-                .workspace
+            self.workspace
                 .toasts
                 .error("Could not open the browser", &error.to_string(), "");
         }

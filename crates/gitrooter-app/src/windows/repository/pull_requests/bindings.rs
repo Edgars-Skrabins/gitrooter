@@ -1,103 +1,72 @@
-use std::rc::Rc;
+use slint::{ComponentHandle, SharedString};
 
-use slint::ComponentHandle;
-
-use crate::PullRequestsViewState;
 use crate::model_index::index;
-use crate::windows::repository::RepositoryController;
+use crate::windows::repository::handlers::{handler0, handler1, handler2};
 use crate::windows::repository::pull_requests::{
     COMMITS_ABOVE_SPLITTER, COMMITS_SPLITTER, LIST_SPLITTER, PullRequestsView,
 };
+use crate::{PullRequestScope, PullRequestTab, PullRequestsViewState};
 
 impl PullRequestsView {
-    pub(super) fn bind(&self, controller: &Rc<RepositoryController>) {
-        let ui = controller
-            .workspace
-            .window
-            .global::<PullRequestsViewState>();
-        let weak = Rc::downgrade(controller);
-        let with = move |action: &dyn Fn(&Rc<RepositoryController>)| {
-            if let Some(controller) = weak.upgrade() {
-                action(&controller);
+    pub(super) fn bind(&self) {
+        let ui = self.workspace.window.global::<PullRequestsViewState>();
+        self.bind_list(&ui);
+        self.bind_details(&ui);
+        self.bind_sizes(&ui);
+    }
+
+    fn bind_list(&self, ui: &PullRequestsViewState) {
+        let this = &self.this;
+        ui.on_refresh(handler0(this, PullRequestsView::refresh));
+        ui.on_open_launcher(handler0(this, |view| view.workspace.show_launcher()));
+        ui.on_repository_selected(handler1(this, |view, row: i32| {
+            view.choose_repository(index(row));
+        }));
+        ui.on_scope_selected(handler1(this, |view, scope: PullRequestScope| {
+            view.select_scope(scope);
+        }));
+        ui.on_filter_edited(handler1(this, |view, text: SharedString| {
+            view.set_filter(&text);
+        }));
+        ui.on_more_requested(handler0(this, PullRequestsView::show_more));
+        ui.on_selected(handler1(this, |view, number: i32| {
+            if let Ok(number) = u64::try_from(number) {
+                view.select(number);
             }
-        };
-        let on = with.clone();
-        ui.on_refresh(move || on(&|controller| controller.pull_requests.refresh()));
-        let on = with.clone();
-        ui.on_open_launcher(move || on(&|controller| controller.workspace.show_launcher()));
-        let on = with.clone();
-        ui.on_repository_selected(move |row| {
-            on(&|controller| controller.pull_requests.choose_repository(index(row)));
-        });
-        let on = with.clone();
-        ui.on_scope_selected(move |scope| {
-            on(&|controller| controller.pull_requests.select_scope(scope));
-        });
-        let on = with.clone();
-        ui.on_filter_edited(move |text| {
-            on(&|controller| controller.pull_requests.set_filter(&text));
-        });
-        let on = with.clone();
-        ui.on_more_requested(move || on(&|controller| controller.pull_requests.show_more()));
-        let on = with.clone();
-        ui.on_selected(move |number| {
-            on(&|controller| {
-                if let Ok(number) = u64::try_from(number) {
-                    controller.pull_requests.select(number);
-                }
-            });
-        });
-        let on = with.clone();
-        ui.on_moved(move |rows| {
-            on(&|controller| controller.pull_requests.move_selection(rows));
-        });
-        let on = with.clone();
-        ui.on_list_resized(move |width| {
-            on(&|controller| save_size(controller, LIST_SPLITTER, width));
-        });
-        let on = with.clone();
-        ui.on_commits_resized(move |size, stacked| {
+        }));
+        ui.on_moved(handler1(this, |view, rows: i32| view.move_selection(rows)));
+        ui.on_compare_all_requested(handler0(this, PullRequestsView::compare_with_all));
+    }
+
+    fn bind_details(&self, ui: &PullRequestsViewState) {
+        let this = &self.this;
+        ui.on_tab_selected(handler1(this, |view, tab: PullRequestTab| {
+            view.select_tab(tab);
+        }));
+        ui.on_commit_selected(handler1(this, |view, row: i32| {
+            view.select_commit(index(row));
+        }));
+        ui.on_all_checks_requested(handler0(this, PullRequestsView::show_all_checks));
+        ui.on_link_opened(handler1(this, |view, address: SharedString| {
+            view.open_link(&address);
+        }));
+        ui.on_address_copied(handler0(this, |view| {
+            view.workspace.toasts.info("Link copied", "");
+        }));
+        ui.on_worktree_shown(handler0(this, PullRequestsView::show_worktree));
+    }
+
+    fn bind_sizes(&self, ui: &PullRequestsViewState) {
+        ui.on_list_resized(handler1(&self.this, |view, width: f32| {
+            view.workspace.save_splitter(LIST_SPLITTER, width);
+        }));
+        ui.on_commits_resized(handler2(&self.this, |view, size: f32, stacked: bool| {
             let splitter = if stacked {
                 COMMITS_ABOVE_SPLITTER
             } else {
                 COMMITS_SPLITTER
             };
-            on(&|controller| save_size(controller, splitter, size));
-        });
-        let on = with.clone();
-        ui.on_tab_selected(move |tab| {
-            on(&|controller| controller.pull_requests.select_tab(tab));
-        });
-        let on = with.clone();
-        ui.on_commit_selected(move |row| {
-            on(&|controller| controller.pull_requests.select_commit(index(row)));
-        });
-        let on = with.clone();
-        ui.on_all_checks_requested(move || {
-            on(&|controller| controller.pull_requests.show_all_checks());
-        });
-        let on = with.clone();
-        ui.on_compare_all_requested(move || {
-            on(&|controller| controller.pull_requests.compare_with_all());
-        });
-        let on = with.clone();
-        ui.on_link_opened(move |address| {
-            on(&|controller| controller.pull_requests.open_link(&address));
-        });
-        let on = with.clone();
-        ui.on_address_copied(move || {
-            on(&|controller| {
-                controller.workspace.toasts.info("Link copied", "");
-            });
-        });
-        ui.on_worktree_shown(move || {
-            with(&|controller| controller.pull_requests.show_worktree());
-        });
+            view.workspace.save_splitter(splitter, size);
+        }));
     }
-}
-
-fn save_size(controller: &RepositoryController, splitter: &str, size: f32) {
-    controller.workspace.update_window_state(|state| {
-        state.splitter_positions.insert(splitter.to_owned(), size);
-    });
 }

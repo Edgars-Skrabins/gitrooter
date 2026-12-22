@@ -32,7 +32,7 @@ use crate::windows::repository::pull_requests::rows::{
     matches, number_view, request_item, state_label, state_tone,
 };
 use crate::windows::repository::reload::ReloadKind;
-use crate::windows::repository::{RepositoryController, RepositoryView};
+use crate::windows::repository::{Command, RepositoryView, Workspace};
 use crate::{
     CheckItem, CommentItem, FileCommitItem, PullRequestItem, PullRequestListStatus,
     PullRequestScope, PullRequestTab, PullRequestsViewState, RelatedPullRequestItem, ReviewerItem,
@@ -59,7 +59,8 @@ struct Published {
 }
 
 pub struct PullRequestsView {
-    controller: Weak<RepositoryController>,
+    workspace: Rc<Workspace>,
+    this: Weak<Self>,
     diff: Rc<DiffPane>,
     remotes: RefCell<Option<Vec<GitHubRemote>>>,
     chosen: RefCell<Option<RepositoryName>>,
@@ -101,9 +102,10 @@ impl BranchPullRequest {
 }
 
 impl PullRequestsView {
-    pub fn new(controller: Weak<RepositoryController>, diff: Rc<DiffPane>) -> PullRequestsView {
-        PullRequestsView {
-            controller,
+    pub fn new(workspace: &Rc<Workspace>, diff: Rc<DiffPane>) -> Rc<PullRequestsView> {
+        Rc::new_cyclic(|this| PullRequestsView {
+            workspace: Rc::clone(workspace),
+            this: this.clone(),
             diff,
             remotes: RefCell::new(None),
             chosen: RefCell::new(None),
@@ -136,11 +138,15 @@ impl PullRequestsView {
             related: Rc::new(VecModel::default()),
             comments: Rc::new(VecModel::default()),
             commits: Rc::new(VecModel::default()),
-        }
+        })
     }
 
     pub fn of_branch(&self, name: &str) -> Option<BranchPullRequest> {
         self.of_branches.borrow().get(name).cloned()
+    }
+
+    pub fn of_branches(&self) -> HashMap<String, BranchPullRequest> {
+        self.of_branches.borrow().clone()
     }
 
     pub fn branch_numbers(&self) -> HashMap<String, u64> {
@@ -176,20 +182,11 @@ impl PullRequestsView {
     }
 
     fn ui(&self, apply: impl FnOnce(&PullRequestsViewState)) {
-        if let Some(controller) = self.controller.upgrade() {
-            apply(
-                &controller
-                    .workspace
-                    .window
-                    .global::<PullRequestsViewState>(),
-            );
-        }
+        apply(&self.workspace.window.global::<PullRequestsViewState>());
     }
 
     fn visible(&self) -> bool {
-        self.controller.upgrade().is_some_and(|controller| {
-            controller.workspace.window.get_selected_tab() == WorkspaceTab::PullRequests
-        })
+        self.workspace.window.get_selected_tab() == WorkspaceTab::PullRequests
     }
 
     fn remote(&self) -> Option<GitHubRemote> {
@@ -241,10 +238,7 @@ impl PullRequestsView {
     }
 
     fn repository_changed(&self) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
-        let snapshot = controller.workspace.snapshot();
+        let snapshot = self.workspace.snapshot();
         let (Some(branches), Some(remotes)) = (&snapshot.branches, &snapshot.remotes) else {
             return;
         };
@@ -346,9 +340,6 @@ impl PullRequestsView {
     }
 
     fn render(&self) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
         let shown = self.shown();
         let scope = self.scope.get();
         let listing = self.listing(scope);
@@ -387,8 +378,7 @@ impl PullRequestsView {
         });
         self.render_details();
         self.find_branch_pull_requests();
-        controller.refresh();
-        controller.worktrees.pull_requests_changed();
+        self.workspace.request(Command::PullRequestsChanged);
     }
 
     fn select_scope(&self, scope: PullRequestScope) {
@@ -440,10 +430,7 @@ fn published(local: &[LocalBranch], branches: &[Branch]) -> Published {
 
 impl RepositoryView for PullRequestsView {
     fn start(&self) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
-        let splitters = controller.workspace.window_state().splitter_positions;
+        let splitters = self.workspace.window_state().splitter_positions;
         self.ui(|ui| {
             ui.set_rows(ModelRc::from(Rc::clone(&self.rows)));
             ui.set_reviewers(ModelRc::from(Rc::clone(&self.reviewers)));
@@ -461,7 +448,7 @@ impl RepositoryView for PullRequestsView {
                 ui.set_commits_height(*height);
             }
         });
-        self.bind(&controller);
+        self.bind();
     }
 
     fn on_shown(&self) {
@@ -485,12 +472,5 @@ impl RepositoryView for PullRequestsView {
             DiffEvent::ShowHistory(file) => self.show_file_history(file),
             _ => {}
         }
-    }
-}
-
-impl RepositoryController {
-    pub(super) fn show_pull_request(self: &Rc<Self>, number: u64) {
-        self.select_tab(WorkspaceTab::PullRequests);
-        self.pull_requests.reveal(number);
     }
 }

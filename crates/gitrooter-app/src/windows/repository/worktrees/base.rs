@@ -1,32 +1,31 @@
+use std::sync::Arc;
+
 use slint::SharedString;
 
 use crate::windows::repository::model_sync::sync_model;
-use crate::windows::repository::worktrees::WorktreesState;
+use crate::windows::repository::worktrees::WorktreesView;
 use crate::windows::repository::worktrees::diff_mode::{
     DiffMode, branch_choices, filter_choices, resolve_base, save_base,
 };
 
-impl WorktreesState {
+impl WorktreesView {
     pub(super) fn resolve_default_base(&self) {
-        let (Some(controller), Some(repository)) = (self.controller.upgrade(), self.repository())
-        else {
-            return;
-        };
+        let repository = Arc::clone(&self.workspace.repository);
         let weak = self.this.clone();
-        controller.workspace.spawn(
+        self.workspace.spawn(
             move || repository.default_branch(),
             move |result| {
-                let Some(state) = weak.upgrade() else {
+                let Some(view) = weak.upgrade() else {
                     return;
                 };
                 match result {
-                    Ok(default) => *state.default_base.borrow_mut() = default,
+                    Ok(default) => *view.default_base.borrow_mut() = default,
                     Err(error) => tracing::warn!(%error, "could not resolve the default branch"),
                 }
-                state.base_ready.set(true);
-                state.update_base();
-                state.request_all_summaries();
-                state.request_diff(true);
+                view.base_ready.set(true);
+                view.update_base();
+                view.request_all_summaries();
+                view.request_diff(true);
             },
         );
     }
@@ -46,10 +45,7 @@ impl WorktreesState {
     }
 
     pub(super) fn branches_reloaded(&self) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
-        let Some(branches) = controller
+        let Some(branches) = self
             .workspace
             .snapshot()
             .branches
@@ -85,11 +81,8 @@ impl WorktreesState {
 
     pub(super) fn set_base(&self, base: &str) {
         *self.saved_base.borrow_mut() = Some(base.to_owned());
-        if let Some(controller) = self.controller.upgrade() {
-            controller
-                .workspace
-                .update_window_state(|state| save_base(state, base));
-        }
+        self.workspace
+            .update_window_state(|state| save_base(state, base));
         if self.update_base() {
             self.base_changed();
         }

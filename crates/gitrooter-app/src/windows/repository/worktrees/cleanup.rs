@@ -1,14 +1,16 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use gitrooter_git::Worktree;
 use rfd::AsyncFileDialog;
 
 use crate::path_display::folder_name;
 use crate::windows::repository::Confirmation;
-use crate::windows::repository::worktrees::WorktreesState;
+use crate::windows::repository::handlers::{confirmed, finished};
+use crate::windows::repository::worktrees::WorktreesView;
 use crate::windows::repository::worktrees::rows::{WorktreeEntry, can_prune};
 
-impl WorktreesState {
+impl WorktreesView {
     fn entry_by_id(&self, id: &str) -> Option<WorktreeEntry> {
         self.entries
             .borrow()
@@ -30,10 +32,10 @@ impl WorktreesState {
             let Some(folder) = dialog.pick_folder().await else {
                 return;
             };
-            let (Some(state), path) = (weak.upgrade(), folder.path().to_path_buf()) else {
+            let (Some(view), path) = (weak.upgrade(), folder.path().to_path_buf()) else {
                 return;
             };
-            state.relocate(entry.worktree.path, path);
+            view.relocate(entry.worktree.path, path);
         });
         if let Err(error) = picked {
             tracing::error!(%error, "could not show the folder picker");
@@ -41,27 +43,22 @@ impl WorktreesState {
     }
 
     fn relocate(&self, missing: PathBuf, path: PathBuf) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
         let name = folder_name(&path);
-        controller.run_git_action_then(
+        self.workspace.run_git_action_then(
             "Locate worktree",
             move |action| action.repository().relocate_worktree(&missing, &path),
-            move |controller, result| {
+            finished(&self.this, move |view, result| {
                 if result.is_ok() {
-                    controller
-                        .workspace
+                    view.workspace
                         .toasts
                         .success("Worktree repaired", &format!("{name} is linked again."));
                 }
-            },
+            }),
         );
     }
 
     pub(super) fn prune_one(&self, id: &str) {
-        let (Some(controller), Some(entry)) = (self.controller.upgrade(), self.entry_by_id(id))
-        else {
+        let Some(entry) = self.entry_by_id(id) else {
             return;
         };
         if !can_prune(&entry.worktree) {
@@ -69,7 +66,7 @@ impl WorktreesState {
         }
         let name = entry.name();
         let path = entry.worktree.path.clone();
-        controller.confirm(
+        self.workspace.confirm(
             Confirmation {
                 title: format!("Prune {name}?"),
                 message: format!(
@@ -79,43 +76,30 @@ impl WorktreesState {
                 confirm_text: "Prune".to_owned(),
                 danger: true,
             },
-            {
-                let weak = self.this.clone();
-                move |_| {
-                    if let Some(state) = weak.upgrade() {
-                        state.prune(vec![path]);
-                    }
-                }
-            },
+            confirmed(&self.this, move |view| view.prune(vec![path])),
         );
     }
 
     pub(super) fn prune_stale(&self) {
-        let (Some(controller), Some(repository)) = (self.controller.upgrade(), self.repository())
-        else {
-            return;
-        };
+        let repository = Arc::clone(&self.workspace.repository);
         self.ui(|ui| ui.set_pruning(true));
         let weak = self.this.clone();
-        controller.workspace.spawn(
+        self.workspace.spawn(
             move || repository.prune_worktrees(true),
             move |result| {
-                if let Some(state) = weak.upgrade() {
-                    state.ui(|ui| ui.set_pruning(false));
-                    state.confirm_prune(result);
+                if let Some(view) = weak.upgrade() {
+                    view.ui(|ui| ui.set_pruning(false));
+                    view.confirm_prune(result);
                 }
             },
         );
     }
 
     fn confirm_prune(&self, result: gitrooter_git::Result<Vec<Worktree>>) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
         let stale: Vec<Worktree> = match result {
             Ok(worktrees) => worktrees.into_iter().filter(can_prune).collect(),
             Err(error) => {
-                controller.workspace.toasts.error(
+                self.workspace.toasts.error(
                     "Could not check for stale worktrees",
                     &error.to_string(),
                     "",
@@ -124,56 +108,43 @@ impl WorktreesState {
             }
         };
         if stale.is_empty() {
-            controller.workspace.toasts.info(
+            self.workspace.toasts.info(
                 "Nothing to prune",
                 "Every registered worktree folder exists.",
             );
             return;
         }
         let paths: Vec<PathBuf> = stale.iter().map(|worktree| worktree.path.clone()).collect();
-        controller.confirm(
+        self.workspace.confirm(
             Confirmation {
                 title: prune_title(stale.len()),
                 message: prune_message(&stale),
                 confirm_text: "Prune".to_owned(),
                 danger: true,
             },
-            {
-                let weak = self.this.clone();
-                move |_| {
-                    if let Some(state) = weak.upgrade() {
-                        state.prune(paths);
-                    }
-                }
-            },
+            confirmed(&self.this, move |view| view.prune(paths)),
         );
     }
 
     fn prune(&self, paths: Vec<PathBuf>) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
         self.ui(|ui| ui.set_pruning(true));
-        let weak = self.this.clone();
-        controller.run_git_action_then(
+        self.workspace.run_git_action_then(
             "Prune worktrees",
             move |action| action.repository().prune_worktrees_matching(&paths),
-            move |controller, result| {
-                if let Some(state) = weak.upgrade() {
-                    state.ui(|ui| ui.set_pruning(false));
-                }
-                match result {
-                    Ok(pruned) if pruned.is_empty() => controller.workspace.toasts.info(
-                        "Nothing was pruned",
-                        "The worktrees were found again or are locked.",
-                    ),
-                    Ok(pruned) => controller
-                        .workspace
-                        .toasts
-                        .success(&prune_done(pruned.len()), ""),
-                    Err(_) => {}
-                }
-            },
+            finished(
+                &self.this,
+                move |view, result: gitrooter_git::Result<Vec<Worktree>>| {
+                    view.ui(|ui| ui.set_pruning(false));
+                    match result {
+                        Ok(pruned) if pruned.is_empty() => view.workspace.toasts.info(
+                            "Nothing was pruned",
+                            "The worktrees were found again or are locked.",
+                        ),
+                        Ok(pruned) => view.workspace.toasts.success(&prune_done(pruned.len()), ""),
+                        Err(_) => {}
+                    }
+                },
+            ),
         );
     }
 }
@@ -225,7 +196,7 @@ mod tests {
             lock_reason: None,
             is_prunable: true,
             prunable_reason: None,
-            state: WorktreeState::Missing,
+            view: WorktreeState::Missing,
             last_modified: None,
         }
     }

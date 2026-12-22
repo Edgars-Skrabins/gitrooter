@@ -1,5 +1,4 @@
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use gitrooter_git::{CommitSummary, SkippedFile, WorktreeDiff};
@@ -9,7 +8,7 @@ use crate::relative_time::{now_seconds, relative_time_short};
 use crate::requests::Request;
 use crate::windows::repository::failure_notice;
 use crate::windows::repository::model_sync::sync_model;
-use crate::windows::repository::worktrees::WorktreesState;
+use crate::windows::repository::worktrees::WorktreesView;
 use crate::windows::repository::worktrees::diff_mode::{DiffMode, save_mode};
 
 const COMMITS_REPORT: &str = "Worktree commits";
@@ -22,22 +21,18 @@ struct DiffRequest {
     base: String,
 }
 
-impl WorktreesState {
+impl WorktreesView {
     pub(super) fn open_diff_file(&self, file: usize) {
-        if let (Some(controller), Some(entry)) = (self.controller.upgrade(), self.selected_entry())
-        {
-            controller
-                .workspace
+        if let Some(entry) = self.selected_entry() {
+            self.workspace
                 .open_diff_file(&entry.worktree.path, self.diff.file_path(file));
         }
     }
 
     pub(super) fn show_file_history(&self, file: usize) {
-        if let (Some(controller), Some(entry)) = (self.controller.upgrade(), self.selected_entry())
-        {
+        if let Some(entry) = self.selected_entry() {
             let path = self.diff.file_path(file);
-            controller
-                .workspace
+            self.workspace
                 .show_file_history(&entry.worktree.path, None, path);
         }
     }
@@ -61,13 +56,10 @@ impl WorktreesState {
     }
 
     fn start_diff(&self) {
-        let (Some(controller), Some(repository), Some(entry)) = (
-            self.controller.upgrade(),
-            self.repository(),
-            self.selected_entry(),
-        ) else {
+        let Some(entry) = self.selected_entry() else {
             return;
         };
+        let repository = Arc::clone(&self.workspace.repository);
         let (current, request) = {
             let mut load = self.diff_load.borrow_mut();
             load.running = true;
@@ -83,11 +75,11 @@ impl WorktreesState {
             self.diff.set_loading(true);
         }
         let weak = self.this.clone();
-        controller.workspace.spawn(
+        self.workspace.spawn(
             move || repository.worktree_diff(&request.path, &request.mode.git_mode(&request.base)),
             move |result| {
-                if let Some(state) = weak.upgrade() {
-                    state.diff_loaded(&current, result);
+                if let Some(view) = weak.upgrade() {
+                    view.diff_loaded(&current, result);
                 }
             },
         );
@@ -170,13 +162,10 @@ impl WorktreesState {
     }
 
     fn start_commits(&self) {
-        let (Some(controller), Some(repository), Some(entry)) = (
-            self.controller.upgrade(),
-            self.repository(),
-            self.selected_entry(),
-        ) else {
+        let Some(entry) = self.selected_entry() else {
             return;
         };
+        let repository = Arc::clone(&self.workspace.repository);
         let current = {
             let mut load = self.commits_load.borrow_mut();
             load.running = true;
@@ -187,11 +176,11 @@ impl WorktreesState {
         let base = self.base.borrow().clone();
         self.ui(|ui| ui.set_commits_loading(true));
         let weak = self.this.clone();
-        controller.workspace.spawn(
+        self.workspace.spawn(
             move || repository.worktree_commits(&path, &base, COMMIT_LIMIT),
             move |result| {
-                if let Some(state) = weak.upgrade() {
-                    state.commits_loaded(&current, result);
+                if let Some(view) = weak.upgrade() {
+                    view.commits_loaded(&current, result);
                 }
             },
         );
@@ -207,13 +196,8 @@ impl WorktreesState {
         };
         self.ui(|ui| ui.set_commits_loading(false));
         if request.is_latest() {
-            let toasts = self
-                .controller
-                .upgrade()
-                .map(|controller| Rc::clone(&controller.workspace.toasts));
-            if let Some(toasts) = &toasts {
-                toasts.dismiss_reports_of(COMMITS_REPORT);
-            }
+            let toasts = &self.workspace.toasts;
+            toasts.dismiss_reports_of(COMMITS_REPORT);
             match result {
                 Ok(commits) => {
                     let now = now_seconds();
@@ -226,14 +210,12 @@ impl WorktreesState {
                 Err(error) => {
                     tracing::warn!(%error, "could not list the worktree's commits");
                     self.commits.set_vec(Vec::new());
-                    if let Some(toasts) = &toasts {
-                        toasts.error(
-                            "Could not load the worktree's commits",
-                            &error.to_string(),
-                            "",
-                        );
-                        toasts.mark_newest_as_report_of(COMMITS_REPORT);
-                    }
+                    toasts.error(
+                        "Could not load the worktree's commits",
+                        &error.to_string(),
+                        "",
+                    );
+                    toasts.mark_newest_as_report_of(COMMITS_REPORT);
                 }
             }
         }
@@ -247,11 +229,8 @@ impl WorktreesState {
         if self.mode.replace(mode) == mode {
             return;
         }
-        if let Some(controller) = self.controller.upgrade() {
-            controller
-                .workspace
-                .update_window_state(|state| save_mode(state, mode));
-        }
+        self.workspace
+            .update_window_state(|state| save_mode(state, mode));
         self.diff_ready.set(false);
         self.diff.clear();
         self.diff.scroll_to(self.diff.scroll().0, 0.0);
