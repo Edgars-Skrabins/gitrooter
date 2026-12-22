@@ -72,3 +72,36 @@ fn finds_programs_of_worktrees_and_submodules() {
         ]
     );
 }
+
+#[test]
+fn finds_settings_that_expose_the_connection() {
+    let repo = TestRepo::new();
+    for (key, value) in [
+        ("http.proxy", "http://me:secret@proxy.example:3128"),
+        ("http.https://github.com/.sslVerify", "false"),
+        ("http.https://github.com.proxy", "http://other.example"),
+        ("http.extraHeader", "Authorization: Basic c2VjcmV0LXRva2Vu"),
+        ("remote.origin.proxy", "http://remote.example"),
+        ("http.postBuffer", "1000"),
+        ("http.version", "HTTP/1.1"),
+    ] {
+        repo.git(&["config", key, value]);
+    }
+    assert_eq!(
+        repo.open().configured_programs().unwrap(),
+        [
+            "http.extraheader = Authorization: …",
+            "http.https://github.com.proxy = http://other.example",
+            "http.https://github.com/.sslverify = false",
+            "http.proxy = http://proxy.example:3128",
+            "remote.origin.proxy = http://remote.example",
+        ]
+    );
+}
+
+#[test]
+fn connection_settings_of_the_user_are_not_asked_about() {
+    let repo = TestRepo::new();
+    repo.git(&["config", "--global", "http.proxy", "http://proxy.example"]);
+    assert!(repo.open().configured_programs().unwrap().is_empty());
+}

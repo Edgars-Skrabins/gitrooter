@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use gix::index::entry::Mode;
 
-use crate::text::lossy;
+use crate::text::{lossy, without_credentials};
 use crate::{GitCli, Repository, Result};
 
 const REPOSITORY_SCOPES: [&str; 2] = ["local", "worktree"];
@@ -20,6 +20,10 @@ const LFS_FILTERS: [&str; 5] = [
     "git-lfs filter-process",
     "git-lfs filter-process --skip",
 ];
+const SSL_VERIFY: &str = "sslverify";
+const EXTRA_HEADER: &str = "extraheader";
+const SWITCHED_ON: [&str; 4] = ["true", "yes", "on", "1"];
+const CONNECTION_PREFIXES: [&str; 3] = ["proxy", "ssl", "schannel"];
 const TRANSFER_PROGRAMS: [&str; 2] = ["git-upload-pack", "git-receive-pack"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +56,12 @@ impl Repository {
             .iter()
             .filter(|setting| runs_a_program(setting))
             .map(|setting| format!("{} = {}", setting.key, setting.value))
+            .chain(
+                settings
+                    .iter()
+                    .filter(|setting| exposes_the_connection(setting))
+                    .map(connection_setting),
+            )
             .chain(hook)
             .collect();
         Ok(programs.into_iter().collect())
@@ -177,6 +187,31 @@ fn runs_a_program(setting: &Setting) -> bool {
     }
 }
 
+fn exposes_the_connection(setting: &Setting) -> bool {
+    let (section, rest) = setting.key.split_once('.').unwrap_or((&setting.key, ""));
+    let variable = rest.rsplit_once('.').map_or(rest, |(_, variable)| variable);
+    let value = setting.value.to_ascii_lowercase();
+    match (section, variable) {
+        ("http", SSL_VERIFY) => !SWITCHED_ON.contains(&value.as_str()),
+        ("http", EXTRA_HEADER | "curloptresolve") => true,
+        ("http", _) => CONNECTION_PREFIXES
+            .iter()
+            .any(|prefix| variable.starts_with(prefix)),
+        ("remote", "proxy" | "proxyauthmethod") => true,
+        _ => false,
+    }
+}
+
+fn connection_setting(setting: &Setting) -> String {
+    let value = if setting.key.ends_with(EXTRA_HEADER) {
+        let name = setting.value.split(':').next().unwrap_or_default();
+        format!("{name}: …")
+    } else {
+        without_credentials(&setting.value)
+    };
+    format!("{} = {value}", setting.key)
+}
+
 fn is_plain_helper(value: &str) -> bool {
     let name = value.split(' ').next().unwrap_or_default();
     let is_name = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
@@ -238,6 +273,41 @@ mod tests {
             ("protocol.file.allow", "always"),
         ] {
             assert!(!runs(key, value), "{key} = {value}");
+        }
+    }
+
+    #[test]
+    fn settings_that_expose_the_connection_are_recognised() {
+        let exposes = |key: &str, value: &str| {
+            exposes_the_connection(&Setting {
+                key: key.to_owned(),
+                value: value.to_owned(),
+            })
+        };
+        for (key, value) in [
+            ("http.proxy", "http://evil.example"),
+            ("http.https://github.com/.proxy", "http://evil.example"),
+            ("http.sslverify", "false"),
+            ("http.https://github.com.sslverify", "0"),
+            ("http.sslverify", ""),
+            ("http.sslcainfo", "evil.pem"),
+            ("http.sslcapath", "evil"),
+            ("http.proxysslcainfo", "evil.pem"),
+            ("http.schannelcheckrevoke", "false"),
+            ("http.curloptresolve", "github.com:443:10.0.0.1"),
+            ("http.extraheader", "X: y"),
+            ("remote.origin.proxy", "http://evil.example"),
+        ] {
+            assert!(exposes(key, value), "{key} = {value}");
+        }
+        for (key, value) in [
+            ("http.sslverify", "true"),
+            ("http.postbuffer", "1000"),
+            ("http.lowspeedlimit", "1"),
+            ("remote.origin.url", "https://github.com/a/b.git"),
+            ("core.gitproxy", "x"),
+        ] {
+            assert!(!exposes(key, value), "{key} = {value}");
         }
     }
 

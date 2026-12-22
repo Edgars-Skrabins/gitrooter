@@ -46,7 +46,7 @@ fn trust_message(programs: &[String]) -> String {
         lines.push(format!("and {left} more"));
     }
     format!(
-        "The Git settings inside this repository run programs on your computer, some of them as soon as it is opened:\n\n{}\n\nOnly open it if you know where it comes from.",
+        "The Git settings inside this repository run programs on your computer or change how it connects to servers, some of them as soon as it is opened. A changed connection can expose your GitHub token:\n\n{}\n\nOnly open it if you know where it comes from.",
         lines.join("\n")
     )
 }
