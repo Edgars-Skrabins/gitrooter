@@ -2,22 +2,10 @@ use std::pin::Pin;
 use std::rc::Rc;
 
 use gitrooter_app::WorkspaceTab;
-use slint::platform::PointerEventButton;
 
-use crate::driver::{App, Window, until};
+use crate::driver::{App, until};
 
 type Finished = Pin<Box<dyn Future<Output = ()>>>;
-
-async fn open_menu(window: &Window, label: &str) {
-    let position = window.wait_for(label).await.absolute_position();
-    window
-        .press_at(
-            position.x + 5.0,
-            position.y + 5.0,
-            PointerEventButton::Right,
-        )
-        .await;
-}
 
 pub fn skip_an_empty_cherry_pick(app: Rc<App>) -> Finished {
     Box::pin(async move {
@@ -60,7 +48,7 @@ pub fn revert_a_merge(app: Rc<App>) -> Finished {
         let first = fixture.git(&["rev-parse", "--short=7", "HEAD~1"]);
         let window = app.open().await;
         window.show(WorkspaceTab::History).await;
-        open_menu(&window, "merged work").await;
+        window.open_menu("merged work").await;
         window.click("Revert…").await;
         let question = window.component().get_confirm_message();
         assert!(

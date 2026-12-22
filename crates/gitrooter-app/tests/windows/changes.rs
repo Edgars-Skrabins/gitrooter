@@ -84,3 +84,69 @@ pub fn commit_without_identity(app: Rc<App>) -> Finished {
         assert!(std::fs::read_to_string(&config).unwrap().contains("Robin"));
     })
 }
+
+pub fn amend(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        let parent = fixture.git(&["rev-parse", "HEAD~1"]);
+        fixture.edit_notes();
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.click("Stage file").await;
+        window.wait_for("Unstage file").await;
+        window.click("Amend last commit").await;
+        window.click_topmost("Amend last commit").await;
+        window.wait_for("Amended").await;
+        assert_eq!(fixture.git(&["rev-parse", "HEAD~1"]), parent);
+        assert_eq!(fixture.git(&["log", "-1", "--format=%s"]), "second commit");
+        assert!(
+            fixture
+                .git(&["show", "HEAD:notes.txt"])
+                .contains("edited here")
+        );
+    })
+}
+
+pub fn discard(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        fixture.edit_notes();
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.open_menu("notes.txt").await;
+        window.click("Discard changes…").await;
+        window.click("Cancel").await;
+        assert!(fixture.read("notes.txt").contains("edited here"));
+        window.open_menu("notes.txt").await;
+        window.click("Discard changes…").await;
+        window.click("Discard").await;
+        window.wait_for("No local changes").await;
+        assert!(!fixture.read("notes.txt").contains("edited here"));
+    })
+}
+
+pub fn many_untracked_files(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        const FILES: usize = 3_000;
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.wait_for("No local changes").await;
+        for number in 0..FILES {
+            app.fixture.write(&format!("generated-{number:05}.txt"), "");
+        }
+        until("every file is counted", || {
+            usize::try_from(window.component().get_changed_files()) == Ok(FILES)
+        })
+        .await;
+        window.wait_for("generated-00000.txt").await;
+        window.click("Stage all").await;
+        until("every file is staged", || {
+            app.fixture
+                .git(&["diff", "--cached", "--name-only"])
+                .lines()
+                .count()
+                == FILES
+        })
+        .await;
+    })
+}

@@ -138,6 +138,21 @@ impl Fixture {
         self.git(&["remote", "add", "origin", &remote.display().to_string()]);
         self.git(&["push", "-q", "-u", "origin", "main"]);
     }
+
+    pub fn push_from_elsewhere(&self, name: &str, contents: &str) {
+        run_git(&self.root, &["clone", "-q", "origin.git", "elsewhere"]);
+        let clone = self.root.join("elsewhere");
+        fs::write(clone.join(name), contents).unwrap();
+        run_git(&clone, &["config", "user.name", "Robin Reed"]);
+        run_git(&clone, &["config", "user.email", "robin@example.com"]);
+        run_git(&clone, &["add", "-A"]);
+        run_git(&clone, &["commit", "-q", "-m", "work from elsewhere"]);
+        run_git(&clone, &["push", "-q"]);
+    }
+
+    pub fn remote_head(&self) -> String {
+        run_git(&self.root.join("origin.git"), &["rev-parse", "main"])
+    }
 }
 
 fn numbered(lines: usize, suffix: &str) -> String {

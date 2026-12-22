@@ -185,6 +185,22 @@ impl Window {
         settle().await;
     }
 
+    pub async fn click_topmost(&self, label: &str) {
+        self.wait_for(label).await;
+        let element = ElementHandle::find_by_accessible_label(self.component(), label)
+            .last()
+            .unwrap();
+        element.mock_single_click(PointerEventButton::Left);
+        settle().await;
+    }
+
+    pub async fn open_menu(&self, label: &str) {
+        const INSET: f32 = 5.0;
+        let position = self.wait_for(label).await.absolute_position();
+        let (x, y) = (position.x + INSET, position.y + INSET);
+        self.press_at(x, y, PointerEventButton::Right).await;
+    }
+
     pub async fn click_at(&self, x: f32, y: f32) {
         self.press_at(x, y, PointerEventButton::Left).await;
     }

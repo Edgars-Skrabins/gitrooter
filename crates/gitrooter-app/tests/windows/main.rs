@@ -1,3 +1,4 @@
+mod branches;
 mod changes;
 mod conflicts;
 mod diffs;
@@ -11,7 +12,10 @@ mod launcher;
 mod layout;
 mod operations;
 mod pull_requests;
+mod references;
 mod runner;
+mod stashes;
+mod sync;
 mod themes;
 
 use runner::Scenario;
@@ -125,6 +129,53 @@ const SCENARIOS: &[Scenario] = &[
     (
         "empty_cherry_picks_can_be_skipped",
         operations::skip_an_empty_cherry_pick,
+    ),
+    (
+        "stashes_are_saved_applied_and_dropped",
+        stashes::save_apply_and_drop,
+    ),
+    ("stashes_that_conflict_are_kept", stashes::conflicting_pop),
+    (
+        "commits_are_fetched_pulled_and_pushed",
+        sync::fetch_pull_and_push,
+    ),
+    ("pushes_behind_the_remote_are_refused", sync::rejected_push),
+    ("missing_remotes_are_reported", sync::unreachable_remote),
+    (
+        "branches_are_created_and_switched",
+        branches::create_and_switch,
+    ),
+    (
+        "changes_in_the_way_are_stashed",
+        branches::switch_with_changes,
+    ),
+    ("branches_are_merged", branches::merge),
+    (
+        "conflicting_merges_can_be_aborted",
+        branches::abort_a_conflicting_merge,
+    ),
+    ("branches_are_rebased", branches::rebase),
+    (
+        "unmerged_branches_need_a_second_choice",
+        branches::delete_an_unmerged_branch,
+    ),
+    (
+        "damaged_branches_do_not_hide_others",
+        branches::damaged_branch,
+    ),
+    (
+        "tags_are_created_and_deleted",
+        references::create_and_delete_a_tag,
+    ),
+    (
+        "remotes_are_added_and_removed",
+        references::add_and_remove_a_remote,
+    ),
+    ("the_last_commit_can_be_amended", changes::amend),
+    ("discarding_a_file_asks_first", changes::discard),
+    (
+        "thousands_of_new_files_are_listed",
+        changes::many_untracked_files,
     ),
 ];
 
