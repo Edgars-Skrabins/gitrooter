@@ -95,6 +95,8 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Launcher-specific sizes (rail width, row heights, column widths) live in `ui/launcher/launcher_metrics.slint` instead of `theme.slint`, to avoid editing the shared theme while the repository window was built in parallel. They could move into `Theme`.
 - The launcher uses the same toast stack as the repository window. Its success and info messages close after 5 s, warnings and errors stay until dismissed.
 - Removing a repository from the list does not ask for confirmation, since nothing on disk changes.
+- Cloning also fetches submodules, nested ones included. A submodule that cannot be fetched is named in a warning and the clone is kept; `git submodule update --init --recursive` in a terminal tries again. Cancelling removes the whole clone, also when only submodules were left. Submodules get the same credential as the clone, so one on another host relies on the user's own credential helper.
+- Pull and checkout do not update submodules.
 - The GitHub list (signed in) could not be checked visually: no access token was at hand.
 
 ## Changes view
@@ -107,6 +109,8 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Ignore file adds an anchored, escaped pattern (`/path`), Ignore extension adds `*.ext`; both append to the work tree's root `.gitignore`, keep its line endings and skip patterns already present. They are offered for tracked files too, even though ignoring does not untrack them.
 - Copy path copies the repository-relative path; Open file and Show in folder use the system opener (Show in folder opens the containing folder without selecting the file).
 - External diff and merge tools run `git difftool --no-prompt` / `git mergetool --no-prompt` without a console; terminal-based tools are refused with a message.
+- When a hunk changes line endings, a row under its header says so and names the direction, also when text changed as well. Ignore whitespace hides such changes, as before.
+- When the window is too low for all three file lists, they scroll together and the commit box keeps its size. Each list then shows up to 50 rows at full height; a longer one scrolls by itself, and the other lists are reached by scrolling over a heading or with the scroll bar.
 - The flat/tree choice per list, unified/split and wrap are saved per repository in `view_choices`; context lines and ignore whitespace last for the session only and start from the settings.
 - Amend saves the current draft and fills in the last commit's message; turning Amend off restores the draft. If the last commit changes while Amend is on, Amend turns itself off with a notice (see Review fixes).
 - Commit is disabled while conflicts remain; Commit and push pushes the committed branch after a successful commit and needs a remote.
@@ -238,6 +242,10 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Pull preselects the upstream, then the branch with the same name; if there is neither, a branch must be chosen.
 - A merge or rebase that stops on conflicts closes its dialog and opens Changes with the conflict banner.
 - The sync dialogs close when the action starts; progress is in the status bar and the toolbar button.
+- Cherry-picking or reverting a merge always uses its first parent. A dialog names that parent first, also when `confirm_destructive` is off. Choosing another parent needs a terminal.
+- When a cherry-pick or revert has nothing left to change, the operation stays open and the banner offers Skip, as it does for every rebase, cherry-pick and revert. Skipping asks first, because it drops the resolution of that commit. Committing an empty cherry-pick needs a terminal.
+- When Git has no name and email, a dialog asks for them and saves them to the global Git configuration. The action is not repeated on its own; it has to be chosen again. Cherry-pick, revert and rebase check this before they start, because Git would stop halfway through.
+- A name and email for one repository only have to be set in a terminal.
 
 ## End-to-end QA
 
