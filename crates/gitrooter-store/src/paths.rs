@@ -9,6 +9,9 @@ const SETTINGS_FILE: &str = "settings.json";
 const REPOSITORIES_FILE: &str = "repositories.json";
 const WINDOW_STATE_FILE: &str = "window-state.json";
 const LOG_DIR: &str = "logs";
+const UPDATES_DIR: &str = "updates";
+const INSTANCE_LOCK_FILE: &str = "instance.lock";
+const INSTANCE_ADDRESS_FILE: &str = "instance.json";
 const OVERRIDE_VARIABLE: &str = "GITROOTER_CONFIG_DIR";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,6 +59,18 @@ impl StorePaths {
 
     pub fn log_dir(&self) -> PathBuf {
         self.data_dir.join(LOG_DIR)
+    }
+
+    pub fn updates_dir(&self) -> PathBuf {
+        self.data_dir.join(UPDATES_DIR)
+    }
+
+    pub fn instance_lock_file(&self) -> PathBuf {
+        self.data_dir.join(INSTANCE_LOCK_FILE)
+    }
+
+    pub fn instance_address_file(&self) -> PathBuf {
+        self.data_dir.join(INSTANCE_ADDRESS_FILE)
     }
 }
 

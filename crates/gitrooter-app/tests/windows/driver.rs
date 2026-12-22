@@ -93,7 +93,7 @@ impl App {
 }
 
 pub struct Window {
-    controller: Rc<RepositoryController>,
+    pub controller: Rc<RepositoryController>,
 }
 
 impl Window {

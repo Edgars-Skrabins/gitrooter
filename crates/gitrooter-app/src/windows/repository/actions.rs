@@ -60,6 +60,17 @@ impl RepositoryController {
         }
     }
 
+    fn show_update(self: &Rc<Self>) {
+        let opened = match self.context() {
+            Some(context) => context.open_update(),
+            None => return,
+        };
+        if let Err(error) = opened {
+            self.toasts
+                .error("Could not open the launcher", &error.to_string(), "");
+        }
+    }
+
     pub fn open_settings(self: &Rc<Self>) {
         let opened = match self.context() {
             Some(context) => context.open_settings(),
@@ -175,6 +186,7 @@ impl RepositoryController {
             Some(ToastAction::ForcePush { target, tags }) => {
                 self.review_force_push(target, tags);
             }
+            Some(ToastAction::Update) => self.show_update(),
             None => {}
         }
     }

@@ -7,8 +7,10 @@ use gitrooter_app::windows::launcher::LauncherController;
 use i_slint_backend_testing::ElementHandle;
 use slint::LogicalSize;
 use slint::platform::PointerEventButton;
+use wiremock::MockServer;
 
 use crate::driver::{App, settle, until};
+use crate::github::serve_release;
 
 type Finished = Pin<Box<dyn Future<Output = ()>>>;
 
@@ -101,5 +103,53 @@ pub fn clone_protocol(app: Rc<App>) -> Finished {
         window.invoke_show_clone("https://example.com/octocat/hello.git".into());
         settle().await;
         assert!(find(&launcher, "SSH").is_none());
+    })
+}
+
+pub fn newer_version(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let server = app.wait_on(MockServer::start());
+        app.wait_on(serve_release(&server, "v999.0.0"));
+        app.use_github(server.uri(), None);
+        let repository = app.open().await;
+        let context = repository.controller.context().unwrap();
+        context.check_for_updates();
+        repository.wait_for("GitRooter 999.0.0 is available").await;
+        repository.click("Update…").await;
+        let launcher = context.launcher().unwrap();
+        launcher.window().set_size(LogicalSize::new(1100.0, 720.0));
+        until("the update dialog opens", || {
+            find(&launcher, "Update to 999.0.0").is_some() && find(&launcher, "Later").is_some()
+        })
+        .await;
+        assert_eq!(
+            find(&launcher, "Update now").is_some(),
+            cfg!(all(windows, target_arch = "x86_64"))
+        );
+        click(&launcher, "Later").await;
+        assert!(!launcher.component().get_update_open());
+        launcher.component().invoke_open_settings();
+        launcher.component().set_settings_tab(1);
+        settle().await;
+        assert!(find(&launcher, "Check for updates").is_none());
+        app.wait_on(server.reset());
+        app.wait_on(serve_release(&server, "v0.0.1"));
+        context.check_for_updates();
+        click(&launcher, "Check for updates").await;
+    })
+}
+
+pub fn plain_folder(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let folder = app.fixture.repository().with_file_name("plain");
+        fs::create_dir(&folder).unwrap();
+        let context = app.load();
+        context.open_repository(&folder).unwrap();
+        until("the launcher explains it", || {
+            context
+                .launcher()
+                .is_some_and(|launcher| find(&launcher, "Not a Git repository").is_some())
+        })
+        .await;
     })
 }

@@ -19,6 +19,7 @@ pub struct SettingsInput {
     pub ignore_whitespace: bool,
     pub git_executable: String,
     pub confirm_destructive: bool,
+    pub check_for_updates: bool,
 }
 
 pub fn settings_input(settings: &Settings) -> SettingsInput {
@@ -37,6 +38,7 @@ pub fn settings_input(settings: &Settings) -> SettingsInput {
             .map(|path| path.display().to_string())
             .unwrap_or_default(),
         confirm_destructive: settings.confirm_destructive,
+        check_for_updates: settings.check_for_updates,
     }
 }
 
@@ -66,6 +68,7 @@ pub fn apply_input(settings: &mut Settings, input: &SettingsInput) -> Result<(),
     settings.diff_ignore_whitespace = input.ignore_whitespace;
     settings.git_executable = git_executable;
     settings.confirm_destructive = input.confirm_destructive;
+    settings.check_for_updates = input.check_for_updates;
     Ok(())
 }
 
@@ -110,6 +113,7 @@ mod tests {
             ignore_whitespace: true,
             git_executable: git.display().to_string(),
             confirm_destructive: false,
+            check_for_updates: false,
         };
         apply_input(&mut settings, &input).unwrap();
         assert_eq!(settings.theme, ThemePreference::Light);
@@ -119,6 +123,7 @@ mod tests {
         assert!(settings.diff_ignore_whitespace);
         assert_eq!(settings.git_executable, Some(git));
         assert!(!settings.confirm_destructive);
+        assert!(!settings.check_for_updates);
     }
 
     #[test]

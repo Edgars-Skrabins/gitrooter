@@ -1,3 +1,5 @@
+mod updating;
+
 use std::cell::RefCell;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -14,6 +16,7 @@ use slint::{CloseRequestResponse, Timer};
 use tokio::runtime::Handle;
 use uuid::Uuid;
 
+use self::updating::Updates;
 use crate::requests::OrderedWrites;
 use crate::tasks::spawn_then;
 use crate::theme::{apply_frame_theme_when_shown, theme_mode};
@@ -55,6 +58,7 @@ pub struct AppContext {
     github: Arc<GitHubAuth>,
     recoveries: Vec<CorruptFile>,
     unusable_git: Option<PathBuf>,
+    updates: Updates,
     windows: RefCell<Windows>,
 }
 
@@ -103,6 +107,7 @@ impl AppContext {
             github: Arc::new(github),
             recoveries,
             unusable_git,
+            updates: Updates::default(),
             windows: RefCell::new(Windows::default()),
         }))
     }
@@ -281,6 +286,7 @@ impl AppContext {
             }
         });
         self.windows.borrow_mut().insert_repository(id, repository);
+        self.announce_update();
         Ok(())
     }
 
@@ -308,6 +314,15 @@ impl AppContext {
                 Tone::Warning,
                 "Folder not found",
                 &format!("{error}. Use Locate… to find it."),
+            );
+        } else if let Some(gitrooter_git::Error::NotARepository { path }) = error.downcast_ref() {
+            launcher.notify(
+                Tone::Warning,
+                "Not a Git repository",
+                &format!(
+                    "There is no repository in {}. Open another folder or create a new repository.",
+                    path.display()
+                ),
             );
         } else {
             launcher.notify(

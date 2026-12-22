@@ -27,6 +27,7 @@ pub struct Settings {
     pub diff_ignore_whitespace: bool,
     pub git_executable: Option<PathBuf>,
     pub confirm_destructive: bool,
+    pub check_for_updates: bool,
     #[serde(flatten)]
     extra: Map<String, Value>,
 }
@@ -42,6 +43,7 @@ impl Default for Settings {
             diff_ignore_whitespace: false,
             git_executable: None,
             confirm_destructive: true,
+            check_for_updates: true,
             extra: Map::new(),
         }
     }

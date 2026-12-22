@@ -125,6 +125,23 @@ impl Stack {
     }
 }
 
+pub async fn serve_release(server: &MockServer, tag: &str) {
+    Mock::given(method("GET"))
+        .and(path_regex("/repos/.+/releases/latest$"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "tag_name": tag,
+            "html_url": "https://github.com/release",
+            "assets": [{
+                "name": "gitrooter_999.0.0_x64-portable.exe",
+                "browser_download_url": "https://github.com/portable.exe",
+                "size": 1,
+                "digest": "sha256:0"
+            }]
+        })))
+        .mount(server)
+        .await;
+}
+
 async fn answer(server: &MockServer, asked: &str, repository: Value) {
     let body = json!({ "data": { "repository": repository } });
     Mock::given(method("POST"))

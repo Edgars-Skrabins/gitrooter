@@ -33,6 +33,9 @@ gitrooter-github = { path = "../gitrooter-github" }
 gitrooter-store = { path = "../gitrooter-store" }
 gitrooter-watch = { path = "../gitrooter-watch" }
 rfd.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 slint = { workspace = true, features = ["unstable-winit-030"] }
 syntect.workspace = true
 thiserror.workspace = true
@@ -43,13 +46,16 @@ tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+winreg.workspace = true
+
 [[test]]
 name = "windows"
 harness = false
 
 [dev-dependencies]
 i-slint-backend-testing.workspace = true
-serde_json.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 wiremock.workspace = true

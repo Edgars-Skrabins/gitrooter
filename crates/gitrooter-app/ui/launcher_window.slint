@@ -1,12 +1,13 @@
 import { Theme, Tone } from "theme.slint";
 import { ToastItem, ToastStack } from "components/toast_stack.slint";
-import { LauncherSection, LauncherRemoteStatus, LauncherRepositoryRow, LauncherRemoteRow, LauncherSettings } from "launcher/launcher_types.slint";
+import { LauncherSection, LauncherRemoteStatus, LauncherRepositoryRow, LauncherRemoteRow, LauncherSettings, LauncherUpdate } from "launcher/launcher_types.slint";
 import { LauncherRail } from "launcher/launcher_rail.slint";
 import { RepositoriesSection } from "launcher/repositories_section.slint";
 import { GitHubSection } from "launcher/github_section.slint";
 import { CloneDialog } from "launcher/clone_dialog.slint";
 import { SignInDialog } from "launcher/sign_in_dialog.slint";
 import { SettingsDialog } from "launcher/settings_dialog.slint";
+import { UpdateDialog } from "launcher/update_dialog.slint";
 import { GroupDialog } from "launcher/group_dialog.slint";
 import { ConfirmDialog } from "components/confirm_dialog.slint";
 
@@ -54,6 +55,13 @@ export component LauncherWindow inherits Window {
     in-out property <int> settings-tab;
     in property <string> version;
 
+    in-out property <bool> update-open;
+    in property <LauncherUpdate> update;
+    callback check-for-updates();
+    callback install-update();
+    callback cancel-update();
+    callback show-update-page();
+
     in-out property <bool> group-open;
     in-out property <string> group-id;
     in-out property <string> group-text;
@@ -98,7 +106,7 @@ export component LauncherWindow inherits Window {
     callback save-settings(settings: LauncherSettings);
     callback close-confirmed();
 
-    property <bool> dialog-open: root.clone-open || root.sign-in-open || root.settings-open || root.group-open || root.close-confirm-open;
+    property <bool> dialog-open: root.clone-open || root.sign-in-open || root.settings-open || root.update-open || root.group-open || root.close-confirm-open;
 
     public function reveal-repository(index: int) {
         root.section = LauncherSection.repositories;
@@ -164,6 +172,7 @@ export component LauncherWindow inherits Window {
                 account-name: root.account-name;
                 account-initials: root.account-initials;
                 repository-count: root.repository-count;
+                update-version: root.update.version;
                 sign-in => {
                     root.show-sign-in();
                 }
@@ -172,6 +181,9 @@ export component LauncherWindow inherits Window {
                 }
                 open-settings => {
                     root.open-settings();
+                }
+                open-update => {
+                    root.update-open = true;
                 }
             }
 
@@ -311,6 +323,14 @@ export component LauncherWindow inherits Window {
         error: root.settings-error;
         version: root.version;
         tab <=> root.settings-tab;
+        update: root.update;
+        check-for-updates => {
+            root.check-for-updates();
+        }
+        open-update => {
+            root.settings-open = false;
+            root.update-open = true;
+        }
         browse-clone-root => {
             root.browse-settings-clone-root();
         }
@@ -322,6 +342,22 @@ export component LauncherWindow inherits Window {
         }
         cancel => {
             root.settings-open = false;
+            root.focus-content();
+        }
+    }
+
+    if root.update-open: UpdateDialog {
+        update: root.update;
+        version: root.version;
+        install => {
+            root.install-update();
+        }
+        show-page => {
+            root.show-update-page();
+        }
+        cancel => {
+            root.cancel-update();
+            root.update-open = false;
             root.focus-content();
         }
     }

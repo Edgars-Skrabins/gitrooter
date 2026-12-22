@@ -8,6 +8,7 @@ mod remote_rows;
 mod repositories;
 mod repository_rows;
 mod settings_form;
+mod updating;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -71,6 +72,8 @@ impl LauncherController {
         controller.wire_repositories(Rc::downgrade(context));
         controller.wire_github(Rc::downgrade(context));
         controller.wire_settings(Rc::downgrade(context));
+        controller.wire_updates(Rc::downgrade(context));
+        controller.show_update(context.update_view());
         controller.wire_closing();
         controller.start_clock();
         controller.handle.reload_repositories(&controller.window);
@@ -493,6 +496,7 @@ fn view_settings(input: &SettingsInput) -> LauncherSettings {
         ignore_whitespace: input.ignore_whitespace,
         git_executable: SharedString::from(input.git_executable.as_str()),
         confirm_destructive: input.confirm_destructive,
+        check_for_updates: input.check_for_updates,
     }
 }
 
@@ -505,6 +509,7 @@ fn input_from_view(form: &LauncherSettings) -> SettingsInput {
         ignore_whitespace: form.ignore_whitespace,
         git_executable: form.git_executable.to_string(),
         confirm_destructive: form.confirm_destructive,
+        check_for_updates: form.check_for_updates,
     }
 }
 

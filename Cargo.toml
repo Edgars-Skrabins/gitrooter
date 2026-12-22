@@ -24,6 +24,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["charset",
 rfd = "0.18.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha2 = "0.11.3"
 slint = "=1.19.1"
 slint-build = "1.19.1"
 syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "regex-fancy"] }
@@ -35,7 +36,8 @@ tracing = "0.1.45"
 tracing-appender = "0.2.6"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 uuid = { version = "1.29.3", features = ["serde", "v4"] }
-windows-sys = { version = "0.61.2", features = ["Win32_Security", "Win32_System_JobObjects"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Security", "Win32_System_JobObjects", "Win32_UI_WindowsAndMessaging"] }
+winreg = "0.56.0"
 winresource = { version = "0.1.34", default-features = false }
 wiremock = "0.6.5"
 zeroize = "1.9.2"

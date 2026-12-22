@@ -219,6 +219,12 @@ impl RepositoryController {
         &self.toasts
     }
 
+    pub fn is_busy(&self) -> bool {
+        self.window.get_task_count() > 0
+            || self.window.get_operation_busy()
+            || self.window.get_dialog_busy()
+    }
+
     pub fn context(&self) -> Option<Rc<AppContext>> {
         self.context.upgrade()
     }

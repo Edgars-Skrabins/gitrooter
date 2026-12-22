@@ -35,4 +35,15 @@ export struct LauncherSettings {
     ignore-whitespace: bool,
     git-executable: string,
     confirm-destructive: bool,
+    check-for-updates: bool,
+}
+
+export enum LauncherUpdatePhase { idle, checking, checked, downloading, waiting, failed }
+
+export struct LauncherUpdate {
+    version: string,
+    installable: bool,
+    phase: LauncherUpdatePhase,
+    progress: float,
+    error: string,
 }

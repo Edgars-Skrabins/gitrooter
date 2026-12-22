@@ -1859,7 +1859,9 @@ dependencies = [
  "gitrooter-watch",
  "i-slint-backend-testing",
  "rfd",
+ "serde",
  "serde_json",
+ "sha2",
  "slint",
  "slint-build",
  "syntect",
@@ -1871,6 +1873,8 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "uuid",
+ "windows-sys 0.61.2",
+ "winreg",
  "winresource",
  "wiremock",
 ]

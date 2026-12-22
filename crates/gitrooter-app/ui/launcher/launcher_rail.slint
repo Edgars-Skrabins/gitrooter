@@ -14,9 +14,11 @@ export component LauncherRail inherits Rectangle {
     in property <string> account-name;
     in property <string> account-initials;
     in property <int> repository-count;
+    in property <string> update-version;
     callback sign-in();
     callback sign-out();
     callback open-settings();
+    callback open-update();
 
     width: LauncherMetrics.rail-width;
     background: Theme.surface-sidebar;
@@ -84,6 +86,14 @@ export component LauncherRail inherits Rectangle {
 
         Rectangle {
             vertical-stretch: 1;
+        }
+
+        if root.update-version != "": RailItem {
+            text: "Update to " + root.update-version;
+            icon: Icons.download;
+            clicked => {
+                root.open-update();
+            }
         }
 
         chip := AccountChip {

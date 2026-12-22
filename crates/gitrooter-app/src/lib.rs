@@ -17,6 +17,7 @@ mod relative_time;
 mod requests;
 pub mod tasks;
 pub mod theme;
+mod updates;
 mod window_geometry;
 mod window_registry;
 pub mod window_state_store;

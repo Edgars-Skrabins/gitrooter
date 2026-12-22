@@ -1,0 +1,87 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { ProgressBar } from "../components/progress_bar.slint";
+import { LauncherUpdate, LauncherUpdatePhase } from "launcher_types.slint";
+
+export component UpdateDialog inherits Dialog {
+    in property <LauncherUpdate> update;
+    in property <string> version;
+    callback install();
+    callback show-page();
+    callback cancel();
+
+    property <bool> running: root.update.phase == LauncherUpdatePhase.downloading || root.update.phase == LauncherUpdatePhase.waiting;
+    property <string> progress-text: root.update.phase == LauncherUpdatePhase.waiting ? "Waiting for running work to finish…" : "Downloading… " + round(root.update.progress * 100) + "%";
+
+    title: "Update to " + root.update.version;
+
+    close-requested => {
+        root.cancel();
+    }
+
+    Text {
+        text: root.update.installable ? "You have version " + root.version + ". GitRooter closes, updates itself and starts again. Finish what you are typing first; text that is not committed or saved is lost." : "You have version " + root.version + ". This copy cannot update itself. Get the new version from the release page.";
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+
+    if root.running: VerticalLayout {
+        spacing: Theme.space-6;
+
+        ProgressBar {
+            progress: root.update.progress;
+            indeterminate: root.update.phase == LauncherUpdatePhase.waiting;
+            label: root.progress-text;
+        }
+
+        Text {
+            text: root.progress-text;
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+        }
+    }
+
+    if root.update.phase == LauncherUpdatePhase.failed: Text {
+        text: "The update failed: " + root.update.error;
+        color: Theme.danger;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-8;
+
+        Button {
+            text: "What's new";
+            icon: Icons.external-link;
+            variant: ButtonVariant.ghost;
+            clicked => {
+                root.show-page();
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        Button {
+            text: root.running ? "Cancel" : "Later";
+            clicked => {
+                root.cancel();
+            }
+        }
+
+        if root.update.installable: Button {
+            text: "Update now";
+            icon: Icons.download;
+            variant: ButtonVariant.primary;
+            loading: root.running;
+            enabled: !root.running;
+            clicked => {
+                root.install();
+            }
+        }
+    }
+}

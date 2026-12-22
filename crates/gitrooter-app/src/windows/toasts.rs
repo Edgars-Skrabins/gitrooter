@@ -17,6 +17,7 @@ const SHOW_WORKTREE_TEXT: &str = "Show worktree";
 const PULL_TEXT: &str = "Pull…";
 const FORCE_PUSH_TEXT: &str = "Force push…";
 const SHOW_STASH_TEXT: &str = "Show stash";
+const UPDATE_TEXT: &str = "Update…";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToastAction {
@@ -25,6 +26,7 @@ pub enum ToastAction {
     ShowStash(CommitId),
     Pull,
     ForcePush { target: PushTarget, tags: bool },
+    Update,
 }
 
 impl ToastAction {
@@ -35,6 +37,7 @@ impl ToastAction {
             ToastAction::ShowStash(_) => SHOW_STASH_TEXT,
             ToastAction::Pull => PULL_TEXT,
             ToastAction::ForcePush { .. } => FORCE_PUSH_TEXT,
+            ToastAction::Update => UPDATE_TEXT,
         }
     }
 }
@@ -72,6 +75,17 @@ impl Toasts {
 
     pub fn info_with_action(&self, title: &str, message: &str, action: ToastAction) {
         self.show(Tone::Info, false, title, message, "", vec![action]);
+    }
+
+    pub fn new_version(&self, version: &str) {
+        self.show(
+            Tone::Info,
+            true,
+            &format!("GitRooter {version} is available"),
+            "",
+            "",
+            vec![ToastAction::Update],
+        );
     }
 
     pub fn notify(&self, tone: Tone, title: &str, message: &str) {

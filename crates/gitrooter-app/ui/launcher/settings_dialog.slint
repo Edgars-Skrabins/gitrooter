@@ -7,7 +7,7 @@ import { TextField } from "../components/text_field.slint";
 import { Toggle } from "../components/toggle.slint";
 import { SegmentedControl } from "../components/segmented_control.slint";
 import { Tabs } from "../components/tabs.slint";
-import { LauncherSettings } from "launcher_types.slint";
+import { LauncherSettings, LauncherUpdate, LauncherUpdatePhase } from "launcher_types.slint";
 import { LauncherMetrics } from "launcher_metrics.slint";
 import { SettingsField } from "settings_field.slint";
 
@@ -15,11 +15,14 @@ export component SettingsDialog inherits Dialog {
     in-out property <LauncherSettings> settings;
     in property <string> error;
     in property <string> version;
+    in property <LauncherUpdate> update;
     in-out property <int> tab;
     callback browse-clone-root();
     callback browse-git-executable();
     callback save(settings: LauncherSettings);
     callback cancel();
+    callback check-for-updates();
+    callback open-update();
 
     title: "Settings";
     dialog-width: Theme.dialog-width-lg;
@@ -171,6 +174,22 @@ export component SettingsDialog inherits Dialog {
             }
         }
 
+        SettingsField {
+            label: "Updates";
+
+            Toggle {
+                text: "Look for new versions";
+                checked: root.settings.check-for-updates;
+                toggled(checked) => {
+                    root.settings.check-for-updates = checked;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+
         if root.error != "": Text {
             text: root.error;
             color: Theme.danger;
@@ -231,11 +250,35 @@ export component SettingsDialog inherits Dialog {
                 }
 
                 Text {
-                    text: "Version " + root.version;
+                    text: "Version " + root.version + (root.update.phase == LauncherUpdatePhase.checked && root.update.version == "" ? " (up to date)" : "");
                     color: Theme.text-muted;
                     font-size: Theme.font-size-sm;
                 }
             }
+
+            VerticalLayout {
+                alignment: center;
+
+                Button {
+                    text: root.update.version != "" ? "Update to " + root.update.version : "Check for updates";
+                    icon: root.update.version != "" ? Icons.download : Icons.refresh;
+                    loading: root.update.phase == LauncherUpdatePhase.checking;
+                    clicked => {
+                        if root.update.version != "" {
+                            root.open-update();
+                        } else {
+                            root.check-for-updates();
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.update.phase == LauncherUpdatePhase.failed && root.update.version == "": Text {
+            text: "Could not check for updates: " + root.update.error;
+            color: Theme.danger;
+            font-size: Theme.font-size-sm;
+            wrap: word-wrap;
         }
 
         Text {

@@ -37,6 +37,19 @@ where
     spawn_then(runtime, work, move |value| deliver(&window, value, apply));
 }
 
+pub fn spawn_future_then<T, F, A>(runtime: &Handle, work: F, apply: A)
+where
+    T: Send + 'static,
+    F: Future<Output = T> + Send + 'static,
+    A: FnOnce(T) + 'static,
+{
+    let task = runtime.spawn(work);
+    spawn_on_ui(settle(task, move |result| match result {
+        Ok(value) => apply(value),
+        Err(error) => tracing::error!(%error, "background task failed"),
+    }));
+}
+
 pub fn spawn_ui_future<C, T, F, A>(runtime: &Handle, window: slint::Weak<C>, work: F, apply: A)
 where
     C: ComponentHandle + 'static,
@@ -44,11 +57,7 @@ where
     F: Future<Output = T> + Send + 'static,
     A: FnOnce(C, T) + 'static,
 {
-    let task = runtime.spawn(work);
-    spawn_on_ui(settle(task, move |result| match result {
-        Ok(value) => deliver(&window, value, apply),
-        Err(error) => tracing::error!(%error, "background task failed"),
-    }));
+    spawn_future_then(runtime, work, move |value| deliver(&window, value, apply));
 }
 
 fn deliver<C, T>(window: &slint::Weak<C>, value: T, apply: impl FnOnce(C, T))
