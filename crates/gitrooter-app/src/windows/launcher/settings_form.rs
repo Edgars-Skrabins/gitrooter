@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use gitrooter_store::{Settings, ThemePreference};
+use gitrooter_store::{PalettePreference, Settings, ThemePreference};
 
 const MAX_FETCH_INTERVAL: u32 = 24 * 60;
 const MAX_DIFF_CONTEXT: u32 = 100;
@@ -9,10 +9,20 @@ const THEMES: [ThemePreference; 3] = [
     ThemePreference::Light,
     ThemePreference::Dark,
 ];
+const PALETTES: [PalettePreference; 7] = [
+    PalettePreference::Standard,
+    PalettePreference::HighContrast,
+    PalettePreference::Github,
+    PalettePreference::Coffee,
+    PalettePreference::Paper,
+    PalettePreference::Nature,
+    PalettePreference::Grey,
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsInput {
     pub theme_index: usize,
+    pub palette_index: usize,
     pub clone_root: String,
     pub fetch_interval: String,
     pub diff_context: String,
@@ -27,6 +37,10 @@ pub fn settings_input(settings: &Settings) -> SettingsInput {
         theme_index: THEMES
             .iter()
             .position(|theme| *theme == settings.theme)
+            .unwrap_or_default(),
+        palette_index: PALETTES
+            .iter()
+            .position(|palette| *palette == settings.palette)
             .unwrap_or_default(),
         clone_root: settings.clone_root.display().to_string(),
         fetch_interval: settings.fetch_interval_minutes.to_string(),
@@ -61,7 +75,7 @@ pub fn apply_input(settings: &mut Settings, input: &SettingsInput) -> Result<(),
     {
         return Err(format!("{} is not a file.", executable.display()));
     }
-    settings.theme = THEMES.get(input.theme_index).copied().unwrap_or_default();
+    apply_theme_input(settings, input);
     settings.clone_root = PathBuf::from(clone_root);
     settings.fetch_interval_minutes = fetch_interval;
     settings.default_diff_context = diff_context;
@@ -70,6 +84,14 @@ pub fn apply_input(settings: &mut Settings, input: &SettingsInput) -> Result<(),
     settings.confirm_destructive = input.confirm_destructive;
     settings.check_for_updates = input.check_for_updates;
     Ok(())
+}
+
+pub fn apply_theme_input(settings: &mut Settings, input: &SettingsInput) {
+    settings.theme = THEMES.get(input.theme_index).copied().unwrap_or_default();
+    settings.palette = PALETTES
+        .get(input.palette_index)
+        .copied()
+        .unwrap_or_default();
 }
 
 fn parse_number(text: &str, max: u32) -> Option<u32> {
@@ -89,9 +111,11 @@ mod tests {
     fn input_round_trips_through_settings() {
         let mut settings = Settings::default();
         settings.theme = ThemePreference::Dark;
+        settings.palette = PalettePreference::Paper;
         settings.fetch_interval_minutes = 0;
         let input = settings_input(&settings);
         assert_eq!(input.theme_index, 2);
+        assert_eq!(input.palette_index, 4);
         assert_eq!(input.fetch_interval, "0");
         assert_eq!(input.git_executable, "");
         let mut applied = Settings::default();
@@ -107,6 +131,7 @@ mod tests {
         let mut settings = Settings::default();
         let input = SettingsInput {
             theme_index: 1,
+            palette_index: 1,
             clone_root: "  D:\\clones ".to_string(),
             fetch_interval: " 15 ".to_string(),
             diff_context: "5".to_string(),
@@ -117,6 +142,7 @@ mod tests {
         };
         apply_input(&mut settings, &input).unwrap();
         assert_eq!(settings.theme, ThemePreference::Light);
+        assert_eq!(settings.palette, PalettePreference::HighContrast);
         assert_eq!(settings.clone_root, PathBuf::from("D:\\clones"));
         assert_eq!(settings.fetch_interval_minutes, 15);
         assert_eq!(settings.default_diff_context, 5);

@@ -23,14 +23,14 @@ use uuid::Uuid;
 
 use self::file_picker::{pick_file, pick_folder};
 use self::launcher_handle::{LauncherHandle, LauncherState, parse_id};
-use self::settings_form::{SettingsInput, apply_input, settings_input};
+use self::settings_form::{SettingsInput, apply_input, apply_theme_input, settings_input};
 use crate::app_context::AppContext;
 use crate::github_address::Protocol;
-use crate::theme::apply_theme;
+use crate::theme::{ThemeChoice, apply_theme};
 use crate::windows::WindowController;
 use crate::windows::system_open::open_address;
 use crate::windows::toasts::Toasts;
-use crate::{LauncherSettings, LauncherWindow, ThemeMode, Tone};
+use crate::{LauncherSettings, LauncherWindow, Tone};
 
 const NEW_TOKEN_PAGE: &str =
     "https://github.com/settings/tokens/new?scopes=repo&description=GitRooter";
@@ -46,7 +46,7 @@ pub struct LauncherController {
 impl LauncherController {
     pub fn new(context: &Rc<AppContext>) -> anyhow::Result<Rc<Self>> {
         let window = LauncherWindow::new()?;
-        apply_theme(&window, context.theme_mode());
+        apply_theme(&window, context.theme());
         window.set_version(SharedString::from(env!("CARGO_PKG_VERSION")));
         let handle = LauncherHandle {
             window: window.as_weak(),
@@ -379,6 +379,22 @@ impl LauncherController {
                 }
             });
         });
+        let weak = window.as_weak();
+        let preview_context = context.clone();
+        window.on_preview_theme(move |form| {
+            if let (Some(window), Some(context)) = (weak.upgrade(), preview_context.upgrade()) {
+                let mut settings = context.settings();
+                apply_theme_input(&mut settings, &input_from_view(&form));
+                apply_theme(&window, ThemeChoice::from(&settings));
+            }
+        });
+        let weak = window.as_weak();
+        let saved_context = context.clone();
+        window.on_restore_theme(move || {
+            if let (Some(window), Some(context)) = (weak.upgrade(), saved_context.upgrade()) {
+                apply_theme(&window, context.theme());
+            }
+        });
         let handle = self.handle.clone();
         let weak = window.as_weak();
         window.on_save_settings(move |form| {
@@ -409,8 +425,8 @@ impl WindowController for LauncherController {
         &self.window
     }
 
-    fn apply_theme(&self, mode: ThemeMode) {
-        apply_theme(&self.window, mode);
+    fn apply_theme(&self, theme: ThemeChoice) {
+        apply_theme(&self.window, theme);
     }
 }
 
@@ -490,6 +506,7 @@ fn save_settings(
 fn view_settings(input: &SettingsInput) -> LauncherSettings {
     LauncherSettings {
         theme_index: i32::try_from(input.theme_index).unwrap_or_default(),
+        palette_index: i32::try_from(input.palette_index).unwrap_or_default(),
         clone_root: SharedString::from(input.clone_root.as_str()),
         fetch_interval: SharedString::from(input.fetch_interval.as_str()),
         diff_context: SharedString::from(input.diff_context.as_str()),
@@ -503,6 +520,7 @@ fn view_settings(input: &SettingsInput) -> LauncherSettings {
 fn input_from_view(form: &LauncherSettings) -> SettingsInput {
     SettingsInput {
         theme_index: usize::try_from(form.theme_index).unwrap_or_default(),
+        palette_index: usize::try_from(form.palette_index).unwrap_or_default(),
         clone_root: form.clone_root.to_string(),
         fetch_interval: form.fetch_interval.to_string(),
         diff_context: form.diff_context.to_string(),

@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, ThemeMode, ControlSize, Tone } from "../theme.slint";
+import { Theme, ThemeMode, ThemePalette, ControlSize, Tone } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Button, ButtonVariant } from "../components/button.slint";
 import { IconButton } from "../components/icon_button.slint";
@@ -107,11 +107,22 @@ export component GalleryWindow inherits Window {
                 vertical-alignment: center;
             }
 
+            Select {
+                property <[ThemePalette]> palettes: [ThemePalette.standard, ThemePalette.high-contrast, ThemePalette.github, ThemePalette.coffee, ThemePalette.paper, ThemePalette.nature, ThemePalette.grey];
+
+                placeholder: "Theme";
+                items: ["GitRooter", "High contrast", "GitHub", "Coffee", "Paper", "Nature", "Grey"];
+                current-index: 0;
+                selected(index, value) => {
+                    Theme.choose(Theme.mode, self.palettes[index]);
+                }
+            }
+
             SegmentedControl {
                 items: ["System", "Light", "Dark"];
                 current-index: Theme.mode == ThemeMode.light ? 1 : Theme.mode == ThemeMode.dark ? 2 : 0;
                 selected(index) => {
-                    Theme.choose(index == 1 ? ThemeMode.light : index == 2 ? ThemeMode.dark : ThemeMode.system);
+                    Theme.choose(index == 1 ? ThemeMode.light : index == 2 ? ThemeMode.dark : ThemeMode.system, Theme.palette);
                 }
             }
         }

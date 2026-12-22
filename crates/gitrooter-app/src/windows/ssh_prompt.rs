@@ -5,8 +5,8 @@ use gitrooter_git::SshPrompt;
 use gitrooter_store::{Settings, StorePaths};
 use slint::{CloseRequestResponse, ComponentHandle};
 
-use crate::theme::{apply_frame_theme_when_shown, apply_theme, theme_mode};
-use crate::{SshPromptWindow, ThemeMode, Tone};
+use crate::theme::{ThemeChoice, apply_frame_theme_when_shown, apply_theme};
+use crate::{SshPromptWindow, Tone};
 
 const TRUST: &str = "yes";
 const GITHUB: &str = "github.com";
@@ -38,8 +38,8 @@ pub fn ask(prompt: SshPrompt) -> Option<String> {
 
 fn show(question: &Question) -> Result<Option<String>, slint::PlatformError> {
     let window = SshPromptWindow::new()?;
-    let mode = saved_theme();
-    apply_theme(&window, mode);
+    let theme = saved_theme();
+    apply_theme(&window, theme);
     window.set_heading(question.title.as_str().into());
     window.set_message(question.message.as_str().into());
     window.set_detail(question.detail.as_str().into());
@@ -58,7 +58,7 @@ fn show(question: &Question) -> Result<Option<String>, slint::PlatformError> {
         CloseRequestResponse::HideWindow
     });
     window.show()?;
-    apply_frame_theme_when_shown(&window, mode);
+    apply_frame_theme_when_shown(&window, theme.mode);
     slint::run_event_loop_until_quit()?;
     let secret = question.secret;
     let answer = answer.borrow_mut().take();
@@ -71,12 +71,12 @@ fn quit() {
     }
 }
 
-fn saved_theme() -> ThemeMode {
-    StorePaths::locate()
+fn saved_theme() -> ThemeChoice {
+    let settings = StorePaths::locate()
         .and_then(|paths| Settings::load(&paths))
-        .map_or(ThemeMode::System, |settings| {
-            theme_mode(settings.value.theme)
-        })
+        .map(|settings| settings.value)
+        .unwrap_or_default();
+    ThemeChoice::from(&settings)
 }
 
 fn question(prompt: &SshPrompt) -> Question {

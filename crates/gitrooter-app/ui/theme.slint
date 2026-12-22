@@ -1,6 +1,16 @@
 import { Palette } from "std-widgets.slint";
+import { ThemeColors } from "themes/theme_colors.slint";
+import { StandardTheme } from "themes/standard.slint";
+import { HighContrastTheme } from "themes/high_contrast.slint";
+import { GithubTheme } from "themes/github.slint";
+import { CoffeeTheme } from "themes/coffee.slint";
+import { PaperTheme } from "themes/paper.slint";
+import { NatureTheme } from "themes/nature.slint";
+import { GreyTheme } from "themes/grey.slint";
 
 export enum ThemeMode { system, light, dark }
+
+export enum ThemePalette { standard, high-contrast, github, coffee, paper, nature, grey }
 
 export enum ControlSize { small, medium, large }
 
@@ -8,120 +18,123 @@ export enum Tone { neutral, accent, success, warning, danger, info }
 
 export global Theme {
     out property <ThemeMode> mode: ThemeMode.system;
+    out property <ThemePalette> palette: ThemePalette.standard;
     property <color> system-text: Palette.foreground;
     out property <bool> system-dark: system-text.to-hsv().value > 0.5;
     out property <bool> dark: mode == ThemeMode.system ? system-dark : mode == ThemeMode.dark;
+    out property <ThemeColors> colors: palette == ThemePalette.high-contrast ? (dark ? HighContrastTheme.dark : HighContrastTheme.light) : palette == ThemePalette.github ? (dark ? GithubTheme.dark : GithubTheme.light) : palette == ThemePalette.coffee ? (dark ? CoffeeTheme.dark : CoffeeTheme.light) : palette == ThemePalette.paper ? (dark ? PaperTheme.dark : PaperTheme.light) : palette == ThemePalette.nature ? (dark ? NatureTheme.dark : NatureTheme.light) : palette == ThemePalette.grey ? (dark ? GreyTheme.dark : GreyTheme.light) : (dark ? StandardTheme.dark : StandardTheme.light);
 
-    public function choose(mode: ThemeMode) {
+    public function choose(mode: ThemeMode, palette: ThemePalette) {
         root.mode = mode;
+        root.palette = palette;
         Palette.color-scheme = mode == ThemeMode.light ? ColorScheme.light : mode == ThemeMode.dark ? ColorScheme.dark : ColorScheme.unknown;
     }
 
-    out property <color> background: dark ? #0f1115 : #f6f7f9;
-    out property <color> surface: dark ? #111418 : #ffffff;
-    out property <color> surface-sidebar: dark ? #121519 : #f0f2f5;
-    out property <color> surface-chrome: dark ? #13161b : #fbfbfc;
-    out property <color> surface-raised: dark ? #161a20 : #ffffff;
-    out property <color> surface-overlay: dark ? #1a1e25 : #ffffff;
-    out property <color> surface-sunken: dark ? #0c0e11 : #eef0f3;
-    out property <color> scrim: dark ? #00000099 : #1c212859;
-    out property <color> shadow: dark ? #00000080 : #1c212833;
+    out property <color> background: colors.background;
+    out property <color> surface: colors.surface;
+    out property <color> surface-sidebar: colors.surface-sidebar;
+    out property <color> surface-chrome: colors.surface-chrome;
+    out property <color> surface-raised: colors.surface-raised;
+    out property <color> surface-overlay: colors.surface-overlay;
+    out property <color> surface-sunken: colors.surface-sunken;
+    out property <color> scrim: colors.scrim;
+    out property <color> shadow: colors.shadow;
 
-    out property <color> border: dark ? #232831 : #e3e6eb;
-    out property <color> border-subtle: dark ? #1f242c : #eceff3;
-    out property <color> border-strong: dark ? #2a303a : #cfd4dc;
+    out property <color> border: colors.border;
+    out property <color> border-subtle: colors.border-subtle;
+    out property <color> border-strong: colors.border-strong;
 
-    out property <color> control: dark ? #1a1e25 : #ffffff;
-    out property <color> control-hover: dark ? #20252d : #f1f3f6;
-    out property <color> control-pressed: dark ? #262c36 : #e6e9ee;
-    out property <color> control-border: dark ? #2a303a : #d3d8df;
-    out property <color> control-border-strong: dark ? #5d6676 : #848d9a;
-    out property <color> control-text: dark ? #d5dbe5 : #1c2128;
-    out property <color> field: dark ? #181c22 : #ffffff;
-    out property <color> field-border: dark ? #262c35 : #d3d8df;
-    out property <color> ghost-hover: dark ? #1b2028 : #eef1f5;
-    out property <color> ghost-pressed: dark ? #222833 : #e4e8ee;
+    out property <color> control: colors.control;
+    out property <color> control-hover: colors.control-hover;
+    out property <color> control-pressed: colors.control-pressed;
+    out property <color> control-border: colors.control-border;
+    out property <color> control-border-strong: colors.control-border-strong;
+    out property <color> control-text: colors.control-text;
+    out property <color> field: colors.field;
+    out property <color> field-border: colors.field-border;
+    out property <color> ghost-hover: colors.ghost-hover;
+    out property <color> ghost-pressed: colors.ghost-pressed;
 
-    out property <color> hover: dark ? #1b2028 : #eef1f5;
-    out property <color> selection: dark ? #1f2631 : #e2ebf8;
-    out property <color> selection-subtle: dark ? #1a2230 : #edf3fc;
-    out property <color> selection-border: dark ? #2f4b74 : #9dbcec;
-    out property <color> segment-track: dark ? #181c22 : #eceff3;
-    out property <color> segment-selected: dark ? #2a3442 : #ffffff;
+    out property <color> hover: colors.hover;
+    out property <color> selection: colors.selection;
+    out property <color> selection-subtle: colors.selection-subtle;
+    out property <color> selection-border: colors.selection-border;
+    out property <color> segment-track: colors.segment-track;
+    out property <color> segment-selected: colors.segment-selected;
 
-    out property <color> text: dark ? #e6e9ef : #1c2128;
-    out property <color> text-strong: dark ? #ffffff : #0b0e12;
-    out property <color> text-secondary: dark ? #c3c9d4 : #39414c;
-    out property <color> text-muted: dark ? #9aa3b2 : #535c69;
-    out property <color> text-faint: dark ? #8b94a3 : #5f6874;
-    out property <color> text-selection: dark ? #2f4b74 : #b9d1f3;
+    out property <color> text: colors.text;
+    out property <color> text-strong: colors.text-strong;
+    out property <color> text-secondary: colors.text-secondary;
+    out property <color> text-muted: colors.text-muted;
+    out property <color> text-faint: colors.text-faint;
+    out property <color> text-selection: colors.text-selection;
 
-    out property <color> accent: dark ? #5b9dff : #1f63c9;
-    out property <color> accent-fill: dark ? #2f6fd0 : #2563c9;
-    out property <color> accent-fill-hover: dark ? #3471d4 : #1f58b4;
-    out property <color> accent-fill-pressed: dark ? #2a63bb : #1b4e9f;
-    out property <color> accent-text: #ffffff;
-    out property <color> focus-ring: dark ? #5b9dff : #1f63c9;
+    out property <color> accent: colors.accent;
+    out property <color> accent-fill: colors.accent-fill;
+    out property <color> accent-fill-hover: colors.accent-fill-hover;
+    out property <color> accent-fill-pressed: colors.accent-fill-pressed;
+    out property <color> accent-text: colors.accent-text;
+    out property <color> focus-ring: colors.focus-ring;
 
-    out property <color> danger-fill: #c4362e;
-    out property <color> danger-fill-hover: dark ? #d0453b : #ad2d26;
-    out property <color> danger-fill-pressed: dark ? #b0302a : #972721;
-    out property <color> danger-text: #ffffff;
+    out property <color> danger-fill: colors.danger-fill;
+    out property <color> danger-fill-hover: colors.danger-fill-hover;
+    out property <color> danger-fill-pressed: colors.danger-fill-pressed;
+    out property <color> danger-text: colors.danger-text;
 
-    out property <color> success: dark ? #8be0a4 : #17603a;
-    out property <color> warning: dark ? #f0c36a : #7d5200;
-    out property <color> danger: dark ? #ff8f87 : #a3261d;
-    out property <color> info: dark ? #7cc4ff : #1a5ca3;
-    out property <color> success-bg: dark ? #2ea04329 : #e6f6ec;
-    out property <color> warning-bg: dark ? #d2992229 : #fbf1dc;
-    out property <color> danger-bg: dark ? #f8514924 : #fdeceb;
-    out property <color> info-bg: dark ? #388bfd29 : #e5eefb;
-    out property <color> neutral-bg: dark ? #1d222a : #eceff3;
-    out property <color> accent-bg: dark ? #1d2530 : #e3ecf9;
+    out property <color> success: colors.success;
+    out property <color> warning: colors.warning;
+    out property <color> danger: colors.danger;
+    out property <color> info: colors.info;
+    out property <color> success-bg: colors.success-bg;
+    out property <color> warning-bg: colors.warning-bg;
+    out property <color> danger-bg: colors.danger-bg;
+    out property <color> info-bg: colors.info-bg;
+    out property <color> neutral-bg: colors.neutral-bg;
+    out property <color> accent-bg: colors.accent-bg;
 
-    out property <color> diff-added-bg: dark ? #2ea04329 : #e6f6ec;
-    out property <color> diff-added-text: dark ? #8be0a4 : #17603a;
-    out property <color> diff-removed-bg: dark ? #f8514924 : #fdeceb;
-    out property <color> diff-removed-text: dark ? #ffaaa4 : #a3261d;
-    out property <color> conflict-ours: dark ? #388bfd1f : #e8f1fd;
-    out property <color> conflict-ours-strong: dark ? #388bfd40 : #cfe2fb;
-    out property <color> conflict-theirs: dark ? #a371f71f : #f3edfd;
-    out property <color> conflict-theirs-strong: dark ? #a371f740 : #e3d6fb;
-    out property <color> diff-hunk-bg: dark ? #18202c : #eef2f7;
-    out property <color> diff-hunk-text: dark ? #8fa6c7 : #44596f;
-    out property <color> diff-context-text: dark ? #c3c9d4 : #333a45;
-    out property <color> diff-gutter-text: dark ? #8a92a0 : #606a77;
-    out property <color> diff-added-strong-bg: dark ? #2ea04340 : #2da44e33;
-    out property <color> diff-removed-strong-bg: dark ? #f8514938 : #cf222e26;
-    out property <color> diff-file-header-bg: dark ? #161a20 : #f6f7f9;
+    out property <color> diff-added-bg: colors.diff-added-bg;
+    out property <color> diff-added-text: colors.diff-added-text;
+    out property <color> diff-removed-bg: colors.diff-removed-bg;
+    out property <color> diff-removed-text: colors.diff-removed-text;
+    out property <color> conflict-ours: colors.conflict-ours;
+    out property <color> conflict-ours-strong: colors.conflict-ours-strong;
+    out property <color> conflict-theirs: colors.conflict-theirs;
+    out property <color> conflict-theirs-strong: colors.conflict-theirs-strong;
+    out property <color> diff-hunk-bg: colors.diff-hunk-bg;
+    out property <color> diff-hunk-text: colors.diff-hunk-text;
+    out property <color> diff-context-text: colors.diff-context-text;
+    out property <color> diff-gutter-text: colors.diff-gutter-text;
+    out property <color> diff-added-strong-bg: colors.diff-added-strong-bg;
+    out property <color> diff-removed-strong-bg: colors.diff-removed-strong-bg;
+    out property <color> diff-file-header-bg: colors.diff-file-header-bg;
 
-    out property <color> syntax-plain: dark ? #c3c9d4 : #333a45;
-    out property <color> syntax-keyword: dark ? #ff9a8f : #b0161f;
-    out property <color> syntax-string: dark ? #a5d6ff : #0a3069;
-    out property <color> syntax-comment: dark ? #a3adba : #535c66;
-    out property <color> syntax-number: dark ? #86c8ff : #0550ae;
-    out property <color> syntax-constant: dark ? #86c8ff : #0550ae;
-    out property <color> syntax-type: dark ? #ffb070 : #853000;
-    out property <color> syntax-function: dark ? #d8b4ff : #6234b0;
-    out property <color> syntax-variable: dark ? #e2c08d : #7a3d00;
-    out property <color> syntax-operator: dark ? #ff9a8f : #b0161f;
-    out property <color> syntax-punctuation: dark ? #b4bcc8 : #3d4550;
-    out property <color> syntax-tag: dark ? #7ee787 : #0f5a25;
-    out property <color> syntax-attribute: dark ? #86c8ff : #0550ae;
+    out property <color> syntax-plain: colors.syntax-plain;
+    out property <color> syntax-keyword: colors.syntax-keyword;
+    out property <color> syntax-string: colors.syntax-string;
+    out property <color> syntax-comment: colors.syntax-comment;
+    out property <color> syntax-number: colors.syntax-number;
+    out property <color> syntax-constant: colors.syntax-constant;
+    out property <color> syntax-type: colors.syntax-type;
+    out property <color> syntax-function: colors.syntax-function;
+    out property <color> syntax-variable: colors.syntax-variable;
+    out property <color> syntax-operator: colors.syntax-operator;
+    out property <color> syntax-punctuation: colors.syntax-punctuation;
+    out property <color> syntax-tag: colors.syntax-tag;
+    out property <color> syntax-attribute: colors.syntax-attribute;
 
-    out property <color> pill-bg: dark ? #1d2530 : #e3ecf9;
-    out property <color> pill-text: dark ? #9cc3ff : #1d4f9c;
-    out property <color> avatar-bg: dark ? #2c3a52 : #dbe6f7;
-    out property <color> avatar-text: dark ? #cfe0ff : #1d3f73;
-    out property <color> keycap-bg: dark ? #1a1e25 : #f1f3f6;
-    out property <color> tooltip-bg: dark ? #262c36 : #1c2128;
-    out property <color> tooltip-text: dark ? #e6e9ef : #f6f7f9;
-    out property <color> toggle-off: dark ? #5d6676 : #848d9a;
-    out property <color> toggle-knob: #ffffff;
-    out property <color> progress-track: dark ? #232831 : #e3e6eb;
+    out property <color> pill-bg: colors.pill-bg;
+    out property <color> pill-text: colors.pill-text;
+    out property <color> avatar-bg: colors.avatar-bg;
+    out property <color> avatar-text: colors.avatar-text;
+    out property <color> keycap-bg: colors.keycap-bg;
+    out property <color> tooltip-bg: colors.tooltip-bg;
+    out property <color> tooltip-text: colors.tooltip-text;
+    out property <color> toggle-off: colors.toggle-off;
+    out property <color> toggle-knob: colors.toggle-knob;
+    out property <color> progress-track: colors.progress-track;
 
-    out property <[color]> graph-lanes: dark ? [#6aa8ff, #5bd18a, #f0c36a, #f78fb3, #b69cff, #4fd1c5, #ff9e64, #ff8f87] : [#1a52a8, #135c34, #714a00, #962c58, #5839a8, #0b5c55, #913c08, #9a1f18];
-    out property <float> lane-tint: dark ? 0.14 : 0.12;
+    out property <[color]> graph-lanes: colors.graph-lanes;
+    out property <float> lane-tint: colors.lane-tint;
     out property <float> spinner-track-alpha: 0.25;
 
     out property <string> font-ui: Platform.os == OperatingSystemType.windows ? "Segoe UI" : "";

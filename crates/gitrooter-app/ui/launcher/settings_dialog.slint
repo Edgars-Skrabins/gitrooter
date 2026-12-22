@@ -5,6 +5,7 @@ import { Dialog } from "../components/dialog.slint";
 import { Button, ButtonVariant } from "../components/button.slint";
 import { TextField } from "../components/text_field.slint";
 import { Toggle } from "../components/toggle.slint";
+import { Select } from "../components/select.slint";
 import { SegmentedControl } from "../components/segmented_control.slint";
 import { Tabs } from "../components/tabs.slint";
 import { LauncherSettings, LauncherUpdate, LauncherUpdatePhase } from "launcher_types.slint";
@@ -20,6 +21,7 @@ export component SettingsDialog inherits Dialog {
     callback browse-clone-root();
     callback browse-git-executable();
     callback save(settings: LauncherSettings);
+    callback preview-theme(settings: LauncherSettings);
     callback cancel();
     callback check-for-updates();
     callback open-update();
@@ -37,16 +39,27 @@ export component SettingsDialog inherits Dialog {
     }
 
     if root.tab == 0: VerticalLayout {
-        spacing: Theme.space-12;
+        spacing: Theme.space-8;
 
         SettingsField {
             label: "Theme";
+
+            Select {
+                placeholder: "Theme";
+                items: ["GitRooter", "High contrast", "GitHub", "Coffee", "Paper", "Nature", "Grey"];
+                current-index: root.settings.palette-index;
+                selected(index, value) => {
+                    root.settings.palette-index = index;
+                    root.preview-theme(root.settings);
+                }
+            }
 
             SegmentedControl {
                 items: ["System", "Light", "Dark"];
                 current-index: root.settings.theme-index;
                 selected(index) => {
                     root.settings.theme-index = index;
+                    root.preview-theme(root.settings);
                 }
             }
 

@@ -49,7 +49,7 @@ use crate::app_context::{AppContext, OpenedRepository};
 use crate::model_index::count;
 use crate::relative_time::now_seconds;
 use crate::tasks::{spawn_result, spawn_then, task_failure};
-use crate::theme::apply_theme;
+use crate::theme::{ThemeChoice, apply_theme};
 use crate::windows::WindowController;
 use crate::windows::repository::action_queue::ActionQueue;
 use crate::windows::repository::auto_fetch::NetworkLock;
@@ -70,7 +70,7 @@ use crate::windows::repository::sync::SyncDialogs;
 use crate::windows::repository::tasks::BackgroundTasks;
 use crate::windows::repository::title::{head_label, operation_label, window_title};
 use crate::windows::toasts::Toasts;
-use crate::{DiffPaneId, RepositoryDialog, RepositoryWindow, ThemeMode, WorkspaceTab};
+use crate::{DiffPaneId, RepositoryDialog, RepositoryWindow, WorkspaceTab};
 
 pub use branches::{CheckoutTarget, StartPoint};
 pub use changes::ChangesView;
@@ -137,7 +137,7 @@ impl RepositoryController {
             paths,
         } = opened;
         let window = RepositoryWindow::new()?;
-        apply_theme(&window, context.theme_mode());
+        apply_theme(&window, context.theme());
         window.set_repository_name(entry.display_name.clone().into());
         window.set_repository_path(entry.path.display().to_string().into());
         window.set_window_title(entry.display_name.clone().into());
@@ -522,8 +522,8 @@ impl WindowController for RepositoryController {
         &self.window
     }
 
-    fn apply_theme(&self, mode: ThemeMode) {
-        apply_theme(&self.window, mode);
+    fn apply_theme(&self, theme: ThemeChoice) {
+        apply_theme(&self.window, theme);
     }
 }
 

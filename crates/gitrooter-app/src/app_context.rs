@@ -17,9 +17,10 @@ use tokio::runtime::Handle;
 use uuid::Uuid;
 
 use self::updating::Updates;
+use crate::Tone;
 use crate::requests::OrderedWrites;
 use crate::tasks::spawn_then;
-use crate::theme::{apply_frame_theme_when_shown, theme_mode};
+use crate::theme::{ThemeChoice, apply_frame_theme_when_shown};
 use crate::window_geometry::{
     WindowChange, keep_on_screen, record_geometry, restore_geometry, restore_maximized,
     track_window,
@@ -29,7 +30,6 @@ use crate::window_state_store::WindowStateStore;
 use crate::windows::launcher::LauncherController;
 use crate::windows::repository::RepositoryController;
 use crate::windows::{WindowController, focus_window};
-use crate::{ThemeMode, Tone};
 
 const GIT_DIR_NAME: &str = ".git";
 
@@ -140,8 +140,8 @@ impl AppContext {
         Ok(())
     }
 
-    pub fn theme_mode(&self) -> ThemeMode {
-        theme_mode(self.settings.borrow().theme)
+    pub fn theme(&self) -> ThemeChoice {
+        ThemeChoice::from(&*self.settings.borrow())
     }
 
     pub fn registry(&self) -> &Arc<Mutex<RepositoryRegistry>> {
@@ -183,7 +183,7 @@ impl AppContext {
             CloseRequestResponse::HideWindow
         });
         launcher.window().show()?;
-        apply_frame_theme_when_shown(launcher.component(), self.theme_mode());
+        apply_frame_theme_when_shown(launcher.component(), self.theme().mode);
         self.windows.borrow_mut().set_launcher(launcher);
         Ok(())
     }
@@ -263,7 +263,7 @@ impl AppContext {
             CloseRequestResponse::HideWindow
         });
         repository.window().show()?;
-        apply_frame_theme_when_shown(repository.component(), self.theme_mode());
+        apply_frame_theme_when_shown(repository.component(), self.theme().mode);
         if state.position.is_some() {
             keep_on_screen(repository.window());
         }
@@ -354,12 +354,12 @@ impl AppContext {
     }
 
     fn apply_theme(&self) {
-        let mode = self.theme_mode();
+        let theme = self.theme();
         if let Some(launcher) = self.launcher() {
-            launcher.apply_theme(mode);
+            launcher.apply_theme(theme);
         }
         for repository in self.repository_windows() {
-            repository.apply_theme(mode);
+            repository.apply_theme(theme);
         }
     }
 
@@ -485,10 +485,12 @@ fn locate_git(settings: &Settings) -> anyhow::Result<(GitCli, Option<PathBuf>)> 
 mod tests {
     use std::fs;
 
+    use gitrooter_store::{PalettePreference, ThemePreference};
     use tempfile::TempDir;
     use tokio::runtime::{Builder, Runtime};
 
     use super::*;
+    use crate::{ThemeMode, ThemePalette};
 
     fn runtime() -> Runtime {
         Builder::new_multi_thread()
@@ -509,7 +511,8 @@ mod tests {
         let context = AppContext::load(paths(&dir), runtime.handle().clone()).unwrap();
         assert!(context.recoveries().is_empty());
         assert_eq!(context.settings(), Settings::default());
-        assert_eq!(context.theme_mode(), ThemeMode::System);
+        assert_eq!(context.theme().mode, ThemeMode::System);
+        assert_eq!(context.theme().palette, ThemePalette::Standard);
         assert!(context.registry().lock().unwrap().list().is_empty());
         assert_eq!(
             context.git().askpass(),
@@ -558,12 +561,15 @@ mod tests {
         let runtime = runtime();
         let context = AppContext::load(paths.clone(), runtime.handle().clone()).unwrap();
         context
-            .update_settings(|settings| settings.theme = gitrooter_store::ThemePreference::Dark)
+            .update_settings(|settings| {
+                settings.theme = ThemePreference::Dark;
+                settings.palette = PalettePreference::Nature;
+            })
             .unwrap();
-        assert_eq!(context.theme_mode(), ThemeMode::Dark);
+        assert_eq!(context.theme().mode, ThemeMode::Dark);
+        assert_eq!(context.theme().palette, ThemePalette::Nature);
         let started = std::time::Instant::now();
-        while Settings::load(&paths).unwrap().value.theme != gitrooter_store::ThemePreference::Dark
-        {
+        while Settings::load(&paths).unwrap().value.theme != ThemePreference::Dark {
             assert!(started.elapsed() < Duration::from_secs(10));
             std::thread::sleep(Duration::from_millis(10));
         }

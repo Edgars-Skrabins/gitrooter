@@ -104,6 +104,8 @@ export component LauncherWindow inherits Window {
     callback browse-settings-clone-root();
     callback browse-git-executable();
     callback save-settings(settings: LauncherSettings);
+    callback preview-theme(settings: LauncherSettings);
+    callback restore-theme();
     callback close-confirmed();
 
     property <bool> dialog-open: root.clone-open || root.sign-in-open || root.settings-open || root.update-open || root.group-open || root.close-confirm-open;
@@ -329,6 +331,7 @@ export component LauncherWindow inherits Window {
         }
         open-update => {
             root.settings-open = false;
+            root.restore-theme();
             root.update-open = true;
         }
         browse-clone-root => {
@@ -340,8 +343,12 @@ export component LauncherWindow inherits Window {
         save(settings) => {
             root.save-settings(settings);
         }
+        preview-theme(settings) => {
+            root.preview-theme(settings);
+        }
         cancel => {
             root.settings-open = false;
+            root.restore-theme();
             root.focus-content();
         }
     }

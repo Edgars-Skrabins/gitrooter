@@ -1,16 +1,31 @@
 use std::time::Duration;
 
-use gitrooter_store::ThemePreference;
+use gitrooter_store::{PalettePreference, Settings, ThemePreference};
 use slint::winit_030::WinitWindowAccessor;
 use slint::winit_030::winit::window::Theme as FrameTheme;
 use slint::{ComponentHandle, Global};
 
-use crate::{Theme, ThemeMode};
+use crate::{Theme, ThemeMode, ThemePalette};
 
 const FRAME_ATTEMPTS: u32 = 100;
 const FRAME_DELAY: Duration = Duration::from_millis(20);
 
-pub fn theme_mode(preference: ThemePreference) -> ThemeMode {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ThemeChoice {
+    pub mode: ThemeMode,
+    pub palette: ThemePalette,
+}
+
+impl From<&Settings> for ThemeChoice {
+    fn from(settings: &Settings) -> ThemeChoice {
+        ThemeChoice {
+            mode: theme_mode(settings.theme),
+            palette: theme_palette(settings.palette),
+        }
+    }
+}
+
+fn theme_mode(preference: ThemePreference) -> ThemeMode {
     match preference {
         ThemePreference::System => ThemeMode::System,
         ThemePreference::Light => ThemeMode::Light,
@@ -18,13 +33,27 @@ pub fn theme_mode(preference: ThemePreference) -> ThemeMode {
     }
 }
 
-pub fn apply_theme<C>(component: &C, mode: ThemeMode)
+fn theme_palette(preference: PalettePreference) -> ThemePalette {
+    match preference {
+        PalettePreference::Standard => ThemePalette::Standard,
+        PalettePreference::HighContrast => ThemePalette::HighContrast,
+        PalettePreference::Github => ThemePalette::Github,
+        PalettePreference::Coffee => ThemePalette::Coffee,
+        PalettePreference::Paper => ThemePalette::Paper,
+        PalettePreference::Nature => ThemePalette::Nature,
+        PalettePreference::Grey => ThemePalette::Grey,
+    }
+}
+
+pub fn apply_theme<C>(component: &C, choice: ThemeChoice)
 where
     C: ComponentHandle,
     for<'a> Theme<'a>: Global<'a, C>,
 {
-    component.global::<Theme>().invoke_choose(mode);
-    apply_frame_theme(component.window(), mode);
+    component
+        .global::<Theme>()
+        .invoke_choose(choice.mode, choice.palette);
+    apply_frame_theme(component.window(), choice.mode);
 }
 
 pub fn apply_frame_theme_when_shown<C: ComponentHandle + 'static>(component: &C, mode: ThemeMode) {

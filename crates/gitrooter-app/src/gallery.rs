@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::diff_view::{DiffLayout, DiffViewController};
 use crate::model_index::{count, index};
-use crate::{DiffViewSide, GalleryWindow, Theme, ThemeMode};
+use crate::{DiffViewSide, GalleryWindow, Theme, ThemeMode, ThemePalette};
 use gitrooter_git::Diff;
 use slint::{ComponentHandle, Model};
 
@@ -25,7 +25,9 @@ pub fn run() -> anyhow::Result<()> {
 
 fn open(mode: ThemeMode) -> anyhow::Result<GalleryWindow> {
     let window = GalleryWindow::new()?;
-    window.global::<Theme>().invoke_choose(mode);
+    window
+        .global::<Theme>()
+        .invoke_choose(mode, ThemePalette::Standard);
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|arg| arg == "--diff") {
         window.set_page(1);
