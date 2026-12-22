@@ -37,17 +37,7 @@ The binary is `target/release/gitrooter` (`gitrooter.exe` on Windows). Release b
 
 ### Windows
 
-The normal toolchain is the default MSVC host (`x86_64-pc-windows-msvc`) with Visual Studio Build Tools; nothing else is needed.
-
-Temporary alternative while MSVC Build Tools are not installed: the `x86_64-pc-windows-gnullvm` toolchain with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw). Put llvm-mingw's `bin` folder on `PATH` and select the toolchain for the shell:
-
-```
-$env:RUSTUP_TOOLCHAIN = "1.100.1-x86_64-pc-windows-gnullvm"
-$env:Path = "$env:LOCALAPPDATA\Programs\llvm-mingw\bin;" + $env:Path
-cargo build --release -p gitrooter-app
-```
-
-The icon is compiled by `winresource` with `windres` and `ar` from llvm-mingw. To use other tools, set the `WINDRES` and `AR` environment variables to their paths.
+The toolchain is the default MSVC host (`x86_64-pc-windows-msvc`) with Visual Studio Build Tools; nothing else is needed.
 
 ### macOS and Linux
 

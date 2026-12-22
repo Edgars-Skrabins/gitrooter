@@ -2,10 +2,6 @@
 
 Questions and choices collected while building, for the owner to settle. Each entry says what was done in the meantime.
 
-## Toolchain
-
-- The build currently uses a temporary no-admin toolchain (Rust `x86_64-pc-windows-gnullvm` with llvm-mingw). Switch to MSVC Build Tools when at the PC.
-
 ## GitHub
 
 - Sign-in is by personal access token or SSH only, as the owner asked. Browser sign-in (OAuth device flow) was removed; it is in the Git history before this change.
@@ -14,7 +10,6 @@ Questions and choices collected while building, for the owner to settle. Each en
 - SSH questions (unknown server, key passphrase, server password or code) open in a small window. The app runs itself through `SSH_ASKPASS` for this. Passphrases are not saved. Automatic fetching never asks. Anything SSH asks that is not recognised is refused.
 - For github.com the window compares the fingerprint with the ones GitHub publishes, which are built into the app and have to be updated if GitHub changes its keys.
 - A repository's own hooks can read the token from the environment while Git runs. Kept on purpose: programs of the same user can read the keychain anyway, and Git LFS needs the login in its hook.
-- Private `gitrooter` repository on GitHub not created yet; everything is local on `main`.
 
 ## Performance targets missed
 
@@ -143,13 +138,13 @@ Questions and choices collected while building, for the owner to settle. Each en
 ## Release build
 
 - The app icon is the design system's `logo` drawn in white on a rounded blue square (`#3a7be0` to `#1f58b4`), kept as `crates/gitrooter-app/assets/icon.svg`. `tools/icon-gen` (its own Cargo workspace, outside the app's, using `resvg`) renders it to `icon.ico` (16, 24, 32, 48, 64 and 256 px, PNG-compressed entries) and a 512 px `icon.png`; both are committed so builds need no generator. A designed icon can replace the SVG later.
-- The Windows icon is embedded by `winresource` without its default `toml` feature. With the temporary gnullvm toolchain it finds llvm-mingw's `windres` and `ar` on `PATH`; `WINDRES` and `AR` override them. On MSVC it uses the Windows SDK's `rc.exe`.
+- The Windows icon is embedded by `winresource` without its default `toml` feature. It uses the Windows SDK's `rc.exe`.
 - Every window sets `icon` to the 512 px PNG so Linux and macOS show it too. The PNG is embedded in the binary.
 - The workflow runs on pushes to `main` and on all pull requests (task brief). It installs the pinned toolchain with `rustup toolchain install` (reads `rust-toolchain.toml`) rather than a third-party toolchain action. Artifacts are named `gitrooter-Windows`, `gitrooter-Linux` and `gitrooter-macOS`.
 - No test opens a window or touches the keychain, so the Linux job runs without `xvfb-run`. The Linux package list also covers Slint's linuxkms backend (udev, libinput, gbm, drm, libseat), which is in Slint's default features.
 - Releases are started by hand and are for Windows only for now. Installers for macOS and Linux can be added to `release.yml` later; cargo-packager supports both.
 - macOS is not checked on GitHub, because no free Mac was available in several tries. It has never been built.
-- The release binary is about 40 MB with thin LTO and stripped symbols (gnullvm toolchain). `opt-level = "s"` or `panic = "abort"` would shrink it further; not done.
+- The release binary is about 40 MB with thin LTO and stripped symbols. `opt-level = "s"` or `panic = "abort"` would shrink it further; not done.
 
 - `packaging/installer.nsi` is the installer template of cargo-packager 0.11.8 (MIT or Apache-2.0, CrabNebula Ltd. and the Tauri Programme) with the "Command line" page and the `PATH` steps added. Compare it with the original when cargo-packager is updated.
 - The C runtime is linked statically (`.cargo/config.toml`), because `VCRUNTIME140.dll` is not on every PC.
