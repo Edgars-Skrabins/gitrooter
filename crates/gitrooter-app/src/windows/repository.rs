@@ -14,8 +14,10 @@ mod history;
 mod identity;
 mod live_refresh;
 mod model_sync;
+mod overview;
 mod pull_requests;
 mod reload;
+mod reloading;
 mod remotes;
 mod sidebar;
 mod sidebar_menu;
@@ -37,7 +39,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gitrooter_git::{CancelFlag, Head, HeadState, Operation, Repository, RepositoryPaths};
+use gitrooter_git::{CancelFlag, HeadState, Repository, RepositoryPaths};
 use gitrooter_github::GitHubAuth;
 use gitrooter_store::{RepositoryEntry, RepositoryTab, Settings, WindowState};
 use slint::Timer;
@@ -46,9 +48,7 @@ use tokio::task::JoinError;
 use uuid::Uuid;
 
 use crate::app_context::{AppContext, OpenedRepository};
-use crate::model_index::count;
-use crate::relative_time::now_seconds;
-use crate::tasks::{spawn_result, spawn_then, task_failure};
+use crate::tasks::{spawn_result, spawn_then};
 use crate::theme::{ThemeChoice, apply_theme};
 use crate::windows::WindowController;
 use crate::windows::repository::action_queue::ActionQueue;
@@ -62,13 +62,10 @@ use crate::windows::repository::live_refresh::LiveRefresh;
 use crate::windows::repository::pull_requests::PullRequestsView;
 use crate::windows::repository::reload::Reloads;
 use crate::windows::repository::remotes::RemotesState;
-use crate::windows::repository::sidebar::{SidebarData, workspace_badges};
 use crate::windows::repository::sidebar_panel::SidebarPanel;
-use crate::windows::repository::snapshot::load;
 use crate::windows::repository::stashes::StashesView;
 use crate::windows::repository::sync::SyncDialogs;
 use crate::windows::repository::tasks::BackgroundTasks;
-use crate::windows::repository::title::{head_label, operation_label, window_title};
 use crate::windows::toasts::Toasts;
 use crate::{DiffPaneId, RepositoryDialog, RepositoryWindow, WorkspaceTab};
 
@@ -293,22 +290,6 @@ impl RepositoryController {
         self.view(tab).on_shown();
     }
 
-    pub fn reload(self: &Rc<Self>, kind: ReloadKind) {
-        if self.reloads.request(kind) {
-            self.start_reload(kind);
-        }
-    }
-
-    pub fn reload_set(self: &Rc<Self>, kinds: ReloadSet) {
-        for kind in kinds.iter() {
-            self.reload(kind);
-        }
-    }
-
-    pub fn reload_all(self: &Rc<Self>) {
-        self.reload_set(ReloadSet::all());
-    }
-
     pub fn confirm(
         self: &Rc<Self>,
         confirmation: Confirmation,
@@ -380,120 +361,6 @@ impl RepositoryController {
     fn show_tab(&self, tab: WorkspaceTab) {
         self.window.set_selected_tab(tab);
         self.window.set_sidebar_selected_id(view_id(tab).into());
-    }
-
-    fn start_reload(self: &Rc<Self>, kind: ReloadKind) {
-        let repository = Arc::clone(&self.repository);
-        let weak = Rc::downgrade(self);
-        self.spawn_result(
-            move || load(&repository, kind),
-            move |result| {
-                if let Some(controller) = weak.upgrade() {
-                    let result = result.unwrap_or_else(|error| Err(task_failure(&error)));
-                    controller.reload_finished(kind, result);
-                }
-            },
-        );
-    }
-
-    fn reload_finished(
-        self: &Rc<Self>,
-        kind: ReloadKind,
-        result: gitrooter_git::Result<snapshot::Loaded>,
-    ) {
-        match result {
-            Ok(loaded) => {
-                self.snapshot.borrow_mut().apply(loaded);
-                if self.reloads.recovered(kind) {
-                    self.toasts.dismiss_reports_of(RELOAD);
-                }
-            }
-            Err(error) => {
-                tracing::warn!(%error, ?kind, "could not reload repository data");
-                if self.reloads.failed(kind) {
-                    self.toasts.error(
-                        "Could not refresh the repository",
-                        &failure_notice(RELOAD, &error).message,
-                        "",
-                    );
-                    self.toasts.mark_newest_as_report_of(RELOAD);
-                }
-            }
-        }
-        self.note_first_load(kind);
-        if kind == ReloadKind::Worktrees {
-            self.sync_watches();
-        }
-        self.refresh();
-        for view in self.views() {
-            view.on_reloaded(kind);
-        }
-        if self.reloads.finish(kind) {
-            self.start_reload(kind);
-        }
-    }
-
-    fn note_first_load(&self, kind: ReloadKind) {
-        let Some(loaded) = self.reloads.first_load(kind) else {
-            return;
-        };
-        let elapsed = self.opened_at.elapsed().as_millis();
-        tracing::info!(?kind, elapsed_ms = elapsed, "repository data arrived");
-        if loaded == ReloadSet::all() {
-            tracing::info!(elapsed_ms = elapsed, "repository window fully loaded");
-        }
-    }
-
-    fn refresh(&self) {
-        let snapshot = self.snapshot();
-        let head = snapshot.info.as_ref().map(|info| &info.head);
-        self.window
-            .set_window_title(window_title(&self.entry.display_name, head).into());
-        self.window
-            .set_branch_label(head.map(head_label).unwrap_or_default().into());
-        self.window
-            .set_has_branch(matches!(head, Some(Head::Branch(_))));
-        let operation = snapshot
-            .info
-            .as_ref()
-            .map_or(Operation::None, |info| info.operation);
-        self.window.set_operation(operation_label(operation).into());
-        self.window
-            .set_operation_can_continue(operation != Operation::Bisect);
-        self.window.set_operation_can_skip(matches!(
-            operation,
-            Operation::Rebase | Operation::CherryPick | Operation::Revert
-        ));
-        self.window
-            .set_operation_conflicts(count(snapshot.conflict_count()));
-        let (ahead, behind) = snapshot.ahead_behind();
-        self.window.set_ahead(count(ahead));
-        self.window.set_behind(count(behind));
-        self.window
-            .set_upstream(snapshot.upstream().unwrap_or_default().into());
-        self.window.set_changed_files(count(
-            snapshot
-                .status
-                .as_ref()
-                .map_or(0, |status| status.files.len()),
-        ));
-        let badges = workspace_badges(
-            ahead,
-            snapshot.status.as_ref(),
-            snapshot.worktrees.as_deref(),
-            self.pull_requests.open_count(),
-        );
-        let pull_requests = self.pull_requests.branch_numbers();
-        let data = SidebarData {
-            badges: &badges,
-            branches: snapshot.branches.as_deref(),
-            remotes: snapshot.remotes.as_deref(),
-            tags: snapshot.tags.as_deref(),
-            stashes: snapshot.stashes.as_deref(),
-            pull_requests: &pull_requests,
-            now: now_seconds(),
-        };
-        self.sidebar.show(&data);
     }
 
     fn log_first_frame(&self) {
