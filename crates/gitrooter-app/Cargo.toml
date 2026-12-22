@@ -5,6 +5,25 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[package.metadata.packager]
+product-name = "GitRooter"
+identifier = "io.github.edgars-skrabins.gitrooter"
+publisher = "Edgars Skrabiņš"
+homepage = "https://github.com/Edgars-Skrabins/gitrooter"
+description = "A fast desktop Git client for many parallel worktrees"
+category = "DeveloperTool"
+copyright = "Copyright (c) 2026 Edgars Skrabiņš"
+license-file = "../../LICENSE"
+icons = ["assets/icon.png", "assets/icon.ico"]
+out-dir = "../../target/packages"
+
+[package.metadata.packager.nsis]
+installer-mode = "currentUser"
+
+[package.metadata.packager.deb]
+package-name = "gitrooter"
+depends = ["git (>= 1:2.40)", "libfontconfig1", "libxkbcommon0", "libxkbcommon-x11-0", "libdbus-1-3"]
+
 [[bin]]
 name = "gitrooter"
 path = "src/main.rs"
