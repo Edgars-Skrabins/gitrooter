@@ -1,6 +1,8 @@
+use std::fmt::Write as _;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use gitrooter_store::StorePaths;
 use tempfile::TempDir;
@@ -48,6 +50,31 @@ impl Fixture {
     pub fn commit(&self, message: &str) {
         self.git(&["add", "-A"]);
         self.git(&["commit", "-q", "-m", message]);
+    }
+
+    pub fn add_commits(&self, count: usize) {
+        let start: usize = self.git(&["log", "-1", "--format=%ct"]).parse().unwrap();
+        let mut stream = String::from("reset refs/heads/main\nfrom refs/heads/main^0\n");
+        for number in 1..=count {
+            let subject = format!("change {number}");
+            write!(
+                stream,
+                "commit refs/heads/main\ncommitter Dana Smith <dana@example.com> {} +0000\ndata {}\n{subject}\n",
+                start + number,
+                subject.len()
+            )
+            .unwrap();
+        }
+        let mut child = Command::new("git")
+            .args(["fast-import", "--quiet"])
+            .current_dir(self.repository())
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        input.write_all(stream.as_bytes()).unwrap();
+        drop(input);
+        assert!(child.wait().unwrap().success());
     }
 
     pub fn git(&self, args: &[&str]) -> String {
