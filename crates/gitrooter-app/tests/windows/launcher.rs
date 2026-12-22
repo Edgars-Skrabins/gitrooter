@@ -50,7 +50,7 @@ fn find(launcher: &LauncherController, label: &str) -> Option<ElementHandle> {
     ElementHandle::find_by_accessible_label(launcher.component(), label).next()
 }
 
-async fn click(launcher: &LauncherController, label: &str) {
+pub async fn click(launcher: &LauncherController, label: &str) {
     until(label, || find(launcher, label).is_some()).await;
     find(launcher, label)
         .unwrap()

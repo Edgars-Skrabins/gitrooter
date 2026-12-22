@@ -12,6 +12,7 @@ mod layout;
 mod operations;
 mod pull_requests;
 mod runner;
+mod themes;
 
 use runner::Scenario;
 
@@ -49,6 +50,8 @@ const SCENARIOS: &[Scenario] = &[
     ("signing_in_needs_a_token", launcher::token_sign_in),
     ("github_clones_can_use_ssh", launcher::clone_protocol),
     ("newer_versions_are_offered", launcher::newer_version),
+    ("themes_are_readable", themes::readable),
+    ("themes_are_previewed_until_saved", themes::preview),
     (
         "folders_without_a_repository_are_reported",
         launcher::plain_folder,
