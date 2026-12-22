@@ -57,6 +57,10 @@ pub fn resolve_a_merge(app: Rc<App>) -> Finished {
         let page = app.fixture.read("page.txt");
         assert!(page.starts_with("main start\nagent start\nline 1\n"));
         assert!(page.ends_with("line 20\nagent end\n"));
+        until("the window shows no conflict", || {
+            window.component().get_operation_conflicts() == 0
+        })
+        .await;
         window.click("Continue").await;
         until("the merge is finished", || {
             app.fixture.git(&["log", "-1", "--format=%P"]).contains(' ')
