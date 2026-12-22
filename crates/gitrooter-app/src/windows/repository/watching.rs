@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use gitrooter_git::{Worktree, WorktreeState};
 use gitrooter_watch::{ChangeSet, FileId, RepositoryWatcher, folder_id};
@@ -35,6 +36,7 @@ pub fn worktree_git_dir(worktree: &Worktree, common_dir: &Path) -> Option<PathBu
 pub struct WatchedFolder {
     git_dir: PathBuf,
     folder: Option<FileId>,
+    created: Option<SystemTime>,
 }
 
 impl WatchedFolder {
@@ -42,6 +44,9 @@ impl WatchedFolder {
         WatchedFolder {
             git_dir,
             folder: folder_id(work_dir),
+            created: std::fs::metadata(work_dir)
+                .and_then(|folder| folder.created())
+                .ok(),
         }
     }
 }
@@ -211,28 +216,30 @@ mod tests {
 
     #[test]
     fn plans_only_the_differences() {
-        let folders = |folders: &[(&str, &str, u64)]| -> WatchedFolders {
+        let folders = |folders: &[(&str, &str, u64, u64)]| -> WatchedFolders {
             folders
                 .iter()
-                .map(|(path, git_dir, id)| {
+                .map(|(path, git_dir, id, created)| {
                     let watched = WatchedFolder {
                         git_dir: PathBuf::from(git_dir),
                         folder: Some(FileId::new_inode(1, *id)),
+                        created: Some(SystemTime::UNIX_EPOCH + Duration::from_secs(*created)),
                     };
                     (PathBuf::from(path), watched)
                 })
                 .collect()
         };
-        let current = folders(&[("a", "ga", 1), ("b", "gb", 2)]);
-        let wanted = folders(&[("b", "gb", 2), ("c", "gc", 3)]);
+        let current = folders(&[("a", "ga", 1, 1), ("b", "gb", 2, 1)]);
+        let wanted = folders(&[("b", "gb", 2, 1), ("c", "gc", 3, 1)]);
         let (removed, added) = watch_plan(&current, &wanted);
         assert_eq!(removed, [PathBuf::from("a")]);
-        assert_eq!(added, folders(&[("c", "gc", 3)]));
+        assert_eq!(added, folders(&[("c", "gc", 3, 1)]));
         let (removed, added) = watch_plan(&wanted, &wanted);
         assert!(removed.is_empty() && added.is_empty());
         for changed in [
-            folders(&[("b", "gb", 9), ("c", "gc", 3)]),
-            folders(&[("b", "gb2", 2), ("c", "gc", 3)]),
+            folders(&[("b", "gb", 9, 1), ("c", "gc", 3, 1)]),
+            folders(&[("b", "gb2", 2, 1), ("c", "gc", 3, 1)]),
+            folders(&[("b", "gb", 2, 9), ("c", "gc", 3, 1)]),
         ] {
             let (removed, added) = watch_plan(&wanted, &changed);
             assert_eq!(removed, [PathBuf::from("b")]);
