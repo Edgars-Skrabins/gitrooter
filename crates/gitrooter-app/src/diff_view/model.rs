@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use gitrooter_git::{ChangeKind, Diff, DiffLine, FileDiff, Hunk};
 
+use crate::diff_view::line_endings::{LineEndingChange, line_ending_change};
 use crate::diff_view::pairing::{HunkBlock, change_rows, hunk_blocks};
 use crate::diff_view::{
     HunkDecorations, HunkRef, LineDecoration, LineRef, LineSelection, PatchDirection, PatchError,
@@ -33,6 +34,10 @@ pub enum DiffRow {
         file: usize,
     },
     HunkHeader(HunkRef),
+    LineEndings {
+        hunk: HunkRef,
+        change: LineEndingChange,
+    },
     Line(LineRef),
     SplitLine {
         file: usize,
@@ -54,7 +59,7 @@ impl DiffRow {
             | DiffRow::SplitLine { file, .. }
             | DiffRow::Binary { file }
             | DiffRow::Truncated { file } => *file,
-            DiffRow::HunkHeader(hunk) => hunk.file,
+            DiffRow::HunkHeader(hunk) | DiffRow::LineEndings { hunk, .. } => hunk.file,
             DiffRow::Line(line) => line.file,
         }
     }
@@ -349,6 +354,12 @@ impl DiffModel {
                     hunk: hunk_index,
                 };
                 self.rows.push(DiffRow::HunkHeader(hunk_ref));
+                if let Some(change) = line_ending_change(hunk) {
+                    self.rows.push(DiffRow::LineEndings {
+                        hunk: hunk_ref,
+                        change,
+                    });
+                }
                 match self.layout {
                     DiffLayout::Unified => push_unified(&mut self.rows, hunk_ref, hunk),
                     DiffLayout::SideBySide => push_split(&mut self.rows, hunk_ref, hunk),
@@ -430,6 +441,25 @@ mod tests {
                 big,
                 file("new.txt", ChangeKind::Added, vec![hunk(0, 1, &["+x"])]),
             ],
+        }
+    }
+
+    #[test]
+    fn hunks_with_new_line_endings_say_so_below_their_header() {
+        let diff = Diff {
+            files: vec![file(
+                "a.txt",
+                ChangeKind::Modified,
+                vec![hunk(1, 1, &["-a", "+a\r"]), hunk(9, 9, &["-b", "+c"])],
+            )],
+        };
+        for layout in [DiffLayout::Unified, DiffLayout::SideBySide] {
+            let model = DiffModel::new(diff.clone(), layout);
+            let notices: Vec<usize> = (0..model.rows().len())
+                .filter(|row| matches!(model.row(*row), Some(DiffRow::LineEndings { .. })))
+                .collect();
+            assert_eq!(notices, [2]);
+            assert_eq!(model.row(1), Some(DiffRow::HunkHeader(hunk_ref(0, 0))));
         }
     }
 

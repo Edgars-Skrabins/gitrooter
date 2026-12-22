@@ -42,7 +42,7 @@ pub fn hunk(old_start: usize, new_start: usize, lines: &[&str]) -> Hunk {
             kind,
             old_line: old,
             new_line: new,
-            text: text.to_owned(),
+            text: text.strip_suffix('\r').unwrap_or(text).to_owned(),
             raw: text.as_bytes().to_vec(),
         });
     }

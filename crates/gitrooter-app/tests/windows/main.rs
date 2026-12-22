@@ -99,6 +99,10 @@ const SCENARIOS: &[Scenario] = &[
         diffs::separate_between_screens,
     ),
     ("diff_choices_survive_a_restart", diffs::remembered_choices),
+    (
+        "changed_line_endings_are_named",
+        diffs::changed_line_endings,
+    ),
     ("diff_lines_can_be_selected", diffs::line_selection),
     ("diffs_keep_their_scroll_position", diffs::scroll_position),
     ("files_can_be_collapsed", diffs::collapsed_files),

@@ -171,7 +171,7 @@ export component DiffRowItem inherits Rectangle {
             }
         }
 
-        if root.diff-row.kind == DiffViewRowKind.binary || root.diff-row.kind == DiffViewRowKind.truncated: Rectangle {
+        if root.diff-row.kind == DiffViewRowKind.binary || root.diff-row.kind == DiffViewRowKind.truncated || root.diff-row.kind == DiffViewRowKind.line-endings: Rectangle {
             min-height: root.row-height;
             accessible-role: AccessibleRole.text;
             accessible-label: root.diff-row.title;
