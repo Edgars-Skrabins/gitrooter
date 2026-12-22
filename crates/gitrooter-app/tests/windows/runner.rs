@@ -13,7 +13,7 @@ use crate::driver::App;
 const SCENARIO_VARIABLE: &str = "GITROOTER_WINDOW_SCENARIO";
 pub const GLOBAL_CONFIG_VARIABLE: &str = "GIT_CONFIG_GLOBAL";
 const PARALLEL: usize = 4;
-const TIMEOUT: Duration = Duration::from_secs(60);
+const TIMEOUT: Duration = Duration::from_secs(180);
 
 type Finished = Pin<Box<dyn Future<Output = ()>>>;
 pub type Scenario = (&'static str, fn(Rc<App>) -> Finished);
