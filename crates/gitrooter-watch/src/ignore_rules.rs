@@ -71,7 +71,15 @@ fn build_matcher(root: &Path, files: &[PathBuf]) -> Gitignore {
     builder.build().unwrap_or_else(|_| Gitignore::empty())
 }
 
+pub(crate) fn contains_gitignore(folder: &Path) -> bool {
+    gitignore_files(folder).next().is_some()
+}
+
 fn find_gitignore_files(work_dir: &Path) -> Vec<PathBuf> {
+    gitignore_files(work_dir).collect()
+}
+
+fn gitignore_files(work_dir: &Path) -> impl Iterator<Item = PathBuf> {
     WalkBuilder::new(work_dir)
         .hidden(false)
         .ignore(false)
@@ -84,7 +92,6 @@ fn find_gitignore_files(work_dir: &Path) -> Vec<PathBuf> {
             entry.file_name() == GITIGNORE && entry.file_type().is_some_and(|kind| kind.is_file())
         })
         .map(DirEntry::into_path)
-        .collect()
 }
 
 fn is_nested_repository(entry: &DirEntry) -> bool {

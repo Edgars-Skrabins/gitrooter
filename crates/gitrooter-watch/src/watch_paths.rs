@@ -2,11 +2,12 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use notify::EventKind;
+use notify::event::{CreateKind, ModifyKind};
 use notify_debouncer_full::DebouncedEvent;
 
 use crate::ChangeSet;
 use crate::change_set::insert_path;
-use crate::ignore_rules::{GITIGNORE, IgnoreRules};
+use crate::ignore_rules::{GITIGNORE, IgnoreRules, contains_gitignore};
 
 const WORKTREES: &str = "worktrees";
 const IGNORED_GIT_FOLDERS: [&str; 2] = ["objects", "logs"];
@@ -110,12 +111,19 @@ impl WatchPaths {
         if events.iter().any(|event| event.need_rescan()) {
             return self.everything();
         }
-        let paths: Vec<&Path> = events
+        let events = events
             .iter()
-            .filter(|event| !matches!(event.kind, EventKind::Access(_)))
+            .filter(|event| !matches!(event.kind, EventKind::Access(_)));
+        let paths: Vec<&Path> = events
+            .clone()
             .flat_map(|event| event.paths.iter().map(PathBuf::as_path))
             .collect();
-        self.reload_rules(&paths);
+        let rule_paths: Vec<&Path> = events
+            .flat_map(|event| event.paths.iter().map(|path| (&event.kind, path.as_path())))
+            .filter(|(kind, path)| self.brings_rules(kind, path))
+            .map(|(_, path)| path)
+            .collect();
+        self.reload_rules(&rule_paths);
         let mut changes = ChangeSet::default();
         for path in paths {
             self.classify_path(path, &mut changes);
@@ -123,12 +131,26 @@ impl WatchPaths {
         changes
     }
 
+    fn brings_rules(&self, kind: &EventKind, path: &Path) -> bool {
+        if path.file_name() == Some(OsStr::new(GITIGNORE)) {
+            return true;
+        }
+        let is_ignored = || {
+            self.worktree_containing(path)
+                .is_none_or(|worktree| worktree.rules.is_ignored(path, true))
+        };
+        match kind {
+            EventKind::Create(CreateKind::Folder) => path.join(GITIGNORE).is_file(),
+            EventKind::Modify(ModifyKind::Name(_)) => {
+                path.is_dir() && !is_ignored() && contains_gitignore(path)
+            }
+            _ => false,
+        }
+    }
+
     fn reload_rules(&mut self, paths: &[&Path]) {
         let mut stale: Vec<PathBuf> = Vec::new();
-        for path in paths
-            .iter()
-            .filter(|path| path.file_name() == Some(OsStr::new(GITIGNORE)))
-        {
+        for path in paths {
             if self.git_dir_containing(path).is_none()
                 && let Some(worktree) = self.worktree_containing(path)
             {
@@ -277,7 +299,7 @@ fn classify_git_entry(entry: &Path, owner: Option<&WatchedWorktree>, changes: &m
 #[cfg(test)]
 mod tests {
     use notify::Event;
-    use notify::event::{CreateKind, Flag, ModifyKind};
+    use notify::event::{Flag, RenameMode};
     use tempfile::TempDir;
 
     use super::*;
@@ -459,6 +481,26 @@ mod tests {
         assert_eq!(changes.files_changed, vec![main.clone()]);
         assert!(classify(&mut layout, &[&main.join("notes.txt")]).is_empty());
         assert!(!classify(&mut layout, &[&main.join("scratch.tmp")]).is_empty());
+    }
+
+    #[test]
+    fn new_and_moved_folders_bring_their_rules() {
+        for kind in [
+            EventKind::Create(CreateKind::Folder),
+            EventKind::Modify(ModifyKind::Name(RenameMode::To)),
+        ] {
+            let mut layout = layout();
+            let folder = layout.main.join("sub");
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join(".gitignore"), "*.txt\n").unwrap();
+            let arrived = Event::new(kind).add_path(folder.clone());
+            let arrived = DebouncedEvent::new(arrived, std::time::Instant::now());
+            layout.paths.classify(&[arrived]);
+            assert!(
+                classify(&mut layout, &[&folder.join("notes.txt")]).is_empty(),
+                "{kind:?}"
+            );
+        }
     }
 
     #[test]
