@@ -91,6 +91,14 @@ pub enum Error {
     },
     #[error("{path} is a folder with its own Git repository")]
     NestedRepository { path: String },
+    #[error(
+        "{path} has its own Git repository, discard its changes there, or delete or move the folder yourself"
+    )]
+    CannotDiscardRepository { path: String },
+    #[error(
+        "{blocking} is in the place of {path} and holds files Git does not know, move it away first"
+    )]
+    InTheWay { path: String, blocking: String },
     #[error("{path} changed since its diff was loaded, review the diff again")]
     DiffChanged { path: String },
     #[error("{} is not the missing worktree {}, pick the folder it was moved to", found.display(), missing.display())]

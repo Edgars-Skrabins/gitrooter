@@ -189,3 +189,17 @@ pub fn many_untracked_files(app: Rc<App>) -> Finished {
         .await;
     })
 }
+
+pub fn discard_a_nested_repository(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        fixture.git(&["init", "-q", "inner"]);
+        fixture.write("inner/kept.txt", "kept\n");
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.click("Discard…").await;
+        window.click("Discard").await;
+        window.wait_for("Discard changes failed").await;
+        assert_eq!(fixture.read("inner/kept.txt"), "kept\n");
+    })
+}

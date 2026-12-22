@@ -44,7 +44,9 @@ impl Fixture {
     }
 
     pub fn write(&self, name: &str, contents: &str) {
-        fs::write(self.repository().join(name), contents).unwrap();
+        let path = self.repository().join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, contents).unwrap();
     }
 
     pub fn commit(&self, message: &str) {

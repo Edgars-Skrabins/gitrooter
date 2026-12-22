@@ -205,6 +205,10 @@ const SCENARIOS: &[Scenario] = &[
         "thousands_of_new_files_are_listed",
         changes::many_untracked_files,
     ),
+    (
+        "nested_repositories_are_not_discarded",
+        changes::discard_a_nested_repository,
+    ),
 ];
 
 fn main() -> std::process::ExitCode {

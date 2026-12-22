@@ -1,4 +1,4 @@
-use gitrooter_git::{FileState, FileStatus, Repository};
+use gitrooter_git::{Error, FileState, FileStatus, Repository};
 
 use crate::support::TestRepo;
 
@@ -343,4 +343,77 @@ fn handles_more_paths_than_a_command_line_can_hold() {
     assert!(open.status().unwrap().files.is_empty());
     assert_eq!(repo.read(&tracked[0]), "old\n");
     assert!(!repo.exists(&untracked[0]));
+}
+
+fn blocked(repo: &TestRepo, path: &str, blocker: &str) {
+    let error = repo.open().discard_paths(&[path]).unwrap_err();
+    assert!(
+        matches!(&error, Error::InTheWay { blocking, .. } if blocking == blocker),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn untracked_files_in_place_of_a_deleted_file_are_kept() {
+    let repo = TestRepo::new();
+    repo.commit_file("notes.txt", "tracked\n", "first");
+    std::fs::remove_file(repo.path.join("notes.txt")).unwrap();
+    repo.write("notes.txt/untracked.txt", "precious\n");
+    blocked(&repo, "notes.txt", "notes.txt");
+    assert_eq!(repo.read("notes.txt/untracked.txt"), "precious\n");
+    std::fs::remove_file(repo.path.join("notes.txt/untracked.txt")).unwrap();
+    repo.open().discard_paths(&["notes.txt"]).unwrap();
+    assert_eq!(repo.read("notes.txt"), "tracked\n");
+}
+
+#[test]
+fn an_untracked_file_in_place_of_a_folder_is_kept() {
+    let repo = TestRepo::new();
+    repo.commit_file("d/deep/f", "tracked\n", "first");
+    std::fs::remove_dir_all(repo.path.join("d")).unwrap();
+    repo.write("d", "precious\n");
+    blocked(&repo, "d/deep/f", "d");
+    assert_eq!(repo.read("d"), "precious\n");
+}
+
+#[test]
+fn discarding_nested_repositories_is_refused() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    for name in ["tracked", "untracked"] {
+        std::fs::create_dir_all(repo.path.join(name)).unwrap();
+        repo.git(&["-C", name, "init", "-q", "-b", "main"]);
+        repo.git(&["-C", name, "config", "user.name", "Test User"]);
+        repo.git(&["-C", name, "config", "user.email", "test@example.com"]);
+        repo.git(&["-C", name, "commit", "-q", "--allow-empty", "-m", "one"]);
+    }
+    repo.git(&["add", "tracked"]);
+    repo.git(&["commit", "-q", "-m", "added a submodule"]);
+    repo.git(&[
+        "-C",
+        "tracked",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "two",
+    ]);
+    let open = repo.open();
+    for path in ["tracked", "untracked/"] {
+        assert!(open.status().unwrap().files.iter().any(|f| f.path == path));
+        let error = open.discard_paths(&[path]).unwrap_err();
+        assert!(
+            matches!(error, Error::CannotDiscardRepository { .. }),
+            "{path}: {error:?}"
+        );
+    }
+    std::fs::remove_dir_all(repo.path.join("tracked")).unwrap();
+    open.discard_paths(&["tracked"]).unwrap();
+    assert!(
+        open.status()
+            .unwrap()
+            .files
+            .iter()
+            .all(|f| f.path != "tracked")
+    );
 }
