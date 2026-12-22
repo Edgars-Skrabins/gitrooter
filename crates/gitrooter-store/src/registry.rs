@@ -10,6 +10,8 @@ use crate::document::{load_document, save_document};
 use crate::location::{RepositoryLocation, locate_repository};
 use crate::{Error, Loaded, Result, StorePaths};
 
+const FORMER_REMOTE_URL: &str = "remote_url";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositoryEntry {
     pub id: Uuid,
@@ -21,8 +23,6 @@ pub struct RepositoryEntry {
     pub pinned: bool,
     #[serde(default)]
     pub last_opened: Option<Timestamp>,
-    #[serde(default)]
-    pub remote_url: Option<String>,
     #[serde(flatten)]
     extra: Map<String, Value>,
 }
@@ -58,11 +58,18 @@ pub struct RepositoryRegistry {
 impl RepositoryRegistry {
     pub fn load(paths: &StorePaths) -> Result<Loaded<Self>> {
         let file = paths.repositories_file();
-        let loaded = load_document::<RegistryDocument>(&file)?;
+        let mut loaded = load_document::<RegistryDocument>(&file)?;
+        let mut outdated = false;
+        for entry in &mut loaded.value.repositories {
+            outdated |= entry.extra.remove(FORMER_REMOTE_URL).is_some();
+        }
+        if outdated {
+            save_document(&file, &loaded.value)?;
+        }
         Ok(loaded.map(|document| Self { file, document }))
     }
 
-    pub fn add(&mut self, path: &Path, remote_url: Option<String>) -> Result<AddedRepository> {
+    pub fn add(&mut self, path: &Path) -> Result<AddedRepository> {
         let location = locate_repository(path).map_err(|source| Error::Io {
             path: path.to_path_buf(),
             source,
@@ -77,7 +84,6 @@ impl RepositoryRegistry {
             group: None,
             pinned: false,
             last_opened: None,
-            remote_url,
             extra: Map::new(),
         };
         let added = entry.clone();
@@ -275,9 +281,7 @@ mod tests {
         let fixture = Fixture::new();
         let path = fixture.repository("alpha");
         let mut registry = fixture.registry();
-        let added = registry
-            .add(&path, Some("https://github.com/o/alpha.git".to_string()))
-            .unwrap();
+        let added = registry.add(&path).unwrap();
         let AddedRepository::New(entry) = added else {
             panic!("expected a new entry");
         };
@@ -286,10 +290,6 @@ mod tests {
         assert_eq!(entry.group, None);
         assert!(!entry.pinned);
         assert_eq!(entry.last_opened, None);
-        assert_eq!(
-            entry.remote_url.as_deref(),
-            Some("https://github.com/o/alpha.git")
-        );
         assert_eq!(registry.get(entry.id), Some(&entry));
     }
 
@@ -298,11 +298,11 @@ mod tests {
         let fixture = Fixture::new();
         let mut registry = fixture.registry();
         let id = registry
-            .add(&fixture.repository("alpha"), None)
+            .add(&fixture.repository("alpha"))
             .unwrap()
             .entry()
             .id;
-        registry.add(&fixture.repository("beta"), None).unwrap();
+        registry.add(&fixture.repository("beta")).unwrap();
         registry.rename(id, "Alpha Project").unwrap();
         registry.set_group(id, Some("work")).unwrap();
         registry.set_pinned(id, true).unwrap();
@@ -321,9 +321,9 @@ mod tests {
         let fixture = Fixture::new();
         let path = fixture.repository("alpha");
         let mut registry = fixture.registry();
-        let first = registry.add(&path, None).unwrap();
-        let second = registry.add(&path.join("."), None).unwrap();
-        let third = registry.add(&path.join(".git").join(".."), None).unwrap();
+        let first = registry.add(&path).unwrap();
+        let second = registry.add(&path.join(".")).unwrap();
+        let third = registry.add(&path.join(".git").join("..")).unwrap();
         assert!(matches!(first, AddedRepository::New(_)));
         assert_eq!(second, AddedRepository::Existing(first.entry().clone()));
         assert_eq!(third, AddedRepository::Existing(first.entry().clone()));
@@ -336,9 +336,9 @@ mod tests {
         let fixture = Fixture::new();
         let path = fixture.repository("alpha");
         let mut registry = fixture.registry();
-        registry.add(&path, None).unwrap();
+        registry.add(&path).unwrap();
         let upper = PathBuf::from(path.to_string_lossy().to_uppercase());
-        let added = registry.add(&upper, None).unwrap();
+        let added = registry.add(&upper).unwrap();
         assert!(matches!(added, AddedRepository::Existing(_)));
     }
 
@@ -348,11 +348,11 @@ mod tests {
         let main = fixture.repository("alpha");
         let worktree = fixture.worktree(&main, "feature");
         let mut registry = fixture.registry();
-        let added = registry.add(&worktree, None).unwrap();
+        let added = registry.add(&worktree).unwrap();
         assert!(matches!(added, AddedRepository::New(_)));
         assert_eq!(added.entry().path, dunce::canonicalize(&main).unwrap());
         assert_eq!(added.entry().display_name, "alpha");
-        let again = registry.add(&main, None).unwrap();
+        let again = registry.add(&main).unwrap();
         assert_eq!(again, AddedRepository::Existing(added.entry().clone()));
         assert_eq!(registry.find_by_path(&worktree), Some(added.entry()));
     }
@@ -362,9 +362,9 @@ mod tests {
         let fixture = Fixture::new();
         let main = fixture.repository("alpha");
         let mut registry = fixture.registry();
-        let added = registry.add(&main, None).unwrap();
+        let added = registry.add(&main).unwrap();
         let worktree = fixture.worktree(&main, "feature");
-        let again = registry.add(&worktree, None).unwrap();
+        let again = registry.add(&worktree).unwrap();
         assert_eq!(again, AddedRepository::Existing(added.entry().clone()));
         assert_eq!(registry.list().len(), 1);
     }
@@ -375,9 +375,9 @@ mod tests {
         let main = fixture.repository("alpha");
         let worktree = fixture.worktree(&main, "feature");
         let mut registry = fixture.registry();
-        let id = registry.add(&main, None).unwrap().entry().id;
+        let id = registry.add(&main).unwrap().entry().id;
         registry.document.repositories[0].path = worktree.clone();
-        let again = registry.add(&main, None).unwrap();
+        let again = registry.add(&main).unwrap();
         assert!(matches!(again, AddedRepository::Existing(ref entry) if entry.id == id));
     }
 
@@ -386,7 +386,7 @@ mod tests {
         let fixture = Fixture::new();
         let path = fixture.repository("alpha");
         let mut registry = fixture.registry();
-        let entry = registry.add(&path, None).unwrap().entry().clone();
+        let entry = registry.add(&path).unwrap().entry().clone();
         assert_eq!(registry.find_by_path(&path), Some(&entry));
         fs::remove_dir_all(&path).unwrap();
         assert_eq!(registry.find_by_path(&entry.path), Some(&entry));
@@ -401,7 +401,7 @@ mod tests {
         let fixture = Fixture::new();
         let mut registry = fixture.registry();
         let entry = registry
-            .add(&fixture.repository("alpha"), None)
+            .add(&fixture.repository("alpha"))
             .unwrap()
             .entry()
             .clone();
@@ -412,6 +412,24 @@ mod tests {
             registry.remove(entry.id),
             Err(Error::RepositoryNotFound(id)) if id == entry.id
         ));
+    }
+
+    #[test]
+    fn addresses_saved_by_earlier_versions_are_removed() {
+        let fixture = Fixture::new();
+        let mut registry = fixture.registry();
+        registry.add(&fixture.repository("alpha")).unwrap();
+        let file = fixture.paths.repositories_file();
+        let address = r#""pinned": false, "remote_url": "https://dana:secret@example.com/a.git""#;
+        let earlier = std::fs::read_to_string(&file)
+            .unwrap()
+            .replace(r#""pinned": false"#, address);
+        assert!(earlier.contains("secret"));
+        std::fs::write(&file, earlier).unwrap();
+        assert_eq!(fixture.registry(), registry);
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(!saved.contains("secret"));
+        assert!(!saved.contains("remote_url"));
     }
 
     #[test]
@@ -431,7 +449,7 @@ mod tests {
         let fixture = Fixture::new();
         let mut registry = fixture.registry();
         let id = registry
-            .add(&fixture.repository("alpha"), None)
+            .add(&fixture.repository("alpha"))
             .unwrap()
             .entry()
             .id;
@@ -449,7 +467,7 @@ mod tests {
         let fixture = Fixture::new();
         let mut registry = fixture.registry();
         let id = registry
-            .add(&fixture.repository("alpha"), None)
+            .add(&fixture.repository("alpha"))
             .unwrap()
             .entry()
             .id;
@@ -464,7 +482,7 @@ mod tests {
         let fixture = Fixture::new();
         let mut registry = fixture.registry();
         for name in ["delta", "alpha", "echo", "Bravo", "charlie"] {
-            registry.add(&fixture.repository(name), None).unwrap();
+            registry.add(&fixture.repository(name)).unwrap();
         }
         let set =
             |registry: &mut RepositoryRegistry, name: &str, pinned: bool, hour: Option<u32>| {
@@ -492,9 +510,9 @@ mod tests {
     fn pinning_moves_entry_to_top() {
         let fixture = Fixture::new();
         let mut registry = fixture.registry();
-        registry.add(&fixture.repository("alpha"), None).unwrap();
+        registry.add(&fixture.repository("alpha")).unwrap();
         let id = registry
-            .add(&fixture.repository("beta"), None)
+            .add(&fixture.repository("beta"))
             .unwrap()
             .entry()
             .id;
@@ -537,7 +555,7 @@ mod tests {
         let fixture = Fixture::new();
         let old = fixture.repository("alpha");
         let mut registry = fixture.registry();
-        let id = registry.add(&old, None).unwrap().entry().id;
+        let id = registry.add(&old).unwrap().entry().id;
         registry.set_pinned(id, true).unwrap();
         registry.set_group(id, Some("work")).unwrap();
         fs::remove_dir_all(&old).unwrap();
@@ -558,12 +576,12 @@ mod tests {
         let fixture = Fixture::new();
         let mut registry = fixture.registry();
         let alpha = registry
-            .add(&fixture.repository("alpha"), None)
+            .add(&fixture.repository("alpha"))
             .unwrap()
             .entry()
             .clone();
         let beta_path = fixture.repository("beta");
-        let beta = registry.add(&beta_path, None).unwrap().entry().clone();
+        let beta = registry.add(&beta_path).unwrap().entry().clone();
         let relocated = registry.relocate(alpha.id, &beta_path).unwrap();
         assert_eq!(relocated, AddedRepository::Existing(beta));
         assert_eq!(registry.get(alpha.id), Some(&alpha));

@@ -3,7 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use gitrooter_git::{CancelFlag, GitCli, HttpsCredential, Progress, Repository, SubmoduleFailure};
+use gitrooter_git::{
+    CancelFlag, GitCli, HttpsCredential, Progress, Repository, SubmoduleFailure,
+    without_credentials,
+};
 use gitrooter_store::{RepositoryEntry, RepositoryRegistry};
 
 use crate::{CloneError, CloneSource, create_destination};
@@ -64,7 +67,7 @@ impl CloneService {
         let name = request
             .source
             .folder_name()
-            .ok_or_else(|| CloneError::InvalidUrl(url.clone()))?;
+            .ok_or_else(|| CloneError::InvalidUrl(without_credentials(&url)))?;
         let destination = create_destination(&request.destination_root, &name)?;
         let credential = credential_for(&url, request.signed_in);
         let cloned = Repository::clone_cancellable(
@@ -88,7 +91,7 @@ impl CloneService {
             }
         };
         let mut registry = self.registry.lock().unwrap_or_else(PoisonError::into_inner);
-        let added = registry.add(&destination, Some(url))?;
+        let added = registry.add(&destination)?;
         Ok(ClonedRepository {
             entry: added.entry().clone(),
             failed_submodules,

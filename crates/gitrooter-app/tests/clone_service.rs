@@ -109,13 +109,13 @@ impl Fixture {
         }
     }
 
-    fn registered(&self) -> Vec<(PathBuf, Option<String>)> {
+    fn registered(&self) -> Vec<PathBuf> {
         RepositoryRegistry::load(&self.paths)
             .unwrap()
             .value
             .list()
             .into_iter()
-            .map(|entry| (entry.path.clone(), entry.remote_url.clone()))
+            .map(|entry| entry.path.clone())
             .collect()
     }
 }
@@ -191,12 +191,11 @@ async fn clones_a_url_registers_it_and_reports_progress() {
     let destination = fixture.root().join("origin");
     assert_eq!(entry.path, canonical(&destination));
     assert_eq!(entry.display_name, "origin");
-    assert_eq!(entry.remote_url.as_deref(), Some(url.as_str()));
     assert_eq!(
         std::fs::read_to_string(destination.join("a.txt")).unwrap(),
         "base\n"
     );
-    assert_eq!(fixture.registered(), [(entry.path.clone(), Some(url))]);
+    assert_eq!(fixture.registered(), [entry.path.clone()]);
     let updates: Vec<Progress> = updates.try_iter().collect();
     assert!(
         updates
@@ -302,7 +301,6 @@ async fn remote_repositories_clone_into_their_name_without_a_credential() {
         .entry;
 
     assert_eq!(entry.path, canonical(&fixture.root().join("hello-world")));
-    assert_eq!(entry.remote_url.as_deref(), Some(url.as_str()));
 }
 
 #[tokio::test]

@@ -40,7 +40,6 @@ pub struct RepositoryEntry {
     pub group: Option<String>,
     pub pinned: bool,
     pub last_opened: Option<DateTime<Utc>>,
-    pub remote_url: Option<String>,
 }
 ```
 

@@ -458,7 +458,7 @@ fn register_opened(
     path: &Path,
 ) -> anyhow::Result<RepositoryEntry> {
     let mut registry = registry.lock().unwrap_or_else(PoisonError::into_inner);
-    let added = registry.add(path, None)?;
+    let added = registry.add(path)?;
     let id = added.entry().id;
     registry.touch_opened(id)?;
     Ok(registry

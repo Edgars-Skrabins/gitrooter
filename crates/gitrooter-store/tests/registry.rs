@@ -50,12 +50,12 @@ fn real_linked_worktrees_resolve_to_their_main_repository() {
     );
 
     let mut registry = RepositoryRegistry::load(&paths).unwrap().value;
-    let added = registry.add(&feature, None).unwrap();
+    let added = registry.add(&feature).unwrap();
     assert!(matches!(added, AddedRepository::New(_)));
     assert_eq!(added.entry().path, dunce::canonicalize(&main).unwrap());
     assert_eq!(added.entry().display_name, "project");
 
-    let again = registry.add(&main, None).unwrap();
+    let again = registry.add(&main).unwrap();
     assert_eq!(again, AddedRepository::Existing(added.entry().clone()));
     assert_eq!(registry.find_by_path(&feature), Some(added.entry()));
 

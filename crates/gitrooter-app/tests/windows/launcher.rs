@@ -19,12 +19,7 @@ pub fn restored_folder(app: Rc<App>) -> Finished {
         let folder = app.fixture.repository();
         let moved = folder.with_extension("moved");
         let context = app.load();
-        let added = context
-            .registry()
-            .lock()
-            .unwrap()
-            .add(&folder, None)
-            .unwrap();
+        let added = context.registry().lock().unwrap().add(&folder).unwrap();
         fs::rename(&folder, &moved).unwrap();
         context.open_launcher().unwrap();
         let launcher = context.launcher().unwrap();

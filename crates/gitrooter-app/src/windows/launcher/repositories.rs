@@ -287,7 +287,7 @@ impl LauncherHandle {
     }
 
     fn register(&self, window: &LauncherWindow, root: &Path) -> Option<Uuid> {
-        let result = self.registry().add(root, None);
+        let result = self.registry().add(root);
         match result {
             Ok(AddedRepository::New(entry)) => {
                 self.reload_repositories(window);
