@@ -1,5 +1,6 @@
 import { Theme } from "../../theme.slint";
 import { TooltipBubble } from "../../components/tooltip_bubble.slint";
+import { FocusArea } from "../../components/focus_area.slint";
 import { CodeText } from "../../diff/code_text.slint";
 import { BlameRow } from "file_view_state.slint";
 
@@ -36,6 +37,13 @@ export component BlameLine inherits Rectangle {
                     if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
                         root.menu-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                     }
+                }
+            }
+
+            if root.line.starts-block && !root.line.uncommitted: FocusArea {
+                ring-radius: 0px;
+                activated => {
+                    root.clicked();
                 }
             }
 

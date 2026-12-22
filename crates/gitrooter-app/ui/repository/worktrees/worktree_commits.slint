@@ -1,6 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../../theme.slint";
 import { Icons } from "../../icons.slint";
+import { FocusArea } from "../../components/focus_area.slint";
 import { Spinner } from "../../components/spinner.slint";
 import { WorktreeCommitItem } from "worktree_types.slint";
 
@@ -22,7 +23,8 @@ export component WorktreeCommits inherits Rectangle {
             height: Theme.control-height-sm + Theme.space-4;
             background: header-touch.has-hover ? Theme.hover : transparent;
             accessible-role: button;
-            accessible-label: root.expanded ? "Hide commits" : "Show commits";
+            accessible-label: "Commits";
+            accessible-description: (root.total == 1 ? "1 commit" : root.total + " commits") + " since the merge base with " + root.base-branch;
             accessible-expandable: true;
             accessible-expanded: root.expanded;
             accessible-action-default => {
@@ -32,6 +34,13 @@ export component WorktreeCommits inherits Rectangle {
             header-touch := TouchArea {
                 mouse-cursor: MouseCursor.pointer;
                 clicked => {
+                    root.expanded = !root.expanded;
+                }
+            }
+
+            FocusArea {
+                ring-radius: 0px;
+                activated => {
                     root.expanded = !root.expanded;
                 }
             }

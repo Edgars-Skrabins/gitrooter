@@ -1,6 +1,7 @@
 import { Theme, ControlSize, Tone } from "../../theme.slint";
 import { Icons } from "../../icons.slint";
 import { Badge } from "../../components/badge.slint";
+import { FocusArea } from "../../components/focus_area.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
 import { CodeText } from "../../diff/code_text.slint";
 import { MessageField } from "message_field.slint";
@@ -126,6 +127,13 @@ export component ConflictRowItem inherits Rectangle {
         fold-touch := TouchArea {
             mouse-cursor: MouseCursor.pointer;
             clicked => {
+                ConflictViewState.unfolded(root.entry.conflict);
+            }
+        }
+
+        FocusArea {
+            ring-radius: 0px;
+            activated => {
                 ConflictViewState.unfolded(root.entry.conflict);
             }
         }

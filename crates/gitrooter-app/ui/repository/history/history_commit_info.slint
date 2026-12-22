@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme, ControlSize } from "../../theme.slint";
 import { Pill } from "../../components/pill.slint";
 import { Avatar } from "../../components/avatar.slint";
+import { FocusArea } from "../../components/focus_area.slint";
 import { HistoryCommit } from "history_types.slint";
 
 component HistoryInfoLabel inherits Text {
@@ -58,9 +59,11 @@ export component HistoryCommitInfo inherits Rectangle {
                 wrap: word-wrap;
             }
 
-            if root.commit.refs.length > 0: HorizontalLayout {
+            if root.commit.refs.length > 0: FlexboxLayout {
+                flex-direction: FlexboxLayoutDirection.row;
+                flex-wrap: FlexboxLayoutWrap.wrap;
+                alignment: LayoutAlignment.start;
                 spacing: Theme.space-4;
-                alignment: start;
 
                 for label in root.commit.refs: Pill {
                     text: label.name;
@@ -137,6 +140,19 @@ export component HistoryCommitInfo inherits Rectangle {
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                     overflow: elide;
+                    accessible-role: button;
+                    accessible-label: "Copy commit id";
+                    accessible-description: root.commit.id;
+                    accessible-action-default => {
+                        root.copy(root.commit.id);
+                    }
+
+                    FocusArea {
+                        ring-radius: Theme.radius-sm;
+                        activated => {
+                            root.copy(root.commit.id);
+                        }
+                    }
 
                     TouchArea {
                         mouse-cursor: MouseCursor.copy;
@@ -169,6 +185,13 @@ export component HistoryCommitInfo inherits Rectangle {
                         accessible-label: "Go to parent " + link.short-id;
                         accessible-action-default => {
                             root.parent-clicked(link.id);
+                        }
+
+                        FocusArea {
+                            ring-radius: Theme.radius-sm;
+                            activated => {
+                                root.parent-clicked(link.id);
+                            }
                         }
 
                         TouchArea {

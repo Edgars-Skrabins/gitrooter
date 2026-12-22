@@ -1,5 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Motion } from "../motion.slint";
+import { FocusArea } from "../components/focus_area.slint";
 import { TooltipBubble } from "../components/tooltip_bubble.slint";
 
 export component DiffActionButton inherits Rectangle {
@@ -37,6 +38,14 @@ export component DiffActionButton inherits Rectangle {
         enabled: root.enabled;
         mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
         clicked => {
+            root.clicked();
+        }
+    }
+
+    FocusArea {
+        enabled: root.enabled;
+        ring-radius: root.border-radius;
+        activated => {
             root.clicked();
         }
     }

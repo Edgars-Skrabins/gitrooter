@@ -4,6 +4,7 @@ import { Icons } from "../../icons.slint";
 import { Avatar } from "../../components/avatar.slint";
 import { Badge } from "../../components/badge.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
+import { FocusArea } from "../../components/focus_area.slint";
 import { TooltipBubble } from "../../components/tooltip_bubble.slint";
 import { PullRequestIcon } from "pull_request_row.slint";
 import { MarkdownView } from "markdown_view.slint";
@@ -63,13 +64,22 @@ component LinkRow inherits Rectangle {
     accessible-label: root.name;
     accessible-description: root.description;
     accessible-action-default => {
-        root.clicked();
+        if root.clickable {
+            root.clicked();
+        }
     }
 
     touch := TouchArea {
         enabled: root.clickable;
         mouse-cursor: root.clickable ? MouseCursor.pointer : MouseCursor.default;
         clicked => {
+            root.clicked();
+        }
+    }
+
+    FocusArea {
+        enabled: root.clickable;
+        activated => {
             root.clicked();
         }
     }

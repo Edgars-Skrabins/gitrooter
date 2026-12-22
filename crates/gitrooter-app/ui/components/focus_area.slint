@@ -1,0 +1,23 @@
+import { Theme } from "../theme.slint";
+
+export component FocusArea inherits FocusScope {
+    in property <length> ring-radius: Theme.radius-md;
+    callback activated();
+
+    focus-on-click: false;
+    key-pressed(event) => {
+        if event.text == " " || event.text == Key.Return {
+            if !event.repeat {
+                root.activated();
+            }
+            return accept;
+        }
+        reject
+    }
+
+    if root.has-focus: Rectangle {
+        border-radius: root.ring-radius;
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
+    }
+}
