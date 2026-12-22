@@ -49,7 +49,8 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Commit graph
 
-- Without a commit-graph file the log walks by commit time and only switches to topological (date) order when the lane layout meets a parent that was already drawn (clock skew). Pages are laid out independently, so in a skewed repository an earlier page computed before the skew was seen can, rarely, order rows differently from a later page. Alternative: always walk in topological order, which explores the whole history before the first row when no commit-graph exists.
+- Without a commit-graph file the log walks by commit time and only switches to topological (date) order when the lane layout meets a parent that was already drawn (clock skew). When that first happens on a later page, the pages before it keep their order, so in a skewed repository rows can, rarely, be repeated or missing where the order changes. Alternative: always walk in topological order, which explores the whole history before the first row when no commit-graph exists (about 440 ms for 100,000 commits).
+- GitRooter reads an existing commit-graph file but does not write one. Writing it would make the first page of a skewed repository quick, but it changes the user's `.git` folder.
 
 ## Worktree pruning
 
@@ -191,8 +192,9 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## History view
 
-- The first page holds 500 commits; later pages hold 500 or a quarter of what is already loaded, whichever is larger. `Repository::log` walks from the tips again for every page, so fixed 500-commit pages make each page slower the deeper the list goes (about 20 ms more per 1,000 loaded commits in a debug build). Alternative: keep the walk and lane layout alive between pages in `gitrooter-git`.
-- A refresh after a ref change reloads as many commits as are loaded, in one walk, and keeps the selected commit by id; it is skipped when branches, tags and HEAD are unchanged.
+- The first page holds 500 commits; later pages hold 500 or a quarter of what is already loaded, whichever is larger. `LogReader` in `gitrooter-git` keeps the walk and lane layout between pages, so a page after 90,000 commits takes about 2 ms instead of 213 ms. After 30 seconds without a new page the walk is dropped, because it uses memory and on Windows keeps Git from replacing a commit-graph file; the next page then walks to its place once (about 210 ms at 90,000 commits).
+- A new search, another scope, a ref change and closing the window stop the running walk. Search results appear as they are found; the count shows "+" until the search has ended.
+- A refresh after a ref change reloads as many commits as are loaded, in one walk, and keeps the selected commit by id; it is skipped when branches, tags and HEAD are unchanged. Reading 10,000 commits again takes about 40 ms in the background, so loading only the new ones was left out.
 - Lane geometry is computed in Rust in pixels from the view's lane width and row height, because Slint keeps a path's aspect ratio when it maps the viewbox. Each row draws the lower half of its own edges and the upper half of the previous row's edges, grouped into one `Path` per lane colour.
 - "Show remote branches" off walks only local branches, tags and a detached HEAD, and hides remote pills. A row shows at most three pills plus a "+N" count; the details pane lists every ref.
 - The "Uncommitted changes" row is shown for All branches and Current branch without a search, joined to the HEAD lane when HEAD is the newest commit shown.
