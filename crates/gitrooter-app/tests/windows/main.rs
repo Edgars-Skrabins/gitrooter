@@ -206,6 +206,10 @@ const SCENARIOS: &[Scenario] = &[
         changes::many_untracked_files,
     ),
     (
+        "text_typed_during_a_commit_is_kept",
+        changes::typing_during_a_commit,
+    ),
+    (
         "nested_repositories_are_not_discarded",
         changes::discard_a_nested_repository,
     ),

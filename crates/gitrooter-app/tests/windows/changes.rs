@@ -190,6 +190,41 @@ pub fn many_untracked_files(app: Rc<App>) -> Finished {
     })
 }
 
+pub fn typing_during_a_commit(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        let committed = || fixture.git(&["log", "-1", "--format=%s"]);
+        fixture.write(".git/hooks/pre-commit", "#!/bin/sh\nsleep 2\n");
+        fixture.edit_notes();
+        fixture.git(&["add", "-A"]);
+        let window = app.open().await;
+        let ui = window.component().global::<ChangesViewState>();
+        window.show(WorkspaceTab::Changes).await;
+        window.click("Summary (required)").await;
+        window.type_text("first message").await;
+        window.click("Commit 1 file").await;
+        window.click("Summary (required)").await;
+        window.type_text(" and more").await;
+        assert!(ui.get_committing());
+        let typed = ui.get_summary();
+        assert_ne!(typed, "first message");
+        until("the commit is finished", || {
+            !ui.get_committing() && committed() == "first message"
+        })
+        .await;
+        window.wait_for("No local changes").await;
+        assert_eq!(ui.get_summary(), typed);
+        fixture.write("notes.txt", "first\nonce more\nthird\n");
+        window.click("Stage file").await;
+        window.click("Commit 1 file").await;
+        until("the second commit is finished", || {
+            !ui.get_committing() && committed() == typed.as_str()
+        })
+        .await;
+        until("the message is cleared", || ui.get_summary().is_empty()).await;
+    })
+}
+
 pub fn discard_a_nested_repository(app: Rc<App>) -> Finished {
     Box::pin(async move {
         let fixture = &app.fixture;

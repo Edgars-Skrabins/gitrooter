@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
-use gitrooter_git::{CommitDetails, CommitId};
+use gitrooter_git::{CommitDetails, CommitId, Error};
 use gitrooter_store::{AmendDraft, CommitMessage};
-use slint::SharedString;
 
 use crate::windows::repository::changes::commit_message::{
     CommitInput, blocked_reason, commit_label, commit_message, counter_text, split_message,
@@ -232,7 +231,8 @@ impl ChangesView {
         if !ui.get_can_commit() {
             return;
         }
-        let Some(message) = commit_message(&ui.get_summary(), &ui.get_description()) else {
+        let shown = shown_message(&self.workspace);
+        let Some(message) = commit_message(&shown.summary, &shown.description) else {
             return;
         };
         let amended = self
@@ -264,17 +264,11 @@ impl ChangesView {
                 &self.this,
                 move |view, result: gitrooter_git::Result<(CommitId, Option<String>)>| {
                     view.state.borrow_mut().committing = false;
+                    if matches!(result, Ok(_) | Err(Error::AutostashConflict { .. })) {
+                        view.committed(&shown);
+                    }
                     if let Ok((id, branch)) = result {
-                        let ui = global(&view.workspace);
-                        let summary = ui.get_summary().trim().to_owned();
-                        ui.set_summary(SharedString::new());
-                        ui.set_description(SharedString::new());
-                        ui.set_amend(false);
-                        {
-                            let mut state = view.state.borrow_mut();
-                            state.draft = None;
-                            state.amending = None;
-                        }
+                        let summary = shown.summary.trim();
                         view.workspace.toasts.success(
                             if amend { "Amended" } else { "Committed" },
                             &format!("{} {summary}", id.short()),
@@ -287,6 +281,16 @@ impl ChangesView {
                 },
             ),
         );
+    }
+
+    fn committed(&self, message: &CommitMessage) {
+        if shown_message(&self.workspace) == *message {
+            show_message(&self.workspace, CommitMessage::default());
+        }
+        global(&self.workspace).set_amend(false);
+        let mut state = self.state.borrow_mut();
+        state.draft = None;
+        state.amending = None;
     }
 }
 
