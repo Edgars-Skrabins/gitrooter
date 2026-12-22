@@ -80,6 +80,13 @@ jobs:
       - name: Build
         run: cargo build --release -p gitrooter-app
 
+      - name: Require a self-contained app
+        run: |
+          if grep -aqi 'vcruntime140' target/release/gitrooter.exe; then
+            echo "::error::gitrooter.exe needs VCRUNTIME140.dll, which is not on every PC."
+            exit 1
+          fi
+
       - name: Package
         env:
           VERSION: ${{ steps.version.outputs.version }}
