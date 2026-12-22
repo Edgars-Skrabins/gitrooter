@@ -1,4 +1,5 @@
 use gitrooter_git::{CancelFlag, CommitId, Diff, DiffRequest, DiffTarget, Progress};
+use gitrooter_github::PullRequestDetails;
 use tokio::sync::mpsc::unbounded_channel;
 
 use crate::PullRequestTab;
@@ -34,19 +35,8 @@ impl PullRequestsView {
         };
         let head = &details.summary.head_commit;
         let base = &details.base_commit;
-        let target = match self.tab.get() {
-            PullRequestTab::Overview => return,
-            PullRequestTab::Files => DiffTarget::Range {
-                base: base.clone(),
-                head: head.clone(),
-            },
-            PullRequestTab::Commits => {
-                let selected = self.selected_commit.borrow();
-                match selected.as_ref().and_then(|id| id.parse().ok()) {
-                    Some(commit) => DiffTarget::Commit(commit),
-                    None => return,
-                }
-            }
+        let Some(target) = self.diff_target(details) else {
+            return;
         };
         if self.shown_diff.borrow().as_ref() != Some(&target) {
             self.clear_diff();
@@ -107,6 +97,21 @@ impl PullRequestsView {
                 }
             },
         );
+    }
+
+    fn diff_target(&self, details: &PullRequestDetails) -> Option<DiffTarget> {
+        match self.tab.get() {
+            PullRequestTab::Overview => None,
+            PullRequestTab::Files => Some(DiffTarget::Range {
+                base: details.base_commit.clone(),
+                head: details.summary.head_commit.clone(),
+            }),
+            PullRequestTab::Commits => {
+                let selected = self.selected_commit.borrow();
+                let commit = selected.as_ref()?.parse().ok()?;
+                Some(DiffTarget::Commit(commit))
+            }
+        }
     }
 
     fn diff_arrived(&self, request: &Request, result: gitrooter_git::Result<Diff>) {
