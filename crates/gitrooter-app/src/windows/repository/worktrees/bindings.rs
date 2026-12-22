@@ -39,7 +39,7 @@ impl WorktreesView {
         }));
         ui.on_locate(handler1(this, |view, id: SharedString| view.locate(&id)));
         ui.on_prune(handler1(this, |view, id: SharedString| view.prune_one(&id)));
-        ui.on_prune_stale(handler0(this, WorktreesView::prune_stale));
+        ui.on_prune_stale(handler0(this, |view| view.prune_stale()));
     }
 
     fn bind_selected(&self, ui: &WorktreesViewState) {
@@ -55,7 +55,7 @@ impl WorktreesView {
                 view.workspace.request(Command::ShowPullRequest(number));
             }
         }));
-        ui.on_open_window(handler0(this, WorktreesView::open_window));
+        ui.on_open_window(handler0(this, |view| view.open_window()));
         ui.on_path_copied(handler0(this, |view| {
             view.workspace.toasts.info("Path copied", "");
         }));

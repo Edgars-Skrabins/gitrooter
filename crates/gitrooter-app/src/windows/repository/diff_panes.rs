@@ -8,6 +8,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use crate::diff_view::{DiffLayout, DiffViewController, HunkRef, LineSelection};
 use crate::model_index::{count, index};
 use crate::windows::repository::RepositoryController;
+use crate::windows::repository::handlers::{handler1, handler2, handler3};
 use crate::{
     DiffPaneData, DiffPaneId, DiffPaneScroll, DiffPanes as DiffPanesState, DiffViewAction,
 };
@@ -225,83 +226,76 @@ impl RepositoryController {
     fn bind_diff_panes(self: &Rc<Self>) {
         let ui = self.workspace.window.global::<DiffPanesState>();
         ui.set_panes(ModelRc::from(Rc::clone(&self.diff_panes.states)));
-        let weak = Rc::downgrade(self);
-        ui.on_scroll_position(move |id| {
-            let (x, y) = weak
-                .upgrade()
-                .map(|controller| controller.diff_panes.pane(id).scroll())
-                .unwrap_or_default();
+        self.bind_diff_view(&ui);
+        self.bind_diff_options(&ui);
+        self.bind_diff_actions(&ui);
+        self.bind_diff_selection(&ui);
+    }
+
+    fn bind_diff_view(self: &Rc<Self>, ui: &DiffPanesState) {
+        let this = &Rc::downgrade(self);
+        ui.on_scroll_position(handler1(this, |controller, id: DiffPaneId| {
+            let (x, y) = controller.diff_panes.pane(id).scroll();
             DiffPaneScroll { x, y }
-        });
-        let weak = Rc::downgrade(self);
-        ui.on_scrolled(move |id, x, y| {
-            if let Some(controller) = weak.upgrade() {
+        }));
+        ui.on_scrolled(handler3(
+            this,
+            |controller, id: DiffPaneId, x: f32, y: f32| {
                 controller.diff_panes.pane(id).scroll.set((x, y));
-            }
-        });
-        let weak = Rc::downgrade(self);
-        ui.on_layout_toggled(move |id, split| {
-            if let Some(controller) = weak.upgrade() {
-                controller.diff_panes.pane(id).set_split(split);
-                controller
-                    .workspace
-                    .save_view_choice(&choice_name(id, SPLIT), split);
-                controller.diff_event(id, DiffEvent::SelectionChanged);
-            }
-        });
-        let weak = Rc::downgrade(self);
-        ui.on_wrap_toggled(move |id, wrap| {
-            if let Some(controller) = weak.upgrade() {
-                let pane = controller.diff_panes.pane(id);
-                pane.update(|state| state.wrap = wrap);
-                controller
-                    .workspace
-                    .save_view_choice(&choice_name(id, WRAP), wrap);
-            }
-        });
-        let weak = Rc::downgrade(self);
-        ui.on_context_lines_changed(move |id, lines| {
-            if let Some(controller) = weak.upgrade() {
-                let pane = controller.diff_panes.pane(id);
-                pane.update(|state| state.context_lines = lines);
-                controller.diff_event(id, DiffEvent::OptionsChanged);
-            }
-        });
-        let weak = Rc::downgrade(self);
-        ui.on_ignore_whitespace_changed(move |id, ignore| {
-            if let Some(controller) = weak.upgrade() {
-                let pane = controller.diff_panes.pane(id);
-                pane.update(|state| state.ignore_whitespace = ignore);
-                controller.diff_event(id, DiffEvent::OptionsChanged);
-            }
-        });
-        let weak = Rc::downgrade(self);
-        ui.on_rows_shown(move |id, first, visible| {
-            if let Some(controller) = weak.upgrade() {
+            },
+        ));
+        ui.on_rows_shown(handler3(
+            this,
+            |controller, id: DiffPaneId, first: i32, visible: i32| {
                 let first = index(first);
                 let pane = controller.diff_panes.pane(id);
                 pane.diff.show_rows(first..first + index(visible));
-            }
-        });
-        let weak = Rc::downgrade(self);
-        ui.on_copy_selection(move |id| {
-            weak.upgrade()
-                .map(|controller| controller.diff_panes.pane(id).diff.selected_text())
-                .unwrap_or_default()
-                .into()
-        });
-        let weak = Rc::downgrade(self);
-        ui.on_open_file(move |id, file| {
-            if let Some(controller) = weak.upgrade() {
-                controller.diff_event(id, DiffEvent::OpenFile(index(file)));
-            }
-        });
-        let weak = Rc::downgrade(self);
-        ui.on_show_history(move |id, file| {
-            if let Some(controller) = weak.upgrade() {
-                controller.diff_event(id, DiffEvent::ShowHistory(index(file)));
-            }
-        });
+            },
+        ));
+        ui.on_copy_selection(handler1(this, |controller, id: DiffPaneId| {
+            controller.diff_panes.pane(id).diff.selected_text().into()
+        }));
+    }
+
+    fn bind_diff_options(self: &Rc<Self>, ui: &DiffPanesState) {
+        let this = &Rc::downgrade(self);
+        ui.on_layout_toggled(handler2(this, |controller, id: DiffPaneId, split: bool| {
+            controller.diff_panes.pane(id).set_split(split);
+            controller
+                .workspace
+                .save_view_choice(&choice_name(id, SPLIT), split);
+            controller.diff_event(id, DiffEvent::SelectionChanged);
+        }));
+        ui.on_wrap_toggled(handler2(this, |controller, id: DiffPaneId, wrap: bool| {
+            let pane = controller.diff_panes.pane(id);
+            pane.update(|state| state.wrap = wrap);
+            controller
+                .workspace
+                .save_view_choice(&choice_name(id, WRAP), wrap);
+        }));
+        ui.on_context_lines_changed(handler2(this, |controller, id: DiffPaneId, lines: i32| {
+            let pane = controller.diff_panes.pane(id);
+            pane.update(|state| state.context_lines = lines);
+            controller.diff_event(id, DiffEvent::OptionsChanged);
+        }));
+        ui.on_ignore_whitespace_changed(handler2(
+            this,
+            |controller, id: DiffPaneId, ignore: bool| {
+                let pane = controller.diff_panes.pane(id);
+                pane.update(|state| state.ignore_whitespace = ignore);
+                controller.diff_event(id, DiffEvent::OptionsChanged);
+            },
+        ));
+    }
+
+    fn bind_diff_actions(self: &Rc<Self>, ui: &DiffPanesState) {
+        let this = &Rc::downgrade(self);
+        ui.on_open_file(handler2(this, |controller, id: DiffPaneId, file: i32| {
+            controller.diff_event(id, DiffEvent::OpenFile(index(file)));
+        }));
+        ui.on_show_history(handler2(this, |controller, id: DiffPaneId, file: i32| {
+            controller.diff_event(id, DiffEvent::ShowHistory(index(file)));
+        }));
         let weak = Rc::downgrade(self);
         ui.on_hunk_action(move |id, action, file, hunk| {
             if let Some(controller) = weak.upgrade() {
@@ -315,7 +309,6 @@ impl RepositoryController {
                 controller.diff_event(id, event);
             }
         });
-        self.bind_diff_selection(&ui);
     }
 
     fn bind_diff_selection(self: &Rc<Self>, ui: &DiffPanesState) {

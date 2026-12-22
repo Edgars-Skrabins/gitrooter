@@ -10,7 +10,7 @@ use crate::windows::repository::changes::{
     AREAS, ChangesView, STAGED_TREE, UNSTAGED_TREE, global, tree_choice,
 };
 use crate::windows::repository::handlers::{handler0, handler1, handler2};
-use crate::{ChangesArea, ChangesRow};
+use crate::{ChangesArea, ChangesRow, ChangesViewState};
 
 const LIST_SPLITTER: &str = "changes.files";
 
@@ -47,15 +47,22 @@ impl ChangesView {
 
     fn bind(&self) {
         let state = global(&self.workspace);
-        let weak = self.this.clone();
+        self.bind_rows(&state);
+        self.bind_lists(&state);
+        self.bind_file(&state);
+        self.bind_commit(&state);
+    }
+
+    fn bind_rows(&self, state: &ChangesViewState) {
+        let this = &self.this;
         state.on_row_clicked(handler2(
-            &weak,
+            this,
             |view, area: ChangesArea, row: ChangesRow| {
                 view.row_clicked(change_area(area), &row);
             },
         ));
         state.on_row_activated(handler2(
-            &weak,
+            this,
             |view, area: ChangesArea, row: ChangesRow| {
                 if !row.folder {
                     let area = change_area(area);
@@ -65,37 +72,38 @@ impl ChangesView {
             },
         ));
         state.on_row_context_requested(handler2(
-            &weak,
+            this,
             |view, area: ChangesArea, row: ChangesRow| {
                 view.context_requested(change_area(area), &row);
             },
         ));
-        state.on_menu_activated(handler1(&weak, |view, id: SharedString| {
+        state.on_menu_activated(handler1(this, |view, id: SharedString| {
             view.menu_activated(&id).unwrap_or_default().into()
         }));
-        state.on_conflict_action(handler2(
-            &weak,
-            |view, row: ChangesRow, id: SharedString| {
-                view.select(ChangeArea::Conflicted, row.key.to_string());
-                if let Some(action) = FileAction::from_id(&id) {
-                    view.file_action(action);
-                }
-            },
-        ));
-        state.on_tree_toggled(handler2(&weak, |view, area: ChangesArea, tree: bool| {
+        state.on_conflict_action(handler2(this, |view, row: ChangesRow, id: SharedString| {
+            view.select(ChangeArea::Conflicted, row.key.to_string());
+            if let Some(action) = FileAction::from_id(&id) {
+                view.file_action(action);
+            }
+        }));
+    }
+
+    fn bind_lists(&self, state: &ChangesViewState) {
+        let this = &self.this;
+        state.on_tree_toggled(handler2(this, |view, area: ChangesArea, tree: bool| {
             view.tree_toggled(change_area(area), tree);
         }));
-        state.on_stage_all(handler0(&weak, |view| view.stage_all()));
-        state.on_unstage_all(handler0(&weak, |view| {
+        state.on_stage_all(handler0(this, |view| view.stage_all()));
+        state.on_unstage_all(handler0(this, |view| {
             view.workspace
                 .run_index_action("Unstage all", |action| action.repository().unstage_all());
         }));
-        state.on_toggle_selected(handler0(&weak, |view| {
+        state.on_toggle_selected(handler0(this, |view| {
             if let Some(selected) = view.selected() {
                 view.file_action(toggle_action(selected.area));
             }
         }));
-        state.on_discard_selected(handler0(&weak, |view| {
+        state.on_discard_selected(handler0(this, |view| {
             if view
                 .selected()
                 .is_some_and(|selected| selected.area != ChangeArea::Conflicted)
@@ -103,32 +111,40 @@ impl ChangesView {
                 view.file_action(FileAction::Discard);
             }
         }));
-        state.on_move_selection(handler1(&weak, |view, delta: i32| {
+        state.on_move_selection(handler1(this, |view, delta: i32| {
             view.move_selection(isize::try_from(delta).unwrap_or_default());
         }));
-        state.on_list_resized(handler1(&weak, |view, width: f32| {
+        state.on_list_resized(handler1(this, |view, width: f32| {
             view.workspace.save_splitter(LIST_SPLITTER, width);
         }));
-        state.on_file_action(handler1(&weak, |view, id: SharedString| {
+    }
+
+    fn bind_file(&self, state: &ChangesViewState) {
+        let this = &self.this;
+        state.on_file_action(handler1(this, |view, id: SharedString| {
             if let Some(action) = FileAction::from_id(&id) {
                 view.file_action(action);
             }
         }));
-        state.on_line_action(handler1(&weak, |view, id: SharedString| {
+        state.on_line_action(handler1(this, |view, id: SharedString| {
             if let Some(operation) = PatchOperation::from_id(&id) {
                 view.line_action(operation);
             }
         }));
-        state.on_summary_edited(handler1(&weak, |view, _: SharedString| {
+    }
+
+    fn bind_commit(&self, state: &ChangesViewState) {
+        let this = &self.this;
+        state.on_summary_edited(handler1(this, |view, _: SharedString| {
             view.refresh_commit();
         }));
-        state.on_description_edited(handler0(&weak, |view| {
+        state.on_description_edited(handler0(this, |view| {
             view.save_message();
         }));
-        state.on_amend_toggled(handler1(&weak, |view, amend: bool| {
+        state.on_amend_toggled(handler1(this, |view, amend: bool| {
             view.amend_toggled(amend);
         }));
-        state.on_commit(handler1(&weak, |view, push: bool| {
+        state.on_commit(handler1(this, |view, push: bool| {
             view.commit(push);
         }));
     }

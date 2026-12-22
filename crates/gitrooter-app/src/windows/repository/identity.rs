@@ -6,6 +6,7 @@ use gitrooter_git::Identity;
 use slint::ComponentHandle;
 
 use crate::IdentityState;
+use crate::windows::repository::handlers::handler0;
 use crate::windows::repository::{RepositoryController, failure_notice};
 
 const SAVE: &str = "Save name and email";
@@ -18,9 +19,12 @@ pub(super) struct IdentityQuestion {
 impl RepositoryController {
     pub(super) fn bind_identity(self: &Rc<Self>) {
         let ui = self.workspace.window.global::<IdentityState>();
-        ui.on_edited(self.handler(|controller| controller.identity_edited()));
-        ui.on_accepted(self.handler(|controller| controller.save_identity()));
-        ui.on_cancelled(self.handler(|controller| controller.identity_cancelled()));
+        let this = Rc::downgrade(self);
+        ui.on_edited(handler0(&this, |controller| controller.identity_edited()));
+        ui.on_accepted(handler0(&this, |controller| controller.save_identity()));
+        ui.on_cancelled(handler0(&this, |controller| {
+            controller.identity_cancelled()
+        }));
     }
 
     pub(super) fn ask_identity(self: &Rc<Self>, action: &str) {

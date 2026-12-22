@@ -14,14 +14,14 @@ impl FilesView {
                 view.close();
             }
         }));
-        ui.on_open_file(handler0(this, FilesView::open_externally));
+        ui.on_open_file(handler0(this, |view| view.open_externally()));
         ui.on_mode_selected(handler1(this, |view, mode: FileViewMode| {
             view.select_mode(mode);
         }));
         ui.on_commit_selected(handler1(this, |view, row: i32| {
             view.select_commit(index(row));
         }));
-        ui.on_more_requested(handler0(this, FilesView::load_more));
+        ui.on_more_requested(handler0(this, |view| view.load_more()));
         ui.on_list_resized(handler1(this, |view, width: f32| {
             view.workspace.save_splitter(LIST_SPLITTER, width);
         }));

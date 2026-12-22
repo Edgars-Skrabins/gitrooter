@@ -17,7 +17,7 @@ impl PullRequestsView {
 
     fn bind_list(&self, ui: &PullRequestsViewState) {
         let this = &self.this;
-        ui.on_refresh(handler0(this, PullRequestsView::refresh));
+        ui.on_refresh(handler0(this, |view| view.refresh()));
         ui.on_open_launcher(handler0(this, |view| view.workspace.show_launcher()));
         ui.on_repository_selected(handler1(this, |view, row: i32| {
             view.choose_repository(index(row));
@@ -28,14 +28,14 @@ impl PullRequestsView {
         ui.on_filter_edited(handler1(this, |view, text: SharedString| {
             view.set_filter(&text);
         }));
-        ui.on_more_requested(handler0(this, PullRequestsView::show_more));
+        ui.on_more_requested(handler0(this, |view| view.show_more()));
         ui.on_selected(handler1(this, |view, number: i32| {
             if let Ok(number) = u64::try_from(number) {
                 view.select(number);
             }
         }));
         ui.on_moved(handler1(this, |view, rows: i32| view.move_selection(rows)));
-        ui.on_compare_all_requested(handler0(this, PullRequestsView::compare_with_all));
+        ui.on_compare_all_requested(handler0(this, |view| view.compare_with_all()));
     }
 
     fn bind_details(&self, ui: &PullRequestsViewState) {
@@ -46,14 +46,14 @@ impl PullRequestsView {
         ui.on_commit_selected(handler1(this, |view, row: i32| {
             view.select_commit(index(row));
         }));
-        ui.on_all_checks_requested(handler0(this, PullRequestsView::show_all_checks));
+        ui.on_all_checks_requested(handler0(this, |view| view.show_all_checks()));
         ui.on_link_opened(handler1(this, |view, address: SharedString| {
             view.open_link(&address);
         }));
         ui.on_address_copied(handler0(this, |view| {
             view.workspace.toasts.info("Link copied", "");
         }));
-        ui.on_worktree_shown(handler0(this, PullRequestsView::show_worktree));
+        ui.on_worktree_shown(handler0(this, |view| view.show_worktree()));
     }
 
     fn bind_sizes(&self, ui: &PullRequestsViewState) {

@@ -9,6 +9,7 @@ use slint::{ComponentHandle, Model};
 
 use crate::model_index::count;
 use crate::windows::repository::branches::string_model;
+use crate::windows::repository::handlers::{handler0, handler1};
 use crate::windows::repository::sync_target::{PushTarget, default_remote, push_target};
 use crate::windows::repository::{Confirmation, RepositoryController};
 use crate::windows::toasts::ToastAction;
@@ -36,34 +37,21 @@ pub struct SyncDialogs {
 impl RepositoryController {
     pub(super) fn bind_sync(self: &Rc<Self>) {
         let ui = self.sync_ui();
-        let weak = Rc::downgrade(self);
-        ui.on_remote_selected(move |index| {
-            if let Some(controller) = weak.upgrade() {
-                match controller.sync_ui().get_dialog() {
-                    SyncDialog::Pull => controller.show_pull_branches(index),
-                    SyncDialog::Push => controller.load_force_push(),
-                    SyncDialog::Fetch | SyncDialog::None => {}
-                }
+        let this = Rc::downgrade(self);
+        ui.on_remote_selected(handler1(&this, |controller, index: i32| {
+            match controller.sync_ui().get_dialog() {
+                SyncDialog::Pull => controller.show_pull_branches(index),
+                SyncDialog::Push => controller.load_force_push(),
+                SyncDialog::Fetch | SyncDialog::None => {}
             }
-        });
-        let weak = Rc::downgrade(self);
-        ui.on_branch_selected(move |_| {
-            if let Some(controller) = weak.upgrade() {
-                controller.push_branch_selected();
-            }
-        });
-        let weak = Rc::downgrade(self);
-        ui.on_accepted(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.sync_dialog_accepted();
-            }
-        });
-        let weak = Rc::downgrade(self);
-        ui.on_cancelled(move || {
-            if let Some(controller) = weak.upgrade() {
-                controller.close_sync_dialog();
-            }
-        });
+        }));
+        ui.on_branch_selected(handler1(&this, |controller, _: i32| {
+            controller.push_branch_selected();
+        }));
+        ui.on_accepted(handler0(&this, |controller| {
+            controller.sync_dialog_accepted();
+        }));
+        ui.on_cancelled(handler0(&this, |controller| controller.close_sync_dialog()));
     }
 
     pub fn open_fetch(self: &Rc<Self>) {
