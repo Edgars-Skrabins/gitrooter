@@ -1,3 +1,4 @@
+mod generated_history;
 mod support;
 mod untracked;
 
@@ -8,5 +9,7 @@ mod diff;
 mod file_history;
 mod info;
 mod log;
+mod log_reader;
+mod performance;
 mod refs;
 mod status;

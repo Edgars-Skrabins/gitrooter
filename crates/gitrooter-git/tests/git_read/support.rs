@@ -1,6 +1,7 @@
 use std::cell::Cell;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use gitrooter_git::Repository;
 use tempfile::TempDir;
@@ -75,6 +76,16 @@ impl TestRepo {
             String::from_utf8_lossy(&output.stderr)
         );
         String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    }
+
+    pub fn git_with_input(&self, args: &[&str], input: &[u8]) {
+        let mut child = self
+            .command(&self.path, args)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        assert!(child.wait().unwrap().success(), "git {}", args.join(" "));
     }
 
     pub fn git_allow_failure(&self, args: &[&str]) {
