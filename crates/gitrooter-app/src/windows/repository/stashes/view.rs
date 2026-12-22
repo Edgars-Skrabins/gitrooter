@@ -9,7 +9,7 @@ use crate::StashViewState;
 use crate::relative_time::{now_seconds, relative_time};
 use crate::requests::{Request, Requests};
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
-use crate::windows::repository::handlers::handler1;
+use crate::windows::repository::handlers::{handler0, handler1};
 use crate::windows::repository::sidebar::stash_id;
 use crate::windows::repository::stashes::{StashAction, StashRef, follow, stash_name, stash_title};
 use crate::windows::repository::{ReloadKind, RepositoryView, Workspace};
@@ -142,6 +142,7 @@ impl StashesView {
         ui.on_create_branch(handler1(&self.this, |view, name: SharedString| {
             view.create_stash_branch(name.trim().to_owned());
         }));
+        ui.on_closed(handler0(&self.this, |view| view.leave()));
     }
 }
 

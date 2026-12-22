@@ -332,3 +332,20 @@ pub fn menu_out_of_view(app: Rc<App>) -> Finished {
         window.wait_for("topic-159").await;
     })
 }
+
+pub fn leave_a_stash(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.stash_notes();
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.click("saved work").await;
+        until("the stash is shown", || {
+            window.component().get_stash_shown()
+        })
+        .await;
+        window.press(Key::Escape).await;
+        assert!(!window.component().get_stash_shown());
+        assert_eq!(window.tab(), WorkspaceTab::Changes);
+        window.wait_for("No local changes").await;
+    })
+}

@@ -217,6 +217,7 @@ const SCENARIOS: &[Scenario] = &[
         "menus_open_for_rows_out_of_view",
         keyboard::menu_out_of_view,
     ),
+    ("escape_leaves_a_stash", keyboard::leave_a_stash),
     (
         "text_typed_during_a_commit_is_kept",
         changes::typing_during_a_commit,
