@@ -8,6 +8,8 @@ Each version is on the [releases page](https://github.com/Edgars-Skrabins/gitroo
 
 GitRooter looks for new versions and updates itself when you press Update. You can turn the check off in Settings.
 
+Settings offers seven themes, each with a light and a dark version.
+
 The installer can add GitRooter to your `PATH`. Then `gitrooter .` in a terminal opens the repository you are in, or the launcher when there is none.
 
 ## Prerequisites

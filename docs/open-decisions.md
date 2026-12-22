@@ -64,6 +64,14 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Tabs are expanded to 4 columns; wide characters count as one column when sizing the horizontal scroll range.
 - Highlighting a whole 20k-line diff takes about 2 s on a background thread (release build). Visible hunks go first, but colours further down can take that long to appear.
 
+## Themes
+
+- Settings has a theme (GitRooter, High contrast, GitHub, Coffee, Paper, Nature, Grey) and, next to it, System, Light or Dark. Every theme has a light and a dark version in its own file in `ui/themes`.
+- Picking a theme shows it in the launcher right away. Repository windows change when the settings are saved, and Cancel brings the saved theme back.
+- A window test checks the contrast of text on its background in every theme: at least 4.5 to 1, and 7 to 1 for High contrast (button labels keep 4.5).
+- Added, removed and warning colours keep their usual hues in every theme, also in Grey, so diffs stay easy to read.
+- The title bar is drawn by the system, so it is light or dark but does not take the theme's colours.
+
 ## Repository window
 
 - The window is at least 900 px wide; below that the toolbars do not fit.
