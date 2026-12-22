@@ -4,9 +4,8 @@ use std::path::Path;
 
 use crate::diff::{MAX_FILE_BYTES, diff_options, parse_diff};
 use crate::temporary_index::TemporaryIndex;
+use crate::text::{BINARY_PROBE_BYTES, is_binary};
 use crate::{ChangeKind, Diff, DiffRequest, DiffTarget, Error, FileDiff, Repository, Result};
-
-const BINARY_PROBE_BYTES: u64 = 8000;
 
 impl Repository {
     pub fn untracked_diff(&self, path: &str) -> Result<Diff> {
@@ -19,7 +18,7 @@ impl Repository {
             });
         }
         if metadata.is_file() && metadata.len() > MAX_FILE_BYTES as u64 {
-            return Ok(oversized_diff(path, is_binary(&full)?));
+            return Ok(oversized_diff(path, starts_binary(&full)?));
         }
         let index = TemporaryIndex::of(self)?;
         index.run(
@@ -35,12 +34,12 @@ impl Repository {
     }
 }
 
-fn is_binary(path: &Path) -> Result<bool> {
+fn starts_binary(path: &Path) -> Result<bool> {
     let mut start = Vec::new();
     File::open(path)?
-        .take(BINARY_PROBE_BYTES)
+        .take(BINARY_PROBE_BYTES as u64)
         .read_to_end(&mut start)?;
-    Ok(start.contains(&0))
+    Ok(is_binary(&start))
 }
 
 fn oversized_diff(path: &str, is_binary: bool) -> Diff {

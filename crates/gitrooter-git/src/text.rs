@@ -1,5 +1,14 @@
+pub(crate) const BINARY_PROBE_BYTES: usize = 8_000;
+
 pub(crate) fn lossy(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
+}
+
+pub(crate) fn is_binary(content: &[u8]) -> bool {
+    content
+        .iter()
+        .take(BINARY_PROBE_BYTES)
+        .any(|byte| *byte == 0)
 }
 
 pub(crate) fn unquote(text: &[u8]) -> String {

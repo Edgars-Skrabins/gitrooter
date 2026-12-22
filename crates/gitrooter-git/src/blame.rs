@@ -2,10 +2,8 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use crate::file_history::offset_seconds;
-use crate::text::{lossy, unquote};
+use crate::text::{is_binary, lossy, unquote};
 use crate::{CommitId, Error, Repository, Result, Signature, Timestamp};
-
-const BINARY_PROBE: usize = 8_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlameCommit {
@@ -46,7 +44,7 @@ fn parse_blame(output: &[u8]) -> Result<Blame> {
         if let Some(text) = line.strip_prefix(b"\t") {
             let commit = current.take().ok_or_else(|| unexpected(line))?;
             let text = text.strip_suffix(b"\r").unwrap_or(text);
-            blame.is_binary |= text.iter().take(BINARY_PROBE).any(|byte| *byte == 0);
+            blame.is_binary |= is_binary(text);
             blame.lines.push(BlameLine {
                 commit,
                 text: lossy(text),
