@@ -68,7 +68,7 @@ impl Repository {
     fn apply_patch(&self, options: &[&str], patch: &[u8]) -> Result<()> {
         let mut args = vec!["apply"];
         args.extend_from_slice(options);
-        args.extend(["--recount", "--whitespace=nowarn", "-"]);
+        args.extend(["--recount", "--unidiff-zero", "--whitespace=nowarn", "-"]);
         self.write_git_with_input(args, Some(patch))?;
         Ok(())
     }

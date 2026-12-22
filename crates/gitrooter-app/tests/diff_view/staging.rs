@@ -1,7 +1,7 @@
 use gitrooter_app::diff_view::{
-    DiffModel, DiffRow, HunkRef, LineRef, LineSelection, PatchDirection,
+    DiffLayout, DiffModel, DiffRow, HunkRef, LineRef, LineSelection, PatchDirection,
 };
-use gitrooter_git::DiffLineKind;
+use gitrooter_git::{DiffLineKind, DiffRequest, DiffTarget};
 
 use crate::support::TestRepo;
 
@@ -472,4 +472,79 @@ fn line_changes_never_join_lines_at_a_missing_final_newline() {
             .unwrap();
         assert_eq!(repo.read_bytes("a.txt"), ending.reverse, "discard {name:?}");
     }
+}
+
+#[test]
+fn hunks_without_context_stay_in_their_place() {
+    let numbered: Vec<String> = (1..=201).map(|line| format!("line {line}\n")).collect();
+    let original = numbered.concat();
+    let changed = |position: usize, removed: usize, added: &str| {
+        let mut lines = numbered.clone();
+        lines.splice(position..position + removed, [added.to_owned()]);
+        lines.concat()
+    };
+    for position in [0, 1, 10, 200] {
+        for (removed, added) in [(0, "new\n"), (1, ""), (1, "new\n"), (0, "line 10\n")] {
+            let changed = changed(position, removed, added);
+            let repo = TestRepo::new();
+            repo.commit_file("a.txt", &original);
+            repo.write("a.txt", &changed);
+            let model = |staged| {
+                let mut request = DiffRequest::new(DiffTarget::WorkingTree { staged });
+                request.context_lines = 0;
+                DiffModel::new(repo.open().diff(&request).unwrap(), DiffLayout::Unified)
+            };
+            let hunk = |staged, direction| {
+                model(staged)
+                    .hunk_patch(HunkRef { file: 0, hunk: 0 }, direction)
+                    .unwrap()
+            };
+            let staged = || String::from_utf8(repo.staged_bytes("a.txt")).unwrap();
+            repo.open()
+                .stage_patch(hunk(false, PatchDirection::Forward))
+                .unwrap();
+            assert!(staged() == changed, "stage {removed} {added:?} {position}");
+            repo.open()
+                .unstage_patch(hunk(true, PatchDirection::Reverse))
+                .unwrap();
+            assert!(
+                staged() == original,
+                "unstage {removed} {added:?} {position}"
+            );
+            repo.open()
+                .discard_patch(hunk(false, PatchDirection::Reverse))
+                .unwrap();
+            assert!(
+                repo.read("a.txt") == original,
+                "discard {removed} {added:?} {position}"
+            );
+        }
+    }
+}
+
+#[test]
+fn single_lines_without_context_stay_in_their_place() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "one\ntwo\nthree\nfour\nfive\nsix\n");
+    repo.write("a.txt", "one\nTWO\nTHREE\nfour\nadded\nfive\nsix\n");
+    let mut request = DiffRequest::new(DiffTarget::WorkingTree { staged: false });
+    request.context_lines = 0;
+    let model = DiffModel::new(repo.open().diff(&request).unwrap(), DiffLayout::Unified);
+    let selection = select(
+        &model,
+        "a.txt",
+        &[
+            (DiffLineKind::Removed, "three"),
+            (DiffLineKind::Added, "THREE"),
+            (DiffLineKind::Added, "added"),
+        ],
+    );
+    let patch = model
+        .selection_patch(&selection, PatchDirection::Forward)
+        .unwrap();
+    repo.open().stage_patch(&patch).unwrap();
+    assert_eq!(
+        repo.staged_bytes("a.txt"),
+        b"one\ntwo\nTHREE\nfour\nadded\nfive\nsix\n"
+    );
 }
