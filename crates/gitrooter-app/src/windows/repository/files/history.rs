@@ -30,15 +30,15 @@ impl FilesView {
     }
 
     pub(super) fn load_history(&self) {
-        let (Some(controller), Some(target)) = (self.controller.upgrade(), self.target()) else {
+        let Some(target) = self.target() else {
             return;
         };
         let request = self.history_requests.start();
         self.ui(|ui| ui.set_commits_loading(true));
-        let repository = Arc::clone(&controller.workspace.repository);
+        let repository = Arc::clone(&self.workspace.repository);
         let limit = self.limit.get();
-        let weak = self.controller.clone();
-        controller.workspace.spawn(
+        let weak = self.this.clone();
+        self.workspace.spawn(
             move || {
                 repository.file_history(
                     &target.folder,
@@ -48,10 +48,10 @@ impl FilesView {
                 )
             },
             move |result| {
-                if let Some(controller) = weak.upgrade()
+                if let Some(view) = weak.upgrade()
                     && request.is_latest()
                 {
-                    controller.files.history_arrived(result);
+                    view.history_arrived(result);
                 }
             },
         );
@@ -127,7 +127,7 @@ impl FilesView {
         *self.wanted.borrow_mut() = Some(id);
         self.ui(|ui| ui.set_mode(FileViewMode::History));
         if self.history_loaded.get() {
-            self.settle_selection(self.ui(|ui| ui.get_has_more()).unwrap_or_default());
+            self.settle_selection(self.ui(|ui| ui.get_has_more()));
         } else {
             self.load_history();
         }
@@ -153,9 +153,6 @@ impl FilesView {
     }
 
     pub(super) fn load_diff(&self) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
         let commit = self.selected.borrow().as_ref().and_then(|id| {
             let commits = self.commits.borrow();
             commits.iter().find(|commit| commit.id == *id).cloned()
@@ -172,13 +169,13 @@ impl FilesView {
         };
         let request = self.diff_requests.start();
         self.diff.set_loading(true);
-        let repository = Arc::clone(&controller.workspace.repository);
-        let weak = self.controller.clone();
-        controller.workspace.spawn(
+        let repository = Arc::clone(&self.workspace.repository);
+        let weak = self.this.clone();
+        self.workspace.spawn(
             move || repository.diff(&diff_request),
             move |result| {
-                if let Some(controller) = weak.upgrade() {
-                    controller.files.diff_arrived(&request, result);
+                if let Some(view) = weak.upgrade() {
+                    view.diff_arrived(&request, result);
                 }
             },
         );

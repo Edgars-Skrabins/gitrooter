@@ -158,7 +158,9 @@ impl ChangesView {
                 } else {
                     FileViewMode::History
                 };
-                controller.show_file(FileTarget::working_copy(&work_dir, path), mode);
+                controller
+                    .files
+                    .show(FileTarget::working_copy(&work_dir, path), mode);
             }
             FileAction::MergeTool => run_external(
                 controller,

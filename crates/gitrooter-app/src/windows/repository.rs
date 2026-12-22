@@ -10,6 +10,7 @@ mod diff_panes;
 mod fetching;
 mod files;
 mod git_action;
+mod handlers;
 mod history;
 mod identity;
 mod live_refresh;
@@ -88,7 +89,7 @@ pub struct RepositoryController {
     branch_dialogs: BranchDialogs,
     sync_dialogs: SyncDialogs,
     stashes: StashesView,
-    files: FilesView,
+    files: Rc<FilesView>,
     pull_requests: PullRequestsView,
     remotes: RemotesState,
     identity: IdentityQuestion,
@@ -104,7 +105,6 @@ impl RepositoryController {
         }
         let diff_panes = DiffPanes::new();
         let controller = Rc::new_cyclic(|weak: &Weak<Self>| Self {
-            workspace,
             reloads: Reloads::default(),
             sidebar: SidebarPanel::default(),
             live: LiveRefresh::default(),
@@ -116,7 +116,7 @@ impl RepositoryController {
             branch_dialogs: BranchDialogs::default(),
             sync_dialogs: SyncDialogs::default(),
             stashes: StashesView::new(weak.clone(), diff_panes.get(DiffPaneId::Stash)),
-            files: FilesView::new(weak.clone(), diff_panes.get(DiffPaneId::File)),
+            files: FilesView::new(&workspace, diff_panes.get(DiffPaneId::File)),
             pull_requests: PullRequestsView::new(
                 weak.clone(),
                 diff_panes.get(DiffPaneId::PullRequest),
@@ -124,6 +124,7 @@ impl RepositoryController {
             remotes: RemotesState::default(),
             identity: IdentityQuestion::default(),
             diff_panes,
+            workspace,
         });
         controller
             .workspace
@@ -167,7 +168,7 @@ impl RepositoryController {
     }
 
     pub fn select_tab(self: &Rc<Self>, tab: WorkspaceTab) {
-        let left_file = self.close_file();
+        let left_file = self.files.close();
         let left_stash = self.close_stash();
         if self.workspace.window.get_selected_tab() == tab && !left_stash && !left_file {
             self.workspace
@@ -195,6 +196,11 @@ impl RepositoryController {
             Command::Reload(kinds) => self.reload_set(kinds),
             Command::SelectTab(tab) => self.select_tab(tab),
             Command::AskIdentity(action) => self.ask_identity(&action),
+            Command::ShowFile { target, mode } => self.files.show(target, mode),
+            Command::ShowCommit(id) => {
+                self.select_tab(WorkspaceTab::History);
+                self.history.show_commit(self, id);
+            }
         }
     }
 
@@ -204,7 +210,7 @@ impl RepositoryController {
             &self.changes,
             &self.worktrees,
             &self.stashes,
-            &self.files,
+            &*self.files,
             &self.pull_requests,
         ]
     }
@@ -224,7 +230,7 @@ impl RepositoryController {
             DiffPaneId::Changes => &self.changes,
             DiffPaneId::Worktrees => &self.worktrees,
             DiffPaneId::Stash => &self.stashes,
-            DiffPaneId::File => &self.files,
+            DiffPaneId::File => &*self.files,
             DiffPaneId::PullRequest => &self.pull_requests,
         }
     }

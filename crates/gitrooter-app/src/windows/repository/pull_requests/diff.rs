@@ -159,7 +159,11 @@ impl PullRequestsView {
         };
         if let Some(controller) = self.controller.upgrade() {
             let path = self.diff.file_path(file);
-            controller.show_diff_file_history(&controller.workspace.work_dir(), revision, path);
+            controller.workspace.show_file_history(
+                &controller.workspace.work_dir(),
+                revision,
+                path,
+            );
         }
     }
 

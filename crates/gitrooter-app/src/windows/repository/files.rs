@@ -15,7 +15,7 @@ use crate::requests::Requests;
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::files::blame_rows::BlameRows;
 use crate::windows::repository::watching::canonical;
-use crate::windows::repository::{RepositoryController, RepositoryView};
+use crate::windows::repository::{RepositoryView, Workspace};
 use crate::{FileCommitItem, FileViewMode, FileViewState};
 
 const LIST_SPLITTER: &str = "file.commits";
@@ -57,7 +57,8 @@ struct Visit {
 }
 
 pub struct FilesView {
-    controller: Weak<RepositoryController>,
+    workspace: Rc<Workspace>,
+    this: Weak<Self>,
     diff: Rc<DiffPane>,
     target: RefCell<Option<FileTarget>>,
     earlier: RefCell<Vec<Visit>>,
@@ -78,9 +79,10 @@ pub struct FilesView {
 }
 
 impl FilesView {
-    pub fn new(controller: Weak<RepositoryController>, diff: Rc<DiffPane>) -> FilesView {
-        FilesView {
-            controller,
+    pub fn new(workspace: &Rc<Workspace>, diff: Rc<DiffPane>) -> Rc<FilesView> {
+        Rc::new_cyclic(|this| FilesView {
+            workspace: Rc::clone(workspace),
+            this: this.clone(),
             diff,
             target: RefCell::new(None),
             earlier: RefCell::new(Vec::new()),
@@ -98,22 +100,19 @@ impl FilesView {
             blame_running: Cell::new(false),
             blame_again: Cell::new(false),
             blame_requests: Requests::default(),
-        }
+        })
     }
 
     fn target(&self) -> Option<FileTarget> {
         self.target.borrow().clone()
     }
 
-    fn ui<T>(&self, apply: impl FnOnce(&FileViewState) -> T) -> Option<T> {
-        let controller = self.controller.upgrade()?;
-        Some(apply(
-            &controller.workspace.window.global::<FileViewState>(),
-        ))
+    fn ui<T>(&self, apply: impl FnOnce(&FileViewState) -> T) -> T {
+        apply(&self.workspace.window.global::<FileViewState>())
     }
 
     fn mode(&self) -> FileViewMode {
-        self.ui(|ui| ui.get_mode()).unwrap_or(FileViewMode::History)
+        self.ui(|ui| ui.get_mode())
     }
 
     fn open(&self, target: FileTarget, mode: FileViewMode) {
@@ -181,7 +180,22 @@ impl FilesView {
         true
     }
 
-    fn close(&self) {
+    pub fn show(&self, target: FileTarget, mode: FileViewMode) {
+        self.forget();
+        self.open(target, mode);
+        self.workspace.window.set_file_shown(true);
+    }
+
+    pub fn close(&self) -> bool {
+        if !self.workspace.window.get_file_shown() {
+            return false;
+        }
+        self.workspace.window.set_file_shown(false);
+        self.forget();
+        true
+    }
+
+    fn forget(&self) {
         *self.target.borrow_mut() = None;
         self.blame_scroll.set(0.0);
         self.earlier.borrow_mut().clear();
@@ -189,9 +203,8 @@ impl FilesView {
     }
 
     fn open_externally(&self) {
-        if let (Some(controller), Some(target)) = (self.controller.upgrade(), self.target()) {
-            controller
-                .workspace
+        if let Some(target) = self.target() {
+            self.workspace
                 .open_diff_file(&target.folder, Some(target.path));
         }
     }
@@ -199,21 +212,13 @@ impl FilesView {
 
 impl RepositoryView for FilesView {
     fn start(&self) {
-        let Some(controller) = self.controller.upgrade() else {
-            return;
-        };
-        let ui = controller.workspace.window.global::<FileViewState>();
+        let ui = self.workspace.window.global::<FileViewState>();
         ui.set_commits(ModelRc::from(Rc::clone(&self.commit_rows)));
         ui.set_lines(ModelRc::from(Rc::clone(&self.blame_rows)));
-        if let Some(width) = controller
-            .workspace
-            .window_state()
-            .splitter_positions
-            .get(LIST_SPLITTER)
-        {
-            ui.set_list_width(*width);
+        if let Some(width) = self.workspace.splitter(LIST_SPLITTER) {
+            ui.set_list_width(width);
         }
-        self.bind(&controller);
+        self.bind();
     }
 
     fn on_change(&self, changes: &ChangeSet) {
@@ -239,37 +244,5 @@ impl RepositoryView for FilesView {
             DiffEvent::OpenFile(_) => self.open_externally(),
             _ => {}
         }
-    }
-}
-
-impl RepositoryController {
-    pub(super) fn show_file(&self, target: FileTarget, mode: FileViewMode) {
-        self.files.close();
-        self.files.open(target, mode);
-        self.workspace.window.set_file_shown(true);
-    }
-
-    pub(super) fn show_diff_file_history(
-        &self,
-        folder: &Path,
-        revision: Option<CommitId>,
-        path: Option<String>,
-    ) {
-        if let Some(path) = path {
-            let target = FileTarget {
-                revision,
-                ..FileTarget::working_copy(folder, path)
-            };
-            self.show_file(target, FileViewMode::History);
-        }
-    }
-
-    pub(super) fn close_file(&self) -> bool {
-        if !self.workspace.window.get_file_shown() {
-            return false;
-        }
-        self.workspace.window.set_file_shown(false);
-        self.files.close();
-        true
     }
 }

@@ -19,7 +19,7 @@ impl RepositoryController {
         let Some(stash) = stash else {
             return;
         };
-        self.close_file();
+        self.files.close();
         self.stashes.show(&stash);
         self.workspace.window.set_stash_shown(true);
         self.workspace

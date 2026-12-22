@@ -1,6 +1,10 @@
 use std::path::Path;
 
-use crate::windows::repository::workspace::Workspace;
+use gitrooter_git::CommitId;
+
+use crate::FileViewMode;
+use crate::windows::repository::files::FileTarget;
+use crate::windows::repository::workspace::{Command, Workspace};
 use crate::windows::system_open::{Opened, open_file, open_folder, open_terminal};
 
 impl Workspace {
@@ -46,6 +50,24 @@ impl Workspace {
                 self.toasts
                     .error("Could not open the file", &error.to_string(), "");
             }
+        }
+    }
+
+    pub fn show_file_history(
+        &self,
+        folder: &Path,
+        revision: Option<CommitId>,
+        path: Option<String>,
+    ) {
+        if let Some(path) = path {
+            let target = FileTarget {
+                revision,
+                ..FileTarget::working_copy(folder, path)
+            };
+            self.request(Command::ShowFile {
+                target,
+                mode: FileViewMode::History,
+            });
         }
     }
 

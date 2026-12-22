@@ -1,13 +1,12 @@
-use std::rc::Rc;
 use std::sync::Arc;
 
 use gitrooter_git::{Blame, BlameCommit};
 
+use crate::FileViewMode;
 use crate::diff_view::{highlight_lines, line_columns};
 use crate::model_index::count;
-use crate::windows::repository::RepositoryController;
+use crate::windows::repository::Command;
 use crate::windows::repository::files::{FileTarget, FilesView};
-use crate::{FileViewMode, WorkspaceTab};
 
 const MAX_COLOURED_LINES: usize = 20_000;
 
@@ -25,7 +24,7 @@ impl FilesView {
     }
 
     pub(super) fn current_blame_scroll(&self) -> f32 {
-        self.ui(|ui| ui.get_blame_scroll()).unwrap_or_default()
+        self.ui(|ui| ui.get_blame_scroll())
     }
 
     pub(super) fn load_blame(&self) {
@@ -34,29 +33,28 @@ impl FilesView {
             self.blame_again.set(true);
             return;
         }
-        let (Some(controller), Some(target)) = (self.controller.upgrade(), self.target()) else {
+        let Some(target) = self.target() else {
             return;
         };
         self.blame_running.set(true);
         self.blame_again.set(false);
         let request = self.blame_requests.current();
-        let repository = Arc::clone(&controller.workspace.repository);
-        let weak = self.controller.clone();
-        controller.workspace.spawn_result(
+        let repository = Arc::clone(&self.workspace.repository);
+        let weak = self.this.clone();
+        self.workspace.spawn_result(
             move || repository.blame(&target.folder, target.revision.as_ref(), &target.path),
             move |result| {
-                let Some(controller) = weak.upgrade() else {
+                let Some(view) = weak.upgrade() else {
                     return;
                 };
-                let files = &controller.files;
-                files.blame_running.set(false);
+                view.blame_running.set(false);
                 if request.is_latest() {
                     let result =
                         result.unwrap_or_else(|error| Err(crate::tasks::task_failure(&error)));
-                    files.blame_arrived(result);
+                    view.blame_arrived(result);
                 }
-                if files.blame_again.replace(false) || !request.is_latest() {
-                    files.reload_blame();
+                if view.blame_again.replace(false) || !request.is_latest() {
+                    view.reload_blame();
                 }
             },
         );
@@ -117,22 +115,22 @@ impl FilesView {
     }
 
     fn colour_blame(&self, blame: Arc<Blame>) {
-        let (Some(controller), Some(target)) = (self.controller.upgrade(), self.target()) else {
+        let Some(target) = self.target() else {
             return;
         };
         if blame.lines.len() > MAX_COLOURED_LINES {
             return;
         }
-        let weak = self.controller.clone();
-        controller.workspace.spawn(
+        let weak = self.this.clone();
+        self.workspace.spawn(
             move || {
                 let lines: Vec<&str> = blame.lines.iter().map(|line| line.text.as_str()).collect();
                 let spans = highlight_lines(&target.path, &lines);
                 (blame, spans)
             },
             move |(blame, spans)| {
-                if let Some(controller) = weak.upgrade() {
-                    controller.files.blame_rows.colour(&blame, spans);
+                if let Some(view) = weak.upgrade() {
+                    view.blame_rows.colour(&blame, spans);
                 }
             },
         );
@@ -144,19 +142,13 @@ impl FilesView {
         }
     }
 
-    pub(super) fn line_action(
-        &self,
-        controller: &Rc<RepositoryController>,
-        row: usize,
-        action: &str,
-    ) -> Option<String> {
+    pub(super) fn line_action(&self, row: usize, action: &str) -> Option<String> {
         let BlameCommit { id, previous, .. } = self.blame_rows.commit(row)?;
         match action {
             "file-history" => self.show_commit(id?),
             "history" => {
                 let id = id?;
-                controller.select_tab(WorkspaceTab::History);
-                controller.history.show_commit(controller, id);
+                self.workspace.request(Command::ShowCommit(id));
             }
             "before" => {
                 let (revision, path) = previous?;

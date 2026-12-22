@@ -353,7 +353,7 @@ impl RepositoryView for HistoryView {
                     .workspace
                     .open_diff_file(&controller.workspace.work_dir(), self.diff.file_path(file));
             }
-            DiffEvent::ShowHistory(file) => controller.show_diff_file_history(
+            DiffEvent::ShowHistory(file) => controller.workspace.show_file_history(
                 &controller.workspace.work_dir(),
                 self.selected_commit(),
                 self.diff.file_path(file),

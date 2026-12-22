@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
-use gitrooter_git::{CancelFlag, HeadState, Repository, RepositoryPaths};
+use gitrooter_git::{CancelFlag, CommitId, HeadState, Repository, RepositoryPaths};
 use gitrooter_github::GitHubAuth;
 use gitrooter_store::{RepositoryEntry, Settings, WindowState};
 use tokio::runtime::Handle;
@@ -15,10 +15,11 @@ use crate::theme::apply_theme;
 use crate::windows::repository::RepositorySnapshot;
 use crate::windows::repository::action_queue::ActionQueue;
 use crate::windows::repository::auto_fetch::NetworkLock;
+use crate::windows::repository::files::FileTarget;
 use crate::windows::repository::reload::{ReloadKind, ReloadSet};
 use crate::windows::repository::tasks::BackgroundTasks;
 use crate::windows::toasts::Toasts;
-use crate::{RepositoryDialog, RepositoryWindow, WorkspaceTab};
+use crate::{FileViewMode, RepositoryDialog, RepositoryWindow, WorkspaceTab};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Confirmation {
@@ -33,6 +34,11 @@ pub enum Command {
     Reload(ReloadSet),
     SelectTab(WorkspaceTab),
     AskIdentity(String),
+    ShowFile {
+        target: FileTarget,
+        mode: FileViewMode,
+    },
+    ShowCommit(CommitId),
 }
 
 type Confirmed = Box<dyn FnOnce(&Rc<Workspace>)>;
@@ -138,6 +144,16 @@ impl Workspace {
 
     pub fn save_view_choice(&self, key: &str, chosen: bool) {
         self.update_window_state(|state| state.set_view_choice(key, chosen));
+    }
+
+    pub fn splitter(&self, key: &str) -> Option<f32> {
+        self.window_state().splitter_positions.get(key).copied()
+    }
+
+    pub fn save_splitter(&self, key: &str, position: f32) {
+        self.update_window_state(|state| {
+            state.splitter_positions.insert(key.to_owned(), position);
+        });
     }
 
     pub fn work_dir(&self) -> PathBuf {

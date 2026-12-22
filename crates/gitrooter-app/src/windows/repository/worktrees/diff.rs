@@ -36,7 +36,9 @@ impl WorktreesState {
         if let (Some(controller), Some(entry)) = (self.controller.upgrade(), self.selected_entry())
         {
             let path = self.diff.file_path(file);
-            controller.show_diff_file_history(&entry.worktree.path, None, path);
+            controller
+                .workspace
+                .show_file_history(&entry.worktree.path, None, path);
         }
     }
 
