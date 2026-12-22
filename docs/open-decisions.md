@@ -324,4 +324,4 @@ Known gaps:
 
 ## Remaining technical debt
 
-- `RepositoryController` still ties everything together: every view reaches into it, so views cannot be tested without it. Sidebar, tasks, reloads, fetching and watching keep their own state in types of their own (`SidebarPanel`, `BackgroundTasks`, `Reloads`, `AutoFetch`, `LiveRefresh`).
+- The branch, tag, remote, sync and sidebar dialogs are still methods of `RepositoryController`, so they can only be tested in a whole window. The six views are not: they work with a `Workspace` and ask for anything outside themselves with a `Command`, which `view_tests.rs` uses to run them on their own.

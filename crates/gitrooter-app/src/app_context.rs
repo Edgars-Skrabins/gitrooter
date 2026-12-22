@@ -431,7 +431,7 @@ fn after_close(context: &Weak<AppContext>, closed: impl FnOnce(&AppContext) + 's
     });
 }
 
-fn open_and_register(
+pub(crate) fn open_and_register(
     registry: &Mutex<RepositoryRegistry>,
     git: &GitCli,
     path: &Path,

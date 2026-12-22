@@ -32,6 +32,8 @@ mod tags;
 mod tasks;
 mod title;
 mod view;
+#[cfg(test)]
+mod view_tests;
 mod watching;
 mod workspace;
 mod worktrees;
