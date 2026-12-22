@@ -14,6 +14,7 @@ export global ChangesViewState {
     in-out property <bool> staged-tree;
     in property <ChangesArea> selected-area;
     in property <string> selected-key;
+    in property <int> selected-index: -1;
     in property <[MenuEntry]> menu-entries;
     in-out property <length> list-width: 340px;
 
@@ -55,6 +56,7 @@ export global ChangesViewState {
     callback toggle-selected();
     callback discard-selected();
     callback move-selection(delta: int);
+    callback expand-selected(expanded: bool);
     callback list-resized(width: length);
 
     callback file-action(id: string);

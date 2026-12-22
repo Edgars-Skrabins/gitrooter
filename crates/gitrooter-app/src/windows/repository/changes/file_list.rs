@@ -249,16 +249,19 @@ pub fn split_path(path: &str) -> (&str, &str) {
     }
 }
 
-pub fn neighbour(entries: &[ListEntry], key: &str, delta: isize) -> Option<String> {
-    let files: Vec<&ListEntry> = entries.iter().filter(|entry| !entry.folder).collect();
-    let next = match files.iter().position(|entry| entry.key == key) {
-        Some(index) => index
-            .checked_add_signed(delta)
-            .filter(|next| *next < files.len())?,
-        None if delta < 0 => files.len().checked_sub(1)?,
+pub fn neighbour<'a>(entries: &'a [ListEntry], key: &str, delta: isize) -> Option<&'a ListEntry> {
+    let next = match entries.iter().position(|entry| entry.key == key) {
+        Some(index) => index.checked_add_signed(delta)?,
+        None if delta < 0 => entries.len().checked_sub(1)?,
         None => 0,
     };
-    files.get(next).map(|entry| entry.key.clone())
+    entries.get(next)
+}
+
+pub fn parent_folder<'a>(entries: &'a [ListEntry], key: &str) -> Option<&'a ListEntry> {
+    entries
+        .iter()
+        .rfind(|entry| entry.folder && entry.key != key && key.starts_with(&entry.key))
 }
 
 pub fn replacement(previous: &[FileChange], current: &[FileChange], path: &str) -> Option<String> {
@@ -412,32 +415,35 @@ mod tests {
     }
 
     #[test]
-    fn moves_between_files_and_skips_folders() {
+    fn moves_between_files_and_folders() {
         let files = [
             changed("a/one.txt", ChangeStatus::Modified),
             changed("a/two.txt", ChangeStatus::Modified),
             changed("three.txt", ChangeStatus::Modified),
         ];
         let entries = tree_entries(&files, &HashSet::new());
-        assert_eq!(
-            neighbour(&entries, "a/one.txt", 1).as_deref(),
-            Some("a/two.txt")
-        );
-        assert_eq!(
-            neighbour(&entries, "a/two.txt", 1).as_deref(),
-            Some("three.txt")
-        );
-        assert_eq!(neighbour(&entries, "three.txt", 1), None);
-        assert_eq!(neighbour(&entries, "a/one.txt", -1), None);
-        assert_eq!(
-            neighbour(&entries, "missing", 1).as_deref(),
-            Some("a/one.txt")
-        );
-        assert_eq!(
-            neighbour(&entries, "missing", -1).as_deref(),
-            Some("three.txt")
-        );
+        let next = |key: &str, delta| neighbour(&entries, key, delta).map(|entry| &*entry.key);
+        assert_eq!(next("a/", 1), Some("a/one.txt"));
+        assert_eq!(next("a/one.txt", 1), Some("a/two.txt"));
+        assert_eq!(next("a/two.txt", 1), Some("three.txt"));
+        assert_eq!(next("three.txt", 1), None);
+        assert_eq!(next("a/one.txt", -1), Some("a/"));
+        assert_eq!(next("a/", -1), None);
+        assert_eq!(next("missing", 1), Some("a/"));
+        assert_eq!(next("missing", -1), Some("three.txt"));
         assert_eq!(neighbour(&[], "missing", 1), None);
+    }
+
+    #[test]
+    fn finds_the_closest_visible_folder() {
+        let files = [changed("src/app/main.rs", ChangeStatus::Modified)];
+        let entries = tree_entries(&files, &HashSet::new());
+        let parent = |entries, key| parent_folder(entries, key).map(|entry| entry.key.clone());
+        assert_eq!(parent(&entries, "src/app/main.rs").unwrap(), "src/app/");
+        assert_eq!(parent(&entries, "src/app/").unwrap(), "src/");
+        assert_eq!(parent(&entries, "src/"), None);
+        let closed = tree_entries(&files, &HashSet::from(["src/".to_owned()]));
+        assert_eq!(parent(&closed, "src/app/main.rs").unwrap(), "src/");
     }
 
     #[test]

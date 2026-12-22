@@ -14,9 +14,11 @@ export component ChangeListSection inherits Rectangle {
     in property <[ChangesRow]> rows;
     in property <bool> tree;
     in property <bool> active;
-    in property <bool> focused;
+    in property <bool> holds-focus;
     in property <int> menu-serial;
-    in property <string> selected-key;
+    in property <int> selected-index;
+    in property <int> focus-serial;
+    in property <int> reveal-serial;
     in property <bool> unrolled;
     in property <string> action-text;
     in property <image> action-icon;
@@ -26,10 +28,45 @@ export component ChangeListSection inherits Rectangle {
     callback row-clicked(row: ChangesRow);
     callback row-double-clicked(row: ChangesRow);
     callback row-context-requested(row: ChangesRow, x: length, y: length);
+    callback key-pressed(event: KeyEvent) -> EventResult;
+    callback focus-changed(focused: bool);
+    callback focus-passed();
+    callback revealed(top: length, bottom: length);
+
+    function reveal() {
+        if root.active && root.selected-index >= 0 {
+            list.ensure-row-visible(root.selected-index, ScrollBehavior.instant);
+            root.revealed(root.selected-top(), root.selected-top() + Theme.control-height-sm);
+        }
+    }
+
+    function selected-top() -> length {
+        list.absolute-position.y + list.content-y + root.selected-index * Theme.control-height-sm
+    }
 
     min-height: root.unrolled ? max(ChangesMetrics.section-min-height, Theme.control-height-md + min(root.rows.length, ChangesMetrics.unrolled-rows) * Theme.control-height-sm) : ChangesMetrics.section-min-height;
     accessible-role: groupbox;
     accessible-label: root.title;
+
+    changed focus-serial => {
+        if root.holds-focus {
+            keys.focus();
+        }
+    }
+    changed holds-focus => {
+        if !root.holds-focus && keys.has-focus {
+            root.focus-passed();
+        }
+    }
+    changed reveal-serial => {
+        root.reveal();
+    }
+    changed menu-serial => {
+        if root.active && root.selected-index >= 0 {
+            root.reveal();
+            root.row-context-requested(root.rows[root.selected-index], list.absolute-position.x + Theme.space-32, root.selected-top() + Theme.control-height-sm);
+        }
+    }
 
     VerticalLayout {
         HorizontalLayout {
@@ -96,30 +133,45 @@ export component ChangeListSection inherits Rectangle {
         Rectangle {
             vertical-stretch: 1;
 
-            ListView {
-                for row in root.rows: HorizontalLayout {
-                    padding-left: Theme.space-4;
-                    padding-right: Theme.space-4;
+            keys := FocusScope {
+                focus-on-click: false;
+                focus-on-tab-navigation: root.holds-focus;
+                accessible-role: AccessibleRole.list;
+                accessible-label: root.title;
+                accessible-delegate-focus: root.active ? root.selected-index : -1;
+                focus-gained => {
+                    root.focus-changed(true);
+                }
+                focus-lost => {
+                    root.focus-changed(false);
+                }
+                key-pressed(event) => {
+                    self.has-focus ? root.key-pressed(event) : reject
+                }
 
-                    ChangeRowItem {
-                        property <int> menu-serial: root.menu-serial;
+                list := ListView {
+                    accessible-role: none;
 
-                        changed menu-serial => {
-                            if self.selected {
-                                self.context-requested(Theme.space-32, self.height);
+                    for row[index] in root.rows: HorizontalLayout {
+                        padding-left: Theme.space-4;
+                        padding-right: Theme.space-4;
+
+                        ChangeRowItem {
+                            entry: row;
+                            selected: root.active && index == root.selected-index;
+                            focused: keys.has-focus;
+                            accessible-item-index: index;
+                            clicked => {
+                                keys.focus();
+                                root.row-clicked(row);
                             }
-                        }
-                        entry: row;
-                        selected: root.active && !row.folder && row.key == root.selected-key;
-                        focused: root.focused;
-                        clicked => {
-                            root.row-clicked(row);
-                        }
-                        double-clicked => {
-                            root.row-double-clicked(row);
-                        }
-                        context-requested(x, y) => {
-                            root.row-context-requested(row, self.absolute-position.x + x, self.absolute-position.y + y);
+                            double-clicked => {
+                                root.row-double-clicked(row);
+                            }
+                            context-requested(x, y) => {
+                                keys.focus();
+                                root.row-context-requested(row, self.absolute-position.x + x, self.absolute-position.y + y);
+                            }
                         }
                     }
                 }

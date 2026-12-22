@@ -4,6 +4,7 @@ mod commit_message;
 mod conflict_draft;
 mod conflict_rows;
 mod conflicts;
+mod cursor;
 mod diff;
 mod diff_load;
 mod external_tool;
@@ -22,7 +23,7 @@ use std::sync::Arc;
 
 use gitrooter_git::{CommitId, Diff};
 use gitrooter_store::{AmendDraft, CommitMessage};
-use slint::{ComponentHandle, SharedString, VecModel};
+use slint::{ComponentHandle, VecModel};
 
 use crate::model_index::count;
 use crate::requests::Requests;
@@ -30,11 +31,10 @@ use crate::windows::repository::changes::conflicts::ConflictEditor;
 use crate::windows::repository::changes::diff_load::DiffLoad;
 use crate::windows::repository::changes::file_action::FileAction;
 use crate::windows::repository::changes::file_list::{
-    ChangeArea, ChangeLists, FileChange, ListEntry, flat_entries, neighbour, replacement,
-    tree_entries,
+    ChangeArea, ChangeLists, FileChange, ListEntry, flat_entries, replacement, tree_entries,
 };
 use crate::windows::repository::changes::patch_action::PatchOperation;
-use crate::windows::repository::changes::rows::{view_area, view_row};
+use crate::windows::repository::changes::rows::view_row;
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
 use crate::windows::repository::model_sync::sync_model;
 use crate::windows::repository::{ReloadKind, RepositoryView, Workspace};
@@ -77,6 +77,7 @@ struct State {
     lists: ChangeLists,
     loaded: bool,
     selected: Option<Selected>,
+    folder: Option<Selected>,
     trees: HashSet<ChangeArea>,
     collapsed: HashMap<ChangeArea, HashSet<String>>,
     shown: Option<Shown>,
@@ -191,37 +192,22 @@ impl ChangesView {
         ui.set_staged_count(count(state.lists.staged.len()));
     }
 
-    fn refresh_selection(&self) {
-        let ui = global(&self.workspace);
-        match self.selected() {
-            Some(selected) => {
-                ui.set_selected_area(view_area(selected.area));
-                ui.set_selected_key(selected.path.into());
-            }
-            None => ui.set_selected_key(SharedString::new()),
-        }
-    }
-
     fn select(&self, area: ChangeArea, path: String) {
         let selected = Selected { area, path };
-        if self.state.borrow().selected.as_ref() == Some(&selected) {
-            return;
-        }
-        self.state.borrow_mut().selected = Some(selected);
+        let changed = {
+            let mut state = self.state.borrow_mut();
+            state.folder = None;
+            state.selected.replace(selected.clone()) != Some(selected)
+        };
         self.refresh_selection();
-        self.load_diff(false);
+        if changed {
+            self.load_diff(false);
+        }
     }
 
     fn row_clicked(&self, area: ChangeArea, row: &ChangesRow) {
         if row.folder {
-            {
-                let mut state = self.state.borrow_mut();
-                let collapsed = state.collapsed.entry(area).or_default();
-                if !collapsed.remove(row.key.as_str()) {
-                    collapsed.insert(row.key.to_string());
-                }
-            }
-            self.refresh_lists();
+            self.toggle_folder(area, row.key.to_string());
         } else {
             self.select(area, row.key.to_string());
         }
@@ -240,35 +226,7 @@ impl ChangesView {
             self.workspace.save_view_choice(key, tree);
         }
         self.refresh_lists();
-    }
-
-    fn move_selection(&self, delta: isize) {
-        let Some(selected) = self.selected() else {
-            if let Some(first) = first_file(&self.state.borrow().lists) {
-                self.select(first.area, first.path);
-            }
-            return;
-        };
-        if let Some(path) = neighbour(&self.entries(selected.area), &selected.path, delta) {
-            self.select(selected.area, path);
-            return;
-        }
-        let position = AREAS
-            .iter()
-            .position(|area| *area == selected.area)
-            .unwrap_or_default();
-        let others: Vec<ChangeArea> = if delta > 0 {
-            AREAS[position + 1..].to_vec()
-        } else {
-            AREAS[..position].iter().rev().copied().collect()
-        };
-        for area in others {
-            let entries = self.entries(area);
-            if let Some(path) = neighbour(&entries, "", delta) {
-                self.select(area, path);
-                return;
-            }
-        }
+        self.refresh_selection();
     }
 }
 

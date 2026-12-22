@@ -99,17 +99,13 @@ impl ChangesView {
                 .run_index_action("Unstage all", |action| action.repository().unstage_all());
         }));
         state.on_toggle_selected(handler0(this, |view| {
-            if let Some(selected) = view.selected() {
-                view.file_action(toggle_action(selected.area));
-            }
+            view.toggle_selected();
         }));
         state.on_discard_selected(handler0(this, |view| {
-            if view
-                .selected()
-                .is_some_and(|selected| selected.area != ChangeArea::Conflicted)
-            {
-                view.file_action(FileAction::Discard);
-            }
+            view.discard_selected();
+        }));
+        state.on_expand_selected(handler1(this, |view, expanded: bool| {
+            view.expand_selected(expanded);
         }));
         state.on_move_selection(handler1(this, |view, delta: i32| {
             view.move_selection(isize::try_from(delta).unwrap_or_default());

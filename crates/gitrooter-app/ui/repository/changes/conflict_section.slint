@@ -11,18 +11,55 @@ import { ChangesMetrics } from "changes_metrics.slint";
 export component ConflictSection inherits Rectangle {
     in property <[ChangesRow]> rows;
     in property <bool> active;
-    in property <bool> focused;
+    in property <bool> holds-focus;
     in property <int> menu-serial;
-    in property <string> selected-key;
+    in property <int> selected-index;
+    in property <int> focus-serial;
+    in property <int> reveal-serial;
     in property <bool> unrolled;
     callback row-clicked(row: ChangesRow);
     callback row-context-requested(row: ChangesRow, x: length, y: length);
     callback conflict-action(row: ChangesRow, id: string);
+    callback key-pressed(event: KeyEvent) -> EventResult;
+    callback focus-changed(focused: bool);
+    callback focus-passed();
+    callback revealed(top: length, bottom: length);
+
+    function reveal() {
+        if root.active && root.selected-index >= 0 {
+            list.ensure-row-visible(root.selected-index, ScrollBehavior.instant);
+            root.revealed(root.selected-top(), root.selected-top() + ChangesMetrics.conflict-row-height);
+        }
+    }
+
+    function selected-top() -> length {
+        list.absolute-position.y + list.content-y + root.selected-index * ChangesMetrics.conflict-row-height
+    }
 
     height: ChangesMetrics.conflicts-height(min(root.rows.length, root.unrolled ? ChangesMetrics.unrolled-rows : 3));
     background: Theme.danger-bg;
     accessible-role: groupbox;
     accessible-label: "Conflicts";
+
+    changed focus-serial => {
+        if root.holds-focus {
+            keys.focus();
+        }
+    }
+    changed holds-focus => {
+        if !root.holds-focus && keys.has-focus {
+            root.focus-passed();
+        }
+    }
+    changed reveal-serial => {
+        root.reveal();
+    }
+    changed menu-serial => {
+        if root.active && root.selected-index >= 0 {
+            root.reveal();
+            root.row-context-requested(root.rows[root.selected-index], list.absolute-position.x + Theme.space-32, root.selected-top() + Theme.control-height-sm);
+        }
+    }
 
     VerticalLayout {
         HorizontalLayout {
@@ -68,70 +105,84 @@ export component ConflictSection inherits Rectangle {
             }
         }
 
-        ListView {
+        keys := FocusScope {
             vertical-stretch: 1;
+            focus-on-click: false;
+            focus-on-tab-navigation: root.holds-focus;
+            accessible-role: AccessibleRole.list;
+            accessible-label: "Conflicts";
+            accessible-delegate-focus: root.active ? root.selected-index : -1;
+            focus-gained => {
+                root.focus-changed(true);
+            }
+            focus-lost => {
+                root.focus-changed(false);
+            }
+            key-pressed(event) => {
+                self.has-focus ? root.key-pressed(event) : reject
+            }
 
-            for row in root.rows: VerticalLayout {
-                padding-left: Theme.space-4;
-                padding-right: Theme.space-4;
-                padding-bottom: Theme.space-4;
-                spacing: Theme.space-2;
+            list := ListView {
+                accessible-role: none;
 
-                ChangeRowItem {
-                    property <int> menu-serial: root.menu-serial;
+                for row[index] in root.rows: VerticalLayout {
+                    padding-left: Theme.space-4;
+                    padding-right: Theme.space-4;
+                    padding-bottom: Theme.space-4;
+                    spacing: Theme.space-2;
 
-                    changed menu-serial => {
-                        if self.selected {
-                            self.context-requested(Theme.space-32, self.height);
-                        }
-                    }
-                    entry: row;
-                    selected: root.active && row.key == root.selected-key;
-                    focused: root.focused;
-                    clicked => {
-                        root.row-clicked(row);
-                    }
-                    context-requested(x, y) => {
-                        root.row-context-requested(row, self.absolute-position.x + x, self.absolute-position.y + y);
-                    }
-                }
-
-                HorizontalLayout {
-                    padding-left: Theme.space-8 + Theme.icon-size-sm + Theme.space-6;
-                    spacing: Theme.space-4;
-                    alignment: start;
-
-                    Button {
-                        text: "Use ours";
-                        size: ControlSize.small;
+                    ChangeRowItem {
+                        entry: row;
+                        selected: root.active && index == root.selected-index;
+                        focused: keys.has-focus;
+                        accessible-item-index: index;
                         clicked => {
-                            root.conflict-action(row, "use-ours");
+                            keys.focus();
+                            root.row-clicked(row);
                         }
-                    }
-
-                    Button {
-                        text: "Use theirs";
-                        size: ControlSize.small;
-                        clicked => {
-                            root.conflict-action(row, "use-theirs");
+                        context-requested(x, y) => {
+                            keys.focus();
+                            root.row-context-requested(row, self.absolute-position.x + x, self.absolute-position.y + y);
                         }
                     }
 
-                    Button {
-                        text: "Mark resolved";
-                        icon: Icons.check;
-                        size: ControlSize.small;
-                        clicked => {
-                            root.conflict-action(row, "mark-resolved");
-                        }
-                    }
+                    HorizontalLayout {
+                        padding-left: Theme.space-8 + Theme.icon-size-sm + Theme.space-6;
+                        spacing: Theme.space-4;
+                        alignment: start;
 
-                    IconButton {
-                        icon: Icons.external-link;
-                        tooltip: "Open in merge tool";
-                        size: ControlSize.small;
-                        clicked => {
-                            root.conflict-action(row, "merge-tool");
+                        Button {
+                            text: "Use ours";
+                            size: ControlSize.small;
+                            clicked => {
+                                root.conflict-action(row, "use-ours");
+                            }
+                        }
+
+                        Button {
+                            text: "Use theirs";
+                            size: ControlSize.small;
+                            clicked => {
+                                root.conflict-action(row, "use-theirs");
+                            }
+                        }
+
+                        Button {
+                            text: "Mark resolved";
+                            icon: Icons.check;
+                            size: ControlSize.small;
+                            clicked => {
+                                root.conflict-action(row, "mark-resolved");
+                            }
+                        }
+
+                        IconButton {
+                            icon: Icons.external-link;
+                            tooltip: "Open in merge tool";
+                            size: ControlSize.small;
+                            clicked => {
+                                root.conflict-action(row, "merge-tool");
+                            }
                         }
                     }
                 }

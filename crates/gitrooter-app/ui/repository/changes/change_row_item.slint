@@ -20,7 +20,7 @@ export component ChangeRowItem inherits Rectangle {
     accessible-role: list-item;
     accessible-label: root.entry.name;
     accessible-description: root.entry.folder ? "folder" : root.status-text + (root.entry.detail != "" ? ", " + root.entry.detail : "");
-    accessible-item-selectable: !root.entry.folder;
+    accessible-item-selectable: true;
     accessible-item-selected: root.selected;
     accessible-expandable: root.entry.folder;
     accessible-expanded: root.entry.expanded;

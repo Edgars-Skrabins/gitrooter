@@ -56,30 +56,34 @@ impl ChangesView {
         let target = self.state.borrow_mut().menu_target.take()?;
         let action = FileAction::from_id(id)?;
         if target.folder {
-            let paths: Vec<String> = self
-                .state
-                .borrow()
-                .lists
-                .list(target.area)
-                .iter()
-                .filter(|file| file.path.starts_with(&target.key))
-                .flat_map(|file| file_paths(file, target.area))
-                .collect();
-            match action {
-                FileAction::Stage => self.workspace.run_index_action("Stage folder", move |git| {
-                    git.repository().stage_paths(&paths)
-                }),
-                FileAction::Unstage => self
-                    .workspace
-                    .run_index_action("Unstage folder", move |git| {
-                        git.repository().unstage_paths(&paths)
-                    }),
-                _ => {}
-            }
+            self.folder_action(target.area, &target.key, action);
             return None;
         }
         self.select(target.area, target.key);
         self.file_action(action)
+    }
+
+    pub(super) fn folder_action(&self, area: ChangeArea, folder: &str, action: FileAction) {
+        let paths: Vec<String> = self
+            .state
+            .borrow()
+            .lists
+            .list(area)
+            .iter()
+            .filter(|file| file.path.starts_with(folder))
+            .flat_map(|file| file_paths(file, area))
+            .collect();
+        match action {
+            FileAction::Stage => self.workspace.run_index_action("Stage folder", move |git| {
+                git.repository().stage_paths(&paths)
+            }),
+            FileAction::Unstage => self
+                .workspace
+                .run_index_action("Unstage folder", move |git| {
+                    git.repository().unstage_paths(&paths)
+                }),
+            _ => {}
+        }
     }
 
     pub(super) fn file_action(&self, action: FileAction) -> Option<String> {

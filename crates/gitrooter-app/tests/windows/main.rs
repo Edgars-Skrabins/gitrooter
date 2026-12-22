@@ -206,6 +206,10 @@ const SCENARIOS: &[Scenario] = &[
         changes::many_untracked_files,
     ),
     (
+        "folders_in_changes_work_with_the_keyboard",
+        keyboard::folders_in_changes,
+    ),
+    (
         "text_typed_during_a_commit_is_kept",
         changes::typing_during_a_commit,
     ),

@@ -215,3 +215,38 @@ pub fn field_names(app: Rc<App>) -> Finished {
         );
     })
 }
+
+pub fn folders_in_changes(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        fixture.write("inner/one.txt", "one\n");
+        fixture.write("inner/two.txt", "two\n");
+        fixture.git(&["add", "-N", "inner"]);
+        let staged = || fixture.git(&["diff", "--cached", "--name-only"]);
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.wait_for("one.txt").await;
+        window.click("Show as tree").await;
+        window.wait_for("inner").await;
+        window.show(WorkspaceTab::History).await;
+        window.show(WorkspaceTab::Changes).await;
+        window.press(Key::UpArrow).await;
+        window.press(Key::LeftArrow).await;
+        window.wait_until_gone("two.txt").await;
+        window.press(Key::RightArrow).await;
+        window.wait_for("two.txt").await;
+        window.press(Key::RightArrow).await;
+        window.press(Key::DownArrow).await;
+        window.press(Key::LeftArrow).await;
+        window.press(Key::LeftArrow).await;
+        window.wait_until_gone("one.txt").await;
+        window.press(" ").await;
+        until("the folder is staged", || {
+            staged() == "inner/one.txt\ninner/two.txt"
+        })
+        .await;
+        window.wait_for("Unstage file").await;
+        window.press(" ").await;
+        until("one file is unstaged", || staged().lines().count() == 1).await;
+    })
+}
