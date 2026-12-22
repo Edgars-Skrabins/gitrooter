@@ -7,7 +7,7 @@ use gitrooter_github::{
 use slint::{Model, TimerMode};
 
 use crate::markdown::{is_web_address, markdown_blocks};
-use crate::model_index::count;
+use crate::model_index::{count, moved};
 use crate::path_display::folder_name;
 use crate::relative_time::now_seconds;
 use crate::windows::repository::Command;
@@ -357,16 +357,6 @@ impl PullRequestsView {
 
 fn is_number(shown: i32, number: u64) -> bool {
     shown == number_view(number)
-}
-
-fn moved(position: usize, by: i32, length: usize) -> usize {
-    let step = usize::try_from(by.unsigned_abs()).unwrap_or_default();
-    let next = if by < 0 {
-        position.saturating_sub(step)
-    } else {
-        position.saturating_add(step)
-    };
-    next.min(length.saturating_sub(1))
 }
 
 #[cfg(test)]

@@ -34,6 +34,7 @@ export global WorktreesViewState {
     in property <string> diff-error;
     in property <string> diff-notice;
     callback row-clicked(id: string);
+    callback moved(rows: int);
     callback filter-edited(text: string);
     callback sort-selected(index: int);
     callback path-chars-changed(chars: int);

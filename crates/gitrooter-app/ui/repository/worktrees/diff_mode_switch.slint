@@ -2,6 +2,7 @@ import { ListView } from "std-widgets.slint";
 import { Theme, ControlSize } from "../../theme.slint";
 import { Icons } from "../../icons.slint";
 import { Motion } from "../../motion.slint";
+import { FocusArea } from "../../components/focus_area.slint";
 import { SearchField } from "../../components/search_field.slint";
 
 export component DiffModeSwitch inherits Rectangle {
@@ -16,7 +17,24 @@ export component DiffModeSwitch inherits Rectangle {
     property <length> picker-width: Theme.field-width + Theme.space-32;
     property <length> picker-height: min(Theme.menu-item-height * max(1, root.branches.length), Theme.menu-item-height * 10);
 
+    property <int> highlighted;
+    property <int> highlight-serial;
+
+    function highlight(index: int) {
+        root.highlighted = max(0, min(index, root.branches.length - 1));
+        root.highlight-serial += 1;
+    }
+
+    function activate-base() {
+        if root.mode == 1 {
+            root.open-picker();
+        } else {
+            root.mode-selected(1);
+        }
+    }
+
     function open-picker() {
+        root.highlighted = 0;
         root.branch-filter = "";
         root.branch-filter-edited("");
         picker.show();
@@ -62,6 +80,12 @@ export component DiffModeSwitch inherits Rectangle {
                 }
             }
 
+            FocusArea {
+                activated => {
+                    root.mode-selected(0);
+                }
+            }
+
             HorizontalLayout {
                 padding-left: Theme.space-12;
                 padding-right: Theme.space-12;
@@ -101,11 +125,13 @@ export component DiffModeSwitch inherits Rectangle {
             against-touch := TouchArea {
                 mouse-cursor: MouseCursor.pointer;
                 clicked => {
-                    if against.active {
-                        root.open-picker();
-                    } else {
-                        root.mode-selected(1);
-                    }
+                    root.activate-base();
+                }
+            }
+
+            FocusArea {
+                activated => {
+                    root.activate-base();
                 }
             }
 
@@ -135,6 +161,13 @@ export component DiffModeSwitch inherits Rectangle {
                     branch-touch := TouchArea {
                         mouse-cursor: MouseCursor.pointer;
                         clicked => {
+                            root.open-picker();
+                        }
+                    }
+
+                    FocusArea {
+                        ring-radius: Theme.radius-sm;
+                        activated => {
                             root.open-picker();
                         }
                     }
@@ -198,7 +231,23 @@ export component DiffModeSwitch inherits Rectangle {
                     init => {
                         self.focus();
                     }
+                    key-pressed(event) => {
+                        if event.text == Key.DownArrow {
+                            root.highlight(root.highlighted + 1);
+                            return accept;
+                        }
+                        if event.text == Key.UpArrow {
+                            root.highlight(root.highlighted - 1);
+                            return accept;
+                        }
+                        if event.text == Key.Escape {
+                            picker.close();
+                            return accept;
+                        }
+                        reject
+                    }
                     edited(text) => {
+                        root.highlighted = 0;
                         root.branch-filter-edited(text);
                     }
                     cleared => {
@@ -206,7 +255,7 @@ export component DiffModeSwitch inherits Rectangle {
                     }
                     accepted => {
                         if root.branches.length > 0 {
-                            root.base-selected(root.branches[0]);
+                            root.base-selected(root.branches[root.highlighted]);
                             picker.close();
                         }
                     }
@@ -221,13 +270,18 @@ export component DiffModeSwitch inherits Rectangle {
                     vertical-alignment: center;
                 }
 
-                if root.branches.length > 0: ListView {
-                    height: root.picker-height;
+                if root.branches.length > 0: options := ListView {
+                    property <int> highlight-serial: root.highlight-serial;
 
-                    for branch in root.branches: option := Rectangle {
+                    height: root.picker-height;
+                    changed highlight-serial => {
+                        options.ensure-row-visible(root.highlighted, ScrollBehavior.instant);
+                    }
+
+                    for branch[index] in root.branches: option := Rectangle {
                         height: Theme.menu-item-height;
                         border-radius: Theme.radius-sm;
-                        background: option-touch.has-hover ? Theme.selection : transparent;
+                        background: index == root.highlighted ? Theme.selection : option-touch.has-hover ? Theme.selection : transparent;
                         accessible-role: list-item;
                         accessible-label: branch;
                         accessible-item-selectable: true;

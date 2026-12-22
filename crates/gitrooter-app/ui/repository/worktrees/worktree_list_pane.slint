@@ -4,6 +4,7 @@ import { Icons } from "../../icons.slint";
 import { SearchField } from "../../components/search_field.slint";
 import { Select } from "../../components/select.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
+import { FocusArea } from "../../components/focus_area.slint";
 import { EmptyState } from "../../components/empty_state.slint";
 import { SkeletonBar } from "skeleton_bar.slint";
 import { WorktreeRowItem } from "worktree_row.slint";
@@ -41,6 +42,9 @@ export component WorktreeListPane inherits Rectangle {
                 }
                 cleared => {
                     WorktreesViewState.filter-edited("");
+                }
+                left-downwards => {
+                    WorktreesViewState.moved(1);
                 }
             }
 
@@ -145,6 +149,13 @@ export component WorktreeListPane inherits Rectangle {
             missing-touch := TouchArea {
                 mouse-cursor: MouseCursor.pointer;
                 clicked => {
+                    WorktreesViewState.missing-expanded = !WorktreesViewState.missing-expanded;
+                }
+            }
+
+            FocusArea {
+                ring-radius: 0px;
+                activated => {
                     WorktreesViewState.missing-expanded = !WorktreesViewState.missing-expanded;
                 }
             }

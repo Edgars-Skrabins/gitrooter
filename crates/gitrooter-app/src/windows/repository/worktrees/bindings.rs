@@ -19,6 +19,7 @@ impl WorktreesView {
     fn bind_list(&self, ui: &WorktreesViewState) {
         let this = &self.this;
         ui.on_row_clicked(handler1(this, |view, id: SharedString| view.select(&id)));
+        ui.on_moved(handler1(this, |view, rows: i32| view.move_selection(rows)));
         ui.on_filter_edited(handler1(this, |view, text: SharedString| {
             *view.filter.borrow_mut() = text.into();
             view.refresh_rows();

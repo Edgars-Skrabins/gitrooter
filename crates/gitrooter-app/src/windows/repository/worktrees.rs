@@ -20,7 +20,7 @@ use gitrooter_git::{Diff, Worktree};
 use gitrooter_watch::ChangeSet;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
-use crate::model_index::count;
+use crate::model_index::{count, moved};
 use crate::relative_time::now_seconds;
 use crate::requests::Requests;
 use crate::windows::repository::diff_panes::{DiffEvent, DiffPane};
@@ -301,6 +301,20 @@ impl WorktreesView {
         *self.selected.borrow_mut() = key;
         self.refresh_rows();
         self.selection_changed();
+    }
+
+    fn move_selection(&self, rows: i32) {
+        let selected = self
+            .workspace
+            .window
+            .global::<WorktreesViewState>()
+            .get_selected_id();
+        let position = self.rows.iter().position(|row| row.id == selected);
+        let next = position.map_or(0, |position| moved(position, rows, self.rows.row_count()));
+        if let Some(row) = self.rows.row_data(next) {
+            self.select(&row.id);
+            self.reveal_selected();
+        }
     }
 
     fn reveal_key(&self, key: PathBuf) {
