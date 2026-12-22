@@ -203,6 +203,64 @@ impl Builder<'_> {
         self.filtering() || self.state.is_expanded(id)
     }
 
+    fn branches_section(&mut self, data: &SidebarData<'_>) {
+        let local = data
+            .branches
+            .map(|branches| local_branches(self, branches, data.pull_requests));
+        let count = data
+            .branches
+            .map(|branches| branches.iter().filter(|branch| branch.is_local).count());
+        self.section(
+            "branches",
+            "Branches",
+            badge(count),
+            EntryKind::Branch,
+            local,
+            "No branches",
+        );
+    }
+
+    fn remotes_section(&mut self, data: &SidebarData<'_>) {
+        let remotes = data
+            .remotes
+            .zip(data.branches)
+            .map(|(remotes, branches)| remote_entries(self, remotes, branches));
+        self.section(
+            "remotes",
+            "Remotes",
+            badge(data.remotes.map(<[Remote]>::len)),
+            EntryKind::Remote,
+            remotes,
+            "No remotes",
+        );
+    }
+
+    fn tags_section(&mut self, data: &SidebarData<'_>) {
+        let tags = data.tags.map(|tags| tag_entries(self, tags));
+        self.section(
+            "tags",
+            "Tags",
+            badge(data.tags.map(<[Tag]>::len)),
+            EntryKind::Tag,
+            tags,
+            "No tags",
+        );
+    }
+
+    fn stashes_section(&mut self, data: &SidebarData<'_>) {
+        let stashes = data
+            .stashes
+            .map(|stashes| stash_entries(self, stashes, data.now));
+        self.section(
+            "stashes",
+            "Stashes",
+            badge(data.stashes.map(<[Stash]>::len)),
+            EntryKind::Stash,
+            stashes,
+            "No stashes",
+        );
+    }
+
     fn section(
         &mut self,
         key: &str,
@@ -281,6 +339,10 @@ impl Builder<'_> {
     }
 }
 
+fn badge(count: Option<usize>) -> String {
+    count.map(|count| count.to_string()).unwrap_or_default()
+}
+
 pub fn sidebar_entries(data: &SidebarData<'_>, state: &SidebarState) -> Vec<SidebarEntry> {
     let mut builder = Builder {
         state,
@@ -291,62 +353,10 @@ pub fn sidebar_entries(data: &SidebarData<'_>, state: &SidebarState) -> Vec<Side
     let views = workspace_views(data.badges);
     builder.entries.extend(workspace_section(state, views));
     let fixed = builder.entries.len();
-    let local = data
-        .branches
-        .map(|branches| local_branches(&builder, branches, data.pull_requests));
-    let local_count = data.branches.map(|branches| {
-        branches
-            .iter()
-            .filter(|branch| branch.is_local)
-            .count()
-            .to_string()
-    });
-    builder.section(
-        "branches",
-        "Branches",
-        local_count.unwrap_or_default(),
-        EntryKind::Branch,
-        local,
-        "No branches",
-    );
-    let remotes = data
-        .remotes
-        .zip(data.branches)
-        .map(|(remotes, branches)| remote_entries(&builder, remotes, branches));
-    builder.section(
-        "remotes",
-        "Remotes",
-        data.remotes
-            .map(|remotes| remotes.len().to_string())
-            .unwrap_or_default(),
-        EntryKind::Remote,
-        remotes,
-        "No remotes",
-    );
-    let tags = data.tags.map(|tags| tag_entries(&builder, tags));
-    builder.section(
-        "tags",
-        "Tags",
-        data.tags
-            .map(|tags| tags.len().to_string())
-            .unwrap_or_default(),
-        EntryKind::Tag,
-        tags,
-        "No tags",
-    );
-    let stashes = data
-        .stashes
-        .map(|stashes| stash_entries(&builder, stashes, data.now));
-    builder.section(
-        "stashes",
-        "Stashes",
-        data.stashes
-            .map(|stashes| stashes.len().to_string())
-            .unwrap_or_default(),
-        EntryKind::Stash,
-        stashes,
-        "No stashes",
-    );
+    builder.branches_section(data);
+    builder.remotes_section(data);
+    builder.tags_section(data);
+    builder.stashes_section(data);
     if builder.filtering() && builder.entries.len() == fixed {
         let text = if builder.loading {
             LOADING.to_owned()
