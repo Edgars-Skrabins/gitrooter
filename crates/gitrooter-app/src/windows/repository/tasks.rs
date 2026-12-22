@@ -219,7 +219,8 @@ impl Workspace {
         let notice = failure_notice(label, error);
         match error {
             gitrooter_git::Error::Cancelled => self.toasts.info(&notice.title, &notice.message),
-            gitrooter_git::Error::StashConflict { .. } => {
+            gitrooter_git::Error::StashConflict { .. }
+            | gitrooter_git::Error::AutostashConflict { .. } => {
                 self.select_tab(WorkspaceTab::Changes);
                 self.toasts
                     .error(&notice.title, &notice.message, &notice.details);

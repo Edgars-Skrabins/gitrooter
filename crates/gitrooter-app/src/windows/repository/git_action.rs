@@ -144,6 +144,7 @@ fn failure_title(label: &str, error: &Error) -> String {
         Error::Conflict { .. } | Error::StashConflict { .. } => {
             format!("{label} stopped on conflicts")
         }
+        Error::AutostashConflict { .. } => format!("{label} finished with conflicts"),
         Error::StashBranchIncomplete { .. } => "Branch created without all changes".to_owned(),
         Error::NothingLeft { operation } => {
             format!(
@@ -158,7 +159,9 @@ fn failure_title(label: &str, error: &Error) -> String {
 fn failure_details(error: &Error) -> String {
     match error {
         Error::GitFailed { stderr, .. } => stderr.trim().to_owned(),
-        Error::Conflict { paths } | Error::StashConflict { paths } => paths.join("\n"),
+        Error::Conflict { paths }
+        | Error::StashConflict { paths }
+        | Error::AutostashConflict { paths } => paths.join("\n"),
         Error::ChangesInStash { cause, .. } | Error::StashBranchIncomplete { cause, .. } => {
             failure_details(cause)
         }
@@ -183,6 +186,7 @@ fn failure_message(label: &str, error: &Error) -> String {
         Error::GitFailed { stderr, .. } => git_summary(stderr).unwrap_or_else(|| error.to_string()),
         Error::Conflict { .. } => "Resolve the conflicts, then continue or abort.".to_owned(),
         Error::StashConflict { .. } => "The stashed changes were applied, but some of them conflict with your files. Resolve the conflicts in Changes. The stash is kept; drop it when you no longer need it.".to_owned(),
+        Error::AutostashConflict { .. } => "The commits are in place, but the uncommitted changes Git had put aside conflict with them. Resolve the conflicts in Changes. The changes are also kept in the stash “autostash”; drop it when you no longer need it.".to_owned(),
         Error::ChangesInStash { stash, cause } => {
             let cause = failure_message(label, cause);
                 format!(
@@ -403,6 +407,17 @@ mod tests {
         assert_eq!(notice.details, "a.txt");
         assert!(notice.message.contains("The stash is kept"));
         assert!(!notice.message.contains("abort"));
+    }
+
+    #[test]
+    fn local_changes_that_conflict_afterwards_do_not_look_like_a_failure() {
+        let error = Error::AutostashConflict {
+            paths: vec!["a.txt".to_owned()],
+        };
+        let notice = failure_notice("Merge", &error);
+        assert_eq!(notice.title, "Merge finished with conflicts");
+        assert_eq!(notice.details, "a.txt");
+        assert!(notice.message.contains("autostash"));
     }
 
     #[test]

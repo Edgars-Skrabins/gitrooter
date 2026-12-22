@@ -210,6 +210,10 @@ const SCENARIOS: &[Scenario] = &[
         changes::discard_a_nested_repository,
     ),
     (
+        "local_changes_that_conflict_after_a_merge_are_reported",
+        branches::merge_with_conflicting_local_changes,
+    ),
+    (
         "broken_worktrees_do_not_hide_others",
         layout::broken_worktree,
     ),

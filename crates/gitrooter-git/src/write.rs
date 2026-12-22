@@ -49,6 +49,9 @@ const INDEX_COMMANDS: &[&str] = &[
 ];
 const INTEGRATION_COMMANDS: &[&str] =
     &["cherry-pick", "merge", "rebase", "revert", STASH, "switch"];
+const AUTOSTASH_COMMANDS: &[&str] = &["merge", "rebase"];
+const COMMIT: &str = "commit";
+const MERGE_AUTOSTASH: &str = "MERGE_AUTOSTASH";
 const PATHS_FROM_INPUT: &[&str] = &["--pathspec-from-file=-", "--pathspec-file-nul"];
 const PATH_GROUP_BYTES: usize = 16_000;
 const INDEX_LOCK_RETRIES: usize = 10;
@@ -190,6 +193,8 @@ impl Repository {
         let integrates = INTEGRATION_COMMANDS.contains(&name.as_str());
         let waits_for_index = integrates || INDEX_COMMANDS.contains(&name.as_str());
         let before = integrates.then(|| self.integration());
+        let puts_changes_back = AUTOSTASH_COMMANDS.contains(&name.as_str())
+            || (name == COMMIT && self.gix().git_dir().join(MERGE_AUTOSTASH).exists());
         let lock = self.gix().git_dir().join(INDEX_LOCK);
         let was_locked = lock.exists();
         let mut retries = 0;
@@ -215,6 +220,12 @@ impl Repository {
             std::thread::sleep(INDEX_LOCK_DELAY);
         };
         if output.status.success() {
+            if puts_changes_back {
+                let paths = self.unmerged_paths()?;
+                if !paths.is_empty() {
+                    return Err(Error::AutostashConflict { paths });
+                }
+            }
             return Ok(output.stdout);
         }
         let failure = Failure::new(dir, &args, &output);

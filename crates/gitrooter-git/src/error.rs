@@ -30,6 +30,8 @@ pub enum Error {
     Conflict { paths: Vec<String> },
     #[error("the stashed changes conflict with {}", paths.join(", "))]
     StashConflict { paths: Vec<String> },
+    #[error("the local changes that were put aside conflict with {}", paths.join(", "))]
+    AutostashConflict { paths: Vec<String> },
     #[error("{cause}, and the stashed changes stay in the stash {stash:?}")]
     ChangesInStash { stash: String, cause: Box<Error> },
     #[error("{branch} was created, but the stash was not applied: {cause}")]

@@ -453,3 +453,79 @@ fn notices_when_the_operation_or_the_head_changed() {
         "{error:?}"
     );
 }
+
+fn with_conflicting_autostash(setting: &str) -> TestRepo {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "base\n", "base");
+    repo.commit_file("b.txt", "base\n", "more");
+    repo.git(&["checkout", "-q", "-b", "feature"]);
+    repo.commit_file("a.txt", "feature\n", "feature change");
+    repo.git(&["checkout", "-q", "main"]);
+    repo.commit_file("c.txt", "main\n", "main change");
+    repo.write("a.txt", "local\n");
+    repo.git(&["config", setting, "true"]);
+    repo
+}
+
+fn assert_autostash_conflict(repo: &TestRepo, result: gitrooter_git::Result<()>) {
+    let error = result.unwrap_err();
+    assert!(
+        matches!(&error, Error::AutostashConflict { paths } if paths == &["a.txt"]),
+        "{error:?}"
+    );
+    assert_eq!(operation(&repo.open()), Operation::None);
+    assert!(repo.git(&["stash", "list"]).contains("autostash"));
+}
+
+#[test]
+fn local_changes_that_conflict_after_a_merge_or_rebase_are_reported() {
+    let repo = with_conflicting_autostash("merge.autoStash");
+    assert_autostash_conflict(&repo, repo.open().merge("feature", false));
+    assert_eq!(repo.parents("HEAD").len(), 2);
+
+    let repo = with_conflicting_autostash("rebase.autoStash");
+    assert_autostash_conflict(&repo, repo.open().rebase("feature"));
+    assert_eq!(repo.parents("HEAD"), [repo.id("feature").to_string()]);
+
+    for (setting, rebase) in [("merge.autoStash", false), ("rebase.autoStash", true)] {
+        let repo = with_conflicting_autostash(setting);
+        let commit = repo.id("feature");
+        let result = repo
+            .open()
+            .integrate_fetched("origin", "feature", &commit, rebase);
+        assert_autostash_conflict(&repo, result);
+    }
+}
+
+#[test]
+fn local_changes_that_conflict_after_finishing_a_merge_are_reported() {
+    for continued in [true, false] {
+        let repo = with_conflicting_autostash("merge.autoStash");
+        repo.git(&["checkout", "-q", "--", "a.txt"]);
+        repo.commit_file("b.txt", "main\n", "main change to b");
+        repo.git(&["checkout", "-q", "feature"]);
+        repo.commit_file("b.txt", "feature\n", "feature change to b");
+        repo.git(&["checkout", "-q", "main"]);
+        repo.write("a.txt", "local\n");
+        let open = repo.open();
+        let error = open.merge("feature", false).unwrap_err();
+        assert!(matches!(error, Error::Conflict { .. }), "{error:?}");
+        open.resolve_with("b.txt", ConflictSide::Ours).unwrap();
+        let result = if continued {
+            open.continue_operation()
+        } else {
+            open.commit("merged", false, false).map(|_| ())
+        };
+        assert_autostash_conflict(&repo, result);
+        assert_eq!(repo.parents("HEAD").len(), 2);
+    }
+}
+
+#[test]
+fn local_changes_that_fit_after_a_merge_are_put_back() {
+    let repo = with_conflicting_autostash("merge.autoStash");
+    repo.write("a.txt", "base\n");
+    repo.write("b.txt", "local\n");
+    repo.open().merge("feature", false).unwrap();
+    assert_eq!(repo.read("b.txt"), "local\n");
+}

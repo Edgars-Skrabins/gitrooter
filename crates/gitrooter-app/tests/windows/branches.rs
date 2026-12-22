@@ -1,6 +1,8 @@
 use std::pin::Pin;
 use std::rc::Rc;
 
+use gitrooter_app::WorkspaceTab;
+
 use crate::driver::{App, until};
 use crate::fixture::Fixture;
 
@@ -135,5 +137,30 @@ pub fn damaged_branch(app: Rc<App>) -> Finished {
         window.wait_for("feature").await;
         assert!(!window.shows("broken"));
         assert!(!window.shows("Could not refresh the repository"));
+    })
+}
+
+pub fn merge_with_conflicting_local_changes(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        commit_on_feature(fixture, "notes.txt", "first\nby an agent\nthird\n");
+        fixture.git(&["config", "merge.autoStash", "true"]);
+        fixture.edit_notes();
+        let window = app.open().await;
+        window.show(WorkspaceTab::History).await;
+        window.open_menu("feature").await;
+        window.click("Merge into current…").await;
+        window.click_topmost("Merge").await;
+        window.wait_for("Merge finished with conflicts").await;
+        assert_eq!(window.tab(), WorkspaceTab::Changes);
+        until("the conflict is shown", || {
+            window.component().get_operation_conflicts() == 1
+        })
+        .await;
+        assert_eq!(fixture.git(&["stash", "list"]).lines().count(), 1);
+        assert_eq!(
+            fixture.git(&["rev-parse", "HEAD"]),
+            fixture.git(&["rev-parse", "feature"])
+        );
     })
 }
