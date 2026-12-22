@@ -248,6 +248,16 @@ impl Window {
         settle().await;
     }
 
+    pub async fn shift(&self, key: Key) {
+        let shift = SharedString::from(Key::Shift);
+        self.send(WindowEvent::KeyPressed {
+            text: shift.clone(),
+        });
+        self.press(key).await;
+        self.send(WindowEvent::KeyReleased { text: shift });
+        settle().await;
+    }
+
     pub async fn type_text(&self, text: &str) {
         for character in text.chars() {
             self.send(WindowEvent::KeyPressed {

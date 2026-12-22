@@ -130,10 +130,11 @@ impl DiffPane {
         });
     }
 
-    fn select(&self, change: impl FnOnce(&DiffViewController)) {
-        change(&self.diff);
+    fn select<T>(&self, change: impl FnOnce(&DiffViewController) -> T) -> T {
+        let changed = change(&self.diff);
         let selected = self.diff.selected_line_count();
         self.update(|state| state.selected_lines = count(selected));
+        changed
     }
 }
 
@@ -328,6 +329,17 @@ impl RepositoryController {
         let changed = select.clone();
         ui.on_gutter_pressed(move |id, row, side, extend| {
             changed(id, &|diff| diff.press(index(row), side, extend));
+        });
+        let weak = Rc::downgrade(self);
+        ui.on_line_stepped(move |id, row, delta, extend| {
+            let delta = isize::try_from(delta).unwrap_or_default();
+            let next = weak.upgrade().and_then(|controller| {
+                let pane = controller.diff_panes.pane(id);
+                let next = pane.select(|diff| diff.step(index(row), delta, extend));
+                controller.diff_event(id, DiffEvent::SelectionChanged);
+                next
+            });
+            next.map_or(-1, count)
         });
         let changed = select.clone();
         ui.on_gutter_dragged(move |id, row, side| {

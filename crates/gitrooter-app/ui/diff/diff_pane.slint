@@ -39,6 +39,7 @@ export global DiffPanes {
     callback all-files-toggled(pane: DiffPaneId, collapsed: bool);
     callback gutter-pressed(pane: DiffPaneId, row: int, side: DiffViewSide, extend: bool);
     callback gutter-dragged(pane: DiffPaneId, row: int, side: DiffViewSide);
+    callback line-stepped(pane: DiffPaneId, row: int, delta: int, extend: bool) -> int;
     callback selection-cleared(pane: DiffPaneId);
     callback copy-selection(pane: DiffPaneId) -> string;
     callback rows-shown(pane: DiffPaneId, first: int, count: int);
@@ -113,6 +114,9 @@ export component DiffPane inherits DiffViewer {
     }
     gutter-dragged(row, side) => {
         DiffPanes.gutter-dragged(root.pane, row, side);
+    }
+    line-stepped(row, delta, extend) => {
+        DiffPanes.line-stepped(root.pane, row, delta, extend)
     }
     selection-cleared => {
         DiffPanes.selection-cleared(root.pane);

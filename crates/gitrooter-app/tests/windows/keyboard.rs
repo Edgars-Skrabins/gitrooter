@@ -349,3 +349,40 @@ pub fn leave_a_stash(app: Rc<App>) -> Finished {
         window.wait_for("No local changes").await;
     })
 }
+
+pub fn diff_lines(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        fixture.write("notes.txt", "first\nedited here\nthird\none\ntwo\n");
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        let place = window.wait_for("edited here").await.absolute_position();
+        window.click_at(place.x + 10.0, place.y + 8.0).await;
+        window.wait_for("Copy").await;
+        window.press(Key::Escape).await;
+        window.wait_until_gone("Copy").await;
+        window.press(Key::Return).await;
+        window.wait_for("Copy").await;
+        for _ in 0..4 {
+            window.press(Key::DownArrow).await;
+        }
+        window.wait_for("Stage 1 line").await;
+        window.shift(Key::DownArrow).await;
+        window.wait_for("Stage 2 lines").await;
+        window.press(Key::Escape).await;
+        window.wait_until_gone("Copy").await;
+        window.press(Key::Return).await;
+        for _ in 0..4 {
+            window.press(Key::DownArrow).await;
+        }
+        window.click("Stage 1 line").await;
+        until("one line is staged", || {
+            fixture
+                .git(&["diff", "--cached", "--numstat"])
+                .starts_with("1\t0")
+        })
+        .await;
+        assert!(fixture.git(&["show", ":notes.txt"]).ends_with("one"));
+        window.show(WorkspaceTab::History).await;
+    })
+}

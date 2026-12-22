@@ -235,6 +235,10 @@ const SCENARIOS: &[Scenario] = &[
         layout::broken_worktree,
     ),
     ("long_questions_keep_their_buttons", layout::long_question),
+    (
+        "diff_lines_are_selected_with_the_keyboard",
+        keyboard::diff_lines,
+    ),
 ];
 
 fn main() -> std::process::ExitCode {

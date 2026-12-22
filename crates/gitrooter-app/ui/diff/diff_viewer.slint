@@ -47,6 +47,7 @@ export component DiffViewer inherits Rectangle {
     callback all-files-toggled(collapsed: bool);
     callback gutter-pressed(row: int, side: DiffViewSide, extend: bool);
     callback gutter-dragged(row: int, side: DiffViewSide);
+    callback line-stepped(row: int, delta: int, extend: bool) -> int;
     callback selection-cleared();
     callback copy-selection() -> string;
     callback hunk-action(id: string, file: int, hunk: int);
@@ -57,6 +58,7 @@ export component DiffViewer inherits Rectangle {
     callback rows-shown(first: int, count: int);
 
     property <bool> reached-by-tab;
+    property <int> cursor: -1;
     property <bool> all-collapsed;
     property <bool> compact;
     property <bool> tight;
@@ -101,6 +103,14 @@ export component DiffViewer inherits Rectangle {
         list.content-x = min(0px, max(-root.overflow, list.content-x - distance));
     }
 
+    function step-line(row: int, delta: int, extend: bool) {
+        let next = root.line-stepped(row, delta, extend);
+        if next >= 0 {
+            root.cursor = next;
+            list.ensure-row-visible(next, ScrollBehavior.instant);
+        }
+    }
+
     public function scroll-to-file(file: int) {
         if file >= 0 && file < root.files.length {
             root.scroll-to-row(root.files[file].row);
@@ -126,6 +136,11 @@ export component DiffViewer inherits Rectangle {
     }
     changed width => {
         root.fit-width();
+    }
+    changed selected-lines => {
+        if root.selected-lines == 0 {
+            root.cursor = -1;
+        }
     }
     changed first-visible-row => {
         root.rows-shown(root.first-visible-row, root.visible-count);
@@ -158,6 +173,16 @@ export component DiffViewer inherits Rectangle {
             }
             if !self.has-focus {
                 return reject;
+            }
+            if event.text == Key.Return && root.selectable && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta {
+                if root.cursor < 0 {
+                    root.step-line(root.first-visible-row, 0, false);
+                }
+                return accept;
+            }
+            if root.cursor >= 0 && (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                root.step-line(root.cursor, event.text == Key.DownArrow ? 1 : -1, event.modifiers.shift);
+                return accept;
             }
             if event.text == Key.DownArrow {
                 root.scroll-by(Theme.diff-row-height);
@@ -366,6 +391,7 @@ export component DiffViewer inherits Rectangle {
                             hunk-actions: root.hunk-actions;
                             gutter-pressed(row, side, extend) => {
                                 keys.focus();
+                                root.cursor = -1;
                                 root.gutter-pressed(row, side, extend);
                             }
                             gutter-dragged(row, side) => {

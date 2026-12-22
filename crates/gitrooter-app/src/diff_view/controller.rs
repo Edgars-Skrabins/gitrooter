@@ -162,6 +162,28 @@ impl DiffViewController {
         self.select_rows(anchor, row, side);
     }
 
+    pub fn step(&self, row: usize, delta: isize, extend: bool) -> Option<usize> {
+        let next = {
+            let model = self.rows.model();
+            let model = model.as_ref()?;
+            let anchor = self.anchor.get().filter(|_| extend);
+            let mut next = row.checked_add_signed(delta)?;
+            loop {
+                let found = model.row(next)?;
+                if anchor.is_some_and(|(anchor, _)| model.file_at_row(anchor) != Some(found.file()))
+                {
+                    return None;
+                }
+                if !side_lines(found, DiffViewSide::Both).is_empty() {
+                    break next;
+                }
+                next = next.checked_add_signed(if delta < 0 { -1 } else { 1 })?;
+            }
+        };
+        self.press(next, DiffViewSide::Both, extend);
+        Some(next)
+    }
+
     pub fn drag(&self, row: usize, side: DiffViewSide) {
         if let Some((anchor, anchor_side)) = self.anchor.get()
             && anchor_side == side
@@ -438,6 +460,26 @@ mod tests {
         assert_eq!(controller.selected_line_count(), 0);
         assert_eq!(controller.selected_text(), "");
         assert!(!controller.rows().row_data(4).unwrap().left.selected);
+    }
+
+    #[test]
+    fn steps_from_line_to_line() {
+        let controller = DiffViewController::new();
+        assert_eq!(controller.step(0, 0, false), None);
+        controller.set_diff(sample());
+        assert_eq!(controller.step(0, 0, false), Some(2));
+        assert_eq!(controller.selected_text(), "let a = 1;");
+        assert_eq!(controller.step(2, -1, false), None);
+        assert_eq!(controller.step(2, 1, false), Some(3));
+        assert_eq!(controller.step(3, 1, true), Some(4));
+        assert_eq!(controller.selected_text(), "let b = 2;\nlet b = 3;");
+        assert_eq!(controller.step(4, 1, true), Some(5));
+        assert_eq!(controller.step(5, 1, true), None);
+        assert_eq!(controller.selected_line_count(), 3);
+        assert_eq!(controller.step(5, 1, false), Some(8));
+        assert_eq!(controller.selected_text(), "x = 1");
+        assert_eq!(controller.step(8, -1, false), Some(5));
+        assert_eq!(controller.step(9, 1, false), None);
     }
 
     #[test]
