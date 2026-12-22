@@ -85,7 +85,7 @@ impl FilesView {
                 tracing::warn!(%error, "could not blame a file");
                 self.show_no_blame(
                     "Blame is not available",
-                    "Git has no committed version of this file here.",
+                    "Git could not tell who changed these lines. A new file has no blame until it is committed.",
                 );
                 return;
             }
