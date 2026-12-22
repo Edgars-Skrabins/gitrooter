@@ -214,6 +214,10 @@ const SCENARIOS: &[Scenario] = &[
         keyboard::long_conflict,
     ),
     (
+        "menus_open_for_rows_out_of_view",
+        keyboard::menu_out_of_view,
+    ),
+    (
         "text_typed_during_a_commit_is_kept",
         changes::typing_during_a_commit,
     ),

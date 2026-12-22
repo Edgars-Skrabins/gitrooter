@@ -16,6 +16,7 @@ export component RepositorySidebar inherits Rectangle {
 
     property <int> cursor;
     property <int> menu-serial;
+    property <int> menu-attempts;
 
     function move-to(index: int) {
         if root.rows.length > 0 {
@@ -49,6 +50,15 @@ export component RepositorySidebar inherits Rectangle {
     background: Theme.surface-sidebar;
     accessible-role: groupbox;
     accessible-label: "Repository";
+
+    Timer {
+        interval: 16ms;
+        running: root.menu-attempts > 0;
+        triggered => {
+            root.menu-attempts -= 1;
+            root.menu-serial += 1;
+        }
+    }
 
     VerticalLayout {
         padding-top: Theme.space-12;
@@ -118,7 +128,8 @@ export component RepositorySidebar inherits Rectangle {
                     return accept;
                 }
                 if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
-                    root.menu-serial += 1;
+                    root.move-to(root.cursor);
+                    root.menu-attempts = 20;
                     return accept;
                 }
                 reject
@@ -136,7 +147,8 @@ export component RepositorySidebar inherits Rectangle {
                         selected: row.id == root.selected-id;
                         focused: keys.has-focus && index == root.cursor;
                         changed menu-serial => {
-                            if index == root.cursor {
+                            if index == root.cursor && root.menu-attempts > 0 {
+                                root.menu-attempts = 0;
                                 self.context-requested(Theme.space-32, self.height);
                             }
                         }

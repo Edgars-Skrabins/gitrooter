@@ -287,3 +287,48 @@ pub fn long_conflict(app: Rc<App>) -> Finished {
         assert!(!window.shows("ours 1"));
     })
 }
+
+pub fn menu_out_of_view(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        fixture.add_commits(200);
+        for number in 100..160 {
+            fixture.write(&format!("file-{number}.txt"), "new\n");
+            fixture.git(&["branch", &format!("topic-{number}")]);
+        }
+        let window = app.open().await;
+        window.show(WorkspaceTab::History).await;
+        window.press(Key::DownArrow).await;
+        window.press(Key::DownArrow).await;
+        let away = async |label: &str, distance: f32| {
+            let place = window.wait_for(label).await.absolute_position();
+            for _ in 0..4 {
+                window.scroll(place.x + 5.0, place.y + 5.0, distance).await;
+            }
+            window.wait_until_gone(label).await;
+        };
+        away("change 199", -1000.0).await;
+        window.press(Key::Menu).await;
+        window.wait_for("Copy subject").await;
+        window.press(Key::Escape).await;
+        window.wait_for("change 199").await;
+
+        window.show(WorkspaceTab::Changes).await;
+        window.press(Key::DownArrow).await;
+        away("file-102.txt", -1000.0).await;
+        window.press(Key::Menu).await;
+        window.wait_for("Copy path").await;
+        window.press(Key::Escape).await;
+        window.wait_for("file-102.txt").await;
+
+        window.control("f").await;
+        window.type_text("topic").await;
+        window.press(Key::DownArrow).await;
+        window.press(Key::End).await;
+        away("topic-159", 1000.0).await;
+        window.press(Key::Menu).await;
+        window.wait_for("Rename…").await;
+        window.press(Key::Escape).await;
+        window.wait_for("topic-159").await;
+    })
+}

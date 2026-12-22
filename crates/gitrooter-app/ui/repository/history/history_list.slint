@@ -18,7 +18,6 @@ export component HistoryList inherits Rectangle {
     property <int> page-rows: max(1, floor(list.visible-height / root.row-height) - 1);
     property <int> reveal-serial: HistoryViewState.reveal-serial;
 
-    property <int> menu-serial;
     property <int> focus-serial: ViewFocus.serial;
 
     property <length> measured-width;
@@ -54,6 +53,15 @@ export component HistoryList inherits Rectangle {
             list.content-y = -top;
         } else if top + root.row-height > -list.content-y + list.visible-height {
             list.content-y = -(top + root.row-height - list.visible-height);
+        }
+    }
+
+    function open-menu() {
+        let index = HistoryViewState.selected-index;
+        if index >= 0 && index < HistoryViewState.rows.length && !HistoryViewState.rows[index].uncommitted {
+            root.reveal(index);
+            HistoryViewState.commit-context-requested(index);
+            root.context-requested(list.absolute-position.x + HistoryViewState.graph-width, list.absolute-position.y + list.content-y + (index + 1) * root.row-height);
         }
     }
 
@@ -112,7 +120,7 @@ export component HistoryList inherits Rectangle {
                 return accept;
             }
             if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
-                root.menu-serial += 1;
+                root.open-menu();
                 return accept;
             }
             if event.text == Key.Return {
@@ -153,13 +161,6 @@ export component HistoryList inherits Rectangle {
                     content-y <=> HistoryViewState.scroll-y;
 
                     for row[index] in HistoryViewState.rows: HistoryRowItem {
-                        property <int> menu-serial: root.menu-serial;
-
-                        changed menu-serial => {
-                            if self.selected && !row.uncommitted {
-                                self.context-requested(index, self.absolute-position.x + HistoryViewState.graph-width, self.absolute-position.y + self.height);
-                            }
-                        }
                         height: root.row-height;
                         entry: row;
                         index: index;
