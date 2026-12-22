@@ -16,11 +16,14 @@ export component Dialog inherits Rectangle {
         mouse-cursor: MouseCursor.default;
     }
 
-    FocusScope {
+    keys := FocusScope {
         init => {
             self.focus();
         }
         key-pressed(event) => {
+            if event.text == Key.Backtab && self.has-focus {
+                return accept;
+            }
             if event.text == Key.Escape && root.closable {
                 root.close-requested();
                 return accept;
@@ -72,6 +75,15 @@ export component Dialog inherits Rectangle {
 
                 @children
             }
+        }
+    }
+
+    FocusScope {
+        width: 0px;
+        height: 0px;
+        focus-on-click: false;
+        focus-gained => {
+            keys.focus();
         }
     }
 }
