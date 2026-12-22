@@ -10,8 +10,16 @@ export component DiffFileList inherits Rectangle {
     in property <int> current-file: -1;
     callback file-clicked(file: int);
 
+    property <int> cursor;
+
+    function move-to(file: int) {
+        root.cursor = max(0, min(file, root.files.length - 1));
+        list.ensure-row-visible(root.cursor, ScrollBehavior.instant);
+        root.file-clicked(root.cursor);
+    }
+
     background: Theme.surface-sidebar;
-    accessible-role: list;
+    accessible-role: AccessibleRole.list;
     accessible-label: "Changed files";
 
     VerticalLayout {
@@ -34,76 +42,102 @@ export component DiffFileList inherits Rectangle {
             }
         }
 
-        ListView {
-            for file[index] in root.files: Rectangle {
-                height: Theme.row-height;
+        keys := FocusScope {
+            enabled: root.files.length > 0;
+            focus-on-click: false;
+            focus-gained => {
+                root.cursor = max(0, root.current-file);
+            }
+            key-pressed(event) => {
+                if event.text == Key.DownArrow {
+                    root.move-to(root.cursor + 1);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    root.move-to(root.cursor - 1);
+                    return accept;
+                }
+                reject
+            }
 
-                Rectangle {
-                    x: Theme.space-4;
-                    width: parent.width - 2 * Theme.space-4;
-                    border-radius: Theme.radius-md;
-                    background: index == root.current-file ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
-                    accessible-role: list-item;
-                    accessible-label: file.path;
-                    accessible-item-selectable: true;
-                    accessible-item-selected: index == root.current-file;
-                    accessible-item-index: index;
-                    accessible-item-count: root.files.length;
-                    accessible-action-default => {
-                        root.file-clicked(index);
-                    }
+            list := ListView {
+                for file[index] in root.files: Rectangle {
+                    height: Theme.row-height;
 
-                    animate background {
-                        duration: Motion.duration-fast;
-                        easing: Motion.easing;
-                    }
-
-                    touch := TouchArea {
-                        mouse-cursor: MouseCursor.pointer;
-                        clicked => {
+                    Rectangle {
+                        x: Theme.space-4;
+                        width: parent.width - 2 * Theme.space-4;
+                        border-radius: Theme.radius-md;
+                        background: index == root.current-file ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
+                        accessible-role: list-item;
+                        accessible-label: file.path;
+                        accessible-item-selectable: true;
+                        accessible-item-selected: index == root.current-file;
+                        accessible-item-index: index;
+                        accessible-item-count: root.files.length;
+                        accessible-action-default => {
                             root.file-clicked(index);
                         }
-                    }
 
-                    HorizontalLayout {
-                        padding-left: Theme.space-8;
-                        padding-right: Theme.space-8;
-                        spacing: Theme.space-6;
+                        animate background {
+                            duration: Motion.duration-fast;
+                            easing: Motion.easing;
+                        }
 
-                        VerticalLayout {
-                            alignment: center;
-
-                            DiffStatusIcon {
-                                status: file.status;
+                        touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => {
+                                root.cursor = index;
+                                root.file-clicked(index);
                             }
                         }
 
-                        Text {
-                            text: file.name;
-                            color: index == root.current-file ? Theme.text-strong : Theme.text;
-                            font-family: Theme.font-ui;
-                            font-size: Theme.font-size-sm;
-                            font-weight: index == root.current-file ? Theme.font-weight-medium : Theme.font-weight-regular;
-                            vertical-alignment: center;
-                            horizontal-stretch: 0;
-                            overflow: elide;
-                            accessible-role: none;
+                        HorizontalLayout {
+                            padding-left: Theme.space-8;
+                            padding-right: Theme.space-8;
+                            spacing: Theme.space-6;
+
+                            VerticalLayout {
+                                alignment: center;
+
+                                DiffStatusIcon {
+                                    status: file.status;
+                                }
+                            }
+
+                            Text {
+                                text: file.name;
+                                color: index == root.current-file ? Theme.text-strong : Theme.text;
+                                font-family: Theme.font-ui;
+                                font-size: Theme.font-size-sm;
+                                font-weight: index == root.current-file ? Theme.font-weight-medium : Theme.font-weight-regular;
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+
+                            Text {
+                                text: file.directory;
+                                color: Theme.text-faint;
+                                font-family: Theme.font-ui;
+                                font-size: Theme.font-size-xs;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+
+                            DiffStat {
+                                additions: file.additions;
+                                deletions: file.deletions;
+                            }
                         }
 
-                        Text {
-                            text: file.directory;
-                            color: Theme.text-faint;
-                            font-family: Theme.font-ui;
-                            font-size: Theme.font-size-xs;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                            accessible-role: none;
-                        }
-
-                        DiffStat {
-                            additions: file.additions;
-                            deletions: file.deletions;
+                        if keys.has-focus && index == root.cursor: Rectangle {
+                            border-radius: Theme.radius-md;
+                            border-width: Theme.focus-ring-width;
+                            border-color: Theme.focus-ring;
                         }
                     }
                 }

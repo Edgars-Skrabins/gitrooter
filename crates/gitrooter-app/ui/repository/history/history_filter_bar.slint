@@ -7,6 +7,7 @@ import { Toggle } from "../../components/toggle.slint";
 import { IconButton } from "../../components/icon_button.slint";
 import { Spinner } from "../../components/spinner.slint";
 import { HistoryViewState } from "history_state.slint";
+import { ViewFocus } from "../view_focus.slint";
 
 export component HistoryFilterBar inherits Toolbar {
     public function focus-search() {
@@ -36,7 +37,7 @@ export component HistoryFilterBar inherits Toolbar {
     search := SearchField {
         placeholder: "Search message, author or SHA";
         text <=> HistoryViewState.search;
-        min-width: Theme.pane-min-size;
+        min-width: Theme.pane-min-size * 0.75;
         horizontal-stretch: 1;
         max-width: Theme.field-width * 1.5;
         edited(text) => {
@@ -44,6 +45,9 @@ export component HistoryFilterBar inherits Toolbar {
         }
         cleared => {
             HistoryViewState.search-edited("");
+        }
+        left-downwards => {
+            ViewFocus.serial += 1;
         }
     }
 
@@ -88,7 +92,9 @@ export component HistoryFilterBar inherits Toolbar {
     IconButton {
         icon: Icons.info;
         tooltip: HistoryViewState.details-visible ? "Hide details" : "Show details";
+        accessible-label: "Details";
         size: ControlSize.small;
+        checkable: true;
         checked: HistoryViewState.details-visible;
         clicked => {
             HistoryViewState.details-visible = !HistoryViewState.details-visible;

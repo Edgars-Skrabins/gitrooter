@@ -6,6 +6,7 @@ import { Spinner } from "../../components/spinner.slint";
 import { HistoryViewState } from "history_state.slint";
 import { HistoryHeader } from "history_header.slint";
 import { HistoryRowItem } from "history_row_item.slint";
+import { ViewFocus } from "../view_focus.slint";
 
 export component HistoryList inherits Rectangle {
     callback context-requested(x: length, y: length);
@@ -16,6 +17,9 @@ export component HistoryList inherits Rectangle {
     property <int> visible-count: ceil(list.visible-height / root.row-height) + 1;
     property <int> page-rows: max(1, floor(list.visible-height / root.row-height) - 1);
     property <int> reveal-serial: HistoryViewState.reveal-serial;
+
+    property <int> menu-serial;
+    property <int> focus-serial: ViewFocus.serial;
 
     property <length> measured-width;
     property <length> gap: Theme.space-8;
@@ -61,6 +65,9 @@ export component HistoryList inherits Rectangle {
     changed first-visible => {
         HistoryViewState.rows-shown(root.first-visible, root.visible-count);
     }
+    changed focus-serial => {
+        root.focus-list();
+    }
     changed reveal-serial => {
         if HistoryViewState.selected-index >= 0 {
             root.reveal(HistoryViewState.selected-index);
@@ -68,6 +75,14 @@ export component HistoryList inherits Rectangle {
     }
     changed visible-count => {
         HistoryViewState.rows-shown(root.first-visible, root.visible-count);
+    }
+
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            root.focus-list();
+        }
     }
 
     keys := FocusScope {
@@ -94,6 +109,10 @@ export component HistoryList inherits Rectangle {
             }
             if event.text == Key.End {
                 root.select(HistoryViewState.rows.length - 1);
+                return accept;
+            }
+            if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                root.menu-serial += 1;
                 return accept;
             }
             if event.text == Key.Return {
@@ -134,11 +153,19 @@ export component HistoryList inherits Rectangle {
                     content-y <=> HistoryViewState.scroll-y;
 
                     for row[index] in HistoryViewState.rows: HistoryRowItem {
+                        property <int> menu-serial: root.menu-serial;
+
+                        changed menu-serial => {
+                            if self.selected && !row.uncommitted {
+                                self.context-requested(index, self.absolute-position.x + HistoryViewState.graph-width, self.absolute-position.y + self.height);
+                            }
+                        }
                         height: root.row-height;
                         entry: row;
                         index: index;
                         count: HistoryViewState.rows.length;
                         selected: index == HistoryViewState.selected-index;
+                        focused: keys.has-focus;
                         graph-width: HistoryViewState.graph-width;
                         author-width: HistoryViewState.author-width;
                         date-width: HistoryViewState.date-width;

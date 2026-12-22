@@ -17,9 +17,12 @@ import { CommitBox } from "changes/commit_box.slint";
 import { DiffHeader } from "changes/diff_header.slint";
 import { Clipboard } from "../components/clipboard.slint";
 
+import { ViewFocus } from "view_focus.slint";
 export { ChangesViewState, ConflictViewState }
 
 export component ChangesView inherits Rectangle {
+    property <int> menu-serial;
+    property <int> focus-serial: ViewFocus.serial;
     property <string> modifier-key: Platform.os == OperatingSystemType.macos ? "⌘" : "Ctrl";
 
     function open-menu(area: ChangesArea, row: ChangesRow, x: length, y: length) {
@@ -35,6 +38,18 @@ export component ChangesView inherits Rectangle {
     background: Theme.surface;
     accessible-role: groupbox;
     accessible-label: "Changes";
+
+    changed focus-serial => {
+        keys.focus();
+    }
+
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            keys.focus();
+        }
+    }
 
     clipboard := Clipboard { }
 
@@ -80,6 +95,10 @@ export component ChangesView inherits Rectangle {
                                 }
                                 return accept;
                             }
+                            if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                                root.menu-serial += 1;
+                                return accept;
+                            }
                             if event.text == Key.DownArrow {
                                 ChangesViewState.move-selection(1);
                                 return accept;
@@ -100,6 +119,7 @@ export component ChangesView inherits Rectangle {
                                     unrolled: lists.cramped;
                                     active: ChangesViewState.selected-area == ChangesArea.conflicted;
                                     focused: keys.has-focus;
+                                    menu-serial: root.menu-serial;
                                     selected-key: ChangesViewState.selected-key;
                                     row-clicked(row) => {
                                         keys.focus();
@@ -122,6 +142,7 @@ export component ChangesView inherits Rectangle {
                                     tree: ChangesViewState.unstaged-tree;
                                     active: ChangesViewState.selected-area == ChangesArea.unstaged;
                                     focused: keys.has-focus;
+                                    menu-serial: root.menu-serial;
                                     selected-key: ChangesViewState.selected-key;
                                     action-text: "Stage all";
                                     action-icon: Icons.plus;
@@ -159,6 +180,7 @@ export component ChangesView inherits Rectangle {
                                     tree: ChangesViewState.staged-tree;
                                     active: ChangesViewState.selected-area == ChangesArea.staged;
                                     focused: keys.has-focus;
+                                    menu-serial: root.menu-serial;
                                     selected-key: ChangesViewState.selected-key;
                                     action-text: "Unstage all";
                                     action-icon: Icons.minus;

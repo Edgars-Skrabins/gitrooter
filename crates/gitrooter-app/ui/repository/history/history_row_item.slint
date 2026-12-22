@@ -10,6 +10,7 @@ export component HistoryRowItem inherits Rectangle {
     in property <int> index;
     in property <int> count;
     in property <bool> selected;
+    in property <bool> focused;
     in property <length> graph-width;
     in property <length> author-width;
     in property <length> date-width;
@@ -183,5 +184,10 @@ export component HistoryRowItem inherits Rectangle {
             overflow: elide;
             accessible-role: none;
         }
+    }
+
+    if root.selected && root.focused: Rectangle {
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
     }
 }

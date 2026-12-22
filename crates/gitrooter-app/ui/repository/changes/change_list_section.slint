@@ -15,6 +15,7 @@ export component ChangeListSection inherits Rectangle {
     in property <bool> tree;
     in property <bool> active;
     in property <bool> focused;
+    in property <int> menu-serial;
     in property <string> selected-key;
     in property <bool> unrolled;
     in property <string> action-text;
@@ -101,6 +102,13 @@ export component ChangeListSection inherits Rectangle {
                     padding-right: Theme.space-4;
 
                     ChangeRowItem {
+                        property <int> menu-serial: root.menu-serial;
+
+                        changed menu-serial => {
+                            if self.selected {
+                                self.context-requested(Theme.space-32, self.height);
+                            }
+                        }
                         entry: row;
                         selected: root.active && !row.folder && row.key == root.selected-key;
                         focused: root.focused;

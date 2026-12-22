@@ -73,6 +73,9 @@ export component PullRequestListPane inherits Rectangle {
                 cleared => {
                     PullRequestsViewState.filter-edited("");
                 }
+                left-downwards => {
+                    PullRequestsViewState.moved(1);
+                }
             }
         }
 
@@ -178,7 +181,7 @@ export component PullRequestListPane inherits Rectangle {
                 spacing: Theme.space-8;
 
                 Text {
-                    text: PullRequestsViewState.list-notice != "" ? PullRequestsViewState.list-notice : PullRequestsViewState.rows.length == PullRequestsViewState.total ? PullRequestsViewState.total + " pull requests" : PullRequestsViewState.rows.length + " of " + PullRequestsViewState.total + " pull requests";
+                    text: PullRequestsViewState.list-notice != "" ? PullRequestsViewState.list-notice : PullRequestsViewState.total == 1 && PullRequestsViewState.rows.length == 1 ? "1 pull request" : PullRequestsViewState.rows.length == PullRequestsViewState.total ? PullRequestsViewState.total + " pull requests" : PullRequestsViewState.rows.length + " of " + PullRequestsViewState.total + " pull requests";
                     color: PullRequestsViewState.list-notice != "" ? Theme.warning : Theme.text-muted;
                     font-size: Theme.font-size-xs;
                     vertical-alignment: center;

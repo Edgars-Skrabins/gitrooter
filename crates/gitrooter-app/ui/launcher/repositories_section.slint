@@ -27,6 +27,7 @@ export component RepositoriesSection inherits Rectangle {
     callback path-chars-changed(chars: int);
 
     property <LauncherRepositoryRow> selected-row: root.selected-index >= 0 && root.selected-index < root.rows.length ? root.rows[root.selected-index] : { };
+    property <int> menu-serial;
     property <int> item-count: root.rows.length;
     property <bool> mac: Platform.os == OperatingSystemType.macos;
     property <string> modifier: root.mac ? "⌘" : "Ctrl+";
@@ -161,6 +162,9 @@ export component RepositoriesSection inherits Rectangle {
             accepted => {
                 root.focus-list();
             }
+            left-downwards => {
+                root.focus-list();
+            }
         }
 
         Rectangle {
@@ -226,6 +230,10 @@ export component RepositoriesSection inherits Rectangle {
                         root.open-selected();
                         return accept;
                     }
+                    if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                        root.menu-serial += 1;
+                        return accept;
+                    }
                     if event.text == Key.Delete && !event.repeat && root.selected-row.id != "" {
                         root.remove(root.selected-row.id);
                         return accept;
@@ -253,6 +261,13 @@ export component RepositoriesSection inherits Rectangle {
                         }
 
                         if !row.header: RepositoryRow {
+                            property <int> menu-serial: root.menu-serial;
+
+                            changed menu-serial => {
+                                if self.selected {
+                                    self.context-requested(self.absolute-position.x + Theme.space-32, self.absolute-position.y + self.height);
+                                }
+                            }
                             y: 0px;
                             height: LauncherMetrics.row-height;
                             entry: row;

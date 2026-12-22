@@ -12,6 +12,7 @@ export component ConflictSection inherits Rectangle {
     in property <[ChangesRow]> rows;
     in property <bool> active;
     in property <bool> focused;
+    in property <int> menu-serial;
     in property <string> selected-key;
     in property <bool> unrolled;
     callback row-clicked(row: ChangesRow);
@@ -77,6 +78,13 @@ export component ConflictSection inherits Rectangle {
                 spacing: Theme.space-2;
 
                 ChangeRowItem {
+                    property <int> menu-serial: root.menu-serial;
+
+                    changed menu-serial => {
+                        if self.selected {
+                            self.context-requested(Theme.space-32, self.height);
+                        }
+                    }
                     entry: row;
                     selected: root.active && row.key == root.selected-key;
                     focused: root.focused;

@@ -56,6 +56,7 @@ export component DiffViewer inherits Rectangle {
     callback ignore-whitespace-changed(ignore: bool);
     callback rows-shown(first: int, count: int);
 
+    property <bool> reached-by-tab;
     property <bool> all-collapsed;
     property <bool> compact;
     property <bool> tight;
@@ -90,6 +91,14 @@ export component DiffViewer inherits Rectangle {
 
     public function scroll-to-row(row: int) {
         list.content-y = -min(root.wrap && root.rows.length > 0 ? max(0, row) / root.rows.length * list.content-height : max(0, row) * Theme.diff-row-height, max(0px, list.content-height - list.visible-height));
+    }
+
+    function scroll-by(distance: length) {
+        list.content-y = min(0px, max(list.visible-height - max(list.content-height, list.visible-height), list.content-y - distance));
+    }
+
+    function scroll-sideways(distance: length) {
+        list.content-x = min(0px, max(-root.overflow, list.content-x - distance));
     }
 
     public function scroll-to-file(file: int) {
@@ -135,6 +144,9 @@ export component DiffViewer inherits Rectangle {
     clipboard := Clipboard { }
 
     keys := FocusScope {
+        focus-gained(reason) => {
+            root.reached-by-tab = reason == FocusReason.tab-navigation;
+        }
         key-pressed(event) => {
             if event.modifiers.control && (event.text == "c" || event.text == "C") && root.selected-lines > 0 {
                 root.copy-selected();
@@ -142,6 +154,41 @@ export component DiffViewer inherits Rectangle {
             }
             if event.text == Key.Escape && root.selected-lines > 0 {
                 root.selection-cleared();
+                return accept;
+            }
+            if !self.has-focus {
+                return reject;
+            }
+            if event.text == Key.DownArrow {
+                root.scroll-by(Theme.diff-row-height);
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                root.scroll-by(-Theme.diff-row-height);
+                return accept;
+            }
+            if event.text == Key.PageDown || event.text == " " {
+                root.scroll-by(list.visible-height - Theme.diff-row-height);
+                return accept;
+            }
+            if event.text == Key.PageUp {
+                root.scroll-by(Theme.diff-row-height - list.visible-height);
+                return accept;
+            }
+            if event.text == Key.Home {
+                root.scroll-by(-list.content-height);
+                return accept;
+            }
+            if event.text == Key.End {
+                root.scroll-by(list.content-height);
+                return accept;
+            }
+            if event.text == Key.RightArrow {
+                root.scroll-sideways(4 * root.char-width);
+                return accept;
+            }
+            if event.text == Key.LeftArrow {
+                root.scroll-sideways(-4 * root.char-width);
                 return accept;
             }
             reject
@@ -283,7 +330,7 @@ export component DiffViewer inherits Rectangle {
             }
 
             HorizontalLayout {
-                if root.show-file-list: DiffFileList {
+                if root.show-file-list && !root.tight: DiffFileList {
                     width: root.file-list-width;
                     files: root.files;
                     current-file: root.current-file;
@@ -292,7 +339,7 @@ export component DiffViewer inherits Rectangle {
                     }
                 }
 
-                if root.show-file-list: Rectangle {
+                if root.show-file-list && !root.tight: Rectangle {
                     width: Theme.border-width;
                     background: Theme.border;
                 }
@@ -362,6 +409,11 @@ export component DiffViewer inherits Rectangle {
                 }
             }
         }
+    }
+
+    if keys.has-focus && root.reached-by-tab: Rectangle {
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
     }
 
     options-menu := Menu {

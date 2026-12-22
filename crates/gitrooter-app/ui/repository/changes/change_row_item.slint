@@ -104,4 +104,10 @@ export component ChangeRowItem inherits Rectangle {
             accessible-role: none;
         }
     }
+
+    if root.selected && root.focused: Rectangle {
+        border-radius: Theme.radius-md;
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
+    }
 }

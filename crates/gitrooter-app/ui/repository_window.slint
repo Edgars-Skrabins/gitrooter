@@ -11,6 +11,8 @@ import { ToastItem, ToastStack } from "components/toast_stack.slint";
 import { BranchOverlay } from "repository/branches/branch_overlay.slint";
 import { BranchesState } from "repository/branches/branches_state.slint";
 import { BranchDialog } from "repository/branches/branch_types.slint";
+import { WorktreesViewState } from "repository/worktrees/worktrees_view_state.slint";
+import { ViewFocus } from "repository/view_focus.slint";
 import { DialogFocus } from "repository/branches/dialog_focus.slint";
 import { SyncOverlay } from "repository/sync/sync_overlay.slint";
 import { SyncState } from "repository/sync/sync_state.slint";
@@ -128,8 +130,13 @@ export component RepositoryWindow inherits Window {
     property <bool> details-right: HistoryViewState.details-right;
     property <bool> details-visible: HistoryViewState.details-visible;
 
-    function restore-focus() {
+    function focus-view() {
         keys.focus();
+        ViewFocus.serial += 1;
+    }
+
+    function restore-focus() {
+        root.focus-view();
         if root.dialog != RepositoryDialog.none || root.branch-dialog != BranchDialog.none || root.sync-dialog != SyncDialog.none {
             DialogFocus.restore-serial += 1;
         }
@@ -156,22 +163,22 @@ export component RepositoryWindow inherits Window {
         }
     }
     changed selected-tab => {
-        keys.focus();
+        root.focus-view();
     }
     changed details-right => {
-        keys.focus();
+        root.focus-view();
     }
     changed details-visible => {
-        keys.focus();
+        root.focus-view();
     }
     changed file-shown => {
-        keys.focus();
+        root.focus-view();
     }
     changed file-mode => {
-        keys.focus();
+        root.focus-view();
     }
     changed stash-shown => {
-        keys.focus();
+        root.focus-view();
     }
 
     title: root.window-title != "" ? root.window-title : root.repository-name;
@@ -206,6 +213,16 @@ export component RepositoryWindow inherits Window {
                 }
                 if event.text == Key.UpArrow {
                     PullRequestsViewState.moved(-1);
+                    return accept;
+                }
+            }
+            if !root.covered && root.selected-tab == WorkspaceTab.worktrees {
+                if event.text == Key.DownArrow {
+                    WorktreesViewState.moved(1);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    WorktreesViewState.moved(-1);
                     return accept;
                 }
             }
@@ -285,7 +302,7 @@ export component RepositoryWindow inherits Window {
                 vertical-stretch: 1;
                 first-size <=> root.sidebar-width;
                 min-first-size: Theme.pane-min-size;
-                min-second-size: Theme.pane-min-size * 2;
+                min-second-size: Theme.pane-min-size * 3.75;
                 resized(size) => {
                     root.sidebar-resized(size);
                 }
