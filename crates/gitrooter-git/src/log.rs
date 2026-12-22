@@ -1,15 +1,12 @@
 use std::collections::{HashMap, HashSet};
 
 use gix::refs::Category;
-use gix::revision::walk::Sorting;
-use gix::traverse::commit::simple::CommitTimeOrder;
 
-use crate::graph::{EdgeKind, GraphEdge, LaneLayout, Placement};
+use crate::graph::GraphEdge;
 use crate::text::lossy;
-use crate::{CommitId, Error, Repository, Result, Timestamp};
+use crate::{CancelFlag, CommitId, Error, Repository, Result, Timestamp};
 
 const DEFAULT_LIMIT: usize = 500;
-const OBJECT_CACHE_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogQuery {
@@ -73,13 +70,13 @@ pub struct RefLabel {
     pub is_head: bool,
 }
 
-struct Filter {
+pub(crate) struct Filter {
     path: Option<String>,
     search: Option<String>,
 }
 
 impl Filter {
-    fn from_query(query: &LogQuery) -> Option<Filter> {
+    pub(crate) fn from_query(query: &LogQuery) -> Option<Filter> {
         let path = query
             .path
             .as_deref()
@@ -93,7 +90,7 @@ impl Filter {
         (path.is_some() || search.is_some()).then_some(Filter { path, search })
     }
 
-    fn matches(&self, repo: &gix::Repository, commit: &gix::Commit<'_>) -> Result<bool> {
+    pub(crate) fn matches(&self, repo: &gix::Repository, commit: &gix::Commit<'_>) -> Result<bool> {
         if let Some(search) = &self.search
             && !matches_search(commit, search)?
         {
@@ -108,124 +105,17 @@ impl Filter {
 
 impl Repository {
     pub fn log(&self, query: &LogQuery) -> Result<LogPage> {
-        let mut repo = self.gix();
-        repo.object_cache_size_if_unset(OBJECT_CACHE_BYTES);
-        let tips = start_tips(&repo, query)?;
-        if tips.is_empty() {
-            return Ok(LogPage {
-                rows: Vec::new(),
-                has_more: false,
-            });
-        }
-        let labels = ref_labels(&repo)?;
-        let filter = Filter::from_query(query);
-        let sorting = match repo.commit_graph_if_enabled() {
-            Ok(Some(_)) => Sorting::DateOrder,
-            _ => Sorting::ByCommitTime(CommitTimeOrder::NewestFirst),
-        };
-        let walk = Walk {
-            repo: &repo,
-            query,
-            labels: &labels,
-            filter: filter.as_ref(),
-        };
-        let (page, is_out_of_order) = walk.page(tips.clone(), sorting)?;
-        if is_out_of_order && !matches!(sorting, Sorting::DateOrder) {
-            return Ok(walk.page(tips, Sorting::DateOrder)?.0);
-        }
-        Ok(page)
+        let mut rows = Vec::new();
+        let has_more = self
+            .read_log(query)?
+            .read(query.limit, &CancelFlag::new(), |part| {
+                part.append_to(&mut rows)
+            })?;
+        Ok(LogPage { rows, has_more })
     }
 }
 
-struct Walk<'a> {
-    repo: &'a gix::Repository,
-    query: &'a LogQuery,
-    labels: &'a HashMap<gix::ObjectId, Vec<RefLabel>>,
-    filter: Option<&'a Filter>,
-}
-
-impl Walk<'_> {
-    fn page(&self, tips: Vec<gix::ObjectId>, sorting: Sorting) -> Result<(LogPage, bool)> {
-        let query = self.query;
-        let end = query.skip.saturating_add(query.limit);
-        let mut layout = LaneLayout::new();
-        let mut rows: Vec<GraphRow> = Vec::new();
-        let mut index = 0;
-        let mut has_more = false;
-        let walk = self.repo.rev_walk(tips).sorting(sorting).all()?;
-        for info in walk {
-            let info = info?;
-            let commit = match self.filter {
-                Some(filter) => {
-                    let commit = info.object()?;
-                    if !filter.matches(self.repo, &commit)? {
-                        continue;
-                    }
-                    Some(commit)
-                }
-                None => None,
-            };
-            if index == end {
-                has_more = true;
-            }
-            let (placement, previous_edges) = if self.filter.is_some() {
-                linear_placement(index)
-            } else {
-                let parents: Vec<gix::ObjectId> = info.parent_ids.iter().copied().collect();
-                layout.place(&info.id, &parents)
-            };
-            if let Some(edges) = previous_edges
-                && index > query.skip
-                && let Some(row) = rows.last_mut()
-            {
-                row.edges = edges;
-            }
-            if has_more {
-                break;
-            }
-            if index >= query.skip {
-                let commit = match commit {
-                    Some(commit) => commit,
-                    None => info.object()?,
-                };
-                let id = commit.id;
-                rows.push(GraphRow {
-                    commit: summarize(&commit)?,
-                    refs: self.labels.get(&id).cloned().unwrap_or_default(),
-                    column: placement.column,
-                    colour: placement.colour,
-                    edges: Vec::new(),
-                });
-            }
-            index += 1;
-        }
-        if !has_more && self.filter.is_none() && index > query.skip {
-            let edges = layout.finish();
-            if let Some(row) = rows.last_mut() {
-                row.edges = edges;
-            }
-        }
-        Ok((LogPage { rows, has_more }, layout.is_out_of_order()))
-    }
-}
-
-fn linear_placement(index: usize) -> (Placement, Option<Vec<GraphEdge>>) {
-    let placement = Placement {
-        column: 0,
-        colour: 0,
-    };
-    let edges = (index > 0).then(|| {
-        vec![GraphEdge {
-            from_column: 0,
-            to_column: 0,
-            colour: 0,
-            kind: EdgeKind::Straight,
-        }]
-    });
-    (placement, edges)
-}
-
-fn start_tips(repo: &gix::Repository, query: &LogQuery) -> Result<Vec<gix::ObjectId>> {
+pub(crate) fn start_tips(repo: &gix::Repository, query: &LogQuery) -> Result<Vec<gix::ObjectId>> {
     let mut seen = HashSet::new();
     let mut tips = Vec::new();
     if query.start.is_empty() {
@@ -267,7 +157,7 @@ fn start_tips(repo: &gix::Repository, query: &LogQuery) -> Result<Vec<gix::Objec
     Ok(tips)
 }
 
-fn ref_labels(repo: &gix::Repository) -> Result<HashMap<gix::ObjectId, Vec<RefLabel>>> {
+pub(crate) fn ref_labels(repo: &gix::Repository) -> Result<HashMap<gix::ObjectId, Vec<RefLabel>>> {
     let mut labels: HashMap<gix::ObjectId, Vec<RefLabel>> = HashMap::new();
     let head = repo.head()?;
     let head_ref = head.referent_name().map(|name| lossy(name.as_bstr()));

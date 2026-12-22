@@ -19,6 +19,7 @@ mod head_state;
 mod info;
 mod integrate;
 mod log;
+mod log_reader;
 mod network;
 #[cfg(windows)]
 mod process_tree;
@@ -65,6 +66,7 @@ pub use graph::{EdgeKind, GraphEdge};
 pub use head_state::HeadState;
 pub use info::{Head, Operation, RepositoryInfo, RepositoryPaths};
 pub use log::{CommitSummary, GraphRow, LogPage, LogQuery, RefKind, RefLabel};
+pub use log_reader::{LogPart, LogReader};
 pub use progress::Progress;
 pub use ref_names::{
     BRANCH_PREFIX, REMOTE_PREFIX, RefNameProblem, TAG_PREFIX, branch_name_problem, short_ref_name,
