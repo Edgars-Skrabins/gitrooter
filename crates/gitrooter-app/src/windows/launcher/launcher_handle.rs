@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use gitrooter_git::{CancelFlag, GitCli};
 use gitrooter_github::{Account, GitHubAuth, RemoteRepository};
 use gitrooter_store::RepositoryRegistry;
+use slint::SharedString;
 use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -68,4 +69,27 @@ impl LauncherHandle {
 
 pub fn parse_id(id: &str) -> Option<Uuid> {
     Uuid::parse_str(id).ok()
+}
+
+pub fn with_window<T: 'static>(
+    handle: &LauncherHandle,
+    action: impl Fn(&LauncherHandle, &LauncherWindow, T) + 'static,
+) -> impl Fn(T) + 'static {
+    let handle = handle.clone();
+    move |value| {
+        if let Some(window) = handle.window.upgrade() {
+            action(&handle, &window, value);
+        }
+    }
+}
+
+pub fn with_id(
+    handle: &LauncherHandle,
+    action: impl Fn(&LauncherHandle, &LauncherWindow, Uuid) + 'static,
+) -> impl Fn(SharedString) + 'static {
+    with_window(handle, move |handle, window, id: SharedString| {
+        if let Some(id) = parse_id(&id) {
+            action(handle, window, id);
+        }
+    })
 }
