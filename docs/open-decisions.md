@@ -314,6 +314,15 @@ Known gaps:
 - Fetching commits for a diff does not wait for or block Fetch, Pull and Push. Its progress is shown above the diff.
 - SSH host aliases, such as `git@github-work:owner/name`, are not recognised as GitHub.
 
+## Keyboard and screen readers
+
+- The sidebar is one tab stop with its own cursor. Enter on a branch checks it out, like a double-click. Alternative: only select it.
+- Opening a tab puts the focus into its list where there is one (History, Changes). The arrow keys of Worktrees and Pull requests work from anywhere in the tab that does not use them itself.
+- Tab wraps inside an open dialog. A caption next to a field is hidden from screen readers because the field carries the same name.
+- Messages without a button disappear after 8 seconds, those with one after 20. Errors and warnings stay until they are closed.
+- In a narrow window the sidebar shrinks, and the file list of a diff is hidden so the diff keeps its buttons.
+- Lines of a diff can only be selected with the mouse; hunks and files can be staged with the keyboard.
+
 ## Structure
 
 - The six diff panes share one Slint global (`DiffPanes`) indexed by pane; `diff_panes.rs` binds its callbacks once and passes what a screen has to react to through `RepositoryView::on_diff`.

@@ -12,6 +12,21 @@ Settings offers seven themes, each with a light and a dark version.
 
 The installer can add GitRooter to your `PATH`. Then `gitrooter .` in a terminal opens the repository you are in, or the launcher when there is none.
 
+## Keyboard
+
+| Keys | What they do |
+| --- | --- |
+| Ctrl+1 to Ctrl+4 | Open History, Changes, Worktrees or Pull requests |
+| Ctrl+F | Go to the sidebar filter, or the search in the launcher |
+| Down in a search field | Go to the list below it |
+| Tab, Shift+Tab | Move between lists, buttons and panes |
+| Arrow keys | Move in a list, scroll a diff, open and close folders |
+| Enter | Open the selected item, or check out the selected branch |
+| Menu key or Shift+F10 | Open the menu of the selected item |
+| Space, Delete | Stage, unstage or discard the selected file in Changes |
+| Ctrl+Enter | Commit |
+| Ctrl+W | Close the window |
+
 ## Prerequisites
 
 - Rust via [rustup](https://rustup.rs) (the pinned version in `rust-toolchain.toml` installs automatically)
