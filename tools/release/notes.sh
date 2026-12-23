@@ -15,7 +15,9 @@ echo "GitRooter needs Git 2.40 or newer. The app is not signed yet, so Windows w
 echo
 echo "## Changes"
 echo
-if [ -z "$latest" ]; then
+if [ -f "docs/releases/$version.md" ]; then
+  cat "docs/releases/$version.md"
+elif [ -z "$latest" ]; then
   echo "First release."
 else
   git log --no-merges --format='- %s' "$latest..HEAD"

@@ -124,7 +124,7 @@ Nothing is released by itself. On GitHub, open Actions, choose Release and Run w
 - `minor` for new features (0.1.1 to 0.2.0)
 - `major` for a big step (0.2.0 to 1.0.0)
 
-The number follows from the newest `v…` tag; the first release is 0.1.0. The workflow requires the checks of the commit to have passed, builds the packages for Windows and Linux, starts the Linux ones once, and publishes a release with the changes since the last one. Untick "Publish it" to only try the build; the files are then attached to the workflow run.
+The number follows from the newest `v…` tag; the first release is 0.1.0. The workflow requires the checks of the commit to have passed, builds the packages for Windows and Linux, starts the Linux ones once, and publishes a release. Its notes come from `docs/releases/<version>.md`, or list the commits since the last one when there is no such file. Untick "Publish it" to only try the build; the files are then attached to the workflow run.
 
 The version in `Cargo.toml` is only used for builds made by hand.
 
