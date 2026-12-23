@@ -1,3 +1,4 @@
+mod accounts;
 mod document;
 mod error;
 mod location;
@@ -6,6 +7,7 @@ mod registry;
 mod settings;
 mod window_state;
 
+pub use accounts::{AccountAccess, AccountEntry, AccountList};
 pub use document::{CorruptFile, Loaded};
 pub use error::{Error, Result};
 pub use paths::StorePaths;

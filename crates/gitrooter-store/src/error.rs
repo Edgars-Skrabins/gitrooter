@@ -20,6 +20,8 @@ pub enum Error {
     UnsupportedVersion { path: PathBuf, version: u64 },
     #[error("repository {0} is not registered")]
     RepositoryNotFound(Uuid),
+    #[error("account {0} is not in the list")]
+    AccountNotFound(Uuid),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -6,6 +6,7 @@ use directories::ProjectDirs;
 use crate::{Error, Result};
 
 const SETTINGS_FILE: &str = "settings.json";
+const ACCOUNTS_FILE: &str = "accounts.json";
 const REPOSITORIES_FILE: &str = "repositories.json";
 const WINDOW_STATE_FILE: &str = "window-state.json";
 const LOG_DIR: &str = "logs";
@@ -47,6 +48,10 @@ impl StorePaths {
 
     pub fn settings_file(&self) -> PathBuf {
         self.config_dir.join(SETTINGS_FILE)
+    }
+
+    pub fn accounts_file(&self) -> PathBuf {
+        self.config_dir.join(ACCOUNTS_FILE)
     }
 
     pub fn repositories_file(&self) -> PathBuf {
