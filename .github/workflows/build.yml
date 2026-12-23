@@ -44,5 +44,8 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: Build the app apart from its unit tests to save memory
+        run: cargo test --workspace --test windows --no-run
+
       - name: Test
         run: cargo test --workspace --no-fail-fast
