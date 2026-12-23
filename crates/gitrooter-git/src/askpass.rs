@@ -1,9 +1,11 @@
 use std::ffi::OsString;
 use std::io::Write;
+use std::path::Path;
 use std::process::{Command, ExitCode};
 
 use zeroize::Zeroizing;
 
+use crate::ssh_key::ssh_command;
 use crate::{Error, GitCli, Result, SshPrompt};
 
 pub const ASKPASS_ARGUMENT: &str = "--askpass";
@@ -13,6 +15,7 @@ pub(crate) const SSH_ASKPASS_REQUIRE: &str = "SSH_ASKPASS_REQUIRE";
 const MARKER_VARIABLE: &str = "GITROOTER_ASKPASS";
 const USERNAME_VARIABLE: &str = "GITROOTER_ASKPASS_USERNAME";
 const HOST_VARIABLE: &str = "GITROOTER_ASKPASS_HOST";
+const ACCOUNT_VARIABLE: &str = "GITROOTER_ASKPASS_ACCOUNT";
 const ALLOW_HTTP_VARIABLE: &str = "GITROOTER_ASKPASS_ALLOW_HTTP";
 const HTTPS_SCHEME: &str = "https";
 const HTTP_SCHEME: &str = "http";
@@ -21,6 +24,7 @@ const HTTP_SCHEME: &str = "http";
 pub struct HttpsCredential {
     username: String,
     host: String,
+    account: String,
     allows_http: bool,
 }
 
@@ -29,7 +33,15 @@ impl HttpsCredential {
         HttpsCredential {
             username: username.into(),
             host: host.into(),
+            account: String::new(),
             allows_http: false,
+        }
+    }
+
+    pub fn for_account(self, account: impl Into<String>) -> HttpsCredential {
+        HttpsCredential {
+            account: account.into(),
+            ..self
         }
     }
 
@@ -72,7 +84,7 @@ pub fn is_askpass_invocation() -> bool {
 
 pub fn run_askpass<I, S>(
     args: I,
-    token: impl FnOnce() -> Option<String>,
+    token: impl FnOnce(&str) -> Option<String>,
     ask: impl FnOnce(SshPrompt) -> Option<String>,
 ) -> ExitCode
 where
@@ -87,6 +99,7 @@ where
         .unwrap_or_default();
     let username = std::env::var(USERNAME_VARIABLE).unwrap_or_default();
     let host = std::env::var(HOST_VARIABLE).unwrap_or_default();
+    let account = std::env::var(ACCOUNT_VARIABLE).unwrap_or_default();
     let allowed = Allowed {
         host: &host,
         allows_http: std::env::var_os(ALLOW_HTTP_VARIABLE).is_some_and(|value| value == "1"),
@@ -95,7 +108,7 @@ where
     let reply = question(&prompt, &allowed)
         .and_then(|question| match question {
             Question::Username => Some(username),
-            Question::Password => token(),
+            Question::Password => token(&account),
         })
         .filter(|reply| !reply.is_empty())
         .or_else(|| ask(SshPrompt::parse(&prompt)?))
@@ -131,7 +144,8 @@ pub(crate) fn configure_credential(
         .env("GIT_ASKPASS", program)
         .env(MARKER_VARIABLE, "1")
         .env(USERNAME_VARIABLE, &credential.username)
-        .env(HOST_VARIABLE, &credential.host);
+        .env(HOST_VARIABLE, &credential.host)
+        .env(ACCOUNT_VARIABLE, &credential.account);
     if credential.allows_http {
         command.env(ALLOW_HTTP_VARIABLE, "1");
     } else {
@@ -140,13 +154,21 @@ pub(crate) fn configure_credential(
     Ok(())
 }
 
-pub(crate) fn configure_ssh(command: &mut Command, cli: &GitCli) {
+pub(crate) fn configure_ssh(command: &mut Command, cli: &GitCli, dir: &Path) -> Result<()> {
+    if let Some(key) = cli.ssh_key()
+        && !cli.has_env("GIT_SSH_COMMAND")
+        && !cli.has_env("GIT_SSH")
+        && cli.config_value(dir, "core.sshCommand")?.is_none()
+    {
+        command.env("GIT_SSH_COMMAND", ssh_command(key));
+    }
     if let Some(program) = cli.ssh_askpass() {
         command
             .env("SSH_ASKPASS", program)
             .env(SSH_ASKPASS_REQUIRE, "force")
             .env(MARKER_VARIABLE, "1");
     }
+    Ok(())
 }
 
 fn helper_override(credential: &HttpsCredential) -> Option<String> {

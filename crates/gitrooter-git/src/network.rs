@@ -37,7 +37,7 @@ pub(crate) fn run_transfer(
     let mut command = cli.command(dir);
     command.env("GIT_EDITOR", "true");
     configure_credential(&mut command, cli, credential)?;
-    configure_ssh(&mut command, cli);
+    configure_ssh(&mut command, cli, dir)?;
     command.args(args);
     run_streaming(command, cancel, progress)
 }

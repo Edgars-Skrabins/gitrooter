@@ -39,7 +39,7 @@ pub enum Error {
     #[error("local changes would be overwritten, commit or stash them first")]
     UncommittedChanges,
     #[error(
-        "authentication with the remote failed, sign in to GitHub with an access token or use an SSH address"
+        "authentication with the remote failed, add an access token for GitHub or use an SSH address"
     )]
     AuthenticationFailed,
     #[error(

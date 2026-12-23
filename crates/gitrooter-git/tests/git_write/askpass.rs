@@ -196,6 +196,41 @@ fn hooks_do_not_find_the_token_in_their_environment() {
     let origin = TestRepo::bare();
     let repo = TestRepo::cloned_from(&origin);
     repo.commit_file("a.txt", "a\n", "first");
+    record_the_environment(&repo);
+    let cli = repo.cli().with_askpass(helper());
+    let open = Repository::open_with_cli(&repo.path, cli).unwrap();
+    let credential = HttpsCredential::new("octocat", "github.com");
+    open.push("origin", "main", false, Some(&credential), no_progress)
+        .unwrap();
+    let environment = repo.read(".git/hook-environment");
+    assert!(environment.contains("GITROOTER_ASKPASS_HOST=github.com"));
+    assert!(!environment.contains("secret-token"), "{environment}");
+}
+
+#[test]
+fn the_chosen_ssh_key_gives_way_to_the_users_own_command() {
+    let origin = TestRepo::bare();
+    let repo = TestRepo::cloned_from(&origin);
+    repo.commit_file("a.txt", "a\n", "first");
+    record_the_environment(&repo);
+    let open = repo
+        .open()
+        .with_ssh_key(Some(PathBuf::from("/keys/id_work")));
+    open.push("origin", "main", false, None, no_progress)
+        .unwrap();
+    let environment = repo.read(".git/hook-environment");
+    assert!(
+        environment.contains("GIT_SSH_COMMAND=ssh -i '/keys/id_work' -o IdentitiesOnly=yes"),
+        "{environment}"
+    );
+    repo.git(&["config", "core.sshCommand", "ssh -i mine"]);
+    repo.commit_file("a.txt", "b\n", "second");
+    open.push("origin", "main", false, None, no_progress)
+        .unwrap();
+    assert!(!repo.read(".git/hook-environment").contains("id_work"));
+}
+
+fn record_the_environment(repo: &TestRepo) {
     repo.write(
         "../hooks/pre-push",
         "#!/bin/sh\nenv > .git/hook-environment\n",
@@ -206,14 +241,6 @@ fn hooks_do_not_find_the_token_in_their_environment() {
         let hook = repo.path.join("../hooks/pre-push");
         std::fs::set_permissions(hook, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    let cli = repo.cli().with_askpass(helper());
-    let open = Repository::open_with_cli(&repo.path, cli).unwrap();
-    let credential = HttpsCredential::new("octocat", "github.com");
-    open.push("origin", "main", false, Some(&credential), no_progress)
-        .unwrap();
-    let environment = repo.read(".git/hook-environment");
-    assert!(environment.contains("GITROOTER_ASKPASS_HOST=github.com"));
-    assert!(!environment.contains("secret-token"), "{environment}");
 }
 
 #[test]

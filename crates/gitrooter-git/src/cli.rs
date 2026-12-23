@@ -59,6 +59,7 @@ pub struct GitCli {
     version: GitVersion,
     environment: Vec<(OsString, OsString)>,
     askpass: Option<PathBuf>,
+    ssh_key: Option<PathBuf>,
 }
 
 impl GitCli {
@@ -102,6 +103,7 @@ impl GitCli {
             version,
             environment: Vec::new(),
             askpass: None,
+            ssh_key: None,
         })
     }
 
@@ -123,12 +125,22 @@ impl GitCli {
         self.askpass.as_deref()
     }
 
+    pub fn with_ssh_key(mut self, key: Option<PathBuf>) -> GitCli {
+        self.ssh_key = key;
+        self
+    }
+
+    pub(crate) fn ssh_key(&self) -> Option<&Path> {
+        self.ssh_key.as_deref()
+    }
+
+    pub(crate) fn has_env(&self, name: &str) -> bool {
+        std::env::var_os(name).is_some() || self.environment.iter().any(|(key, _)| key == name)
+    }
+
     pub(crate) fn ssh_askpass(&self) -> Option<&Path> {
-        let chosen = |name: &str| {
-            std::env::var_os(name).is_some() || self.environment.iter().any(|(key, _)| key == name)
-        };
         self.askpass()
-            .filter(|_| !chosen("SSH_ASKPASS") && !chosen(SSH_ASKPASS_REQUIRE))
+            .filter(|_| !self.has_env("SSH_ASKPASS") && !self.has_env(SSH_ASKPASS_REQUIRE))
     }
 
     pub fn executable(&self) -> &Path {

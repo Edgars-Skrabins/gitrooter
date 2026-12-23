@@ -55,6 +55,13 @@ impl Repository {
         }
     }
 
+    pub fn with_ssh_key(&self, key: Option<PathBuf>) -> Repository {
+        Repository {
+            cli: self.cli.clone().with_ssh_key(key),
+            ..self.clone()
+        }
+    }
+
     pub fn without_prompts(&self) -> Repository {
         let cli = NO_PROMPTS
             .iter()
