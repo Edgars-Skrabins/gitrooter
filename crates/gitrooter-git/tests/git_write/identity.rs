@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use gitrooter_git::{Error, Identity, Operation};
 
 use crate::support::TestRepo;
@@ -67,4 +69,36 @@ fn commits_work_after_the_name_and_email_are_saved() {
     assert!(repo.global_config().is_file());
     open.merge("refs/heads/feature", false).unwrap();
     assert_eq!(repo.git(&["log", "-1", "--format=%ae"]), "dana@example.com");
+}
+
+#[test]
+fn a_repository_can_have_its_own_author() {
+    let repo = TestRepo::new();
+    let open = repo.open();
+    let own = Identity {
+        name: "Work Dana".to_owned(),
+        email: String::new(),
+    };
+    open.save_own_identity(&own).unwrap();
+    assert_eq!(open.own_identity().unwrap(), own);
+    open.save_own_identity(&Identity::default()).unwrap();
+    open.save_own_identity(&Identity::default()).unwrap();
+    assert_eq!(open.own_identity().unwrap(), Identity::default());
+}
+
+#[test]
+fn an_ssh_command_of_the_user_is_never_replaced() {
+    let repo = TestRepo::new();
+    let open = repo.open();
+    let key = Path::new("/keys/work");
+    let command = || repo.git(&["config", "--local", "--default", "", "core.sshCommand"]);
+    assert!(open.save_own_ssh_key(Some(key)).unwrap());
+    assert!(command().contains("'/keys/work'"));
+    assert!(open.configured_programs().unwrap().is_empty());
+    assert!(open.save_own_ssh_key(None).unwrap());
+    assert_eq!(command().trim(), "");
+    repo.git(&["config", "core.sshCommand", "plink -batch"]);
+    assert!(!open.save_own_ssh_key(Some(key)).unwrap());
+    assert!(!open.save_own_ssh_key(None).unwrap());
+    assert_eq!(command().trim(), "plink -batch");
 }

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use gix::index::entry::Mode;
 
+use crate::ssh_key::uses_only_a_key;
 use crate::text::{lossy, without_credentials};
 use crate::{GitCli, Repository, Result};
 
@@ -168,7 +169,8 @@ fn runs_a_program(setting: &Setting) -> bool {
         ("core", None, "fsmonitor") => {
             !SWITCH_VALUES.contains(&value.to_ascii_lowercase().as_str())
         }
-        ("core", None, "sshcommand" | "askpass" | "gitproxy" | "alternaterefscommand")
+        ("core", None, "sshcommand") => !uses_only_a_key(value),
+        ("core", None, "askpass" | "gitproxy" | "alternaterefscommand")
         | ("diff", None, "external")
         | ("diff", Some(_), "command" | "textconv")
         | ("merge", Some(_), "driver")

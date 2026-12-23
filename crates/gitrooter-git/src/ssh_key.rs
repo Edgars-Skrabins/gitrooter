@@ -12,6 +12,9 @@ const PUBLIC_KEY_EXTENSION: &str = "pub";
 const CHECK_ALIAS: &str = "gitrooter-check-key";
 const GREETING_START: &str = "Hi ";
 const GREETING_END: &str = "! You've successfully authenticated";
+const COMMAND_START: &str = "ssh -i '";
+const COMMAND_END: &str = "' -o IdentitiesOnly=yes";
+const QUOTE_IN_KEY: &str = r"'\''";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SshKey {
@@ -38,7 +41,14 @@ pub fn ssh_command(key: &Path) -> String {
         .replace('\\', "/")
         .replace('%', "%%")
         .replace('\'', r"'\''");
-    format!("ssh -i '{key}' -o IdentitiesOnly=yes")
+    format!("{COMMAND_START}{key}{COMMAND_END}")
+}
+
+pub fn uses_only_a_key(command: &str) -> bool {
+    command
+        .strip_prefix(COMMAND_START)
+        .and_then(|rest| rest.strip_suffix(COMMAND_END))
+        .is_some_and(|key| !key.replace(QUOTE_IN_KEY, "").contains('\''))
 }
 
 pub fn check_ssh_key(cli: &GitCli, key: &Path, host: &str, cancel: &CancelFlag) -> Result<String> {
@@ -130,6 +140,17 @@ mod tests {
             ssh_command(Path::new("C:\\Users\\dana o'neil\\100%\\id")),
             r"ssh -i 'C:/Users/dana o'\''neil/100%%/id' -o IdentitiesOnly=yes"
         );
+        for key in ["C:\\Users\\dana o'neil\\100%\\id", "/home/dana/.ssh/id"] {
+            assert!(uses_only_a_key(&ssh_command(Path::new(key))), "{key}");
+        }
+        for other in [
+            "ssh -i key",
+            "ssh -i 'a'; calc '' -o IdentitiesOnly=yes",
+            "ssh -i 'a' -o ProxyCommand=calc -o 'b' -o IdentitiesOnly=yes",
+            "ssh -i 'a' -o IdentitiesOnly=yes; calc",
+        ] {
+            assert!(!uses_only_a_key(other), "{other}");
+        }
     }
 
     #[test]
