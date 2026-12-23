@@ -3,7 +3,7 @@ use keyring::Entry;
 use crate::{Error, Result, SecretToken, TokenStore};
 
 const SERVICE: &str = "gitrooter";
-const ACTIVE_ACCOUNT_USER: &str = "github:active";
+const FORMER_ACCOUNT_USER: &str = "github:active";
 
 #[derive(Debug, Default)]
 pub struct KeyringTokenStore;
@@ -13,20 +13,8 @@ impl KeyringTokenStore {
         Self
     }
 
-    fn active_account_entry() -> Result<Entry> {
-        Entry::new(SERVICE, ACTIVE_ACCOUNT_USER).map_err(keychain_error)
-    }
-
     fn token_entry(account_id: u64) -> Result<Entry> {
         Entry::new(SERVICE, &token_user(account_id)).map_err(keychain_error)
-    }
-
-    fn active_account_id() -> Result<Option<u64>> {
-        match Self::active_account_entry()?.get_password() {
-            Ok(value) => Ok(value.parse().ok()),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(err) => Err(keychain_error(err)),
-        }
     }
 }
 
@@ -34,16 +22,10 @@ impl TokenStore for KeyringTokenStore {
     fn save(&self, account_id: u64, token: &SecretToken) -> Result<()> {
         Self::token_entry(account_id)?
             .set_password(token.expose())
-            .map_err(keychain_error)?;
-        Self::active_account_entry()?
-            .set_password(&account_id.to_string())
             .map_err(keychain_error)
     }
 
-    fn load(&self) -> Result<Option<SecretToken>> {
-        let Some(account_id) = Self::active_account_id()? else {
-            return Ok(None);
-        };
+    fn load(&self, account_id: u64) -> Result<Option<SecretToken>> {
         match Self::token_entry(account_id)?.get_password() {
             Ok(value) => Ok(Some(SecretToken::new(value))),
             Err(keyring::Error::NoEntry) => Ok(None),
@@ -51,11 +33,17 @@ impl TokenStore for KeyringTokenStore {
         }
     }
 
-    fn clear(&self) -> Result<()> {
-        if let Some(account_id) = Self::active_account_id()? {
-            ignore_missing(Self::token_entry(account_id)?.delete_credential())?;
+    fn delete(&self, account_id: u64) -> Result<()> {
+        ignore_missing(Self::token_entry(account_id)?.delete_credential())
+    }
+
+    fn former_account(&self) -> Result<Option<u64>> {
+        let entry = Entry::new(SERVICE, FORMER_ACCOUNT_USER).map_err(keychain_error)?;
+        match entry.get_password() {
+            Ok(value) => Ok(value.parse().ok()),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(err) => Err(keychain_error(err)),
         }
-        ignore_missing(Self::active_account_entry()?.delete_credential())
     }
 }
 

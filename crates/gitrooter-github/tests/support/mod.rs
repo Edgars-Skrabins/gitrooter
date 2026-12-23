@@ -1,10 +1,11 @@
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use gitrooter_github::{Result, SecretToken, TokenStore};
 
 #[derive(Debug, Default)]
 pub struct MemoryTokenStore {
-    token: Mutex<Option<SecretToken>>,
+    tokens: Mutex<HashMap<u64, SecretToken>>,
 }
 
 impl MemoryTokenStore {
@@ -12,23 +13,27 @@ impl MemoryTokenStore {
         Self::default()
     }
 
-    fn lock(&self) -> MutexGuard<'_, Option<SecretToken>> {
-        self.token.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, HashMap<u64, SecretToken>> {
+        self.tokens.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
 impl TokenStore for MemoryTokenStore {
-    fn save(&self, _account_id: u64, token: &SecretToken) -> Result<()> {
-        *self.lock() = Some(token.clone());
+    fn save(&self, account_id: u64, token: &SecretToken) -> Result<()> {
+        self.lock().insert(account_id, token.clone());
         Ok(())
     }
 
-    fn load(&self) -> Result<Option<SecretToken>> {
-        Ok(self.lock().clone())
+    fn load(&self, account_id: u64) -> Result<Option<SecretToken>> {
+        Ok(self.lock().get(&account_id).cloned())
     }
 
-    fn clear(&self) -> Result<()> {
-        *self.lock() = None;
+    fn delete(&self, account_id: u64) -> Result<()> {
+        self.lock().remove(&account_id);
         Ok(())
+    }
+
+    fn former_account(&self) -> Result<Option<u64>> {
+        Ok(None)
     }
 }

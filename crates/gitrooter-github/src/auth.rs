@@ -25,26 +25,21 @@ impl GitHubAuth {
         Ok(account)
     }
 
-    pub async fn current_account(&self) -> Result<Option<Account>> {
-        let Some(token) = self.store.load()? else {
-            return Ok(None);
-        };
-        match self.fetch_account(&token).await {
-            Ok(account) => Ok(Some(account)),
-            Err(Error::Unauthorized) => {
-                self.store.clear()?;
-                Ok(None)
-            }
-            Err(err) => Err(err),
-        }
+    pub async fn account(&self, account_id: u64) -> Result<Account> {
+        let token = self.token(account_id)?.ok_or(Error::Unauthorized)?;
+        self.fetch_account(&token).await
     }
 
-    pub async fn sign_out(&self) -> Result<()> {
-        self.store.clear()
+    pub fn sign_out(&self, account_id: u64) -> Result<()> {
+        self.store.delete(account_id)
     }
 
-    pub fn client(&self) -> Result<GitHubClient> {
-        let token = self.token()?.ok_or(Error::Unauthorized)?;
+    pub fn former_account(&self) -> Result<Option<u64>> {
+        self.store.former_account()
+    }
+
+    pub fn client(&self, account_id: u64) -> Result<GitHubClient> {
+        let token = self.token(account_id)?.ok_or(Error::Unauthorized)?;
         Ok(GitHubClient::with_http(
             self.config.clone(),
             token,
@@ -56,8 +51,8 @@ impl GitHubAuth {
         ReleaseFeed::new(self.config.clone(), self.http.clone())
     }
 
-    pub fn token(&self) -> Result<Option<SecretToken>> {
-        self.store.load()
+    pub fn token(&self, account_id: u64) -> Result<Option<SecretToken>> {
+        self.store.load(account_id)
     }
 
     async fn fetch_account(&self, token: &SecretToken) -> Result<Account> {

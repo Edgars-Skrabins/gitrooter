@@ -8,6 +8,7 @@ use support::MemoryTokenStore;
 use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+const ID: u64 = 583231;
 const TOKEN: &str = "ghp_test_token";
 
 fn config(server: &MockServer) -> GitHubConfig {
@@ -23,7 +24,7 @@ fn auth(server: &MockServer) -> GitHubAuth {
 fn signed_in_auth(server: &MockServer) -> GitHubAuth {
     let store = MemoryTokenStore::new();
     store
-        .save(583231, &SecretToken::new(TOKEN.to_string()))
+        .save(ID, &SecretToken::new(TOKEN.to_string()))
         .unwrap();
     GitHubAuth::new(config(server), Box::new(store))
 }
@@ -58,7 +59,7 @@ async fn sign_in_checks_and_stores_the_token() {
         .unwrap();
 
     assert_eq!(account.login, "octocat");
-    assert_eq!(auth.token().unwrap().unwrap().expose(), TOKEN);
+    assert_eq!(auth.token(ID).unwrap().unwrap().expose(), TOKEN);
 }
 
 #[tokio::test]
@@ -76,23 +77,23 @@ async fn a_refused_token_does_not_replace_the_stored_one() {
         .await;
 
     assert!(matches!(result, Err(Error::Unauthorized)));
-    assert_eq!(auth.token().unwrap().unwrap().expose(), TOKEN);
+    assert_eq!(auth.token(ID).unwrap().unwrap().expose(), TOKEN);
 }
 
 #[tokio::test]
-async fn current_account_returns_account_for_valid_token() {
+async fn accounts_are_read_with_their_token() {
     let server = MockServer::start().await;
     mount_user(&server).await;
     let auth = signed_in_auth(&server);
 
-    let account = auth.current_account().await.unwrap().unwrap();
+    let account = auth.account(ID).await.unwrap();
 
     assert_eq!(account.login, "octocat");
-    assert_eq!(auth.token().unwrap().unwrap().expose(), TOKEN);
+    assert_eq!(auth.token(ID).unwrap().unwrap().expose(), TOKEN);
 }
 
 #[tokio::test]
-async fn current_account_clears_token_on_unauthorized() {
+async fn a_refused_account_keeps_its_token() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/user"))
@@ -104,14 +105,12 @@ async fn current_account_clears_token_on_unauthorized() {
         .await;
     let auth = signed_in_auth(&server);
 
-    let account = auth.current_account().await.unwrap();
-
-    assert!(account.is_none());
-    assert!(auth.token().unwrap().is_none());
+    assert!(matches!(auth.account(ID).await, Err(Error::Unauthorized)));
+    assert!(auth.token(ID).unwrap().is_some());
 }
 
 #[tokio::test]
-async fn current_account_without_token_makes_no_request() {
+async fn account_without_token_makes_no_request() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .respond_with(ResponseTemplate::new(200).set_body_json(user_body()))
@@ -119,13 +118,13 @@ async fn current_account_without_token_makes_no_request() {
         .mount(&server)
         .await;
 
-    let account = auth(&server).current_account().await.unwrap();
+    let account = auth(&server).account(ID).await;
 
-    assert!(account.is_none());
+    assert!(matches!(account, Err(Error::Unauthorized)));
 }
 
 #[tokio::test]
-async fn current_account_reports_rate_limit_and_keeps_token() {
+async fn account_reports_rate_limit_and_keeps_token() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/user"))
@@ -139,7 +138,7 @@ async fn current_account_reports_rate_limit_and_keeps_token() {
         .await;
     let auth = signed_in_auth(&server);
 
-    let result = auth.current_account().await;
+    let result = auth.account(ID).await;
 
     match result {
         Err(Error::RateLimited { reset_at }) => assert_eq!(
@@ -148,11 +147,11 @@ async fn current_account_reports_rate_limit_and_keeps_token() {
         ),
         other => panic!("unexpected result: {other:?}"),
     }
-    assert!(auth.token().unwrap().is_some());
+    assert!(auth.token(ID).unwrap().is_some());
 }
 
 #[tokio::test]
-async fn current_account_reports_api_error_and_keeps_token() {
+async fn account_reports_api_error_and_keeps_token() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/user"))
@@ -163,7 +162,7 @@ async fn current_account_reports_api_error_and_keeps_token() {
         .await;
     let auth = signed_in_auth(&server);
 
-    let result = auth.current_account().await;
+    let result = auth.account(ID).await;
 
     match result {
         Err(Error::Api { status, message }) => {
@@ -172,16 +171,17 @@ async fn current_account_reports_api_error_and_keeps_token() {
         }
         other => panic!("unexpected result: {other:?}"),
     }
-    assert!(auth.token().unwrap().is_some());
+    assert!(auth.token(ID).unwrap().is_some());
 }
 
 #[tokio::test]
-async fn sign_out_clears_stored_token() {
+async fn signing_out_removes_only_that_token() {
     let server = MockServer::start().await;
     let auth = signed_in_auth(&server);
 
-    auth.sign_out().await.unwrap();
+    auth.sign_out(ID + 1).unwrap();
+    assert!(auth.token(ID).unwrap().is_some());
 
-    assert!(auth.token().unwrap().is_none());
-    assert!(auth.current_account().await.unwrap().is_none());
+    auth.sign_out(ID).unwrap();
+    assert!(auth.token(ID).unwrap().is_none());
 }
