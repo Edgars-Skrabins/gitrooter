@@ -109,6 +109,7 @@ fn view_settings(input: &SettingsInput) -> LauncherSettings {
     LauncherSettings {
         theme_index: i32::try_from(input.theme_index).unwrap_or_default(),
         palette_index: i32::try_from(input.palette_index).unwrap_or_default(),
+        font_size_index: i32::try_from(input.font_size_index).unwrap_or_default(),
         clone_root: SharedString::from(input.clone_root.as_str()),
         fetch_interval: SharedString::from(input.fetch_interval.as_str()),
         diff_context: SharedString::from(input.diff_context.as_str()),
@@ -123,6 +124,7 @@ fn input_from_view(form: &LauncherSettings) -> SettingsInput {
     SettingsInput {
         theme_index: usize::try_from(form.theme_index).unwrap_or_default(),
         palette_index: usize::try_from(form.palette_index).unwrap_or_default(),
+        font_size_index: usize::try_from(form.font_size_index).unwrap_or_default(),
         clone_root: form.clone_root.to_string(),
         fetch_interval: form.fetch_interval.to_string(),
         diff_context: form.diff_context.to_string(),

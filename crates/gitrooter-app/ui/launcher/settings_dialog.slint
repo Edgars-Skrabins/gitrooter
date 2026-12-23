@@ -70,6 +70,23 @@ export component SettingsDialog inherits Dialog {
         }
 
         SettingsField {
+            label: "Font size";
+
+            SegmentedControl {
+                items: ["12", "13", "14", "15", "16", "17", "18"];
+                current-index: root.settings.font-size-index;
+                selected(index) => {
+                    root.settings.font-size-index = index;
+                    root.preview-theme(root.settings);
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+
+        SettingsField {
             label: "Clone into";
 
             TextField {
