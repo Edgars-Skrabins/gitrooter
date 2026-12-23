@@ -43,6 +43,11 @@ impl Fixture {
         StorePaths::new(self.root.join("config"), self.root.join("data"))
     }
 
+    pub fn other_repository(&self, name: &str) -> PathBuf {
+        run_git(&self.root, &["clone", "-q", "repo", name]);
+        self.root.join(name)
+    }
+
     pub fn write(&self, name: &str, contents: &str) {
         let path = self.repository().join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();

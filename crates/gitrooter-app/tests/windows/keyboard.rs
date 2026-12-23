@@ -116,7 +116,15 @@ pub fn switch_branch(app: Rc<App>) -> Finished {
         window.wait_for("Current branch aside").await;
         assert!(!window.shows("Find a branch"));
         window.control("b").await;
-        window.click("All branches").await;
+        let opener = window.wait_for("Current branch aside").await;
+        let button = window.wait_for("All branches").await;
+        let (corner, place) = (opener.absolute_position(), button.absolute_position());
+        window
+            .click_at(
+                corner.x + place.x + button.size().width / 2.0,
+                corner.y + opener.size().height + place.y + button.size().height / 2.0,
+            )
+            .await;
         assert_eq!(window.tab(), WorkspaceTab::Branches);
     })
 }

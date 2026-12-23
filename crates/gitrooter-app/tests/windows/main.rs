@@ -18,6 +18,7 @@ mod references;
 mod runner;
 mod stashes;
 mod sync;
+mod tabs;
 mod themes;
 
 use runner::Scenario;
@@ -115,6 +116,14 @@ const SCENARIOS: &[Scenario] = &[
         "repository_settings_fit_in_the_smallest_window",
         preferences::small_window,
     ),
+    ("repositories_open_as_tabs", tabs::adding_and_closing),
+    ("hidden_tabs_leave_the_keyboard_alone", tabs::hidden_tabs),
+    (
+        "open_repositories_are_shown_in_their_tab",
+        tabs::opening_twice,
+    ),
+    ("tabs_are_saved_as_a_group", tabs::saving_a_group),
+    ("groups_open_as_tabs_in_their_order", tabs::opening_a_group),
     ("branches_show_what_they_add", diffs::branch_contents),
     ("arrow_keys_select_worktrees", keyboard::worktrees),
     (
