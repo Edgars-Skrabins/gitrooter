@@ -38,6 +38,17 @@ pub enum PalettePreference {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum CodeFontPreference {
+    #[default]
+    System,
+    JetbrainsMono,
+    FiraMono,
+    SourceCodePro,
+    IbmPlexMono,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DiffStyle {
     #[default]
     Background,
@@ -58,6 +69,7 @@ pub struct Settings {
     pub palette: PalettePreference,
     #[serde(deserialize_with = "font_size")]
     pub font_size: u32,
+    pub code_font: CodeFontPreference,
     #[serde(deserialize_with = "corner_radius")]
     pub corner_radius: u32,
     pub diff_style: DiffStyle,
@@ -81,6 +93,7 @@ impl Default for Settings {
             theme: ThemePreference::System,
             palette: PalettePreference::Standard,
             font_size: DEFAULT_FONT_SIZE,
+            code_font: CodeFontPreference::System,
             corner_radius: DEFAULT_CORNER_RADIUS,
             diff_style: DiffStyle::Background,
             light_diff_colors: DiffColors::default(),
@@ -145,6 +158,7 @@ mod tests {
             theme: ThemePreference::Dark,
             palette: PalettePreference::Coffee,
             font_size: 16,
+            code_font: CodeFontPreference::FiraMono,
             corner_radius: 0,
             diff_style: DiffStyle::Text,
             dark_diff_colors: DiffColors {
@@ -179,6 +193,7 @@ mod tests {
         assert_eq!(raw["theme"], "light");
         assert_eq!(raw["palette"], "high_contrast");
         assert_eq!(raw["font_size"], 14);
+        assert_eq!(raw["code_font"], "system");
         assert_eq!(raw["corner_radius"], 6);
         assert_eq!(raw["diff_style"], "background");
         assert_eq!(raw["light_diff_colors"]["added"], Value::Null);
