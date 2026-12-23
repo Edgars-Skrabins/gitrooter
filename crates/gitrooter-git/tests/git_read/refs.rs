@@ -340,3 +340,41 @@ fn counts_change_when_a_shallow_clone_gets_more_history() {
     source.git_in(&clone, &["fetch", "-q", "--unshallow"]);
     assert_eq!(counts(), (5, 0));
 }
+
+#[test]
+fn compares_a_branch_with_its_base() {
+    let repo = TestRepo::new();
+    repo.commit_file("a.txt", "a\n", "first");
+    repo.git(&["checkout", "-q", "-b", "feature"]);
+    repo.commit_file("b.txt", "b\n", "agent one");
+    repo.commit_file("c.txt", "c\n", "agent two");
+    repo.git(&["checkout", "-q", "main"]);
+    repo.commit_file("a.txt", "b\n", "main work");
+    let open = repo.open();
+    let subjects = |base: Option<&str>, limit: usize| {
+        let compared = open.compare_refs("feature", base, limit).unwrap();
+        let commits: Vec<String> = compared
+            .commits
+            .into_iter()
+            .map(|commit| commit.subject)
+            .collect();
+        (compared.ahead, compared.behind, commits)
+    };
+    let (ahead, behind, mut commits) = subjects(Some("main"), 10);
+    commits.sort();
+    assert_eq!((ahead, behind), (2, 1));
+    assert_eq!(commits, ["agent one", "agent two"]);
+    assert_eq!(subjects(Some("main"), 1).2.len(), 1);
+    assert_eq!(subjects(None, 10).2.len(), 3);
+    assert!(open.compare_refs("gone", None, 1).is_err());
+    assert!(open.compare_refs("--all", None, 1).is_err());
+}
+
+#[test]
+fn branches_know_when_they_were_last_committed_to() {
+    let repo = TestRepo::new();
+    repo.set_clock(1_700_000_000);
+    repo.commit_file("a.txt", "a\n", "first");
+    let branches = repo.open().branches().unwrap();
+    assert_eq!(find(&branches, "main").committed_at, 1_700_000_060);
+}

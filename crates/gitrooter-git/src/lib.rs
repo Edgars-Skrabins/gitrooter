@@ -28,6 +28,7 @@ mod network;
 mod process_tree;
 mod programs;
 mod progress;
+mod ref_comparison;
 mod ref_names;
 mod remote_ops;
 mod remotes;
@@ -75,6 +76,7 @@ pub use info::{Head, Operation, RepositoryInfo, RepositoryPaths};
 pub use log::{CommitSummary, GraphRow, LogPage, LogQuery, RefKind, RefLabel};
 pub use log_reader::{LogPart, LogReader};
 pub use progress::Progress;
+pub use ref_comparison::RefComparison;
 pub use ref_names::{
     BRANCH_PREFIX, REMOTE_PREFIX, RefNameProblem, TAG_PREFIX, branch_name_problem, short_ref_name,
 };

@@ -24,6 +24,7 @@ pub struct Branch {
     pub ahead: usize,
     pub behind: usize,
     pub worktree_path: Option<PathBuf>,
+    pub committed_at: i64,
 }
 
 struct Upstream {
@@ -52,6 +53,7 @@ impl Repository {
                 name: lossy(reference.name().shorten()),
                 is_head: head_ref.as_deref() == Some(full_ref.as_str()),
                 worktree_path: checked_out.remove(&full_ref),
+                committed_at: committed_at(&repo, target),
                 full_ref,
                 is_local: true,
                 target: CommitId::from_object_id(target),
@@ -77,6 +79,7 @@ impl Repository {
                 ahead: 0,
                 behind: 0,
                 worktree_path: None,
+                committed_at: committed_at(&repo, target),
             });
         }
         Ok(branches)
@@ -162,6 +165,13 @@ fn works_on_branch(git_dir: &Path, full_ref: &str) -> bool {
                 .any(|line| line == full_ref || line == short_ref_name(full_ref))
         })
     })
+}
+
+fn committed_at(repo: &gix::Repository, target: gix::ObjectId) -> i64 {
+    repo.find_commit(target)
+        .ok()
+        .and_then(|commit| commit.time().ok())
+        .map_or(0, |time| time.seconds)
 }
 
 fn checked_out_branches(repo: &gix::Repository) -> Result<HashMap<String, PathBuf>> {
