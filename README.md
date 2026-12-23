@@ -8,7 +8,7 @@ Each version is on the [releases page](https://github.com/Edgars-Skrabins/gitroo
 
 GitRooter looks for new versions and updates itself when you press Update. You can turn the check off in Settings.
 
-Settings opens in every window. It offers seven themes, each with a light and a dark version, and a font size from 12 to 18.
+Settings opens in every window. It offers eight themes, each with a light and a dark version, a font size from 12 to 18, and corners from square to round. Changed lines in a diff can have a coloured background or only coloured text, with your own colours for added and removed lines.
 
 The installer can add GitRooter to your `PATH`. Then `gitrooter .` in a terminal opens the repository you are in, or the launcher when there is none.
 

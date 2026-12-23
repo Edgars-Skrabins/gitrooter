@@ -65,9 +65,14 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Themes
 
-- Settings has a theme (GitRooter, High contrast, GitHub, Coffee, Paper, Nature, Grey) and, next to it, System, Light or Dark. Every theme has a light and a dark version in its own file in `ui/themes`.
-- Picking a theme or a font size shows it in every open window right away. Cancel, or closing the window with the dialog, brings the saved one back.
-- The font size goes from 12 to 18, 14 by default, and applies to code too. `Theme.text-size` sets it, and `Theme.scaled` makes rows, buttons, icons and fixed widths grow with it. Spacing, corners and the smallest window size stay the same.
+- Settings has a theme (GitRooter, High contrast, GitHub, Coffee, Paper, Nature, Grey, Amber) and, next to it, System, Light or Dark. Every theme has a light and a dark version in its own file in `ui/themes`.
+- Picking a theme, a font size, corners or diff colours shows it in every open window right away. Cancel, or closing the window with the dialog, brings the saved one back.
+- The font size goes from 12 to 18, 14 by default, and applies to code too. `Theme.text-size` sets it, and `Theme.scaled` makes rows, buttons, icons and fixed widths grow with it. Spacing and the smallest window size stay the same.
+- The corner radius goes from 0 to 12, 6 by default. `Theme.corner-radius` sets it for buttons and fields. Dialogs and menus get a little more, and what is inside them a little less, so the gap in the corner stays even. Checkboxes and labels stop at 5, so they never become circles. Dots, avatars and spinners stay round; toggles and progress bars become square only at 0.
+- Changed lines have a coloured background or only coloured text. With text only, changed lines lose their syntax colours and changed words are underlined. The + and - signs stay in both.
+- The colours for added and removed lines are stored separately for light and dark themes. Without one, the theme's own is used. Settings warns when a colour has less than 4.5 to 1 contrast, but allows it.
+- "Reset appearance" fills in the defaults for everything on the Appearance tab. It is saved with Save, like any other change.
+- Amber's warning colour is yellow, so warnings and changed files stand out from its accent.
 - At size 18 in the smallest window everything can be reached, but some toolbar labels are shortened.
 - FemtoVG and the software renderer draw text almost the same. Skia (tried in a test build) draws the same letters with the same grey edges, so there is no reason to switch: it needs a download of about 25 MB to build.
 - A window test checks the contrast of text on its background in every theme: at least 4.5 to 1, and 7 to 1 for High contrast (button labels keep 4.5).
