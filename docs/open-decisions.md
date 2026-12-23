@@ -5,6 +5,10 @@ Questions and choices collected while building, for the owner to settle. Each en
 ## GitHub
 
 - Sign-in is by personal access token or SSH only, as the owner asked. Browser sign-in (OAuth device flow) was removed; it is in the Git history before this change.
+- Several accounts can be added, each with a token or an SSH key. The list is in `accounts.json` without any token; tokens stay in the keychain. The account that was signed in before is taken over once.
+- When the default account has no token, the first account with one is used for HTTPS remotes, the repository list and pull requests. An account whose token was refused is not used until it gets a new one; another account does not step in for it.
+- The SSH key of the default account is given to Git through `GIT_SSH_COMMAND`, so only GitRooter uses it. It is left out when a repository also has SSH remotes on other servers, because Git takes one key for all of them, and when `core.sshCommand` or `GIT_SSH_COMMAND` is set.
+- Adding an SSH key connects to github.com once to check the key and find the account's name. Keys with a line in `~/.ssh/config` can be tried by SSH as well.
 - Without a token, Git's own saved credentials still work for HTTPS remotes on github.com, but Git Credential Manager may not open a browser sign-in there. Other hosts are left as Git configures them.
 - The clone dialog switches a github.com address between HTTPS and SSH and remembers the choice.
 - SSH questions (unknown server, key passphrase, server password or code) open in a small window. The app runs itself through `SSH_ASKPASS` for this. Passphrases are not saved. Automatic fetching never asks. Anything SSH asks that is not recognised is refused.
@@ -65,7 +69,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Picking a theme or a font size shows it in every open window right away. Cancel, or closing the window with the dialog, brings the saved one back.
 - The font size goes from 12 to 18, 14 by default, and applies to code too. `Theme.text-size` sets it, and `Theme.scaled` makes rows, buttons, icons and fixed widths grow with it. Spacing, corners and the smallest window size stay the same.
 - At size 18 in the smallest window everything can be reached, but some toolbar labels are shortened.
-- FemtoVG and the software renderer draw text almost the same. Skia has not been compared, because it needs a download of about 25 MB to build.
+- FemtoVG and the software renderer draw text almost the same. Skia (tried in a test build) draws the same letters with the same grey edges, so there is no reason to switch: it needs a download of about 25 MB to build.
 - A window test checks the contrast of text on its background in every theme: at least 4.5 to 1, and 7 to 1 for High contrast (button labels keep 4.5).
 - Added, removed and warning colours keep their usual hues in every theme, also in Grey, so diffs stay easy to read.
 - The title bar is drawn by the system, so it is light or dark but does not take the theme's colours.

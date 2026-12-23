@@ -65,10 +65,12 @@ cargo build --release -p gitrooter-app
 
 ## Signing in to remotes
 
-GitRooter uses SSH keys or a GitHub personal access token.
+Add accounts under Settings → Auth, or with "Add GitHub account" in the launcher. The default account is used for every repository on github.com.
 
-- **SSH:** remotes with an SSH address use your own SSH setup, the same as Git in a terminal. GitRooter asks before it connects to a new server and when a key needs its passphrase. Load the key into `ssh-agent` to be asked less often.
-- **Access token:** choose "Sign in to GitHub" in the launcher and paste a token. A classic token needs the `repo` scope; a fine-grained token needs read and write access to Contents, and read access to Pull requests, Issues, Checks and Commit statuses. The token is kept in the system's keychain and is only sent to github.com. It is also what lists your repositories in the launcher and shows pull requests.
+- **Access token:** a classic token needs the `repo` scope; a fine-grained token needs read and write access to Contents, and read access to Pull requests, Issues, Checks and Commit statuses. The token is kept in the system's keychain and is only sent to github.com. It is also what lists your repositories in the launcher and shows pull requests. When a token expires, the account stays in the list and asks for a new one.
+- **SSH key:** choose one of the keys in your `.ssh` folder or any other file. GitRooter remembers only where the key is, and uses that key and no other for github.com. A `core.sshCommand` of your own always comes first.
+
+Without an account, remotes use your own Git and SSH setup, the same as in a terminal. GitRooter asks before it connects to a new server and when a key needs its passphrase. Load the key into `ssh-agent` to be asked less often.
 
 ## Run
 
