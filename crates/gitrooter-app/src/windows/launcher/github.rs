@@ -13,7 +13,7 @@ impl LauncherHandle {
     pub fn show_account(&self, window: &LauncherWindow) {
         let account = self
             .accounts
-            .token_account()
+            .token_account(None)
             .filter(|account| !account.refused)
             .map(|account| account.id);
         {
@@ -46,7 +46,9 @@ impl LauncherHandle {
             self.window.clone(),
             async move {
                 accounts
-                    .ask(|client| async move { client.list_all_repositories().await })
+                    .ask(None, |client| async move {
+                        client.list_all_repositories().await
+                    })
                     .await
             },
             move |window, repositories| {

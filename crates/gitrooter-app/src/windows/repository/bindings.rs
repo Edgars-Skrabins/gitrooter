@@ -16,6 +16,7 @@ impl RepositoryController {
         bind_toasts(window, &this);
         self.bind_branches();
         self.bind_branch_switcher();
+        self.bind_preferences();
         self.bind_sync();
         self.bind_tags();
         self.bind_remotes();

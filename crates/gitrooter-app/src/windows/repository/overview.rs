@@ -15,7 +15,7 @@ impl RepositoryController {
         let head = snapshot.info.as_ref().map(|info| &info.head);
         self.workspace
             .window
-            .set_window_title(window_title(&self.workspace.entry.display_name, head).into());
+            .set_window_title(window_title(&self.workspace.name.borrow(), head).into());
         self.workspace
             .window
             .set_branch_label(head.map(head_label).unwrap_or_default().into());

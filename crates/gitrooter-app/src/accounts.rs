@@ -75,17 +75,24 @@ impl Accounts {
         self.lock().default_account().cloned()
     }
 
-    pub fn token_account(&self) -> Option<AccountEntry> {
+    fn preferred(&self, chosen: Option<Uuid>) -> Option<AccountEntry> {
         let list = self.lock();
-        list.default_account()
-            .into_iter()
-            .chain(list.list())
-            .find(|entry| entry.github_id().is_some())
+        chosen
+            .and_then(|id| list.get(id))
+            .or_else(|| list.default_account())
             .cloned()
     }
 
-    pub fn readiness(&self) -> GitHubReadiness {
-        match self.token_account() {
+    pub fn token_account(&self, chosen: Option<Uuid>) -> Option<AccountEntry> {
+        self.preferred(chosen)
+            .into_iter()
+            .chain(self.default_account())
+            .chain(self.list())
+            .find(|entry| entry.github_id().is_some())
+    }
+
+    pub fn readiness(&self, chosen: Option<Uuid>) -> GitHubReadiness {
+        match self.token_account(chosen) {
             Some(account) if account.refused => GitHubReadiness::Refused,
             Some(_) => GitHubReadiness::Ready,
             None if self.lock().list().is_empty() => GitHubReadiness::NoAccount,
@@ -93,32 +100,36 @@ impl Accounts {
         }
     }
 
-    pub fn remote_access(&self) -> RemoteAccess {
+    pub fn remote_access(&self, chosen: Option<Uuid>) -> RemoteAccess {
         RemoteAccess {
             token_account: self
-                .token_account()
+                .token_account(chosen)
                 .filter(|account| !account.refused)
                 .and_then(|account| account.github_id()),
             ssh_key: self
-                .default_account()
+                .preferred(chosen)
                 .and_then(|account| account.ssh_key().cloned()),
         }
     }
 
     pub fn token_problem(&self) -> Option<String> {
-        let github_id = self.remote_access().token_account?;
+        let github_id = self.remote_access(None).token_account?;
         self.github
             .token(github_id)
             .err()
             .map(|error| error.to_string())
     }
 
-    pub async fn ask<T, F>(&self, work: impl FnOnce(GitHubClient) -> F) -> Result<T>
+    pub async fn ask<T, F>(
+        &self,
+        chosen: Option<Uuid>,
+        work: impl FnOnce(GitHubClient) -> F,
+    ) -> Result<T>
     where
         F: Future<Output = Result<T>>,
     {
         let account = self
-            .token_account()
+            .token_account(chosen)
             .filter(|account| !account.refused)
             .ok_or(Error::Unauthorized)?;
         let github_id = account.github_id().ok_or(Error::Unauthorized)?;

@@ -9,6 +9,7 @@ pub mod toasts;
 
 use slint::ComponentHandle;
 use slint::winit_030::WinitWindowAccessor;
+use uuid::Uuid;
 
 use crate::accounts::Accounts;
 use crate::theme::ThemeChoice;
@@ -34,7 +35,11 @@ pub trait WindowController {
     }
 
     fn show_accounts(&self, accounts: &Accounts) {
-        show_accounts(&self.settings_state(), accounts);
+        show_accounts(&self.settings_state(), accounts, self.account());
+    }
+
+    fn account(&self) -> Option<Uuid> {
+        None
     }
 
     fn window(&self) -> &slint::Window {

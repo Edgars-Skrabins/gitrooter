@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
@@ -176,7 +176,6 @@ pub struct BranchesView {
     default_base: RefCell<Option<String>>,
     commits: RefCell<Vec<Option<CommitSummary>>>,
     rows: Rc<VecModel<BranchCommitRow>>,
-    stale: Cell<bool>,
     requests: Requests,
     diff_requests: Requests,
 }
@@ -192,7 +191,6 @@ impl BranchesView {
             default_base: RefCell::new(None),
             commits: RefCell::default(),
             rows: Rc::new(VecModel::default()),
-            stale: Cell::new(false),
             requests: Requests::default(),
             diff_requests: Requests::default(),
         })
@@ -224,10 +222,8 @@ impl BranchesView {
 
     fn refresh(&self) {
         if !self.visible() {
-            self.stale.set(true);
             return;
         }
-        self.stale.set(false);
         let base = self.base_name();
         let found = {
             let snapshot = self.workspace.snapshot();
@@ -511,9 +507,7 @@ impl RepositoryView for BranchesView {
     }
 
     fn on_shown(&self) {
-        if self.stale.get() || self.shown.borrow().is_none() {
-            self.refresh();
-        }
+        self.refresh();
     }
 
     fn on_reloaded(&self, kind: ReloadKind) {

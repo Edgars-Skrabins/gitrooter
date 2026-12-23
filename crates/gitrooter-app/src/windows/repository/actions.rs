@@ -135,6 +135,7 @@ impl RepositoryController {
         match id {
             "launcher" => self.workspace.show_launcher(),
             "settings" => self.settings_state().invoke_show(),
+            "repository-settings" => self.open_repository_settings(),
             "refresh" => self.reload_all(),
             "close" => self.close_window(),
             other => tracing::debug!(id = other, "unknown menu entry"),

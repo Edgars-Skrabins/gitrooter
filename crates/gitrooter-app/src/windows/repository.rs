@@ -17,6 +17,7 @@ mod live_refresh;
 mod model_sync;
 mod opening;
 mod overview;
+mod preferences;
 mod pull_requests;
 mod ref_menu;
 mod ref_panel;
@@ -296,6 +297,10 @@ impl RepositoryController {
 
 impl WindowController for RepositoryController {
     type Component = RepositoryWindow;
+
+    fn account(&self) -> Option<Uuid> {
+        self.workspace.preferences.borrow().account
+    }
 
     fn component(&self) -> &RepositoryWindow {
         &self.workspace.window

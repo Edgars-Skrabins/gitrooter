@@ -167,6 +167,17 @@ impl AppContext {
         &self.accounts
     }
 
+    pub fn repository_changed(&self, common_dir: &Path, entry: &RepositoryEntry) {
+        if let Some(launcher) = self.launcher() {
+            launcher.repositories_changed();
+        }
+        for repository in self.repository_windows() {
+            repository.show_changed_entry(common_dir, entry);
+            repository.show_accounts(&self.accounts);
+            repository.accounts_changed();
+        }
+    }
+
     pub fn accounts_changed(&self) {
         if let Some(launcher) = self.launcher() {
             launcher.show_accounts(&self.accounts);

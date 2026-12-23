@@ -258,11 +258,12 @@ impl PullRequestsView {
         F: Future<Output = Result<T>> + Send + 'static,
     {
         let accounts = Arc::clone(&self.workspace.accounts);
+        let chosen = self.workspace.preferences.borrow().account;
         let weak = self.this.clone();
         spawn_ui_future(
             &self.workspace.runtime,
             self.workspace.window.as_weak(),
-            async move { accounts.ask(work).await },
+            async move { accounts.ask(chosen, work).await },
             move |_, result| {
                 let refused = matches!(result, Err(Error::Unauthorized));
                 if let Some(view) = weak.upgrade() {

@@ -4,7 +4,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use gitrooter_git::{CancelFlag, CommitId, HeadState, Repository, RepositoryPaths};
-use gitrooter_store::{RepositoryEntry, Settings, WindowState};
+use gitrooter_store::{RepositoryEntry, RepositoryPreferences, Settings, WindowState};
 use tokio::runtime::Handle;
 use tokio::task::JoinError;
 
@@ -70,6 +70,8 @@ pub struct Workspace {
     pub(super) runtime: Handle,
     pub(super) accounts: Arc<Accounts>,
     pub(super) entry: RepositoryEntry,
+    pub(super) name: RefCell<String>,
+    pub(super) preferences: RefCell<RepositoryPreferences>,
     pub(super) window: RepositoryWindow,
     pub(super) repository: Arc<Repository>,
     pub(super) paths: RepositoryPaths,
@@ -102,6 +104,8 @@ impl Workspace {
             context: Rc::downgrade(context),
             runtime: context.runtime().clone(),
             accounts: Arc::clone(context.accounts()),
+            name: RefCell::new(entry.display_name.clone()),
+            preferences: RefCell::new(entry.preferences.clone()),
             entry,
             window,
             repository: Arc::new(repository),
@@ -147,9 +151,12 @@ impl Workspace {
     }
 
     pub fn settings(&self) -> Settings {
-        self.context()
+        let mut settings = self
+            .context()
             .map(|context| context.settings())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        self.preferences.borrow().apply(&mut settings);
+        settings
     }
 
     pub fn window_state(&self) -> WindowState {

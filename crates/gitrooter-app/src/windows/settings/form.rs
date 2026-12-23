@@ -5,8 +5,8 @@ use gitrooter_store::{
     PalettePreference, RgbColor, Settings, ThemePreference,
 };
 
-const MAX_FETCH_INTERVAL: u32 = 24 * 60;
-const MAX_DIFF_CONTEXT: u32 = 100;
+pub const MAX_FETCH_INTERVAL: u32 = 24 * 60;
+pub const MAX_DIFF_CONTEXT: u32 = 100;
 const THEMES: [ThemePreference; 3] = [
     ThemePreference::System,
     ThemePreference::Light,
@@ -180,7 +180,7 @@ fn color_text(color: Option<RgbColor>) -> String {
     color.map(|color| color.to_string()).unwrap_or_default()
 }
 
-fn parse_number(text: &str, max: u32) -> Option<u32> {
+pub fn parse_number(text: &str, max: u32) -> Option<u32> {
     text.trim()
         .parse::<u32>()
         .ok()

@@ -79,8 +79,16 @@ impl WorktreesView {
         sync_model(&self.branches, items);
     }
 
-    pub(super) fn set_base(&self, base: &str) {
-        *self.saved_base.borrow_mut() = Some(base.to_owned());
+    pub fn base_choices(&self) -> Vec<String> {
+        self.choices.borrow().clone().unwrap_or_default()
+    }
+
+    pub fn default_base(&self) -> Option<String> {
+        self.default_base.borrow().clone()
+    }
+
+    pub fn set_base(&self, base: Option<&str>) {
+        *self.saved_base.borrow_mut() = base.map(str::to_owned);
         self.workspace
             .update_window_state(|state| save_base(state, base));
         if self.update_base() {

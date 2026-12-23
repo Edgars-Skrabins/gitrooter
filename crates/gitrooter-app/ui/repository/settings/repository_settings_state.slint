@@ -1,0 +1,30 @@
+export struct RepositorySettingsForm {
+    name: string,
+    color: int,
+    author-name: string,
+    author-email: string,
+    account-index: int,
+    fetch-interval: string,
+    diff-context: string,
+    whitespace-index: int,
+    base-branch: string,
+}
+
+export global RepositorySettingsState {
+    in-out property <bool> shown;
+    in property <bool> busy;
+    in-out property <RepositorySettingsForm> form;
+    in property <string> usual-author;
+    in property <string> usual-email;
+    in property <string> usual-fetch-interval;
+    in property <string> usual-diff-context;
+    in property <bool> usual-ignore-whitespace;
+    in property <string> default-branch;
+    in property <[string]> accounts;
+    in property <[string]> branches;
+    in property <string> error;
+
+    callback save(form: RepositorySettingsForm);
+    callback cancelled();
+    callback branch-filter-edited(text: string);
+}

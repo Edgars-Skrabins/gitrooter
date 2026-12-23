@@ -103,7 +103,7 @@ impl LauncherHandle {
                 let request = CloneRequest {
                     source,
                     destination_root: destination.into(),
-                    access: accounts.remote_access(),
+                    access: accounts.remote_access(None),
                 };
                 service
                     .clone_repository(request, cancel, move |progress| {

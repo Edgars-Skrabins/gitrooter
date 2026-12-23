@@ -34,6 +34,8 @@ import { WorktreesView } from "repository/worktrees_view.slint";
 import { PullRequestsView, PullRequestsViewState } from "repository/pull_requests_view.slint";
 import { ChangesViewState } from "repository/changes/changes_view_state.slint";
 import { DiffPanes, DiffPaneId } from "diff/diff_pane.slint";
+import { RepositorySettingsDialog } from "repository/settings/repository_settings_dialog.slint";
+import { RepositorySettingsState } from "repository/settings/repository_settings_state.slint";
 import { SettingsOverlay } from "settings/settings_overlay.slint";
 import { SettingsState } from "settings/settings_state.slint";
 
@@ -51,6 +53,7 @@ export { StashViewState }
 export { BranchesViewState, BranchSwitcherState, RefMenuState, WorkspaceTab }
 export { PullRequestsViewState }
 export { SyncState }
+export { RepositorySettingsState }
 
 export enum RepositoryDialog { none, confirm, stash, stash-branch, create-tag, remote }
 
@@ -119,6 +122,7 @@ export component RepositoryWindow inherits Window {
     property <SyncDialog> sync-dialog: SyncState.dialog;
     property <bool> identity-shown: IdentityState.shown;
     property <bool> settings-shown: SettingsState.shown;
+    property <bool> repository-settings-shown: RepositorySettingsState.shown;
     property <bool> details-right: HistoryViewState.details-right;
     property <bool> details-visible: HistoryViewState.details-visible;
 
@@ -243,6 +247,11 @@ export component RepositoryWindow inherits Window {
     }
     changed identity-shown => {
         if !root.identity-shown {
+            root.restore-focus();
+        }
+    }
+    changed repository-settings-shown => {
+        if !root.repository-settings-shown {
             root.restore-focus();
         }
     }
@@ -565,6 +574,8 @@ export component RepositoryWindow inherits Window {
     }
 
     if IdentityState.shown: IdentityDialog { }
+
+    if RepositorySettingsState.shown: RepositorySettingsDialog { }
 
     SettingsOverlay { }
 }

@@ -41,7 +41,7 @@ impl WorktreesView {
             Some(main) if canonical(&main.path) != canonical(&path) => {
                 let mut entry = main;
                 entry.id = worktree_window_id(entry.id, &canonical(&path));
-                entry.display_name = format!("{} · {}", entry.display_name, folder_name(&path));
+                entry.display_name = worktree_name(&entry.display_name, &path);
                 entry.path = path.clone();
                 context.open_repository_entry(entry)
             }
@@ -53,6 +53,10 @@ impl WorktreesView {
                 .error("Could not open the worktree", &error.to_string(), "");
         }
     }
+}
+
+pub fn worktree_name(repository: &str, path: &Path) -> String {
+    format!("{repository} · {}", folder_name(path))
 }
 
 fn worktree_window_id(repository: Uuid, path: &Path) -> Uuid {

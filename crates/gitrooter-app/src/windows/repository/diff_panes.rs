@@ -208,7 +208,6 @@ const WRAP: &str = "wrap";
 impl RepositoryController {
     pub(super) fn start_diff_panes(self: &Rc<Self>) {
         let saved = self.workspace.window_state();
-        let settings = self.workspace.settings();
         for id in PANES {
             let choice = |name: &str| {
                 saved
@@ -217,14 +216,21 @@ impl RepositoryController {
             };
             let pane = self.diff_panes.pane(id);
             pane.set_split(choice(SPLIT));
-            pane.update(|state| {
-                state.wrap = choice(WRAP);
+            pane.update(|state| state.wrap = choice(WRAP));
+        }
+        self.show_diff_settings();
+        self.bind_diff_panes();
+    }
+
+    pub(super) fn show_diff_settings(&self) {
+        let settings = self.workspace.settings();
+        for id in PANES {
+            self.diff_panes.pane(id).update(|state| {
                 state.context_lines = i32::try_from(settings.default_diff_context)
                     .unwrap_or(count(DEFAULT_CONTEXT_LINES));
                 state.ignore_whitespace = settings.diff_ignore_whitespace;
             });
         }
-        self.bind_diff_panes();
     }
 
     fn bind_diff_panes(self: &Rc<Self>) {

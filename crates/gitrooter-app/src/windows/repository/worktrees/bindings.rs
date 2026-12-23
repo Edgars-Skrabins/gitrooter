@@ -68,7 +68,7 @@ impl WorktreesView {
             view.set_mode(DiffMode::from_index(mode));
         }));
         ui.on_base_selected(handler1(this, |view, branch: SharedString| {
-            view.set_base(&branch);
+            view.set_base(Some(&branch));
         }));
         ui.on_branch_filter_edited(handler1(this, |view, text: SharedString| {
             *view.branch_filter.borrow_mut() = text.into();

@@ -428,7 +428,9 @@ impl PullRequestsView {
 }
 
 fn usable_account(workspace: &Workspace) -> Option<Uuid> {
-    let account = workspace.accounts.token_account()?;
+    let account = workspace
+        .accounts
+        .token_account(workspace.preferences.borrow().account)?;
     (!account.refused).then_some(account.id)
 }
 

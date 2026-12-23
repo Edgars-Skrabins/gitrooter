@@ -192,7 +192,8 @@ impl Workspace {
         GitActionContext::new(
             repository.cancelled_by(cancel, stopped.clone()),
             stopped,
-            self.accounts.remote_access(),
+            self.accounts
+                .remote_access(self.preferences.borrow().account),
             self.snapshot().remotes.clone().unwrap_or_default(),
             self.network.clone(),
             self.actions.clone(),

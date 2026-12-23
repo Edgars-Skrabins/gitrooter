@@ -1,0 +1,255 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { Select } from "../../components/select.slint";
+import { TextField } from "../../components/text_field.slint";
+import { SettingsField } from "../../settings/settings_field.slint";
+import { RepositorySettingsState } from "repository_settings_state.slint";
+import { TabColorField } from "tab_color_field.slint";
+
+component SectionHeading inherits Text {
+    color: Theme.text;
+    font-size: Theme.font-size-md;
+    font-weight: Theme.font-weight-semibold;
+    accessible-role: text;
+}
+
+component SettingsNote inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-size-sm;
+    wrap: word-wrap;
+}
+
+export component RepositorySettingsDialog inherits Dialog {
+    title: "Repository settings";
+    dialog-width: Theme.dialog-width-lg;
+    closable: !RepositorySettingsState.busy;
+
+    close-requested => {
+        RepositorySettingsState.cancelled();
+    }
+
+    scroll := ScrollView {
+        vertical-stretch: 1;
+        min-height: min(section.preferred-height, Theme.row-height);
+        preferred-height: section.preferred-height;
+        content-width: self.visible-width;
+        content-height: section.preferred-height;
+
+        section := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: scroll.visible-width;
+            height: self.preferred-height;
+            spacing: Theme.space-8;
+
+            SettingsField {
+                label: "Name";
+
+                name-field := TextField {
+                    accessible-label: "Name";
+                    text: RepositorySettingsState.form.name;
+                    enabled: !RepositorySettingsState.busy;
+                    horizontal-stretch: 1;
+                    edited(text) => {
+                        RepositorySettingsState.form.name = text;
+                    }
+                }
+            }
+
+            TabColorField {
+                color-index: RepositorySettingsState.form.color;
+                chosen(index) => {
+                    RepositorySettingsState.form.color = index;
+                }
+            }
+
+            SectionHeading {
+                text: "Commits";
+            }
+
+            SettingsNote {
+                text: "Saved in this repository's Git configuration, so terminals, editors and agents use it too. Empty fields use your usual name and email.";
+            }
+
+            SettingsField {
+                label: "Author name";
+
+                TextField {
+                    accessible-label: "Author name";
+                    text: RepositorySettingsState.form.author-name;
+                    placeholder: RepositorySettingsState.usual-author;
+                    enabled: !RepositorySettingsState.busy;
+                    horizontal-stretch: 1;
+                    edited(text) => {
+                        RepositorySettingsState.form.author-name = text;
+                    }
+                }
+            }
+
+            SettingsField {
+                label: "Author email";
+
+                TextField {
+                    accessible-label: "Author email";
+                    text: RepositorySettingsState.form.author-email;
+                    placeholder: RepositorySettingsState.usual-email;
+                    enabled: !RepositorySettingsState.busy;
+                    horizontal-stretch: 1;
+                    edited(text) => {
+                        RepositorySettingsState.form.author-email = text;
+                    }
+                }
+            }
+
+            SectionHeading {
+                text: "GitHub";
+            }
+
+            SettingsField {
+                label: "Account";
+
+                Select {
+                    placeholder: "Account";
+                    items: RepositorySettingsState.accounts;
+                    current-index: RepositorySettingsState.form.account-index;
+                    enabled: !RepositorySettingsState.busy;
+                    horizontal-stretch: 1;
+                    selected(index) => {
+                        RepositorySettingsState.form.account-index = index;
+                    }
+                }
+            }
+
+            SectionHeading {
+                text: "Fetching and diffs";
+            }
+
+            SettingsNote {
+                text: "Empty fields use the general settings.";
+            }
+
+            SettingsField {
+                label: "Fetch every";
+
+                TextField {
+                    accessible-label: "Fetch every";
+                    text: RepositorySettingsState.form.fetch-interval;
+                    placeholder: RepositorySettingsState.usual-fetch-interval;
+                    enabled: !RepositorySettingsState.busy;
+                    preferred-width: Theme.control-height-md * 2;
+                    horizontal-stretch: 0;
+                    input-type: InputType.number;
+                    edited(text) => {
+                        RepositorySettingsState.form.fetch-interval = text;
+                    }
+                }
+
+                Text {
+                    text: "minutes (0 turns automatic fetch off)";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+            }
+
+            SettingsField {
+                label: "Diff context";
+
+                TextField {
+                    accessible-label: "Diff context";
+                    text: RepositorySettingsState.form.diff-context;
+                    placeholder: RepositorySettingsState.usual-diff-context;
+                    enabled: !RepositorySettingsState.busy;
+                    preferred-width: Theme.control-height-md * 2;
+                    horizontal-stretch: 0;
+                    input-type: InputType.number;
+                    edited(text) => {
+                        RepositorySettingsState.form.diff-context = text;
+                    }
+                }
+
+                Text {
+                    text: "lines around each change";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+            }
+
+            SettingsField {
+                label: "Whitespace";
+
+                Select {
+                    placeholder: "Whitespace";
+                    items: [RepositorySettingsState.usual-ignore-whitespace ? "General setting (ignore changes)" : "General setting (show changes)", "Show whitespace changes", "Ignore whitespace changes"];
+                    current-index: RepositorySettingsState.form.whitespace-index;
+                    enabled: !RepositorySettingsState.busy;
+                    horizontal-stretch: 1;
+                    selected(index) => {
+                        RepositorySettingsState.form.whitespace-index = index;
+                    }
+                }
+            }
+
+            SettingsField {
+                label: "Compare with";
+
+                Select {
+                    placeholder: RepositorySettingsState.form.base-branch != "" ? RepositorySettingsState.form.base-branch : RepositorySettingsState.default-branch;
+                    items: RepositorySettingsState.branches;
+                    current-index: -1;
+                    searchable: true;
+                    matches: RepositorySettingsState.branches;
+                    filter-placeholder: "Find a branch";
+                    empty-text: "No branch matches";
+                    enabled: !RepositorySettingsState.busy;
+                    horizontal-stretch: 1;
+                    filter-edited(text) => {
+                        RepositorySettingsState.branch-filter-edited(text);
+                    }
+                    selected(index, value) => {
+                        RepositorySettingsState.form.base-branch = value == RepositorySettingsState.default-branch ? "" : value;
+                    }
+                }
+            }
+        }
+    }
+
+    if RepositorySettingsState.error != "": Text {
+        vertical-stretch: 0;
+        text: RepositorySettingsState.error;
+        color: Theme.danger;
+        accessible-live-region: AccessibleLiveness.polite;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        vertical-stretch: 0;
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            enabled: !RepositorySettingsState.busy;
+            clicked => {
+                RepositorySettingsState.cancelled();
+            }
+        }
+
+        Button {
+            text: "Save";
+            variant: ButtonVariant.primary;
+            enabled: !RepositorySettingsState.busy;
+            clicked => {
+                RepositorySettingsState.save(RepositorySettingsState.form);
+            }
+        }
+    }
+}

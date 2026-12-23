@@ -53,8 +53,8 @@ pub fn save_mode(state: &mut WindowState, mode: DiffMode) {
     };
 }
 
-pub fn save_base(state: &mut WindowState, base_branch: &str) {
-    state.worktree_base_branch = Some(base_branch.to_owned());
+pub fn save_base(state: &mut WindowState, base_branch: Option<&str>) {
+    state.worktree_base_branch = base_branch.map(str::to_owned);
 }
 
 pub fn branch_choices(branches: &[Branch]) -> Vec<String> {
@@ -152,7 +152,7 @@ mod tests {
         let mut state = WindowState::default();
         assert_eq!(saved_choice(&state), (DiffMode::Uncommitted, None));
         save_mode(&mut state, DiffMode::Against);
-        save_base(&mut state, "origin/develop");
+        save_base(&mut state, Some("origin/develop"));
         let dir = TempDir::new().unwrap();
         let paths = StorePaths::new(dir.path().join("config"), dir.path().join("data"));
         let id = Uuid::new_v4();

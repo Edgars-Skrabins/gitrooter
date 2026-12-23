@@ -9,6 +9,9 @@ mod rows;
 mod summaries;
 mod summary_queue;
 
+pub use self::diff_mode::filter_choices;
+pub use self::opening::worktree_name;
+
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

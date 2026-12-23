@@ -1,0 +1,98 @@
+import { Theme } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { FocusArea } from "../../components/focus_area.slint";
+import { SettingsField } from "../../settings/settings_field.slint";
+
+component TabColorChoice inherits Rectangle {
+    in property <string> name;
+    in property <color> tint;
+    in property <bool> plain;
+    in property <bool> chosen;
+    callback clicked();
+
+    width: Theme.control-height-xs;
+    height: Theme.control-height-xs;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Rectangle {
+        border-radius: Theme.radius-sm + (Theme.square ? 0px : 1px);
+        border-width: root.chosen ? Theme.focus-ring-width : 0px;
+        border-color: Theme.text;
+    }
+
+    Rectangle {
+        width: parent.width - 2 * Theme.space-4;
+        height: parent.height - 2 * Theme.space-4;
+        border-radius: max(Theme.radius-sm - 2px, 0px);
+        background: root.plain ? transparent : root.tint;
+        border-width: root.plain ? Theme.border-width : 0px;
+        border-color: Theme.border-strong;
+
+        if root.plain: Image {
+            source: Icons.close;
+            colorize: Theme.text-muted;
+            width: parent.width - Theme.space-2;
+            height: parent.height - Theme.space-2;
+            accessible-role: none;
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    FocusArea {
+        ring-radius: Theme.radius-sm;
+        activated => {
+            root.clicked();
+        }
+    }
+}
+
+export component TabColorField inherits SettingsField {
+    in property <int> color-index;
+    callback chosen(index: int);
+
+    property <[string]> names: ["Blue", "Green", "Yellow", "Pink", "Purple", "Teal", "Orange", "Red"];
+
+    label: "Tab colour";
+
+    VerticalLayout {
+        alignment: center;
+
+        TabColorChoice {
+            name: "No tab colour";
+            plain: true;
+            chosen: root.color-index < 0;
+            clicked => {
+                root.chosen(-1);
+            }
+        }
+    }
+
+    for name[index] in root.names: VerticalLayout {
+        alignment: center;
+
+        TabColorChoice {
+            name: name + " tab colour";
+            tint: Theme.graph-lanes[index];
+            chosen: root.color-index == index;
+            clicked => {
+                root.chosen(index);
+            }
+        }
+    }
+
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+}

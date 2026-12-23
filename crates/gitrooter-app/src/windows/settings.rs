@@ -9,7 +9,8 @@ use std::rc::{Rc, Weak};
 use gitrooter_git::CancelFlag;
 use slint::{ComponentHandle, Global, SharedString};
 
-pub use self::accounts::show_accounts;
+pub use self::accounts::{detail as account_detail, show_accounts, shown_login};
+pub use self::form::{MAX_DIFF_CONTEXT, MAX_FETCH_INTERVAL, parse_number};
 use crate::windows::toasts::Toasts;
 use crate::{AppContext, SettingsState};
 
@@ -65,7 +66,7 @@ where
     let state = window.global::<SettingsState>();
     state.set_version(SharedString::from(env!("CARGO_PKG_VERSION")));
     state.set_update(context.update_view());
-    show_accounts(&state, context.accounts());
+    show_accounts(&state, context.accounts(), None);
     accounts::wire(&state, &handle);
     dialog::wire(&state, &handle);
     updating::wire(&state, &handle);

@@ -288,7 +288,7 @@ fn set_keys(state: &SettingsState, rows: Vec<KeyRow>, selected: usize) {
     state.set_key_index(selected);
 }
 
-pub fn show_accounts(state: &SettingsState, accounts: &Accounts) {
+pub fn show_accounts(state: &SettingsState, accounts: &Accounts, chosen: Option<Uuid>) {
     let default = accounts.default_account();
     let default_id = default.as_ref().map(|account| account.id);
     let rows: Vec<AccountRow> = accounts
@@ -304,12 +304,12 @@ pub fn show_accounts(state: &SettingsState, accounts: &Accounts) {
     );
     state.set_github_login(
         accounts
-            .token_account()
+            .token_account(chosen)
             .map(|account| shown_login(&account).to_owned())
             .unwrap_or_default()
             .into(),
     );
-    state.set_github_readiness(accounts.readiness());
+    state.set_github_readiness(accounts.readiness(chosen));
 }
 
 fn account_row(account: &AccountEntry, default: Option<Uuid>) -> AccountRow {
@@ -325,7 +325,7 @@ fn account_row(account: &AccountEntry, default: Option<Uuid>) -> AccountRow {
     }
 }
 
-fn shown_login(account: &AccountEntry) -> &str {
+pub fn shown_login(account: &AccountEntry) -> &str {
     if account.login.is_empty() {
         UNKNOWN_LOGIN
     } else {
@@ -333,7 +333,7 @@ fn shown_login(account: &AccountEntry) -> &str {
     }
 }
 
-fn detail(account: &AccountEntry) -> String {
+pub fn detail(account: &AccountEntry) -> String {
     match &account.access {
         AccountAccess::Token { .. } if account.name.is_empty() => "Access token".to_owned(),
         AccountAccess::Token { .. } => format!("Access token · {}", account.name),
