@@ -1,20 +1,30 @@
 use std::time::Duration;
 
-use gitrooter_store::{PalettePreference, Settings, ThemePreference};
+use gitrooter_store::{DiffStyle, PalettePreference, RgbColor, Settings, ThemePreference};
 use slint::winit_030::WinitWindowAccessor;
 use slint::winit_030::winit::window::Theme as FrameTheme;
-use slint::{ComponentHandle, Global};
+use slint::{Color, ComponentHandle, Global};
 
-use crate::{Theme, ThemeMode, ThemePalette};
+use crate::{DiffColorChoice, Theme, ThemeMode, ThemePalette};
 
 const FRAME_ATTEMPTS: u32 = 100;
 const FRAME_DELAY: Duration = Duration::from_millis(20);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ColorChoice {
+    pub light: Option<RgbColor>,
+    pub dark: Option<RgbColor>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ThemeChoice {
     pub mode: ThemeMode,
     pub palette: ThemePalette,
     pub text_size: f32,
+    pub corner_radius: f32,
+    pub diff_text_only: bool,
+    pub added: ColorChoice,
+    pub removed: ColorChoice,
 }
 
 impl From<&Settings> for ThemeChoice {
@@ -23,6 +33,16 @@ impl From<&Settings> for ThemeChoice {
             mode: theme_mode(settings.theme),
             palette: theme_palette(settings.palette),
             text_size: settings.font_size as f32,
+            corner_radius: settings.corner_radius as f32,
+            diff_text_only: settings.diff_style == DiffStyle::Text,
+            added: ColorChoice {
+                light: settings.light_diff_colors.added,
+                dark: settings.dark_diff_colors.added,
+            },
+            removed: ColorChoice {
+                light: settings.light_diff_colors.removed,
+                dark: settings.dark_diff_colors.removed,
+            },
         }
     }
 }
@@ -44,7 +64,14 @@ fn theme_palette(preference: PalettePreference) -> ThemePalette {
         PalettePreference::Paper => ThemePalette::Paper,
         PalettePreference::Nature => ThemePalette::Nature,
         PalettePreference::Grey => ThemePalette::Grey,
+        PalettePreference::Amber => ThemePalette::Amber,
     }
+}
+
+fn view_color(color: Option<RgbColor>) -> Color {
+    color.map_or(Color::default(), |color| {
+        Color::from_rgb_u8(color.red, color.green, color.blue)
+    })
 }
 
 pub fn apply_theme<C>(component: &C, choice: ThemeChoice)
@@ -55,6 +82,16 @@ where
     let theme = component.global::<Theme>();
     theme.invoke_choose(choice.mode, choice.palette);
     theme.invoke_resize_text(choice.text_size);
+    theme.invoke_round_corners(choice.corner_radius);
+    theme.invoke_color_diffs(
+        choice.diff_text_only,
+        DiffColorChoice {
+            light_added: view_color(choice.added.light),
+            light_removed: view_color(choice.removed.light),
+            dark_added: view_color(choice.added.dark),
+            dark_removed: view_color(choice.removed.dark),
+        },
+    );
     apply_frame_theme(component.window(), choice.mode);
 }
 

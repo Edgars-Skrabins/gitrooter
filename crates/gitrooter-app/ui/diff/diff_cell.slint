@@ -17,7 +17,9 @@ export component DiffCell inherits Rectangle {
     property <int> drag-offset;
     property <bool> has-line: root.cell.kind != DiffViewLineKind.none;
     property <bool> is-note: root.cell.kind == DiffViewLineKind.no-newline;
-    property <color> kind-background: root.cell.kind == DiffViewLineKind.added ? Theme.diff-added-bg : root.cell.kind == DiffViewLineKind.removed ? Theme.diff-removed-bg : root.cell.kind == DiffViewLineKind.none ? Theme.surface-sunken : transparent;
+    property <bool> is-changed: root.cell.kind == DiffViewLineKind.added || root.cell.kind == DiffViewLineKind.removed;
+    property <bool> colors-text: root.is-changed && Theme.diff-text-only;
+    property <color> kind-background: root.colors-text ? transparent : root.cell.kind == DiffViewLineKind.added ? Theme.diff-added-bg : root.cell.kind == DiffViewLineKind.removed ? Theme.diff-removed-bg : root.cell.kind == DiffViewLineKind.none ? Theme.surface-sunken : transparent;
     property <color> marker-color: root.cell.kind == DiffViewLineKind.added ? Theme.diff-added-text : Theme.diff-removed-text;
 
     background: root.kind-background;
@@ -102,7 +104,7 @@ export component DiffCell inherits Rectangle {
             min-width: 0px;
             min-height: root.row-height;
             text: root.cell.text;
-            color: root.is-note ? Theme.text-faint : Theme.syntax-plain;
+            color: root.is-note ? Theme.text-faint : root.colors-text ? root.marker-color : Theme.syntax-plain;
             font-family: Theme.font-mono;
             font-size: Theme.font-size-sm;
             font-italic: root.is-note;
@@ -118,6 +120,8 @@ export component DiffCell inherits Rectangle {
             offset: root.text-offset;
             row-height: root.row-height;
             changed-background: root.cell.kind == DiffViewLineKind.added ? Theme.diff-added-strong-bg : Theme.diff-removed-strong-bg;
+            colors-text: root.colors-text;
+            text-color: root.marker-color;
             note: root.is-note;
         }
     }

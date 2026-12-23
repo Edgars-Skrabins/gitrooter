@@ -17,6 +17,13 @@ export enum ControlSize { small, medium, large }
 
 export enum Tone { neutral, accent, success, warning, danger, info }
 
+export struct DiffColorChoice {
+    light-added: color,
+    light-removed: color,
+    dark-added: color,
+    dark-removed: color,
+}
+
 export global Theme {
     out property <ThemeMode> mode: ThemeMode.system;
     out property <ThemePalette> palette: ThemePalette.standard;
@@ -93,10 +100,23 @@ export global Theme {
     out property <color> neutral-bg: colors.neutral-bg;
     out property <color> accent-bg: colors.accent-bg;
 
-    out property <color> diff-added-bg: colors.diff-added-bg;
-    out property <color> diff-added-text: colors.diff-added-text;
-    out property <color> diff-removed-bg: colors.diff-removed-bg;
-    out property <color> diff-removed-text: colors.diff-removed-text;
+    out property <bool> diff-text-only;
+    out property <DiffColorChoice> diff-colors;
+    property <color> chosen-added: root.dark ? root.diff-colors.dark-added : root.diff-colors.light-added;
+    property <color> chosen-removed: root.dark ? root.diff-colors.dark-removed : root.diff-colors.light-removed;
+    property <bool> has-chosen-added: root.chosen-added != transparent;
+    property <bool> has-chosen-removed: root.chosen-removed != transparent;
+    property <float> chosen-tint: root.dark ? 0.16 : 0.12;
+
+    public function color-diffs(text-only: bool, colors: DiffColorChoice) {
+        root.diff-text-only = text-only;
+        root.diff-colors = colors;
+    }
+
+    out property <color> diff-added-bg: root.has-chosen-added ? root.chosen-added.mix(root.surface, root.chosen-tint) : colors.diff-added-bg;
+    out property <color> diff-added-text: root.has-chosen-added ? root.chosen-added : colors.diff-added-text;
+    out property <color> diff-removed-bg: root.has-chosen-removed ? root.chosen-removed.mix(root.surface, root.chosen-tint) : colors.diff-removed-bg;
+    out property <color> diff-removed-text: root.has-chosen-removed ? root.chosen-removed : colors.diff-removed-text;
     out property <color> conflict-ours: colors.conflict-ours;
     out property <color> conflict-ours-strong: colors.conflict-ours-strong;
     out property <color> conflict-theirs: colors.conflict-theirs;
@@ -105,8 +125,8 @@ export global Theme {
     out property <color> diff-hunk-text: colors.diff-hunk-text;
     out property <color> diff-context-text: colors.diff-context-text;
     out property <color> diff-gutter-text: colors.diff-gutter-text;
-    out property <color> diff-added-strong-bg: colors.diff-added-strong-bg;
-    out property <color> diff-removed-strong-bg: colors.diff-removed-strong-bg;
+    out property <color> diff-added-strong-bg: root.has-chosen-added ? root.chosen-added.with-alpha(0.25) : colors.diff-added-strong-bg;
+    out property <color> diff-removed-strong-bg: root.has-chosen-removed ? root.chosen-removed.with-alpha(0.25) : colors.diff-removed-strong-bg;
     out property <color> diff-file-header-bg: colors.diff-file-header-bg;
 
     out property <color> syntax-plain: colors.syntax-plain;
