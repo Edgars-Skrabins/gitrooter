@@ -1,6 +1,6 @@
-import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Dialog } from "../components/dialog.slint";
+import { DialogScroll } from "../components/dialog_scroll.slint";
 import { Button, ButtonVariant } from "../components/button.slint";
 import { Tabs } from "../components/tabs.slint";
 import { SettingsState } from "settings_state.slint";
@@ -23,27 +23,14 @@ export component SettingsDialog inherits Dialog {
         current-index <=> SettingsState.tab;
     }
 
-    scroll := ScrollView {
-        vertical-stretch: 1;
-        min-height: min(section.preferred-height, Theme.row-height);
-        preferred-height: section.preferred-height;
-        content-width: self.visible-width;
-        content-height: section.preferred-height;
+    DialogScroll {
+        if SettingsState.tab == 0: GeneralSection { }
 
-        section := VerticalLayout {
-            x: 0px;
-            y: 0px;
-            width: scroll.visible-width;
-            height: self.preferred-height;
+        if SettingsState.tab == 1: AppearanceSection { }
 
-            if SettingsState.tab == 0: GeneralSection { }
+        if SettingsState.tab == 2: AuthSection { }
 
-            if SettingsState.tab == 1: AppearanceSection { }
-
-            if SettingsState.tab == 2: AuthSection { }
-
-            if SettingsState.tab == 3: AboutSection { }
-        }
+        if SettingsState.tab == 3: AboutSection { }
     }
 
     if SettingsState.error != "": Text {

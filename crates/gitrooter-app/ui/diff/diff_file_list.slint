@@ -114,7 +114,7 @@ export component DiffFileList inherits Rectangle {
                                 accessible-role: none;
                             }
 
-                            DiffStat {
+                            if file.additions + file.deletions > 0: DiffStat {
                                 additions: file.additions;
                                 deletions: file.deletions;
                             }

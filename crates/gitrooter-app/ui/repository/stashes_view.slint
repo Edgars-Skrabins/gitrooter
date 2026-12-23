@@ -3,17 +3,26 @@ import { Icons } from "../icons.slint";
 import { SplitView } from "../components/split_view.slint";
 import { Toolbar } from "../components/toolbar.slint";
 import { Button, ButtonVariant } from "../components/button.slint";
+import { IconButton } from "../components/icon_button.slint";
 import { EmptyState } from "../components/empty_state.slint";
 import { DiffPane, DiffPaneId, DiffPaneTools, DiffPaneTotals } from "../diff/diff_pane.slint";
 import { StashViewState } from "stashes/stash_view_state.slint";
 import { StashListPane } from "stashes/stash_list_pane.slint";
+import { RefMenu } from "ref_menu.slint";
 
 export { StashViewState }
 
 export component StashesView inherits Rectangle {
+    property <bool> compact: root.width - split.pane-size < Theme.scaled(560px);
+
     background: Theme.surface;
     accessible-role: groupbox;
     accessible-label: "Stashes view";
+
+    menu := RefMenu {
+        x: 0px;
+        y: 0px;
+    }
 
     split := SplitView {
         first-size <=> StashViewState.list-width;
@@ -40,6 +49,7 @@ export component StashesView inherits Rectangle {
             if StashViewState.selected-index >= 0: Toolbar {
                 Text {
                     text: StashViewState.message;
+                    height: Theme.control-height-sm;
                     color: Theme.text;
                     font-size: Theme.font-size-md;
                     font-weight: Theme.font-weight-semibold;
@@ -80,7 +90,7 @@ export component StashesView inherits Rectangle {
                     }
                 }
 
-                Button {
+                if !root.compact: Button {
                     text: "New branch…";
                     tooltip: "Create a branch with the stashed changes";
                     size: ControlSize.small;
@@ -90,13 +100,22 @@ export component StashesView inherits Rectangle {
                     }
                 }
 
-                Button {
+                if !root.compact: Button {
                     text: "Drop…";
                     tooltip: "Delete the stash";
                     size: ControlSize.small;
                     enabled: !StashViewState.busy;
                     clicked => {
                         StashViewState.action("stash.drop");
+                    }
+                }
+
+                if root.compact: IconButton {
+                    icon: Icons.more;
+                    tooltip: "More stash actions";
+                    enabled: !StashViewState.busy;
+                    clicked => {
+                        menu.open(StashViewState.rows[StashViewState.selected-index].id, self.absolute-position.x, self.absolute-position.y + self.height + Theme.space-4);
                     }
                 }
 

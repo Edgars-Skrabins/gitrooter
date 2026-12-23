@@ -32,6 +32,7 @@ export component ShortcutBar inherits Rectangle {
             accessible-role: AccessibleRole.button;
             accessible-enabled: hint.id != "";
             accessible-label: hint.text;
+            accessible-description: "Keyboard shortcut";
             accessible-action-default => {
                 root.activated(hint.id);
             }

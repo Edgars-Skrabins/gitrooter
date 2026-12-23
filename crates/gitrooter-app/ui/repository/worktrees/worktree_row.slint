@@ -151,6 +151,7 @@ export component WorktreeRowItem inherits Rectangle {
         HorizontalLayout {
             padding-left: root.indent;
             spacing: Theme.space-6;
+            min-height: Theme.scaled(20px);
 
             Text {
                 text: root.item.branch;

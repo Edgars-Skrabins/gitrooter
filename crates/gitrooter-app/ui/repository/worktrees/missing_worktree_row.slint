@@ -9,17 +9,13 @@ export component MissingWorktreeRow inherits Rectangle {
     callback locate();
     callback prune();
 
-    background: transparent;
-    border-radius: Theme.radius-lg;
-    border-width: Theme.border-width;
-    border-color: Theme.warning.with-alpha(0.35);
     accessible-role: list-item;
     accessible-label: "Missing worktree " + root.item.name;
     accessible-description: root.item.full-path;
 
     HorizontalLayout {
-        padding: Theme.space-8;
-        padding-left: Theme.space-12;
+        padding-left: Theme.space-8;
+        padding-right: Theme.space-8;
         spacing: Theme.space-8;
 
         VerticalLayout {
@@ -31,20 +27,23 @@ export component MissingWorktreeRow inherits Rectangle {
             HorizontalLayout {
                 spacing: Theme.space-8;
 
-                Text {
-                    text: "Missing";
-                    color: Theme.warning;
-                    font-size: Theme.font-size-sm;
-                    vertical-alignment: center;
-                    horizontal-stretch: 0;
-                    accessible-role: none;
+                VerticalLayout {
+                    alignment: center;
+
+                    Image {
+                        source: Icons.warning;
+                        colorize: Theme.warning;
+                        width: Theme.icon-size-xs;
+                        height: Theme.icon-size-xs;
+                        accessible-role: none;
+                    }
                 }
 
                 Text {
                     text: root.item.name;
                     color: Theme.text-secondary;
                     font-size: Theme.font-size-sm;
-                    font-weight: Theme.font-weight-medium;
+                    font-weight: Theme.font-weight-semibold;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                     overflow: elide;

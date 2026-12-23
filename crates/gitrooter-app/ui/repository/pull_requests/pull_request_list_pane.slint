@@ -4,6 +4,7 @@ import { GitHubReadiness } from "../../settings/settings_types.slint";
 import { Theme, ControlSize } from "../../theme.slint";
 import { Icons } from "../../icons.slint";
 import { SearchField } from "../../components/search_field.slint";
+import { Toolbar } from "../../components/toolbar.slint";
 import { SegmentedControl } from "../../components/segmented_control.slint";
 import { Select } from "../../components/select.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
@@ -27,8 +28,31 @@ export component PullRequestListPane inherits Rectangle {
     }
 
     VerticalLayout {
+        Toolbar {
+            SegmentedControl {
+                items: ["Open", "Local", "Closed"];
+                current-index: PullRequestsViewState.scope == PullRequestScope.open ? 0 : PullRequestsViewState.scope == PullRequestScope.local ? 1 : 2;
+                selected(index) => {
+                    PullRequestsViewState.scope-selected(index == 0 ? PullRequestScope.open : index == 1 ? PullRequestScope.local : PullRequestScope.closed);
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            IconButton {
+                icon: Icons.refresh;
+                tooltip: "Refresh pull requests";
+                loading: PullRequestsViewState.refreshing;
+                clicked => {
+                    PullRequestsViewState.refresh();
+                }
+            }
+        }
+
         VerticalLayout {
-            padding: Theme.space-12;
+            padding: Theme.space-8;
             spacing: Theme.space-8;
 
             if PullRequestsViewState.repositories.length > 1: Select {
@@ -37,40 +61,6 @@ export component PullRequestListPane inherits Rectangle {
                 label: "Repository";
                 selected(index) => {
                     PullRequestsViewState.repository-selected(index);
-                }
-            }
-
-            HorizontalLayout {
-                spacing: Theme.space-8;
-
-                VerticalLayout {
-                    alignment: center;
-
-                    SegmentedControl {
-                        items: ["Open", "Local", "Closed"];
-                        current-index: PullRequestsViewState.scope == PullRequestScope.open ? 0 : PullRequestsViewState.scope == PullRequestScope.local ? 1 : 2;
-                        selected(index) => {
-                            PullRequestsViewState.scope-selected(index == 0 ? PullRequestScope.open : index == 1 ? PullRequestScope.local : PullRequestScope.closed);
-                        }
-                    }
-                }
-
-                Rectangle {
-                    horizontal-stretch: 1;
-                }
-
-                VerticalLayout {
-                    alignment: center;
-
-                    IconButton {
-                        icon: Icons.refresh;
-                        tooltip: "Refresh pull requests";
-                        size: ControlSize.small;
-                        loading: PullRequestsViewState.refreshing;
-                        clicked => {
-                            PullRequestsViewState.refresh();
-                        }
-                    }
                 }
             }
 

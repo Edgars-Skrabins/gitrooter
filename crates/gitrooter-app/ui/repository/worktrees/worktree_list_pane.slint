@@ -16,7 +16,7 @@ import { ViewFocus } from "../view_focus.slint";
 
 export component WorktreeListPane inherits Rectangle {
     property <int> path-chars: max(8, floor((root.width - Theme.space-8 * 2 - Theme.dot-size - Theme.space-8) / (Theme.font-size-xs * 0.55)));
-    property <length> missing-row-height: Theme.row-height-lg + Theme.space-8;
+    property <length> missing-row-height: Theme.row-height-lg;
     property <length> missing-height: min(WorktreesViewState.missing.length, 5) * root.missing-row-height;
 
     property <int> search-serial: ViewFocus.search-serial;
@@ -224,9 +224,6 @@ export component WorktreeListPane inherits Rectangle {
 
             for item in WorktreesViewState.missing: HorizontalLayout {
                 height: root.missing-row-height;
-                padding-left: Theme.space-6;
-                padding-right: Theme.space-6;
-                padding-bottom: Theme.space-4;
 
                 MissingWorktreeRow {
                     item: item;

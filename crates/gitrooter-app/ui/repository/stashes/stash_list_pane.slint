@@ -46,6 +46,7 @@ export component StashListPane inherits Rectangle {
         Toolbar {
             Text {
                 text: StashViewState.rows.length == 1 ? "1 stash" : StashViewState.rows.length + " stashes";
+                height: Theme.control-height-sm;
                 color: Theme.text;
                 font-size: Theme.font-size-md;
                 font-weight: Theme.font-weight-semibold;

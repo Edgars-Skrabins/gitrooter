@@ -1,0 +1,29 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+
+export component DialogScroll inherits Rectangle {
+    in property <length> spacing;
+
+    vertical-stretch: 1;
+    min-height: min(section.preferred-height, Theme.row-height);
+    preferred-height: section.preferred-height;
+
+    ScrollView {
+        x: 0px;
+        y: 0px;
+        width: root.width + Theme.space-16;
+        height: root.height;
+        content-width: root.width;
+        content-height: section.preferred-height;
+
+        section := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: root.width;
+            height: self.preferred-height;
+            spacing: root.spacing;
+
+            @children
+        }
+    }
+}
