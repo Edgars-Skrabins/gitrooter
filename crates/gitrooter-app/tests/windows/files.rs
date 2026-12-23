@@ -5,7 +5,7 @@ use gitrooter_app::{FileViewState, WorkspaceTab};
 use slint::ComponentHandle;
 use slint::platform::{Key, PointerEventButton};
 
-use crate::driver::{App, Window};
+use crate::driver::{App, Window, settle};
 
 type Finished = Pin<Box<dyn Future<Output = ()>>>;
 
@@ -60,6 +60,8 @@ pub fn blame_before_a_commit(app: Rc<App>) -> Finished {
         let window = app.open().await;
         window.show(WorkspaceTab::History).await;
         window.click("second commit").await;
+        window.wait_for(OPEN).await;
+        settle().await;
         window.click(OPEN).await;
         window.wait_for("File notes.txt").await;
         window.click("Blame").await;
@@ -81,6 +83,8 @@ pub fn blame_keeps_its_place(app: Rc<App>) -> Finished {
         let window = app.open().await;
         window.show(WorkspaceTab::History).await;
         window.click("third commit").await;
+        window.wait_for(OPEN).await;
+        settle().await;
         window.click(OPEN).await;
         window.click("Blame").await;
         window.wait_for("line 1 edited").await;

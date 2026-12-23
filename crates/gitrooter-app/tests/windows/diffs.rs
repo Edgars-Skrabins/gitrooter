@@ -42,12 +42,13 @@ pub fn separate_between_screens(app: Rc<App>) -> Finished {
         window.show(WorkspaceTab::Worktrees).await;
         window.click("agent").await;
         assert_only(&window, AGENT_LINE).await;
-        window.click("saved work").await;
+        window.show(WorkspaceTab::Stashes).await;
         assert_only(&window, STASHED_LINE).await;
         for (tab, line) in [
             (WorkspaceTab::History, HISTORY_LINE),
             (WorkspaceTab::Changes, EDITED_LINE),
             (WorkspaceTab::Worktrees, AGENT_LINE),
+            (WorkspaceTab::Stashes, STASHED_LINE),
         ] {
             window.show(tab).await;
             assert_only(&window, line).await;
@@ -116,6 +117,7 @@ pub fn copied_path(app: Rc<App>) -> Finished {
         let window = app.open().await;
         window.show(WorkspaceTab::Changes).await;
         window.click("Copy file path").await;
+        window.show(WorkspaceTab::Branches).await;
         window.control("f").await;
         window.control("v").await;
         window.wait_for("Nothing matches “notes.txt”").await;
@@ -150,5 +152,26 @@ pub fn changed_line_endings(app: Rc<App>) -> Finished {
         window
             .wait_for("Line endings changed too: LF (Unix) is now CRLF (Windows)")
             .await;
+    })
+}
+
+pub fn branch_contents(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let fixture = &app.fixture;
+        fixture.git(&["checkout", "-q", "feature"]);
+        fixture.write("agent.txt", "written by an agent\n");
+        fixture.commit("agent work");
+        fixture.git(&["checkout", "-q", "main"]);
+        let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
+        window.click("feature").await;
+        window.wait_for("1 commit not in main").await;
+        window.wait_for("All changes").await;
+        window.wait_for(AGENT_LINE).await;
+        window.click("agent work").await;
+        window.wait_for(AGENT_LINE).await;
+        window.click("main").await;
+        window.wait_for("Latest commits").await;
+        window.wait_until_gone(AGENT_LINE).await;
     })
 }

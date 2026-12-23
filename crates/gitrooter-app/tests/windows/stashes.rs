@@ -1,6 +1,8 @@
 use std::pin::Pin;
 use std::rc::Rc;
 
+use gitrooter_app::WorkspaceTab;
+
 use crate::driver::{App, until};
 
 type Finished = Pin<Box<dyn Future<Output = ()>>>;
@@ -17,6 +19,7 @@ pub fn save_apply_and_drop(app: Rc<App>) -> Finished {
         window.wait_for("Changes stashed").await;
         assert!(!fixture.read("notes.txt").contains("edited here"));
         assert!(fixture.git(&["stash", "list"]).contains("half done"));
+        window.show(WorkspaceTab::Stashes).await;
         window.click("half done").await;
         window.click("Apply").await;
         window.wait_for("Stash applied").await;
@@ -40,6 +43,7 @@ pub fn conflicting_pop(app: Rc<App>) -> Finished {
         fixture.edit_notes();
         fixture.commit("main work");
         let window = app.open().await;
+        window.show(WorkspaceTab::Stashes).await;
         window.click("saved work").await;
         window.click("Pop").await;
         until("the conflict is shown", || {

@@ -1,6 +1,8 @@
 use std::pin::Pin;
 use std::rc::Rc;
 
+use gitrooter_app::WorkspaceTab;
+
 use crate::driver::{App, until};
 
 type Finished = Pin<Box<dyn Future<Output = ()>>>;
@@ -9,6 +11,7 @@ pub fn create_and_delete_a_tag(app: Rc<App>) -> Finished {
     Box::pin(async move {
         let fixture = &app.fixture;
         let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
         window.open_menu("Tags").await;
         window.click("Create tag…").await;
         window.click_topmost("Name").await;
@@ -31,6 +34,7 @@ pub fn add_and_remove_a_remote(app: Rc<App>) -> Finished {
         const URL: &str = "https://example.com/backup.git";
         let fixture = &app.fixture;
         let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
         window.open_menu("Remotes").await;
         window.click("Add remote…").await;
         window.click_topmost("Name").await;

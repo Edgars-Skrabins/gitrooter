@@ -78,7 +78,7 @@ pub fn choices_stay(app: Rc<App>) -> Finished {
         window.show(WorkspaceTab::Changes).await;
         window.wait_for("Conflict 1 of 2").await;
         assert_buttons_fit(&window, WorkspaceTab::Changes);
-        window.click("Theirs").await;
+        window.click("Take theirs").await;
         window.wait_for("1 of 2 left").await;
         window.click("other.txt").await;
         window.wait_until_gone("Conflict 1 of 2").await;

@@ -22,7 +22,8 @@ fn commit_on_feature(fixture: &Fixture, name: &str, contents: &str) {
 pub fn create_and_switch(app: Rc<App>) -> Finished {
     Box::pin(async move {
         let window = app.open().await;
-        window.click("Branch").await;
+        window.show(WorkspaceTab::Branches).await;
+        window.click("New branch").await;
         window.click_topmost("Name").await;
         window.type_text("feature").await;
         window.click_topmost("Create branch").await;
@@ -48,6 +49,7 @@ pub fn switch_with_changes(app: Rc<App>) -> Finished {
         commit_on_feature(fixture, "notes.txt", "first\nby an agent\nthird\n");
         fixture.edit_notes();
         let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
         window.open_menu("feature").await;
         window.click("Check out").await;
         window.wait_for("Uncommitted changes").await;
@@ -64,6 +66,7 @@ pub fn merge(app: Rc<App>) -> Finished {
         let fixture = &app.fixture;
         commit_on_feature(fixture, "agent.txt", "new\n");
         let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
         window.open_menu("feature").await;
         window.click("Merge into current…").await;
         window.click_topmost("Merge").await;
@@ -81,6 +84,7 @@ pub fn abort_a_conflicting_merge(app: Rc<App>) -> Finished {
         fixture.commit("main work");
         let head = fixture.git(&["rev-parse", "HEAD"]);
         let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
         window.open_menu("feature").await;
         window.click("Merge into current…").await;
         window.click_topmost("Merge").await;
@@ -100,6 +104,7 @@ pub fn rebase(app: Rc<App>) -> Finished {
         fixture.edit_notes();
         fixture.commit("main work");
         let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
         window.open_menu("feature").await;
         window.click("Rebase current onto…").await;
         window.click_topmost("Rebase").await;
@@ -118,6 +123,7 @@ pub fn delete_an_unmerged_branch(app: Rc<App>) -> Finished {
         commit_on_feature(fixture, "agent.txt", "new\n");
         let exists = || !fixture.git(&["branch", "--list", "feature"]).is_empty();
         let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
         window.open_menu("feature").await;
         window.click("Delete…").await;
         window.wait_for("Delete it anyway").await;
@@ -134,6 +140,7 @@ pub fn damaged_branch(app: Rc<App>) -> Finished {
         let heads = app.fixture.repository().join(".git/refs/heads");
         std::fs::write(heads.join("broken"), "").unwrap();
         let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
         window.wait_for("feature").await;
         assert!(!window.shows("broken"));
         assert!(!window.shows("Could not refresh the repository"));
@@ -147,7 +154,7 @@ pub fn merge_with_conflicting_local_changes(app: Rc<App>) -> Finished {
         fixture.git(&["config", "merge.autoStash", "true"]);
         fixture.edit_notes();
         let window = app.open().await;
-        window.show(WorkspaceTab::History).await;
+        window.show(WorkspaceTab::Branches).await;
         window.open_menu("feature").await;
         window.click("Merge into current…").await;
         window.click_topmost("Merge").await;

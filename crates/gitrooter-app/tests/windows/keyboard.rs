@@ -6,7 +6,7 @@ use i_slint_backend_testing::AccessibleRole;
 use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 
-use crate::driver::{App, until};
+use crate::driver::{App, Window, until};
 
 type Finished = Pin<Box<dyn Future<Output = ()>>>;
 
@@ -34,8 +34,8 @@ pub fn after_dialogs(app: Rc<App>) -> Finished {
         window.wait_for("Force with lease").await;
         window.press(Key::Return).await;
         window.wait_until_gone("Force with lease").await;
-        window.show(WorkspaceTab::Worktrees).await;
-        window.click("Branch").await;
+        window.show(WorkspaceTab::Branches).await;
+        window.click("New branch").await;
         window.wait_for("Create branch").await;
         window.press(Key::Escape).await;
         window.show(WorkspaceTab::History).await;
@@ -60,38 +60,101 @@ pub fn confirmation_focus(app: Rc<App>) -> Finished {
 pub fn filter(app: Rc<App>) -> Finished {
     Box::pin(async move {
         let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
         window.control("f").await;
         window.type_text("nowhere").await;
         window.wait_for("Nothing matches “nowhere”").await;
-        assert!(window.shows("Worktrees"));
-        assert!(!window.shows("Branches"));
+        assert!(!window.shows("Tags"));
     })
 }
 
-pub fn sidebar(app: Rc<App>) -> Finished {
+pub fn branch_tree(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.git(&["branch", "team/aside"]);
+        let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
+        window.wait_for("aside").await;
+        window.press(Key::Home).await;
+        window.press(Key::DownArrow).await;
+        window.press(Key::LeftArrow).await;
+        window.wait_until_gone("aside").await;
+        window.press(Key::RightArrow).await;
+        window.wait_for("aside").await;
+        window.press(Key::DownArrow).await;
+        window.press(Key::F2).await;
+        window.wait_for("Rename team/aside").await;
+    })
+}
+
+pub fn branch_menu(app: Rc<App>) -> Finished {
     Box::pin(async move {
         app.fixture.git(&["branch", "aside"]);
         let window = app.open().await;
-        window.control("f").await;
-        window.press(Key::DownArrow).await;
-        window.press(Key::LeftArrow).await;
-        window.wait_until_gone("Worktrees").await;
-        window.press(Key::RightArrow).await;
-        window.wait_for("Worktrees").await;
-        window.press(Key::DownArrow).await;
-        window.press(Key::DownArrow).await;
-        window.press(Key::Return).await;
-        assert_eq!(window.tab(), WorkspaceTab::Changes);
+        window.show(WorkspaceTab::Branches).await;
         window.control("f").await;
         window.type_text("aside").await;
         window.press(Key::DownArrow).await;
         window.press(Key::End).await;
         window.press(Key::Menu).await;
-        window.wait_for("Rename…").await;
+        window.wait_for("New branch from here…").await;
         window.press(Key::Escape).await;
-        window.wait_until_gone("Rename…").await;
+        window.wait_until_gone("New branch from here…").await;
         window.press(Key::Return).await;
         window.wait_for("Current branch aside").await;
+    })
+}
+
+pub fn switch_branch(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.git(&["branch", "aside"]);
+        app.fixture.git(&["branch", "other"]);
+        let window = app.open().await;
+        window.control("b").await;
+        window.wait_for("Find a branch").await;
+        window.type_text("asi").await;
+        window.press(Key::Return).await;
+        window.wait_for("Current branch aside").await;
+        assert!(!window.shows("Find a branch"));
+        window.control("b").await;
+        window.click("All branches").await;
+        assert_eq!(window.tab(), WorkspaceTab::Branches);
+    })
+}
+
+pub fn new_folder(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
+        window.click("New folder").await;
+        window.type_text("team").await;
+        window.press(Key::Tab).await;
+        window.type_text("first").await;
+        window.press(Key::Return).await;
+        window.wait_for("team").await;
+        window.wait_for("first").await;
+        assert!(
+            app.fixture
+                .git(&["branch", "--list"])
+                .contains("team/first")
+        );
+    })
+}
+
+pub fn shortcuts(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.edit_notes();
+        let window = app.open().await;
+        window.show(WorkspaceTab::Changes).await;
+        window.wait_for("notes.txt").await;
+        window.click("Stage all").await;
+        until("the change is staged", || {
+            !app.fixture
+                .git(&["diff", "--cached", "--name-only"])
+                .is_empty()
+        })
+        .await;
+        window.control("6").await;
+        assert_eq!(window.tab(), WorkspaceTab::Stashes);
     })
 }
 
@@ -156,9 +219,10 @@ pub fn change_menu(app: Rc<App>) -> Finished {
 pub fn dialog_keeps_focus(app: Rc<App>) -> Finished {
     Box::pin(async move {
         let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
         for key in [Key::Tab, Key::Backtab] {
             for presses in 1..10 {
-                window.click("Branch").await;
+                window.click("New branch").await;
                 window.wait_for("Start point").await;
                 for _ in 0..presses {
                     window.press(key).await;
@@ -199,7 +263,8 @@ pub fn base_branch_picker(app: Rc<App>) -> Finished {
 pub fn field_names(app: Rc<App>) -> Finished {
     Box::pin(async move {
         let window = app.open().await;
-        window.click("Branch").await;
+        window.show(WorkspaceTab::Branches).await;
+        window.click("New branch").await;
         window.wait_for("Start point").await;
         let roles: Vec<_> = window
             .elements()
@@ -288,6 +353,13 @@ pub fn long_conflict(app: Rc<App>) -> Finished {
     })
 }
 
+fn row_shown(window: &Window, label: &str) -> bool {
+    window.elements().iter().any(|element| {
+        element.accessible_role() == Some(AccessibleRole::ListItem)
+            && element.accessible_label().as_deref() == Some(label)
+    })
+}
+
 pub fn menu_out_of_view(app: Rc<App>) -> Finished {
     Box::pin(async move {
         let fixture = &app.fixture;
@@ -321,32 +393,45 @@ pub fn menu_out_of_view(app: Rc<App>) -> Finished {
         window.press(Key::Escape).await;
         window.wait_for("file-102.txt").await;
 
+        window.show(WorkspaceTab::Branches).await;
         window.control("f").await;
         window.type_text("topic").await;
         window.press(Key::DownArrow).await;
         window.press(Key::End).await;
-        away("topic-159", 1000.0).await;
+        window.wait_for("Latest commits").await;
+        let list = window.wait_for("topic-155").await.absolute_position();
+        for _ in 0..4 {
+            window.scroll(list.x + 5.0, list.y + 5.0, 1000.0).await;
+        }
+        until("the last branch is out of view", || {
+            !row_shown(&window, "topic-159")
+        })
+        .await;
         window.press(Key::Menu).await;
-        window.wait_for("Rename…").await;
+        window.wait_for("New branch from here…").await;
         window.press(Key::Escape).await;
-        window.wait_for("topic-159").await;
+        until("the last branch is back", || {
+            row_shown(&window, "topic-159")
+        })
+        .await;
     })
 }
 
-pub fn leave_a_stash(app: Rc<App>) -> Finished {
+pub fn stash_list(app: Rc<App>) -> Finished {
     Box::pin(async move {
         app.fixture.stash_notes();
         let window = app.open().await;
-        window.show(WorkspaceTab::Changes).await;
-        window.click("saved work").await;
-        until("the stash is shown", || {
-            window.component().get_stash_shown()
+        window.show(WorkspaceTab::Stashes).await;
+        window.wait_for("saved work").await;
+        window.press(Key::Delete).await;
+        window.wait_for("Drop stash@{0}?").await;
+        window.press(Key::Escape).await;
+        window.wait_until_gone("Drop stash@{0}?").await;
+        window.press(Key::Return).await;
+        until("the stash is applied", || {
+            !app.fixture.git(&["diff", "--name-only"]).is_empty()
         })
         .await;
-        window.press(Key::Escape).await;
-        assert!(!window.component().get_stash_shown());
-        assert_eq!(window.tab(), WorkspaceTab::Changes);
-        window.wait_for("No local changes").await;
     })
 }
 

@@ -38,13 +38,14 @@ pub fn buttons_fit(app: Rc<App>) -> Finished {
         window.click("second commit").await;
         window.wait_for("Diff options").await;
         assert_buttons_fit(&window, WorkspaceTab::History);
-        window.click("Show details on the right").await;
+        window.click("List options").await;
+        window.click("Details on the right").await;
         assert_buttons_fit(&window, WorkspaceTab::History);
         window.show(WorkspaceTab::Changes).await;
         window.wait_for("Stage hunk").await;
         assert_buttons_fit(&window, WorkspaceTab::Changes);
         window.show(WorkspaceTab::Worktrees).await;
-        window.wait_for("Open folder").await;
+        window.wait_for("Worktree actions").await;
         assert_buttons_fit(&window, WorkspaceTab::Worktrees);
     })
 }
@@ -79,11 +80,10 @@ pub fn diff_options(app: Rc<App>) -> Finished {
         window.show(WorkspaceTab::Changes).await;
         window.wait_for("Diff options").await;
         assert!(!window.shows("Ignore whitespace"));
-        window.resize(1900.0, 1000.0).await;
+        window.click("Diff options").await;
         window.wait_for("Ignore whitespace").await;
-        assert!(!window.shows("Diff options"));
-        window.resize(1100.0, 720.0).await;
-        window.wait_for("Diff options").await;
+        window.press(Key::Escape).await;
+        window.wait_until_gone("Ignore whitespace").await;
     })
 }
 
@@ -91,6 +91,7 @@ pub fn broken_repository(app: Rc<App>) -> Finished {
     Box::pin(async move {
         const NOTICE: &str = "Could not refresh the repository";
         let window = app.open().await;
+        window.show(WorkspaceTab::Branches).await;
         window.wait_for("feature").await;
         let config = app.fixture.repository().join(".git").join("config");
         let working = std::fs::read(&config).unwrap();
@@ -105,7 +106,9 @@ pub fn broken_repository(app: Rc<App>) -> Finished {
 
 pub fn narrow_window(app: Rc<App>) -> Finished {
     Box::pin(async move {
+        app.fixture.stash_notes();
         app.fixture.edit_notes();
+        app.fixture.add_worktree();
         let window = app.open().await;
         window.resize(900.0, 480.0).await;
         for size in [MIN_FONT_SIZE, MAX_FONT_SIZE] {
@@ -117,6 +120,9 @@ pub fn narrow_window(app: Rc<App>) -> Finished {
                 WorkspaceTab::History,
                 WorkspaceTab::Changes,
                 WorkspaceTab::Worktrees,
+                WorkspaceTab::PullRequests,
+                WorkspaceTab::Branches,
+                WorkspaceTab::Stashes,
             ] {
                 window.show(tab).await;
                 assert_buttons_fit(&window, tab);

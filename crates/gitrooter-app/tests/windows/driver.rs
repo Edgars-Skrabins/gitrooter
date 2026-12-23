@@ -282,6 +282,8 @@ impl Window {
             WorkspaceTab::Changes => "2",
             WorkspaceTab::Worktrees => "3",
             WorkspaceTab::PullRequests => "4",
+            WorkspaceTab::Branches => "5",
+            WorkspaceTab::Stashes => "6",
         };
         self.control(key).await;
         assert_eq!(self.tab(), tab);

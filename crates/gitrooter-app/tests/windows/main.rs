@@ -92,7 +92,21 @@ const SCENARIOS: &[Scenario] = &[
         keyboard::confirmation_focus,
     ),
     ("the_filter_says_when_nothing_matches", keyboard::filter),
-    ("the_sidebar_works_with_the_keyboard", keyboard::sidebar),
+    (
+        "branch_folders_work_with_the_keyboard",
+        keyboard::branch_tree,
+    ),
+    ("branch_menus_open_with_the_keyboard", keyboard::branch_menu),
+    (
+        "branches_are_switched_from_the_toolbar",
+        keyboard::switch_branch,
+    ),
+    (
+        "folders_start_with_their_first_branch",
+        keyboard::new_folder,
+    ),
+    ("the_shortcut_bar_can_be_clicked", keyboard::shortcuts),
+    ("branches_show_what_they_add", diffs::branch_contents),
     ("arrow_keys_select_worktrees", keyboard::worktrees),
     (
         "the_commit_menu_opens_with_the_keyboard",
@@ -112,10 +126,7 @@ const SCENARIOS: &[Scenario] = &[
         "buttons_stay_inside_the_default_window",
         layout::buttons_fit,
     ),
-    (
-        "narrow_diffs_move_options_into_a_menu",
-        layout::diff_options,
-    ),
+    ("diff_options_are_in_a_menu", layout::diff_options),
     (
         "repositories_that_run_programs_are_asked_about",
         launcher::untrusted_programs,
@@ -226,7 +237,7 @@ const SCENARIOS: &[Scenario] = &[
         "menus_open_for_rows_out_of_view",
         keyboard::menu_out_of_view,
     ),
-    ("escape_leaves_a_stash", keyboard::leave_a_stash),
+    ("stashes_work_with_the_keyboard", keyboard::stash_list),
     (
         "text_typed_during_a_commit_is_kept",
         changes::typing_during_a_commit,
