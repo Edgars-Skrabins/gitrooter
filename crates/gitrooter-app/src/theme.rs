@@ -1,11 +1,11 @@
 use std::time::Duration;
 
-use gitrooter_store::{DiffStyle, PalettePreference, RgbColor, Settings, ThemePreference};
+use gitrooter_store::{CodeFontPreference, DiffStyle, PalettePreference, RgbColor, Settings, ThemePreference};
 use slint::winit_030::WinitWindowAccessor;
 use slint::winit_030::winit::window::Theme as FrameTheme;
 use slint::{Color, ComponentHandle, Global};
 
-use crate::{DiffColorChoice, Theme, ThemeMode, ThemePalette};
+use crate::{CodeFont, DiffColorChoice, Theme, ThemeMode, ThemePalette};
 
 const FRAME_ATTEMPTS: u32 = 100;
 const FRAME_DELAY: Duration = Duration::from_millis(20);
@@ -21,6 +21,7 @@ pub struct ThemeChoice {
     pub mode: ThemeMode,
     pub palette: ThemePalette,
     pub text_size: f32,
+    pub code_font: CodeFont,
     pub corner_radius: f32,
     pub diff_text_only: bool,
     pub added: ColorChoice,
@@ -33,6 +34,7 @@ impl From<&Settings> for ThemeChoice {
             mode: theme_mode(settings.theme),
             palette: theme_palette(settings.palette),
             text_size: settings.font_size as f32,
+            code_font: code_font(settings.code_font),
             corner_radius: settings.corner_radius as f32,
             diff_text_only: settings.diff_style == DiffStyle::Text,
             added: ColorChoice {
@@ -68,6 +70,16 @@ fn theme_palette(preference: PalettePreference) -> ThemePalette {
     }
 }
 
+fn code_font(preference: CodeFontPreference) -> CodeFont {
+    match preference {
+        CodeFontPreference::System => CodeFont::System,
+        CodeFontPreference::JetbrainsMono => CodeFont::JetbrainsMono,
+        CodeFontPreference::FiraMono => CodeFont::FiraMono,
+        CodeFontPreference::SourceCodePro => CodeFont::SourceCodePro,
+        CodeFontPreference::IbmPlexMono => CodeFont::IbmPlexMono,
+    }
+}
+
 fn view_color(color: Option<RgbColor>) -> Color {
     color.map_or(Color::default(), |color| {
         Color::from_rgb_u8(color.red, color.green, color.blue)
@@ -82,6 +94,7 @@ where
     let theme = component.global::<Theme>();
     theme.invoke_choose(choice.mode, choice.palette);
     theme.invoke_resize_text(choice.text_size);
+    theme.invoke_choose_code_font(choice.code_font);
     theme.invoke_round_corners(choice.corner_radius);
     theme.invoke_color_diffs(
         choice.diff_text_only,

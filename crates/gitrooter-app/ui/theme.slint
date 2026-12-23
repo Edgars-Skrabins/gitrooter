@@ -8,6 +8,14 @@ import { PaperTheme } from "themes/paper.slint";
 import { NatureTheme } from "themes/nature.slint";
 import { GreyTheme } from "themes/grey.slint";
 import { AmberTheme } from "themes/amber.slint";
+import "fonts/JetBrainsMonoNL-Regular.ttf";
+import "fonts/JetBrainsMonoNL-Bold.ttf";
+import "fonts/FiraMono-Regular.ttf";
+import "fonts/FiraMono-Bold.ttf";
+import "fonts/SourceCodePro-Regular.ttf";
+import "fonts/SourceCodePro-Bold.ttf";
+import "fonts/IBMPlexMono-Regular.ttf";
+import "fonts/IBMPlexMono-Bold.ttf";
 
 export enum ThemeMode { system, light, dark }
 
@@ -16,6 +24,8 @@ export enum ThemePalette { standard, high-contrast, github, coffee, paper, natur
 export enum ControlSize { small, medium, large }
 
 export enum Tone { neutral, accent, success, warning, danger, info }
+
+export enum CodeFont { system, jetbrains-mono, fira-mono, source-code-pro, ibm-plex-mono }
 
 export struct DiffColorChoice {
     light-added: color,
@@ -159,7 +169,14 @@ export global Theme {
     out property <float> spinner-track-alpha: 0.25;
 
     out property <string> font-ui: Platform.os == OperatingSystemType.windows ? "Segoe UI" : "";
-    out property <string> font-mono: Platform.os == OperatingSystemType.windows ? "Consolas" : Platform.os == OperatingSystemType.macos ? "Menlo" : "DejaVu Sans Mono";
+    property <string> system-mono: Platform.os == OperatingSystemType.windows ? "Consolas" : Platform.os == OperatingSystemType.macos ? "Menlo" : "DejaVu Sans Mono";
+    out property <CodeFont> code-font: CodeFont.system;
+    out property <string> font-mono: root.code-font == CodeFont.jetbrains-mono ? "JetBrains Mono NL" : root.code-font == CodeFont.fira-mono ? "Fira Mono" : root.code-font == CodeFont.source-code-pro ? "Source Code Pro" : root.code-font == CodeFont.ibm-plex-mono ? "IBM Plex Mono" : root.system-mono;
+    out property <float> mono-char-ratio: root.code-font == CodeFont.system && Platform.os == OperatingSystemType.windows ? 0.56 : 0.61;
+
+    public function choose-code-font(font: CodeFont) {
+        root.code-font = font;
+    }
 
     out property <length> text-size: 14px;
     out property <float> text-scale: root.text-size / 13px;

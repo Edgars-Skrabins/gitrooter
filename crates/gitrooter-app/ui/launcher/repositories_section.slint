@@ -32,7 +32,7 @@ export component RepositoriesSection inherits Rectangle {
     property <bool> mac: Platform.os == OperatingSystemType.macos;
     property <string> modifier: root.mac ? "⌘" : "Ctrl+";
     property <length> path-width: root.width - 2 * LauncherMetrics.content-padding-x - LauncherMetrics.list-scrollbar-width - Theme.space-12 - Theme.space-8 - LauncherMetrics.branch-width - LauncherMetrics.badge-width - LauncherMetrics.actions-width - 3 * Theme.space-16;
-    out property <int> path-chars: max(1, floor(root.path-width / (Theme.font-size-xs * LauncherMetrics.mono-char-ratio)));
+    out property <int> path-chars: max(1, floor(root.path-width / (Theme.font-size-xs * Theme.mono-char-ratio)));
 
     changed path-chars => {
         root.path-chars-changed(self.path-chars);

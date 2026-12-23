@@ -67,6 +67,36 @@ export component AppearanceSection inherits VerticalLayout {
     }
 
     AppearanceField {
+        label: "Code font";
+        modified: SettingsState.form.code-font-index != SettingsState.defaults.code-font-index;
+        reset => {
+            SettingsState.form.code-font-index = SettingsState.defaults.code-font-index;
+            SettingsState.preview(SettingsState.form);
+        }
+
+        Select {
+            accessible-label: "Code font";
+            placeholder: "Code font";
+            items: ["System", "JetBrains Mono", "Fira Mono", "Source Code Pro", "IBM Plex Mono"];
+            current-index: SettingsState.form.code-font-index;
+            selected(index, value) => {
+                SettingsState.form.code-font-index = index;
+                SettingsState.preview(SettingsState.form);
+            }
+        }
+
+        Text {
+            text: "if a -> b && c != 0 { }";
+            color: Theme.text-secondary;
+            font-family: Theme.font-mono;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+
+    AppearanceField {
         label: "Corners";
         modified: SettingsState.form.corner-radius != SettingsState.defaults.corner-radius;
         reset => {

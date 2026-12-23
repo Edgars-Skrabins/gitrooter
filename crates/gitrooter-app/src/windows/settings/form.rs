@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use gitrooter_store::{
-    DiffStyle, MAX_CORNER_RADIUS, MAX_FONT_SIZE, MIN_FONT_SIZE, PalettePreference, RgbColor,
+    CodeFontPreference, DiffStyle, MAX_CORNER_RADIUS, MAX_FONT_SIZE, MIN_FONT_SIZE, PalettePreference, RgbColor,
     Settings, ThemePreference,
 };
 
@@ -22,12 +22,20 @@ const PALETTES: [PalettePreference; 8] = [
     PalettePreference::Grey,
     PalettePreference::Amber,
 ];
+const CODE_FONTS: [CodeFontPreference; 5] = [
+    CodeFontPreference::System,
+    CodeFontPreference::JetbrainsMono,
+    CodeFontPreference::FiraMono,
+    CodeFontPreference::SourceCodePro,
+    CodeFontPreference::IbmPlexMono,
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SettingsInput {
     pub theme_index: usize,
     pub palette_index: usize,
     pub font_size_index: usize,
+    pub code_font_index: usize,
     pub corner_radius: u32,
     pub diff_text_only: bool,
     pub light_added: String,
@@ -55,6 +63,10 @@ pub fn settings_input(settings: &Settings) -> SettingsInput {
             .unwrap_or_default(),
         font_size_index: (MIN_FONT_SIZE..=MAX_FONT_SIZE)
             .position(|size| size == settings.font_size)
+            .unwrap_or_default(),
+        code_font_index: CODE_FONTS
+            .iter()
+            .position(|font| *font == settings.code_font)
             .unwrap_or_default(),
         corner_radius: settings.corner_radius,
         diff_text_only: settings.diff_style == DiffStyle::Text,
@@ -127,6 +139,10 @@ pub fn apply_theme_input(settings: &mut Settings, input: &SettingsInput) {
     settings.font_size = (MIN_FONT_SIZE..=MAX_FONT_SIZE)
         .nth(input.font_size_index)
         .unwrap_or(settings.font_size);
+    settings.code_font = CODE_FONTS
+        .get(input.code_font_index)
+        .copied()
+        .unwrap_or_default();
     settings.corner_radius = input.corner_radius.min(MAX_CORNER_RADIUS);
     settings.diff_style = if input.diff_text_only {
         DiffStyle::Text
@@ -179,6 +195,7 @@ mod tests {
         settings.theme = ThemePreference::Dark;
         settings.palette = PalettePreference::Paper;
         settings.font_size = 17;
+        settings.code_font = CodeFontPreference::IbmPlexMono;
         settings.corner_radius = 11;
         settings.diff_style = DiffStyle::Text;
         settings.light_diff_colors.removed = "#8f4700".parse().ok();
@@ -205,6 +222,7 @@ mod tests {
             theme_index: 1,
             palette_index: 1,
             font_size_index: 0,
+            code_font_index: 2,
             corner_radius: 40,
             diff_text_only: false,
             light_added: " 1A52A8 ".to_string(),
@@ -223,6 +241,7 @@ mod tests {
         assert_eq!(settings.theme, ThemePreference::Light);
         assert_eq!(settings.palette, PalettePreference::HighContrast);
         assert_eq!(settings.font_size, MIN_FONT_SIZE);
+        assert_eq!(settings.code_font, CodeFontPreference::FiraMono);
         assert_eq!(settings.corner_radius, MAX_CORNER_RADIUS);
         assert_eq!(settings.light_diff_colors.added, "#1a52a8".parse().ok());
         assert_eq!(settings.dark_diff_colors.added, None);
