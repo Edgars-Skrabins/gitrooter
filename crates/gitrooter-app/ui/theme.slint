@@ -7,10 +7,11 @@ import { CoffeeTheme } from "themes/coffee.slint";
 import { PaperTheme } from "themes/paper.slint";
 import { NatureTheme } from "themes/nature.slint";
 import { GreyTheme } from "themes/grey.slint";
+import { AmberTheme } from "themes/amber.slint";
 
 export enum ThemeMode { system, light, dark }
 
-export enum ThemePalette { standard, high-contrast, github, coffee, paper, nature, grey }
+export enum ThemePalette { standard, high-contrast, github, coffee, paper, nature, grey, amber }
 
 export enum ControlSize { small, medium, large }
 
@@ -22,7 +23,7 @@ export global Theme {
     property <color> system-text: Palette.foreground;
     out property <bool> system-dark: system-text.to-hsv().value > 0.5;
     out property <bool> dark: mode == ThemeMode.system ? system-dark : mode == ThemeMode.dark;
-    out property <ThemeColors> colors: palette == ThemePalette.high-contrast ? (dark ? HighContrastTheme.dark : HighContrastTheme.light) : palette == ThemePalette.github ? (dark ? GithubTheme.dark : GithubTheme.light) : palette == ThemePalette.coffee ? (dark ? CoffeeTheme.dark : CoffeeTheme.light) : palette == ThemePalette.paper ? (dark ? PaperTheme.dark : PaperTheme.light) : palette == ThemePalette.nature ? (dark ? NatureTheme.dark : NatureTheme.light) : palette == ThemePalette.grey ? (dark ? GreyTheme.dark : GreyTheme.light) : (dark ? StandardTheme.dark : StandardTheme.light);
+    out property <ThemeColors> colors: palette == ThemePalette.high-contrast ? (dark ? HighContrastTheme.dark : HighContrastTheme.light) : palette == ThemePalette.github ? (dark ? GithubTheme.dark : GithubTheme.light) : palette == ThemePalette.coffee ? (dark ? CoffeeTheme.dark : CoffeeTheme.light) : palette == ThemePalette.paper ? (dark ? PaperTheme.dark : PaperTheme.light) : palette == ThemePalette.nature ? (dark ? NatureTheme.dark : NatureTheme.light) : palette == ThemePalette.grey ? (dark ? GreyTheme.dark : GreyTheme.light) : palette == ThemePalette.amber ? (dark ? AmberTheme.dark : AmberTheme.light) : (dark ? StandardTheme.dark : StandardTheme.light);
 
     public function choose(mode: ThemeMode, palette: ThemePalette) {
         root.mode = mode;

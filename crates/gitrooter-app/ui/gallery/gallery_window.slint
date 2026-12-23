@@ -108,10 +108,10 @@ export component GalleryWindow inherits Window {
             }
 
             Select {
-                property <[ThemePalette]> palettes: [ThemePalette.standard, ThemePalette.high-contrast, ThemePalette.github, ThemePalette.coffee, ThemePalette.paper, ThemePalette.nature, ThemePalette.grey];
+                property <[ThemePalette]> palettes: [ThemePalette.standard, ThemePalette.high-contrast, ThemePalette.github, ThemePalette.coffee, ThemePalette.paper, ThemePalette.nature, ThemePalette.grey, ThemePalette.amber];
 
                 placeholder: "Theme";
-                items: ["GitRooter", "High contrast", "GitHub", "Coffee", "Paper", "Nature", "Grey"];
+                items: ["GitRooter", "High contrast", "GitHub", "Coffee", "Paper", "Nature", "Grey", "Amber"];
                 current-index: 0;
                 selected(index, value) => {
                     Theme.choose(Theme.mode, self.palettes[index]);
