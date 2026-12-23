@@ -136,6 +136,13 @@ jobs:
       - name: Build
         run: cargo build --release -p gitrooter-app
 
+      - name: Get the AppImage starter with permissions for every user
+        run: |
+          starter="$HOME/.cache/.cargo-packager/AppImage/AppRun-x86_64"
+          curl --fail --silent --show-error --location --create-dirs --output "$starter" \
+            https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          chmod 755 "$starter"
+
       - name: Package
         run: |
           cargo install cargo-packager --version "$PACKAGER_VERSION" --locked
