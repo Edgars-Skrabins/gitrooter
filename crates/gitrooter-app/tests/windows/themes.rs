@@ -3,7 +3,9 @@ use std::rc::Rc;
 
 use gitrooter_app::windows::WindowController;
 use gitrooter_app::{Theme, ThemeColors, ThemeMode, ThemePalette, WorkspaceTab};
-use gitrooter_store::{MAX_FONT_SIZE, PalettePreference};
+use gitrooter_store::{
+    DiffStyle, MAX_CORNER_RADIUS, MAX_FONT_SIZE, PalettePreference, ThemePreference,
+};
 use slint::platform::{Key, WindowEvent};
 use slint::{Color, ComponentHandle, LogicalSize, Model};
 
@@ -15,7 +17,7 @@ type Finished = Pin<Box<dyn Future<Output = ()>>>;
 const READABLE: f32 = 4.5;
 const HIGHLY_READABLE: f32 = 7.0;
 const VISIBLE: f32 = 3.0;
-const PALETTES: [ThemePalette; 7] = [
+const PALETTES: [ThemePalette; 8] = [
     ThemePalette::Standard,
     ThemePalette::HighContrast,
     ThemePalette::Github,
@@ -23,6 +25,7 @@ const PALETTES: [ThemePalette; 7] = [
     ThemePalette::Paper,
     ThemePalette::Nature,
     ThemePalette::Grey,
+    ThemePalette::Amber,
 ];
 
 pub fn readable(app: Rc<App>) -> Finished {
@@ -260,6 +263,80 @@ pub fn preview(app: Rc<App>) -> Finished {
             ThemeMode::Dark
         );
         assert_eq!(context.settings().palette, PalettePreference::Nature);
+    })
+}
+
+pub fn appearance(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let window = app.open().await;
+        let context = app.context();
+        context.update_settings(window.controller.toasts(), |settings| {
+            settings.theme = ThemePreference::Dark;
+        });
+        let theme = || window.component().global::<Theme>();
+        let own_color = theme().get_diff_added_text();
+        window.resize(1100.0, 800.0).await;
+        window.controller.settings_state().invoke_show();
+        settle().await;
+        window.click("Appearance").await;
+        window.wait_for("Corners").await.set_accessible_value("0");
+        settle().await;
+        assert_eq!(theme().get_radius_xl(), 0.0);
+        window.click("Text only").await;
+        assert!(theme().get_diff_text_only());
+        window.click("Blue for added lines").await;
+        let blue = Color::from_rgb_u8(0x7a, 0xb8, 0xff);
+        assert_eq!(theme().get_diff_added_text(), blue);
+        window
+            .wait_for("Colour code for removed lines")
+            .await
+            .set_accessible_value("#202020");
+        window
+            .wait_for("The colour for removed lines is hard to read in this theme.")
+            .await;
+        window.click("Reset removed lines").await;
+        window
+            .wait_until_gone("The colour for removed lines is hard to read in this theme.")
+            .await;
+        window
+            .wait_for("Colour code for removed lines")
+            .await
+            .set_accessible_value("reddish");
+        window.click("Save").await;
+        window
+            .wait_for("reddish is not a colour code. Write it like #1f8a4c.")
+            .await;
+        window.click("Reset removed lines").await;
+        window.click("Save").await;
+        window.wait_until_gone("Save").await;
+        let saved = context.settings();
+        assert_eq!(saved.corner_radius, 0);
+        assert_eq!(saved.diff_style, DiffStyle::Text);
+        assert_eq!(saved.dark_diff_colors.added, "#7ab8ff".parse().ok());
+        assert_eq!(saved.dark_diff_colors.removed, None);
+        assert_eq!(saved.light_diff_colors.added, None);
+        window.controller.settings_state().invoke_show();
+        settle().await;
+        window.click("Appearance").await;
+        window.click("Reset appearance").await;
+        assert!(!theme().get_diff_text_only());
+        assert_eq!(theme().get_radius_md(), 6.0);
+        window.click("Cancel").await;
+        assert_eq!(theme().get_diff_added_text(), blue);
+        assert_eq!(theme().get_radius_md(), 0.0);
+        window.controller.settings_state().invoke_show();
+        settle().await;
+        window.click("Appearance").await;
+        window.click("Reset appearance").await;
+        window.wait_for("Corners").await.set_accessible_value("99");
+        window.click("Save").await;
+        window.wait_until_gone("Save").await;
+        assert_eq!(context.settings().corner_radius, MAX_CORNER_RADIUS);
+        assert_eq!(context.settings().diff_style, DiffStyle::Background);
+        context.update_settings(window.controller.toasts(), |settings| {
+            settings.theme = ThemePreference::Dark;
+        });
+        assert_eq!(theme().get_diff_added_text(), own_color);
     })
 }
 

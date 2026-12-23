@@ -62,6 +62,7 @@ const SCENARIOS: &[Scenario] = &[
     ("newer_versions_are_offered", launcher::newer_version),
     ("themes_are_readable", themes::readable),
     ("themes_are_previewed_until_saved", themes::preview),
+    ("appearance_is_chosen_and_reset", themes::appearance),
     ("settings_open_in_one_window_at_a_time", themes::one_dialog),
     ("settings_fit_in_the_smallest_window", themes::small_window),
     (
