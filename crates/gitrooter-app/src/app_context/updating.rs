@@ -71,7 +71,7 @@ impl AppContext {
             return;
         }
         self.set_update_phase(UpdatePhase::Checking);
-        let feed = self.github.releases();
+        let feed = self.accounts.github().releases();
         let context = Rc::downgrade(self);
         spawn_future_then(
             &self.runtime,
@@ -127,7 +127,7 @@ impl AppContext {
                 context.show_update();
             }
         });
-        let feed = self.github.releases();
+        let feed = self.accounts.github().releases();
         let installation = Installation::detect();
         let target = installation.package_path(&self.paths.updates_dir());
         let ready = ReadyUpdate::new(installation, target.clone());

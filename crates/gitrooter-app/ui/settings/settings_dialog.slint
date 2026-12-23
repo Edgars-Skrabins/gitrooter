@@ -6,6 +6,7 @@ import { Tabs } from "../components/tabs.slint";
 import { SettingsState } from "settings_state.slint";
 import { GeneralSection } from "general_section.slint";
 import { AppearanceSection } from "appearance_section.slint";
+import { AuthSection } from "auth_section.slint";
 import { AboutSection } from "about_section.slint";
 
 export component SettingsDialog inherits Dialog {
@@ -18,7 +19,7 @@ export component SettingsDialog inherits Dialog {
 
     Tabs {
         vertical-stretch: 0;
-        items: ["General", "Appearance", "About"];
+        items: ["General", "Appearance", "Auth", "About"];
         current-index <=> SettingsState.tab;
     }
 
@@ -39,7 +40,9 @@ export component SettingsDialog inherits Dialog {
 
             if SettingsState.tab == 1: AppearanceSection { }
 
-            if SettingsState.tab == 2: AboutSection { }
+            if SettingsState.tab == 2: AuthSection { }
+
+            if SettingsState.tab == 3: AboutSection { }
         }
     }
 

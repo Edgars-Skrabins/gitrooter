@@ -10,7 +10,8 @@ use std::time::Duration;
 use gitrooter_git::{GitCli, Repository, RepositoryPaths};
 use gitrooter_github::{GitHubAuth, GitHubConfig, KeyringTokenStore};
 use gitrooter_store::{
-    CorruptFile, RepositoryEntry, RepositoryRegistry, Settings, StorePaths, WindowStates,
+    AccountList, CorruptFile, RepositoryEntry, RepositoryRegistry, Settings, StorePaths,
+    WindowStates,
 };
 use slint::{CloseRequestResponse, Timer};
 use tokio::runtime::Handle;
@@ -18,8 +19,9 @@ use uuid::Uuid;
 
 use self::updating::Updates;
 use crate::Tone;
+use crate::accounts::Accounts;
 use crate::requests::OrderedWrites;
-use crate::tasks::spawn_then;
+use crate::tasks::{spawn_future_then, spawn_then};
 use crate::theme::{ThemeChoice, apply_frame_theme_when_shown};
 use crate::window_geometry::{
     WindowChange, keep_on_screen, record_geometry, restore_geometry, restore_maximized,
@@ -63,7 +65,7 @@ pub struct AppContext {
     settings_writes: OrderedWrites,
     registry: Arc<Mutex<RepositoryRegistry>>,
     window_states: WindowStateStore,
-    github: Arc<GitHubAuth>,
+    accounts: Arc<Accounts>,
     recoveries: Vec<CorruptFile>,
     unusable_git: Option<PathBuf>,
     updates: Updates,
@@ -84,10 +86,12 @@ impl AppContext {
         let settings = Settings::load(&paths)?;
         let registry = RepositoryRegistry::load(&paths)?;
         let window_states = WindowStates::load(&paths)?;
+        let accounts = AccountList::load(&paths)?;
         let recoveries: Vec<CorruptFile> = [
             settings.recovered.clone(),
             registry.recovered.clone(),
             window_states.recovered.clone(),
+            accounts.recovered.clone(),
         ]
         .into_iter()
         .flatten()
@@ -112,7 +116,7 @@ impl AppContext {
             settings: RefCell::new(settings.value),
             settings_writes: OrderedWrites::default(),
             registry: Arc::new(Mutex::new(registry.value)),
-            github: Arc::new(github),
+            accounts: Arc::new(Accounts::new(github, accounts.value)),
             recoveries,
             unusable_git,
             updates: Updates::default(),
@@ -159,8 +163,33 @@ impl AppContext {
         &self.window_states
     }
 
-    pub fn github(&self) -> &Arc<GitHubAuth> {
-        &self.github
+    pub fn accounts(&self) -> &Arc<Accounts> {
+        &self.accounts
+    }
+
+    pub fn accounts_changed(&self) {
+        if let Some(launcher) = self.launcher() {
+            launcher.show_accounts(&self.accounts);
+            launcher.accounts_changed();
+        }
+        for repository in self.repository_windows() {
+            repository.show_accounts(&self.accounts);
+            repository.accounts_changed();
+        }
+    }
+
+    fn check_accounts(self: &Rc<Self>) {
+        let accounts = Arc::clone(&self.accounts);
+        let context = Rc::downgrade(self);
+        spawn_future_then(
+            &self.runtime,
+            async move { accounts.check().await },
+            move |()| {
+                if let Some(context) = context.upgrade() {
+                    context.accounts_changed();
+                }
+            },
+        );
     }
 
     pub fn unusable_git(&self) -> Option<&Path> {
@@ -192,6 +221,7 @@ impl AppContext {
         launcher.window().show()?;
         apply_frame_theme_when_shown(launcher.component(), self.theme().mode);
         self.windows.borrow_mut().set_launcher(launcher);
+        self.check_accounts();
         Ok(())
     }
 
@@ -200,12 +230,12 @@ impl AppContext {
         let repositories = self.repository_windows();
         let window = launcher
             .iter()
-            .filter(|launcher| launcher.settings_state().get_open())
+            .filter(|launcher| launcher.settings_shown())
             .map(|launcher| launcher.window())
             .chain(
                 repositories
                     .iter()
-                    .filter(|repository| repository.settings_state().get_open())
+                    .filter(|repository| repository.settings_shown())
                     .map(|repository| repository.window()),
             )
             .next();
@@ -562,6 +592,7 @@ mod tests {
     use tokio::runtime::{Builder, Runtime};
 
     use super::*;
+    use crate::accounts::load_without_accounts;
     use crate::{ThemeMode, ThemePalette};
 
     fn runtime() -> Runtime {
@@ -580,7 +611,7 @@ mod tests {
     fn loading_a_fresh_store_uses_defaults() {
         let dir = TempDir::new().unwrap();
         let runtime = runtime();
-        let context = AppContext::load(paths(&dir), runtime.handle().clone()).unwrap();
+        let context = load_without_accounts(paths(&dir), runtime.handle().clone()).unwrap();
         assert!(context.recoveries().is_empty());
         assert_eq!(context.settings(), Settings::default());
         assert_eq!(context.theme().mode, ThemeMode::System);
@@ -601,7 +632,7 @@ mod tests {
         fs::write(paths.settings_file(), "{ broken").unwrap();
         fs::write(paths.window_state_file(), "[]").unwrap();
         let runtime = runtime();
-        let context = AppContext::load(paths.clone(), runtime.handle().clone()).unwrap();
+        let context = load_without_accounts(paths.clone(), runtime.handle().clone()).unwrap();
         let recovered: Vec<_> = context
             .recoveries()
             .iter()
@@ -622,7 +653,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.git_executable = Some(missing.clone());
         settings.save(&paths).unwrap();
-        let context = AppContext::load(paths, runtime.handle().clone()).unwrap();
+        let context = load_without_accounts(paths, runtime.handle().clone()).unwrap();
         assert_eq!(context.unusable_git(), Some(missing.as_path()));
     }
 
@@ -631,7 +662,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let paths = paths(&dir);
         let runtime = runtime();
-        let context = AppContext::load(paths.clone(), runtime.handle().clone()).unwrap();
+        let context = load_without_accounts(paths.clone(), runtime.handle().clone()).unwrap();
         context.update_settings(&Toasts::new(), |settings| {
             settings.theme = ThemePreference::Dark;
             settings.palette = PalettePreference::Nature;

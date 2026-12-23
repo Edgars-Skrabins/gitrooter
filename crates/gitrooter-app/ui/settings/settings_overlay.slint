@@ -1,9 +1,28 @@
+import { ConfirmDialog } from "../components/confirm_dialog.slint";
 import { SettingsState } from "settings_state.slint";
 import { SettingsDialog } from "settings_dialog.slint";
+import { AccountDialog } from "account_dialog.slint";
 import { UpdateDialog } from "update_dialog.slint";
 
 export component SettingsOverlay inherits Rectangle {
-    if SettingsState.open: SettingsDialog { }
+    property <bool> removing: SettingsState.removal-id != "";
+
+    if SettingsState.open && !SettingsState.account-open && !root.removing: SettingsDialog { }
+
+    if SettingsState.account-open: AccountDialog { }
+
+    if root.removing: ConfirmDialog {
+        title: SettingsState.removal-title;
+        message: SettingsState.removal-message;
+        confirm-text: "Remove";
+        danger: true;
+        confirmed => {
+            SettingsState.remove-account(SettingsState.removal-id);
+        }
+        cancelled => {
+            SettingsState.removal-id = "";
+        }
+    }
 
     if SettingsState.update-open: UpdateDialog { }
 }

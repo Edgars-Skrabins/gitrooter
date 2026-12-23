@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod app_context;
 mod clone_destination;
 mod clone_error;

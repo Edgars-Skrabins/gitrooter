@@ -1,0 +1,162 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { SegmentedControl } from "../components/segmented_control.slint";
+import { Select } from "../components/select.slint";
+import { TextField } from "../components/text_field.slint";
+import { SettingsState } from "settings_state.slint";
+
+export component AccountDialog inherits Dialog {
+    property <bool> with-key: SettingsState.account-with-key;
+    property <bool> busy: SettingsState.account-busy;
+    property <string> token;
+    property <string> key: SettingsState.key-index >= 0 && SettingsState.key-index < SettingsState.keys.length ? SettingsState.keys[SettingsState.key-index].path : "";
+
+    title: "Add GitHub account";
+
+    close-requested => {
+        SettingsState.cancel-account();
+    }
+
+    HorizontalLayout {
+        alignment: start;
+
+        SegmentedControl {
+            items: ["Access token", "SSH key"];
+            current-index: root.with-key ? 1 : 0;
+            enabled: !root.busy;
+            selected(index) => {
+                SettingsState.account-with-key = index == 1;
+                SettingsState.account-error = "";
+            }
+        }
+    }
+
+    if !root.with-key: VerticalLayout {
+        spacing: Theme.space-6;
+
+        Text {
+            text: "Personal access token";
+            color: Theme.text-secondary;
+            font-size: Theme.font-size-sm;
+            font-weight: Theme.font-weight-medium;
+            accessible-role: none;
+        }
+
+        token-field := TextField {
+            accessible-label: "Personal access token";
+            placeholder: "Paste your token";
+            input-type: InputType.password;
+            mono: true;
+            enabled: !root.busy;
+            invalid: SettingsState.account-error != "";
+            preferred-width: 100%;
+            edited(token) => {
+                root.token = token;
+            }
+            accepted(token) => {
+                SettingsState.submit-token(token);
+            }
+        }
+
+        Timer {
+            interval: 0ms;
+            running: true;
+            triggered => {
+                self.running = false;
+                token-field.focus();
+            }
+        }
+    }
+
+    if root.with-key: VerticalLayout {
+        spacing: Theme.space-6;
+
+        Text {
+            text: "Private key";
+            color: Theme.text-secondary;
+            font-size: Theme.font-size-sm;
+            font-weight: Theme.font-weight-medium;
+            accessible-role: none;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-8;
+
+            Select {
+                accessible-label: "Private key";
+                placeholder: "No keys found";
+                items: SettingsState.key-names;
+                current-index: SettingsState.key-index;
+                enabled: !root.busy;
+                horizontal-stretch: 1;
+                selected(index, value) => {
+                    SettingsState.key-index = index;
+                }
+            }
+
+            Button {
+                text: "Browse…";
+                accessible-label: "Browse for a private key";
+                enabled: !root.busy;
+                clicked => {
+                    SettingsState.browse-key();
+                }
+            }
+        }
+    }
+
+    if SettingsState.account-error != "": Text {
+        text: SettingsState.account-error;
+        color: Theme.danger;
+        accessible-live-region: AccessibleLiveness.polite;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+
+    Text {
+        text: root.with-key ? "Its public key has to be added to your GitHub account. GitRooter remembers only where the key is, and asks for its passphrase when it is needed. SSH cannot list your repositories or show pull requests; add a token for that." : "A classic token needs the repo scope. A fine-grained token needs read and write access to Contents. It is kept in your system's keychain and used for HTTPS remotes on github.com, your repository list and pull requests.";
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-8;
+
+        if !root.with-key: Button {
+            text: "Create a token";
+            icon: Icons.external-link;
+            variant: ButtonVariant.ghost;
+            clicked => {
+                SettingsState.create-token();
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        Button {
+            text: "Cancel";
+            clicked => {
+                SettingsState.cancel-account();
+            }
+        }
+
+        Button {
+            text: "Add account";
+            variant: ButtonVariant.primary;
+            loading: root.busy;
+            enabled: !root.busy && (root.with-key ? root.key != "" : root.token != "");
+            clicked => {
+                if root.with-key {
+                    SettingsState.submit-key(root.key);
+                } else {
+                    SettingsState.submit-token(root.token);
+                }
+            }
+        }
+    }
+}

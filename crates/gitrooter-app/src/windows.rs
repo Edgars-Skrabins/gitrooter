@@ -10,7 +10,9 @@ pub mod toasts;
 use slint::ComponentHandle;
 use slint::winit_030::WinitWindowAccessor;
 
+use crate::accounts::Accounts;
 use crate::theme::ThemeChoice;
+use crate::windows::settings::show_accounts;
 use crate::{SettingsState, UpdateStatus};
 
 pub trait WindowController {
@@ -24,6 +26,15 @@ pub trait WindowController {
 
     fn show_update(&self, update: UpdateStatus) {
         self.settings_state().set_update(update);
+    }
+
+    fn settings_shown(&self) -> bool {
+        let state = self.settings_state();
+        state.get_open() || state.get_account_open()
+    }
+
+    fn show_accounts(&self, accounts: &Accounts) {
+        show_accounts(&self.settings_state(), accounts);
     }
 
     fn window(&self) -> &slint::Window {

@@ -13,7 +13,7 @@ use crate::{ToastItem, Tone};
 const DISMISS_AFTER: Duration = Duration::from_secs(8);
 const DISMISS_WITH_ACTION_AFTER: Duration = Duration::from_secs(20);
 const MAX_TOASTS: usize = 4;
-const SIGN_IN_TEXT: &str = "Sign in to GitHub";
+const SHOW_ACCOUNTS_TEXT: &str = "Show accounts";
 const SHOW_WORKTREE_TEXT: &str = "Show worktree";
 const PULL_TEXT: &str = "Pull…";
 const FORCE_PUSH_TEXT: &str = "Force push…";
@@ -22,7 +22,7 @@ const UPDATE_TEXT: &str = "Update…";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToastAction {
-    SignIn,
+    ShowAccounts,
     ShowWorktree(PathBuf),
     ShowStash(CommitId),
     Pull,
@@ -33,7 +33,7 @@ pub enum ToastAction {
 impl ToastAction {
     fn text(&self) -> &'static str {
         match self {
-            ToastAction::SignIn => SIGN_IN_TEXT,
+            ToastAction::ShowAccounts => SHOW_ACCOUNTS_TEXT,
             ToastAction::ShowWorktree(_) => SHOW_WORKTREE_TEXT,
             ToastAction::ShowStash(_) => SHOW_STASH_TEXT,
             ToastAction::Pull => PULL_TEXT,

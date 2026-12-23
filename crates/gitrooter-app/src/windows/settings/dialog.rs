@@ -11,20 +11,16 @@ use crate::windows::file_picker::{pick_file, pick_folder};
 use crate::windows::toasts::Toasts;
 use crate::{SettingsForm, SettingsState, Tone};
 
+const GENERAL_TAB: i32 = 0;
+const AUTH_TAB: i32 = 2;
+
 pub fn wire<C>(state: &SettingsState, handle: &SettingsHandle<C>)
 where
     C: ComponentHandle + 'static,
     for<'a> SettingsState<'a>: Global<'a, C>,
 {
-    state.on_show(handle.handler(|state, context| {
-        if context.focus_open_settings() {
-            return;
-        }
-        state.set_form(view_settings(&settings_input(&context.settings())));
-        state.set_error(SharedString::new());
-        state.set_tab(0);
-        state.set_open(true);
-    }));
+    state.on_show(handle.handler(|state, context| open(state, context, GENERAL_TAB)));
+    state.on_show_accounts(handle.handler(|state, context| open(state, context, AUTH_TAB)));
     let folder_handle = handle.clone();
     state.on_browse_clone_root(handle.handler(move |state, _| {
         let current = PathBuf::from(state.get_form().clone_root.as_str());
@@ -64,6 +60,16 @@ where
     state.on_save(move |form| {
         save_handle.with(|state, context| save(state, context, &save_handle.toasts, &form));
     });
+}
+
+fn open(state: &SettingsState, context: &AppContext, tab: i32) {
+    if context.focus_open_settings() {
+        return;
+    }
+    state.set_form(view_settings(&settings_input(&context.settings())));
+    state.set_error(SharedString::new());
+    state.set_tab(tab);
+    state.set_open(true);
 }
 
 fn save(state: &SettingsState, context: &AppContext, toasts: &Rc<Toasts>, form: &SettingsForm) {

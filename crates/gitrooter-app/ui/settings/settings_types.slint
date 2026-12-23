@@ -11,6 +11,23 @@ export struct SettingsForm {
     check-for-updates: bool,
 }
 
+export enum GitHubReadiness { no-account, only-ssh, refused, ready }
+
+export struct AccountRow {
+    id: string,
+    login: string,
+    initials: string,
+    detail: string,
+    with-key: bool,
+    is-default: bool,
+    refused: bool,
+}
+
+export struct KeyRow {
+    path: string,
+    name: string,
+}
+
 export enum UpdatePhase { idle, checking, checked, downloading, waiting, failed }
 
 export struct UpdateStatus {

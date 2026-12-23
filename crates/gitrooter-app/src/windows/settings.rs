@@ -1,11 +1,15 @@
+mod accounts;
 mod dialog;
 mod form;
 mod updating;
 
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+use gitrooter_git::CancelFlag;
 use slint::{ComponentHandle, Global, SharedString};
 
+pub use self::accounts::show_accounts;
 use crate::windows::toasts::Toasts;
 use crate::{AppContext, SettingsState};
 
@@ -13,6 +17,7 @@ struct SettingsHandle<C: ComponentHandle> {
     window: slint::Weak<C>,
     context: Weak<AppContext>,
     toasts: Rc<Toasts>,
+    adding: Rc<RefCell<Option<CancelFlag>>>,
 }
 
 impl<C: ComponentHandle> Clone for SettingsHandle<C> {
@@ -21,6 +26,7 @@ impl<C: ComponentHandle> Clone for SettingsHandle<C> {
             window: self.window.clone(),
             context: self.context.clone(),
             toasts: Rc::clone(&self.toasts),
+            adding: Rc::clone(&self.adding),
         }
     }
 }
@@ -54,10 +60,13 @@ where
         window: window.as_weak(),
         context: Rc::downgrade(context),
         toasts: Rc::clone(toasts),
+        adding: Rc::default(),
     };
     let state = window.global::<SettingsState>();
     state.set_version(SharedString::from(env!("CARGO_PKG_VERSION")));
     state.set_update(context.update_view());
+    show_accounts(&state, context.accounts());
+    accounts::wire(&state, &handle);
     dialog::wire(&state, &handle);
     updating::wire(&state, &handle);
 }

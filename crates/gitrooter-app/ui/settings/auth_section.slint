@@ -1,0 +1,158 @@
+import { Theme, Tone, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Avatar } from "../components/avatar.slint";
+import { Badge } from "../components/badge.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { SettingsState } from "settings_state.slint";
+import { AccountRow } from "settings_types.slint";
+
+component AccountItem inherits Rectangle {
+    in property <AccountRow> account;
+    in property <int> index;
+    in property <int> count;
+
+    min-height: Theme.row-height-lg;
+    border-radius: Theme.radius-md;
+    border-width: Theme.border-width;
+    border-color: Theme.border;
+    accessible-role: list-item;
+    accessible-label: root.account.login;
+    accessible-description: root.account.detail;
+    accessible-item-index: root.index;
+    accessible-item-count: root.count;
+
+    HorizontalLayout {
+        padding: Theme.space-8;
+        spacing: Theme.space-8;
+
+        VerticalLayout {
+            alignment: center;
+
+            Avatar {
+                initials: root.account.initials;
+                name: root.account.login;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: Theme.space-2;
+            horizontal-stretch: 1;
+
+            Text {
+                text: root.account.login;
+                color: Theme.text;
+                font-size: Theme.font-size-md;
+                font-weight: Theme.font-weight-medium;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            Text {
+                text: root.account.detail;
+                color: Theme.text-muted;
+                font-size: Theme.font-size-xs;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+
+        if root.account.refused: VerticalLayout {
+            alignment: center;
+
+            Badge {
+                text: "Needs a new token";
+                tone: Tone.warning;
+            }
+        }
+
+        if root.account.is-default: VerticalLayout {
+            alignment: center;
+
+            Badge {
+                text: "Default";
+                tone: Tone.accent;
+            }
+        }
+
+        if !root.account.is-default: VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: "Make default";
+                accessible-label: "Make " + root.account.login + " the default";
+                size: ControlSize.small;
+                variant: ButtonVariant.ghost;
+                clicked => {
+                    SettingsState.make-default(root.account.id);
+                }
+            }
+        }
+
+        if !root.account.with-key: VerticalLayout {
+            alignment: center;
+
+            IconButton {
+                icon: Icons.refresh;
+                tooltip: "Replace the token of " + root.account.login;
+                clicked => {
+                    SettingsState.add-account();
+                }
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            IconButton {
+                icon: Icons.trash;
+                tooltip: "Remove " + root.account.login;
+                clicked => {
+                    SettingsState.ask-to-remove(root.account.id);
+                }
+            }
+        }
+    }
+}
+
+export component AuthSection inherits VerticalLayout {
+    spacing: Theme.space-8;
+
+    if SettingsState.accounts.length == 0: Text {
+        text: "No accounts yet. Add a GitHub account with an access token or an SSH key. Without one, Git uses the logins and keys it already knows.";
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+
+    if SettingsState.accounts.length > 0: VerticalLayout {
+        spacing: Theme.space-8;
+        accessible-role: list;
+        accessible-label: "Accounts";
+
+        for account[index] in SettingsState.accounts: AccountItem {
+            account: account;
+            index: index;
+            count: SettingsState.accounts.length;
+        }
+    }
+
+    HorizontalLayout {
+        alignment: start;
+
+        Button {
+            text: "Add account";
+            icon: Icons.plus;
+            clicked => {
+                SettingsState.add-account();
+            }
+        }
+    }
+
+    Text {
+        text: "The default account is used for every repository on github.com. Changes to accounts apply at once.";
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+}

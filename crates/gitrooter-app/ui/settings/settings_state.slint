@@ -1,4 +1,4 @@
-import { SettingsForm, UpdateStatus } from "settings_types.slint";
+import { AccountRow, GitHubReadiness, KeyRow, SettingsForm, UpdateStatus } from "settings_types.slint";
 
 export global SettingsState {
     in property <string> version;
@@ -8,7 +8,32 @@ export global SettingsState {
     in property <string> error;
     in property <UpdateStatus> update;
     in-out property <bool> update-open;
+    out property <bool> shown: root.open || root.account-open || root.update-open || root.removal-id != "";
+    in property <[AccountRow]> accounts;
+    in property <AccountRow> default-account;
+    in property <GitHubReadiness> github-readiness;
+    in property <string> github-login;
+    in-out property <bool> account-open;
+    in-out property <bool> account-with-key;
+    in property <bool> account-busy;
+    in-out property <string> account-error;
+    in property <[KeyRow]> keys;
+    in property <[string]> key-names;
+    in-out property <int> key-index: -1;
+    in-out property <string> removal-id;
+    in property <string> removal-title;
+    in property <string> removal-message;
     callback show();
+    callback show-accounts();
+    callback add-account();
+    callback create-token();
+    callback submit-token(token: string);
+    callback submit-key(path: string);
+    callback browse-key();
+    callback cancel-account();
+    callback make-default(id: string);
+    callback ask-to-remove(id: string);
+    callback remove-account(id: string);
     callback preview(form: SettingsForm);
     callback save(form: SettingsForm);
     callback cancelled();
