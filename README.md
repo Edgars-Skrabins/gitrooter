@@ -8,7 +8,7 @@ Each version is on the [releases page](https://github.com/Edgars-Skrabins/gitroo
 
 GitRooter looks for new versions and updates itself when you press Update. You can turn the check off in Settings.
 
-Settings opens in every window. It offers eight themes, each with a light and a dark version, a font size from 12 to 18, and corners from square to round. Changed lines in a diff can have a coloured background or only coloured text, with your own colours for added and removed lines.
+Settings opens in every window. It offers eight themes, each with a light and a dark version, a font size from 12 to 18, five code fonts, and corners from square to round. Changed lines in a diff can have a coloured background or only coloured text, with your own colours for added and removed lines.
 
 The installer can add GitRooter to your `PATH`. Then `gitrooter .` in a terminal opens the repository you are in, or the launcher when there is none.
 
@@ -114,4 +114,4 @@ cargo run --manifest-path tools/icon-gen/Cargo.toml -- crates/gitrooter-app/asse
 
 ## License
 
-MIT. The UI is built with [Slint](https://slint.dev) under the Slint Royalty-free License.
+MIT. The UI is built with [Slint](https://slint.dev) under the Slint Royalty-free License. The code fonts in `crates/gitrooter-app/ui/fonts` are under the SIL Open Font License.
