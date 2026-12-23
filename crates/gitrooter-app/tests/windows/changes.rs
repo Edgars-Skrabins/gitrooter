@@ -194,7 +194,10 @@ pub fn typing_during_a_commit(app: Rc<App>) -> Finished {
     Box::pin(async move {
         let fixture = &app.fixture;
         let committed = || fixture.git(&["log", "-1", "--format=%s"]);
-        fixture.write(".git/hooks/pre-commit", "#!/bin/sh\nsleep 2\n");
+        fixture.write_hook(
+            "pre-commit",
+            "#!/bin/sh\nwhile [ ! -f .git/typed ]; do sleep 0.1; done\n",
+        );
         fixture.edit_notes();
         fixture.git(&["add", "-A"]);
         let window = app.open().await;
@@ -208,6 +211,7 @@ pub fn typing_during_a_commit(app: Rc<App>) -> Finished {
         assert!(ui.get_committing());
         let typed = ui.get_summary();
         assert_ne!(typed, "first message");
+        fixture.write(".git/typed", "");
         until("the commit is finished", || {
             !ui.get_committing() && committed() == "first message"
         })

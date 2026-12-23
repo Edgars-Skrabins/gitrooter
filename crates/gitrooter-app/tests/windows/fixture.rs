@@ -49,6 +49,17 @@ impl Fixture {
         fs::write(path, contents).unwrap();
     }
 
+    pub fn write_hook(&self, name: &str, contents: &str) {
+        let name = format!(".git/hooks/{name}");
+        self.write(&name, contents);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let executable = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(self.repository().join(name), executable).unwrap();
+        }
+    }
+
     pub fn commit(&self, message: &str) {
         self.git(&["add", "-A"]);
         self.git(&["commit", "-q", "-m", message]);
