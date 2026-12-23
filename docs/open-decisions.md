@@ -13,7 +13,6 @@ Questions and choices collected while building, for the owner to settle. Each en
 - The clone dialog switches a github.com address between HTTPS and SSH and remembers the choice.
 - SSH questions (unknown server, key passphrase, server password or code) open in a small window. The app runs itself through `SSH_ASKPASS` for this. Passphrases are not saved. Automatic fetching never asks. Anything SSH asks that is not recognised is refused.
 - For github.com the window compares the fingerprint with the ones GitHub publishes, which are built into the app and have to be updated if GitHub changes its keys.
-- A repository's own hooks can read the token from the environment while Git runs. Kept on purpose: programs of the same user can read the keychain anyway, and Git LFS needs the login in its hook.
 
 ## Performance targets missed
 
@@ -185,7 +184,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - The app icon is the design system's `logo` drawn in white on a rounded blue square (`#3a7be0` to `#1f58b4`), kept as `crates/gitrooter-app/assets/icon.svg`. `tools/icon-gen` (its own Cargo workspace, outside the app's, using `resvg`) renders it to `icon.ico` (16, 24, 32, 48, 64 and 256 px, PNG-compressed entries) and a 512 px `icon.png`; both are committed so builds need no generator. A designed icon can replace the SVG later.
 - The Windows icon is embedded by `winresource` without its default `toml` feature. It uses the Windows SDK's `rc.exe`.
 - Every window sets `icon` to the 512 px PNG so Linux and macOS show it too. The PNG is embedded in the binary.
-- The workflow runs on pushes to `main` and on all pull requests (task brief). It installs the pinned toolchain with `rustup toolchain install` (reads `rust-toolchain.toml`) rather than a third-party toolchain action. Artifacts are named `gitrooter-Windows`, `gitrooter-Linux` and `gitrooter-macOS`.
+- The workflow runs on pushes to `main` and on all pull requests (task brief). It installs the pinned toolchain with `rustup toolchain install` (reads `rust-toolchain.toml`) rather than a third-party toolchain action.
 - No test opens a window or touches the keychain, so the Linux job runs without `xvfb-run`. The Linux package list also covers Slint's linuxkms backend (udev, libinput, gbm, drm, libseat), which is in Slint's default features.
 - Releases are started by hand and are for Windows and Linux. The Linux packages are built on Ubuntu 22.04, so they run on systems with glibc 2.35 or newer, and are started once on Debian 13 and Ubuntu 24.04 before they are published. Debian 12 and Ubuntu 22.04 come with a Git older than 2.40, so the `.deb` does not install there. macOS can be added to `release.yml` later.
 - On Linux the app says when there is a new version and links to its page. It does not replace itself, because a `.deb` needs the administrator password.
