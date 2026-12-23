@@ -22,7 +22,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Design system
 
-- Fonts are system fonts (Segoe UI / Consolas on Windows) until Inter and JetBrains Mono are bundled.
+- The interface uses the font of the system (Segoe UI on Windows). Code can use one of the fonts that come with the app, see "Themes".
 
 ## App foundation
 
@@ -84,9 +84,8 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 - The window is at least 900 px wide; below that the toolbars do not fit.
 - When reading the repository fails, one message stays until a later refresh works.
-- The History badge shows unpushed commits (`↑2`), Changes the number of changed files, Worktrees the number of worktrees. Alternatives: incoming commits for History, or no History badge.
-- Window focus is detected by polling winit's `has_focus` every 400 ms, because `track_geometry` already owns the window's single winit event hook. Alternative: let `track_geometry` forward focus events.
-- Settings and the update dialog open in the window they were asked for in (`ui/settings`, `src/windows/settings`). Only one window has Settings open at a time; asking for it elsewhere goes to that window, so two dialogs cannot overwrite each other.
+- Changes, Worktrees, Pull requests and Stashes show a number in the rail. Worktrees leaves out the ones whose folder is missing. Unpushed commits are on the Push button.
+- The Settings dialog and the update dialog open in the window they were asked for in (`ui/settings`, `src/windows/settings`). Only one window has Settings open at a time; asking for it elsewhere goes to that window, so two dialogs cannot overwrite each other.
 - Errors while saving the settings show in the window the change came from.
 - Views are created with `if` on the selected tab, so a view's Slint elements are rebuilt on every switch; view state belongs in the view's global and its Rust struct. Keeping all three alive with `visible` made the split view's height-for-width layout recurse through wrapped text.
 - Background results reach the controller with `slint::spawn_local` (awaiting the Tokio join handle) so they can use `Rc` state; watcher events and git progress travel over Tokio unbounded channels, which needs Tokio's `sync` feature.
@@ -96,6 +95,38 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Automatic fetch reports only the second failure in a row, once per streak.
 - Remote nodes start collapsed, every other section and folder starts expanded; the collapsed state is not saved.
 - Opening a 70-branch, 21-worktree repository (debug build): window shown 20 ms after the controller starts, all sections filled after about 230 ms. Process start to a visible window is about 3 s in a debug build with the software renderer, which is outside the controller.
+
+## Layout
+
+- The rail on the left switches between History, Changes, Worktrees, Pull requests, Branches and Stashes. It replaced the sidebar with the branch tree, so diffs get its width.
+- The current branch is always at the top left. Clicking it, or Ctrl+B, opens a list to switch branches. Everything else about branches, tags and remotes is in Branches.
+- Branches shows what each branch adds: its commits that the base branch does not have, or its latest commits for the base branch itself.
+- A folder in Branches is only part of the names of its branches. "New folder" therefore asks for its first branch as well.
+- The bar at the bottom shows the keys of the current screen. Clicking an entry does the same. It can be turned off in Settings.
+
+## Repository tabs
+
+- A window can hold several repositories. Opening one from the launcher or a terminal makes a new window; Ctrl+T or + adds a tab. With one repository there is no tab row, and + is in the toolbar.
+- A repository is open once. Opening it again goes to its window and tab.
+- Tabs that are not shown keep running: automatic fetch, a commit in progress and texts that were not saved. They never take the keyboard.
+- Each tab is its own `RepositoryWindow` component. All of them share one window, which shows the root of the selected one (`tab_window.rs`). This uses Slint's experimental `new-with-existing-window`, turned on in `.cargo/config.toml`, and `WindowInner::set_component` from its private interface, so check it when Slint is updated. The alternative is one hidden window per tab, which flickers and cannot keep its place on Wayland.
+- For the same reason the code fonts are registered from `code_fonts.rs`: importing them in `.slint` files creates a window for every component.
+- The place and size of the window are saved for the repository whose tab is shown. Open tabs are not remembered.
+
+## Groups
+
+- "Open group" in the launcher opens the repositories of a group as tabs of one window, from top to bottom, including pinned ones. Changing the tabs does not change the group.
+- The order is changed by dragging, with Alt+Up and Alt+Down, or from the menu. Repositories that were never moved come last, by name.
+- "Save tabs as group" replaces what the group contained and says which repositories leave a group because of it. A repository is in one group at most.
+- Opening a group leaves out repositories that are already open elsewhere, whose folder is missing, or that run programs of their own, and says so. The question about programs is only asked when such a repository is opened by itself.
+
+## Settings per repository
+
+- "Repository settings…" in the menu of a repository window has a name, a tab colour, author name and email, a GitHub account, the fetch interval, diff context, whitespace and the branch that worktrees are compared with. Empty fields follow the general settings.
+- Author name and email are written to the repository's Git configuration, so terminals and agents use them too. The SSH key of a chosen account is written to `core.sshCommand` for the same reason, unless the repository already has one of its own.
+- Removing an account leaves that `core.sshCommand` in place, because the key file still works.
+- Worktrees that are open in their own window use the settings of their repository.
+- The tab colours are those of the commit graph, so they fit every theme. The name is always next to the colour.
 
 ## Launcher
 
@@ -156,7 +187,9 @@ Questions and choices collected while building, for the owner to settle. Each en
 - Every window sets `icon` to the 512 px PNG so Linux and macOS show it too. The PNG is embedded in the binary.
 - The workflow runs on pushes to `main` and on all pull requests (task brief). It installs the pinned toolchain with `rustup toolchain install` (reads `rust-toolchain.toml`) rather than a third-party toolchain action. Artifacts are named `gitrooter-Windows`, `gitrooter-Linux` and `gitrooter-macOS`.
 - No test opens a window or touches the keychain, so the Linux job runs without `xvfb-run`. The Linux package list also covers Slint's linuxkms backend (udev, libinput, gbm, drm, libseat), which is in Slint's default features.
-- Releases are started by hand and are for Windows only for now. Installers for macOS and Linux can be added to `release.yml` later; cargo-packager supports both.
+- Releases are started by hand and are for Windows and Linux. The Linux packages are built on Ubuntu 22.04, so they run on systems with glibc 2.35 or newer, and are started once on Debian 13 and Ubuntu 24.04 before they are published. Debian 12 and Ubuntu 22.04 come with a Git older than 2.40, so the `.deb` does not install there. macOS can be added to `release.yml` later.
+- On Linux the app says when there is a new version and links to its page. It does not replace itself, because a `.deb` needs the administrator password.
+- The licences of the code fonts are in `packaging/license.txt`, which the installer and the `.deb` contain.
 - macOS is not checked on GitHub, because no free Mac was available in several tries. It has never been built.
 - The release binary is about 40 MB with thin LTO and stripped symbols. `opt-level = "s"` or `panic = "abort"` would shrink it further; not done.
 
@@ -235,7 +268,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 
 ## Stashes, tags and remotes
 
-- A selected stash is shown in the main area instead of the current tab; choosing a Workspace entry (or Ctrl/Cmd+1/2/3) returns to the tabs. Popping the shown stash or creating a branch from it switches to Changes; dropping it returns to the previous tab.
+- Stashes are a screen of their own. Popping a stash or creating a branch from it switches to Changes; dropping one selects the next.
 - The stash diff is the stash commit against its first parent, followed by the files of its untracked parent as added files. It uses the default context and has no context or whitespace options.
 - A shown stash, and one waiting in a confirmation or the branch dialog, is followed by its commit id when other programs push or drop stashes, so index changes do not matter. "Stash list changed" is only reported when it is gone or moves between the check and the command.
 - The `git` command runs with `--literal-pathspecs`, which makes `git stash push` without paths leave untracked files behind and fail with `--keep-index`. Those calls pass `--no-literal-pathspecs`; calls with paths stay literal.
@@ -246,7 +279,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - History's Create tag opens the same dialog with the commit filled in.
 - Edit URL and Rename open the same dialog with a different field focused. A push URL equal to the fetch URL counts as no separate push URL.
 - Invalid names are explained under the field as well as in the usual error toast.
-- Branches, Remotes, Tags and Stashes headers have a "+" button for their create action, shown on hover and while it has keyboard focus, besides the right-click menu. Alternative: always show it.
+- Branches, Remotes and Tags headings in the Branches screen have a "+" button for their create action, shown on hover and while it has keyboard focus, besides the right-click menu. Alternative: always show it.
 - Drop, tag deletion and remote removal go through the shell's confirmation, which honours `confirm_destructive`.
 
 ## Branch and sync
@@ -255,7 +288,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 - A checkout is tried first; the "Uncommitted changes" dialog only appears when Git refuses because files would be overwritten. Changes that do not collide travel along silently, as with `git switch`. Alternative: ask whenever the working copy is dirty.
 - "Stash and check out" includes untracked files and does not apply the stash afterwards. "Bring changes along" uses `git switch --merge`, so overlapping edits become conflicts. "Discard changes" uses `--discard-changes`, keeps untracked files that are not in the way, and asks for confirmation.
 - Branch names are checked while typing by a Rust version of the `git check-ref-format` rules. Names Git accepts but that are unusable are also rejected: `@`, `HEAD` and the other pseudo refs (`ORIG_HEAD`, `FETCH_HEAD`, ...), full commit ids, existing names and names inside an existing branch (`main/x`).
-- The start point of a new branch offers the current HEAD, the branch or commit the dialog was opened for, the branch selected in the sidebar and the commit selected in History, not every ref.
+- The start point of a new branch offers the current HEAD, the branch or commit the dialog was opened for, the branch selected in the Branches screen and the commit selected in History, not every ref.
 - Checking out a remote branch by double-click switches to the local branch of the same name if there is one, otherwise it creates a tracking branch without asking. "Check out as new branch…" opens the dialog.
 - A branch checked out in another worktree offers "Show worktree" in its menu instead of "Check out"; trying to check it out shows a toast with the same action rather than a tooltip on the row.
 - "Delete branch" counts a branch as safe when its commits are in the current HEAD or, if only the local branch is deleted, in its upstream. Otherwise "Delete it anyway" must be ticked. The dialog is the confirmation, so it is shown even when `confirm_destructive` is off.
@@ -286,7 +319,6 @@ Decisions made while fixing the QA findings:
 - Names with numbers sort by value (task-2 before task-10) in the sidebar, branch pickers and worktree list.
 - A push rejected because the remote is ahead offers Pull and Force push. Force push fetches first, then opens the Push dialog with the number of commits it would drop.
 - When an action succeeds, earlier error messages of the same action are removed.
-- The sidebar filter always keeps the Workspace entries visible.
 - Worktree rows have two lines: name and time, then branch, distance to the base branch and change counts. The counts use the same icons as the Changes view. The full path and the counts in words are in the tooltip.
 - An external diff or merge tool only starts when one is configured and has its own window. Without this check Git falls back to vim in a hidden window that never closes. Merge tools leave no `.orig` file unless `mergetool.keepBackup` is set.
 - New repositories use `init.defaultBranch` when Git has one, otherwise `main`.
@@ -308,7 +340,7 @@ Known gaps:
 
 ## File history and blame
 
-- A file opens from the clock button in any diff's file header, or from the file menu in Changes. It covers the main area like a stash; Back, Escape or a Workspace entry leaves it.
+- A file opens from the clock button in any diff's file header, or from the file menu in Changes. It covers the main area like a stash; Back, Escape or an entry of the rail leaves it.
 - From History the file opens at the selected commit; from Changes, Worktrees and stashes it opens as the working copy, in the worktree's own folder for Worktrees.
 - History follows renames through `git log --follow` and loads 200 commits first. Commits that only change the file while merging are not listed.
 - Clicking a commit in blame shows it in the file's history. "Blame before this commit" opens the version before it at the same scroll position, and Back returns.
@@ -334,11 +366,11 @@ Known gaps:
 
 ## Keyboard and screen readers
 
-- The sidebar is one tab stop with its own cursor. Enter on a branch checks it out, like a double-click. Alternative: only select it.
+- The tree in Branches is one tab stop with its own cursor. Moving to a branch shows its commits. Enter checks it out, like a double-click. Alternative: only select it.
 - Opening a tab puts the focus into its list where there is one (History, Changes). The arrow keys of Worktrees and Pull requests work from anywhere in the tab that does not use them itself.
 - Tab wraps inside an open dialog. A caption next to a field is hidden from screen readers because the field carries the same name.
 - Messages without a button disappear after 8 seconds, those with one after 20. Errors and warnings stay until they are closed.
-- In a narrow window the sidebar shrinks, and the file list of a diff is hidden so the diff keeps its buttons.
+- In a narrow window toolbar buttons lose their text and in a low one the rail does; both keep a tooltip. The file list of a diff is hidden so the diff keeps its buttons.
 - Enter in a diff starts picking lines; until then the arrow keys scroll. Side by side, the keyboard picks both sides of a row; picking one side needs the mouse.
 - A folder in the Changes tree can be staged or unstaged with Space, but Delete does nothing on it. The diff keeps showing the last file.
 - Screen readers are told which row of a list is current through `accessible-delegate-focus`. Windows reports the right row; it has not been tried with a real screen reader.

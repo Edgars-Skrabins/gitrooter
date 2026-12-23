@@ -4,20 +4,38 @@ A fast, cross-platform desktop Git client built for working with many parallel a
 
 ## Download
 
-Each version is on the [releases page](https://github.com/Edgars-Skrabins/gitrooter/releases) as a Windows installer and as a plain app that runs without installing. Git 2.40 or newer has to be installed. The app is not signed yet, so Windows warns you the first time you open it. On macOS and Linux, build it yourself as described below.
+Each version is on the [releases page](https://github.com/Edgars-Skrabins/gitrooter/releases) for Windows and Linux. Git 2.40 or newer has to be installed.
 
-GitRooter looks for new versions and updates itself when you press Update. You can turn the check off in Settings.
+- **Windows:** an installer, or a plain app that runs without installing. The app is not signed yet, so Windows warns you the first time you open it.
+- **Linux:** a `.deb` for Debian 13, Ubuntu 24.04 or newer, and an AppImage for other systems with glibc 2.35 or newer. Make the AppImage executable before you start it.
+
+On macOS, build it yourself as described below.
+
+GitRooter looks for new versions and updates itself when you press Update. On Linux it opens the page of the new version instead. You can turn the check off in Settings.
 
 Settings opens in every window. It offers eight themes, each with a light and a dark version, a font size from 12 to 18, five code fonts, and corners from square to round. Changed lines in a diff can have a coloured background or only coloured text, with your own colours for added and removed lines.
 
-The installer can add GitRooter to your `PATH`. Then `gitrooter .` in a terminal opens the repository you are in, or the launcher when there is none.
+The Windows installer can add GitRooter to your `PATH`. Then `gitrooter .` in a terminal opens the repository you are in, or the launcher when there is none.
+
+## Several repositories
+
+Each repository opens in its own window. Press Ctrl+T or the + button to open another one as a tab of the same window.
+
+Repositories in the launcher can be put into groups. "Open group" opens all of them as tabs, in the order of the list; drag them, or press Alt+Up and Alt+Down, to change it. "Save tabs as group" in the menu of a repository window makes a group of its tabs.
+
+"Repository settings" in the same menu sets a name, tab colour, commit author, GitHub account and other choices for one repository.
 
 ## Keyboard
 
+The bar at the bottom of a repository window shows the most useful keys of each screen.
+
 | Keys | What they do |
 | --- | --- |
-| Ctrl+1 to Ctrl+4 | Open History, Changes, Worktrees or Pull requests |
-| Ctrl+F | Go to the sidebar filter, or the search in the launcher |
+| Ctrl+1 to Ctrl+6 | Open History, Changes, Worktrees, Pull requests, Branches or Stashes |
+| Ctrl+B | Switch to another branch |
+| Ctrl+T | Open another repository in a tab |
+| Ctrl+Tab, Ctrl+Shift+Tab | Go to the next or previous tab |
+| Ctrl+F | Go to the search or filter of the screen |
 | Down in a search field | Go to the list below it |
 | Tab, Shift+Tab | Move between lists, buttons and panes |
 | Arrow keys | Move in a list, scroll a diff or conflict, open and close folders |
@@ -25,10 +43,14 @@ The installer can add GitRooter to your `PATH`. Then `gitrooter .` in a terminal
 | Enter in a diff | Pick single lines: Up and Down move, with Shift they select more, Escape stops |
 | Menu key or Shift+F10 | Open the menu of the selected item |
 | Space | Stage or unstage the selected file or folder in Changes |
-| Delete | Discard the selected file in Changes |
-| Escape | Close a dialog or menu, leave a file or stash |
+| Delete | Discard the selected file in Changes, delete a branch or tag, drop a stash |
+| F2 | Rename the selected branch |
+| F7, Shift+F7 | Go to the next or previous change in a diff |
+| F5 | Refresh |
+| Escape | Close a dialog or menu, leave a file |
 | Ctrl+Enter | Commit |
-| Ctrl+W | Close the window |
+| Alt+Up, Alt+Down | Move a repository inside its group in the launcher |
+| Ctrl+W | Close the tab, or the window with its last one |
 
 ## Prerequisites
 
@@ -79,7 +101,7 @@ cargo run -p gitrooter-app
 ```
 
 - `gitrooter` opens the launcher.
-- `gitrooter <path>` opens the repository at `<path>` in its own window, falling back to the launcher if it is not a repository.
+- `gitrooter <path>` opens the repository at `<path>` in a new window, falling back to the launcher if it is not a repository.
 - `gitrooter --gallery` opens the design-system gallery.
 
 Set `GITROOTER_CONFIG_DIR` to a folder to keep settings, the repository list, window state and logs there instead of the platform's config and data directories, which is useful for testing with a clean state.
@@ -102,7 +124,7 @@ Nothing is released by itself. On GitHub, open Actions, choose Release and Run w
 - `minor` for new features (0.1.1 to 0.2.0)
 - `major` for a big step (0.2.0 to 1.0.0)
 
-The number follows from the newest `v…` tag; the first release is 0.1.0. The workflow requires the Windows checks of the commit to have passed, builds the installer and the plain app, and publishes a release with the changes since the last one. Untick "Publish it" to only try the build; the files are then attached to the workflow run.
+The number follows from the newest `v…` tag; the first release is 0.1.0. The workflow requires the checks of the commit to have passed, builds the packages for Windows and Linux, starts the Linux ones once, and publishes a release with the changes since the last one. Untick "Publish it" to only try the build; the files are then attached to the workflow run.
 
 The version in `Cargo.toml` is only used for builds made by hand.
 
