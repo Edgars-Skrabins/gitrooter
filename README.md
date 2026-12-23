@@ -1,6 +1,6 @@
 # GitRooter
 
-A fast, cross-platform desktop Git client built for working with many parallel agent sessions in Git worktrees. It covers the everyday features of classic Git GUIs, signs in to GitHub, and shows every worktree of a repository with its branch, status and diff, updating live. It also shows GitHub pull requests with their commits, diff, reviewers and checks, and how they relate to your branches and worktrees.
+A fast desktop Git client for Windows and Linux, built for working with many parallel agent sessions in Git worktrees. It covers the everyday features of classic Git GUIs, signs in to GitHub, and shows every worktree of a repository with its branch, status and diff, updating live. It also shows GitHub pull requests with their commits, diff, reviewers and checks, and how they relate to your branches and worktrees.
 
 ## Download
 
@@ -9,7 +9,7 @@ Each version is on the [releases page](https://github.com/Edgars-Skrabins/gitroo
 - **Windows:** an installer, or a plain app that runs without installing. The app is not signed yet, so Windows warns you the first time you open it.
 - **Linux:** a `.deb` for Debian 13, Ubuntu 24.04 or newer, and an AppImage for other systems with glibc 2.35 or newer. Make the AppImage executable before you start it.
 
-On macOS, build it yourself as described below.
+macOS is untested: there is no download, and the app has never been built there. You can try to build it yourself as described below.
 
 GitRooter looks for new versions and updates itself when you press Update. On Linux it opens the page of the new version instead. You can turn the check off in Settings.
 
@@ -79,7 +79,7 @@ The binary is `target/release/gitrooter` (`gitrooter.exe` on Windows). Release b
 
 The toolchain is the default MSVC host (`x86_64-pc-windows-msvc`) with Visual Studio Build Tools; nothing else is needed.
 
-### macOS and Linux
+### Linux and macOS (untested)
 
 ```
 cargo build --release -p gitrooter-app
