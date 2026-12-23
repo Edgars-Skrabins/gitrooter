@@ -173,10 +173,25 @@ export global Theme {
     out property <length> space-24: 24px;
     out property <length> space-32: 32px;
 
-    out property <length> radius-sm: 4px;
-    out property <length> radius-md: 6px;
-    out property <length> radius-lg: 8px;
-    out property <length> radius-xl: 10px;
+    out property <length> corner-radius: 6px;
+    out property <bool> square: root.corner-radius == 0px;
+    out property <length> radius-sm: min(round(root.corner-radius / 1px * 2 / 3) * 1px, 5px);
+    out property <length> radius-inner: max(root.corner-radius - 2px, 0px);
+    out property <length> radius-md: root.corner-radius;
+    out property <length> radius-lg: root.square ? 0px : root.corner-radius + 2px;
+    out property <length> radius-xl: root.square ? 0px : root.corner-radius + 4px;
+
+    public function round-corners(radius: length) {
+        root.corner-radius = radius;
+    }
+
+    public pure function ring-radius(radius: length) -> length {
+        root.square ? 0px : radius + root.focus-ring-offset
+    }
+
+    public pure function full-radius(height: length) -> length {
+        root.square ? 0px : height / 2
+    }
 
     out property <length> control-height-xs: root.scaled(24px);
     out property <length> control-height-sm: root.scaled(28px);

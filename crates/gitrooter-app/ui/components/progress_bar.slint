@@ -11,7 +11,7 @@ export component ProgressBar inherits Rectangle {
     property <color> fill: root.tone == Tone.success ? Theme.success : root.tone == Tone.warning ? Theme.warning : root.tone == Tone.danger ? Theme.danger : root.tone == Tone.info ? Theme.info : Theme.accent;
 
     height: Theme.progress-height;
-    border-radius: self.height / 2;
+    border-radius: Theme.full-radius(self.height);
     background: Theme.progress-track;
     clip: true;
     accessible-role: progress-indicator;

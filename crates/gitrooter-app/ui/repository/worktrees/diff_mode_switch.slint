@@ -282,7 +282,7 @@ export component DiffModeSwitch inherits Rectangle {
 
                     for branch[index] in root.branches: option := Rectangle {
                         height: Theme.menu-item-height;
-                        border-radius: Theme.radius-sm;
+                        border-radius: Theme.radius-inner;
                         background: index == root.highlighted ? Theme.selection : option-touch.has-hover ? Theme.selection : transparent;
                         accessible-role: list-item;
                         accessible-label: branch;

@@ -107,7 +107,7 @@ export component Menu {
                     property <bool> active: index == root.highlighted;
 
                     height: entry.separator ? Theme.space-8 + Theme.border-width : Theme.menu-item-height;
-                    border-radius: Theme.radius-sm;
+                    border-radius: Theme.radius-inner;
                     background: self.active && !entry.separator ? Theme.selection : transparent;
                     accessible-role: list-item;
                     accessible-label: entry.text;

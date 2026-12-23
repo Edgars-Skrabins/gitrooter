@@ -58,7 +58,7 @@ export component Toggle inherits Rectangle {
             track := Rectangle {
                 width: Theme.toggle-width;
                 height: Theme.toggle-height;
-                border-radius: self.height / 2;
+                border-radius: Theme.full-radius(self.height);
                 background: root.checked ? (touch.has-hover ? Theme.accent-fill-hover : Theme.accent-fill) : Theme.toggle-off;
 
                 animate background {
@@ -71,7 +71,7 @@ export component Toggle inherits Rectangle {
                     height: Theme.toggle-knob-size;
                     y: (parent.height - self.height) / 2;
                     x: root.checked ? parent.width - self.width - (parent.height - self.height) / 2 : (parent.height - self.height) / 2;
-                    border-radius: self.height / 2;
+                    border-radius: Theme.full-radius(self.height);
                     background: Theme.toggle-knob;
 
                     animate x {
@@ -85,7 +85,7 @@ export component Toggle inherits Rectangle {
                     y: -Theme.focus-ring-offset;
                     width: parent.width + 2 * Theme.focus-ring-offset;
                     height: parent.height + 2 * Theme.focus-ring-offset;
-                    border-radius: self.height / 2;
+                    border-radius: Theme.full-radius(self.height);
                     border-width: Theme.focus-ring-width;
                     border-color: Theme.focus-ring;
                 }

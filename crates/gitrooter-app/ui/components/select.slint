@@ -14,7 +14,7 @@ component SelectOption inherits Rectangle {
     callback clicked();
 
     height: Theme.menu-item-height;
-    border-radius: Theme.radius-sm;
+    border-radius: Theme.radius-inner;
     background: root.active ? Theme.selection : transparent;
     accessible-role: list-item;
     accessible-label: root.text;
@@ -235,7 +235,7 @@ export component Select inherits Rectangle {
         y: -Theme.focus-ring-offset;
         width: root.width + 2 * Theme.focus-ring-offset;
         height: root.height + 2 * Theme.focus-ring-offset;
-        border-radius: Theme.radius-md + Theme.focus-ring-offset;
+        border-radius: Theme.ring-radius(Theme.radius-md);
         border-width: Theme.focus-ring-width;
         border-color: Theme.focus-ring;
     }

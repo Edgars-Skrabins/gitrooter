@@ -126,7 +126,7 @@ export component Button inherits Rectangle {
         y: -Theme.focus-ring-offset;
         width: root.width + 2 * Theme.focus-ring-offset;
         height: root.height + 2 * Theme.focus-ring-offset;
-        border-radius: Theme.radius-md + Theme.focus-ring-offset;
+        border-radius: Theme.ring-radius(Theme.radius-md);
         border-width: Theme.focus-ring-width;
         border-color: Theme.focus-ring;
     }
