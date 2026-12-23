@@ -3,26 +3,22 @@ import { Icons } from "../icons.slint";
 import { Dialog } from "../components/dialog.slint";
 import { Button, ButtonVariant } from "../components/button.slint";
 import { ProgressBar } from "../components/progress_bar.slint";
-import { LauncherUpdate, LauncherUpdatePhase } from "launcher_types.slint";
+import { SettingsState } from "settings_state.slint";
+import { UpdateStatus, UpdatePhase } from "settings_types.slint";
 
 export component UpdateDialog inherits Dialog {
-    in property <LauncherUpdate> update;
-    in property <string> version;
-    callback install();
-    callback show-page();
-    callback cancel();
-
-    property <bool> running: root.update.phase == LauncherUpdatePhase.downloading || root.update.phase == LauncherUpdatePhase.waiting;
-    property <string> progress-text: root.update.phase == LauncherUpdatePhase.waiting ? "Waiting for running work to finish…" : "Downloading… " + round(root.update.progress * 100) + "%";
+    property <UpdateStatus> update: SettingsState.update;
+    property <bool> running: root.update.phase == UpdatePhase.downloading || root.update.phase == UpdatePhase.waiting;
+    property <string> progress-text: root.update.phase == UpdatePhase.waiting ? "Waiting for running work to finish…" : "Downloading… " + round(root.update.progress * 100) + "%";
 
     title: "Update to " + root.update.version;
 
     close-requested => {
-        root.cancel();
+        SettingsState.cancel-update();
     }
 
     Text {
-        text: root.update.installable ? "You have version " + root.version + ". GitRooter closes, updates itself and starts again. Finish what you are typing first; text that is not committed or saved is lost." : "You have version " + root.version + ". This copy cannot update itself. Get the new version from the release page.";
+        text: root.update.installable ? "You have version " + SettingsState.version + ". GitRooter closes, updates itself and starts again. Finish what you are typing first; text that is not committed or saved is lost." : "You have version " + SettingsState.version + ". This copy cannot update itself. Get the new version from the release page.";
         color: Theme.text-secondary;
         wrap: word-wrap;
     }
@@ -32,7 +28,7 @@ export component UpdateDialog inherits Dialog {
 
         ProgressBar {
             progress: root.update.progress;
-            indeterminate: root.update.phase == LauncherUpdatePhase.waiting;
+            indeterminate: root.update.phase == UpdatePhase.waiting;
             label: root.progress-text;
         }
 
@@ -43,7 +39,7 @@ export component UpdateDialog inherits Dialog {
         }
     }
 
-    if root.update.phase == LauncherUpdatePhase.failed: Text {
+    if root.update.phase == UpdatePhase.failed: Text {
         text: "The update failed: " + root.update.error;
         color: Theme.danger;
         accessible-live-region: AccessibleLiveness.polite;
@@ -59,7 +55,7 @@ export component UpdateDialog inherits Dialog {
             icon: Icons.external-link;
             variant: ButtonVariant.ghost;
             clicked => {
-                root.show-page();
+                SettingsState.show-update-page();
             }
         }
 
@@ -70,7 +66,7 @@ export component UpdateDialog inherits Dialog {
         Button {
             text: root.running ? "Cancel" : "Later";
             clicked => {
-                root.cancel();
+                SettingsState.cancel-update();
             }
         }
 
@@ -81,7 +77,7 @@ export component UpdateDialog inherits Dialog {
             loading: root.running;
             enabled: !root.running;
             clicked => {
-                root.install();
+                SettingsState.install-update();
             }
         }
     }

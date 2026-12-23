@@ -2,11 +2,12 @@ use std::pin::Pin;
 use std::rc::Rc;
 
 use gitrooter_app::windows::WindowController;
-use gitrooter_app::{LauncherWindow, Theme, ThemeColors, ThemeMode, ThemePalette};
-use gitrooter_store::PalettePreference;
+use gitrooter_app::{Theme, ThemeColors, ThemeMode, ThemePalette, WorkspaceTab};
+use gitrooter_store::{MAX_FONT_SIZE, PalettePreference};
+use slint::platform::{Key, WindowEvent};
 use slint::{Color, ComponentHandle, LogicalSize, Model};
 
-use crate::driver::App;
+use crate::driver::{App, settle, until};
 use crate::launcher::click;
 
 type Finished = Pin<Box<dyn Future<Output = ()>>>;
@@ -221,31 +222,107 @@ fn luminance(color: Color) -> f32 {
 
 pub fn preview(app: Rc<App>) -> Finished {
     Box::pin(async move {
-        let context = app.load();
+        let window = app.open().await;
+        let context = app.context();
         context.open_launcher().unwrap();
         let launcher = context.launcher().unwrap();
         launcher.window().set_size(LogicalSize::new(1100.0, 720.0));
-        let window = launcher.component();
-        let shown = || window.global::<Theme>().get_palette();
-        window.invoke_open_settings();
-        choose(window, 3);
+        let shown = || {
+            let (first, second) = (
+                window.component().global::<Theme>(),
+                launcher.component().global::<Theme>(),
+            );
+            assert_eq!(first.get_palette(), second.get_palette());
+            assert_eq!(first.get_mode(), second.get_mode());
+            assert_eq!(first.get_text_size(), second.get_text_size());
+            first.get_palette()
+        };
+        window.click("More").await;
+        window.click("Settings").await;
+        choose(&*window.controller, 3);
         assert_eq!(shown(), ThemePalette::Coffee);
         assert_eq!(context.settings().palette, PalettePreference::Standard);
-        click(&launcher, "Cancel").await;
+        window.click("Appearance").await;
+        window.click("18").await;
+        assert_eq!(launcher.component().global::<Theme>().get_text_size(), 18.0);
+        window.click("Cancel").await;
         assert_eq!(shown(), ThemePalette::Standard);
-        window.invoke_open_settings();
-        choose(window, 5);
+        assert_eq!(launcher.component().global::<Theme>().get_text_size(), 14.0);
+        launcher.settings_state().invoke_show();
+        settle().await;
+        choose(&*launcher, 5);
+        click(&launcher, "Appearance").await;
         click(&launcher, "Dark").await;
         click(&launcher, "Save").await;
         assert_eq!(shown(), ThemePalette::Nature);
-        assert_eq!(window.global::<Theme>().get_mode(), ThemeMode::Dark);
+        assert_eq!(
+            window.component().global::<Theme>().get_mode(),
+            ThemeMode::Dark
+        );
         assert_eq!(context.settings().palette, PalettePreference::Nature);
     })
 }
 
-fn choose(window: &LauncherWindow, palette_index: i32) {
-    let mut settings = window.get_settings();
-    settings.palette_index = palette_index;
-    window.set_settings(settings.clone());
-    window.invoke_preview_theme(settings);
+pub fn one_dialog(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let window = app.open().await;
+        let context = app.context();
+        context.open_launcher().unwrap();
+        let launcher = context.launcher().unwrap();
+        launcher.settings_state().invoke_show();
+        choose(&*launcher, 3);
+        window.controller.settings_state().invoke_show();
+        settle().await;
+        assert!(!window.controller.settings_state().get_open());
+        launcher
+            .window()
+            .dispatch_event(WindowEvent::CloseRequested);
+        until("the launcher is closed", || context.launcher().is_none()).await;
+        assert_eq!(
+            window.component().global::<Theme>().get_palette(),
+            ThemePalette::Standard
+        );
+        window.controller.settings_state().invoke_show();
+        window.wait_for("Clone into").await;
+    })
+}
+
+pub fn small_window(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        let window = app.open().await;
+        app.context()
+            .update_settings(window.controller.toasts(), |settings| {
+                settings.font_size = MAX_FONT_SIZE;
+            });
+        window.resize(900.0, 480.0).await;
+        window.controller.settings_state().invoke_show();
+        for section in ["General", "Appearance", "About"] {
+            window.click(section).await;
+            for button in ["Cancel", "Save"] {
+                let button = window.wait_for(button).await;
+                let bottom = button.absolute_position().y + button.size().height;
+                assert!(bottom <= window.height(), "{section} ends at {bottom}");
+            }
+        }
+        window.click("General").await;
+        let mut form = window.controller.settings_state().get_form();
+        form.fetch_interval = "often".into();
+        window.controller.settings_state().set_form(form);
+        window.click("Save").await;
+        window
+            .wait_for("Fetch interval must be a whole number from 0 to 1440.")
+            .await;
+        window.press(Key::Escape).await;
+        window.wait_until_gone("Save").await;
+        window.control("2").await;
+        assert_eq!(window.tab(), WorkspaceTab::Changes);
+    })
+}
+
+fn choose(controller: &impl WindowController, palette_index: i32) {
+    let state = controller.settings_state();
+    let mut form = state.get_form();
+    form.palette_index = palette_index;
+    state.set_form(form.clone());
+    state.invoke_preview(form);
 }

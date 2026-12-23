@@ -81,26 +81,4 @@ impl Workspace {
                 .error("Could not open the launcher", &error.to_string(), "");
         }
     }
-
-    pub fn show_update(&self) {
-        let opened = match self.context() {
-            Some(context) => context.open_update(),
-            None => return,
-        };
-        if let Err(error) = opened {
-            self.toasts
-                .error("Could not open the launcher", &error.to_string(), "");
-        }
-    }
-
-    pub fn open_settings(&self) {
-        let opened = match self.context() {
-            Some(context) => context.open_settings(),
-            None => return,
-        };
-        if let Err(error) = opened {
-            self.toasts
-                .error("Could not open the settings", &error.to_string(), "");
-        }
-    }
 }

@@ -1,0 +1,9 @@
+import { SettingsState } from "settings_state.slint";
+import { SettingsDialog } from "settings_dialog.slint";
+import { UpdateDialog } from "update_dialog.slint";
+
+export component SettingsOverlay inherits Rectangle {
+    if SettingsState.open: SettingsDialog { }
+
+    if SettingsState.update-open: UpdateDialog { }
+}

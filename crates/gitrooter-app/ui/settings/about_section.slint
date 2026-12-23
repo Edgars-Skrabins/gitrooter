@@ -1,0 +1,95 @@
+import { AboutSlint, Palette } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button } from "../components/button.slint";
+import { SettingsMetrics } from "settings_metrics.slint";
+import { SettingsState } from "settings_state.slint";
+import { UpdatePhase } from "settings_types.slint";
+
+export component AboutSection inherits VerticalLayout {
+    spacing: Theme.space-12;
+
+    HorizontalLayout {
+        spacing: Theme.space-12;
+
+        VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: Icons.logo;
+                colorize: Theme.accent;
+                width: Theme.icon-size-xl;
+                height: Theme.icon-size-xl;
+                accessible-role: none;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: Theme.space-2;
+            horizontal-stretch: 1;
+
+            Text {
+                text: "GitRooter";
+                color: Theme.text-strong;
+                font-size: Theme.font-size-xl;
+                font-weight: Theme.font-weight-semibold;
+            }
+
+            Text {
+                text: "Version " + SettingsState.version + (SettingsState.update.phase == UpdatePhase.checked && SettingsState.update.version == "" ? " (up to date)" : "");
+                color: Theme.text-muted;
+                font-size: Theme.font-size-sm;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: SettingsState.update.version != "" ? "Update to " + SettingsState.update.version : "Check for updates";
+                icon: SettingsState.update.version != "" ? Icons.download : Icons.refresh;
+                loading: SettingsState.update.phase == UpdatePhase.checking;
+                clicked => {
+                    if SettingsState.update.version != "" {
+                        SettingsState.show-update();
+                    } else {
+                        SettingsState.check-for-updates();
+                    }
+                }
+            }
+        }
+    }
+
+    if SettingsState.update.phase == UpdatePhase.failed && SettingsState.update.version == "": Text {
+        text: "Could not check for updates: " + SettingsState.update.error;
+        color: Theme.danger;
+        accessible-live-region: AccessibleLiveness.polite;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+
+    Text {
+        text: "A Git client for working with many parallel agent sessions in Git worktrees.";
+        color: Theme.text-secondary;
+        wrap: word-wrap;
+    }
+
+    Text {
+        text: "Released under the MIT License. The user interface is built with Slint under the Slint Royalty-free License.";
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+
+    Rectangle {
+        height: SettingsMetrics.about-logo-height;
+        background: Palette.background;
+        border-radius: Theme.radius-lg;
+        border-width: Theme.border-width;
+        border-color: Theme.border;
+        clip: true;
+
+        AboutSlint { }
+    }
+}

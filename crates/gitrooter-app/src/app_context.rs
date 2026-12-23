@@ -29,6 +29,7 @@ use crate::window_registry::WindowRegistry;
 use crate::window_state_store::WindowStateStore;
 use crate::windows::launcher::LauncherController;
 use crate::windows::repository::RepositoryController;
+use crate::windows::toasts::Toasts;
 use crate::windows::{WindowController, focus_window};
 
 const GIT_DIR_NAME: &str = ".git";
@@ -135,16 +136,15 @@ impl AppContext {
         self.settings.borrow().clone()
     }
 
-    pub fn update_settings(&self, change: impl FnOnce(&mut Settings)) -> anyhow::Result<()> {
+    pub fn update_settings(&self, toasts: &Rc<Toasts>, change: impl FnOnce(&mut Settings)) {
         let mut settings = self.settings();
         change(&mut settings);
         *self.settings.borrow_mut() = settings.clone();
-        self.save_settings(settings);
-        self.apply_theme();
+        self.save_settings(settings, toasts);
+        self.show_theme(self.theme());
         for repository in self.repository_windows() {
             repository.settings_changed();
         }
-        Ok(())
     }
 
     pub fn theme(&self) -> ThemeChoice {
@@ -195,12 +195,26 @@ impl AppContext {
         Ok(())
     }
 
-    pub fn open_settings(self: &Rc<Self>) -> anyhow::Result<()> {
-        self.open_launcher()?;
-        if let Some(launcher) = self.launcher() {
-            launcher.open_settings();
+    pub fn focus_open_settings(&self) -> bool {
+        let launcher = self.launcher();
+        let repositories = self.repository_windows();
+        let window = launcher
+            .iter()
+            .filter(|launcher| launcher.settings_state().get_open())
+            .map(|launcher| launcher.window())
+            .chain(
+                repositories
+                    .iter()
+                    .filter(|repository| repository.settings_state().get_open())
+                    .map(|repository| repository.window()),
+            )
+            .next();
+        if let Some(window) = window
+            && let Err(error) = focus_window(window)
+        {
+            tracing::warn!(%error, "could not show the open settings");
         }
-        Ok(())
+        window.is_some()
     }
 
     pub fn open_repository(self: &Rc<Self>, path: &Path) -> anyhow::Result<()> {
@@ -362,28 +376,22 @@ impl AppContext {
         }
     }
 
-    fn save_settings(&self, settings: Settings) {
+    fn save_settings(&self, settings: Settings, toasts: &Rc<Toasts>) {
         let write = self.settings_writes.next();
         let paths = self.paths.clone();
-        let work = move || write.run(|| settings.save(&paths));
-        let Some(launcher) = self.launcher() else {
-            self.runtime.spawn_blocking(work);
-            return;
-        };
-        let launcher = Rc::downgrade(&launcher);
-        spawn_then(&self.runtime, work, move |saved| {
-            if let (Some(launcher), Err(error)) = (launcher.upgrade(), saved) {
-                launcher.notify(
-                    Tone::Danger,
-                    "Could not save the settings",
-                    &error.to_string(),
-                );
-            }
-        });
+        let toasts = Rc::downgrade(toasts);
+        spawn_then(
+            &self.runtime,
+            move || write.run(|| settings.save(&paths)),
+            move |saved| {
+                if let (Some(toasts), Err(error)) = (toasts.upgrade(), saved) {
+                    toasts.error("Could not save the settings", &error.to_string(), "");
+                }
+            },
+        );
     }
 
-    fn apply_theme(&self) {
-        let theme = self.theme();
+    pub fn show_theme(&self, theme: ThemeChoice) {
         if let Some(launcher) = self.launcher() {
             launcher.apply_theme(theme);
         }
@@ -403,12 +411,14 @@ impl AppContext {
     fn launcher_closed(&self) {
         let launcher = self.windows.borrow_mut().take_launcher();
         drop(launcher);
+        self.show_theme(self.theme());
         self.quit_if_no_windows();
     }
 
     fn repository_closed(&self, id: Uuid) {
         let repository = self.windows.borrow_mut().remove_repository(id);
         drop(repository);
+        self.show_theme(self.theme());
         self.quit_if_no_windows();
     }
 
@@ -622,12 +632,10 @@ mod tests {
         let paths = paths(&dir);
         let runtime = runtime();
         let context = AppContext::load(paths.clone(), runtime.handle().clone()).unwrap();
-        context
-            .update_settings(|settings| {
-                settings.theme = ThemePreference::Dark;
-                settings.palette = PalettePreference::Nature;
-            })
-            .unwrap();
+        context.update_settings(&Toasts::new(), |settings| {
+            settings.theme = ThemePreference::Dark;
+            settings.palette = PalettePreference::Nature;
+        });
         assert_eq!(context.theme().mode, ThemeMode::Dark);
         assert_eq!(context.theme().palette, ThemePalette::Nature);
         let started = std::time::Instant::now();

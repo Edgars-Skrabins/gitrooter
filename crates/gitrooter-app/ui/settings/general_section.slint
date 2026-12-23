@@ -1,0 +1,152 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button } from "../components/button.slint";
+import { TextField } from "../components/text_field.slint";
+import { Toggle } from "../components/toggle.slint";
+import { SettingsState } from "settings_state.slint";
+import { SettingsField } from "settings_field.slint";
+
+export component GeneralSection inherits VerticalLayout {
+    spacing: Theme.space-8;
+
+    SettingsField {
+        label: "Clone into";
+
+        TextField {
+            accessible-label: "Clone into";
+            text: SettingsState.form.clone-root;
+            icon: Icons.folder;
+            horizontal-stretch: 1;
+            edited(text) => {
+                SettingsState.form.clone-root = text;
+            }
+        }
+
+        Button {
+            text: "Browse…";
+            accessible-label: "Browse for the clone folder";
+            clicked => {
+                SettingsState.browse-clone-root();
+            }
+        }
+    }
+
+    SettingsField {
+        label: "Fetch every";
+
+        TextField {
+            accessible-label: "Fetch every";
+            text: SettingsState.form.fetch-interval;
+            preferred-width: Theme.control-height-md * 2;
+            horizontal-stretch: 0;
+            input-type: InputType.number;
+            edited(text) => {
+                SettingsState.form.fetch-interval = text;
+            }
+        }
+
+        Text {
+            text: "minutes (0 turns automatic fetch off)";
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+
+    SettingsField {
+        label: "Diff context";
+
+        TextField {
+            accessible-label: "Diff context";
+            text: SettingsState.form.diff-context;
+            preferred-width: Theme.control-height-md * 2;
+            horizontal-stretch: 0;
+            input-type: InputType.number;
+            edited(text) => {
+                SettingsState.form.diff-context = text;
+            }
+        }
+
+        Text {
+            text: "lines around each change";
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+
+    SettingsField {
+        label: "Whitespace";
+
+        Toggle {
+            text: "Ignore whitespace in diffs";
+            checked: SettingsState.form.ignore-whitespace;
+            toggled(checked) => {
+                SettingsState.form.ignore-whitespace = checked;
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    SettingsField {
+        label: "Git executable";
+
+        TextField {
+            accessible-label: "Git executable";
+            text: SettingsState.form.git-executable;
+            placeholder: "Use git from PATH";
+            icon: Icons.terminal;
+            horizontal-stretch: 1;
+            edited(text) => {
+                SettingsState.form.git-executable = text;
+            }
+        }
+
+        Button {
+            text: "Browse…";
+            accessible-label: "Browse for git";
+            clicked => {
+                SettingsState.browse-git-executable();
+            }
+        }
+    }
+
+    SettingsField {
+        label: "Confirmations";
+
+        Toggle {
+            text: "Ask before destructive actions";
+            checked: SettingsState.form.confirm-destructive;
+            toggled(checked) => {
+                SettingsState.form.confirm-destructive = checked;
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    SettingsField {
+        label: "Updates";
+
+        Toggle {
+            text: "Look for new versions";
+            checked: SettingsState.form.check-for-updates;
+            toggled(checked) => {
+                SettingsState.form.check-for-updates = checked;
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+}

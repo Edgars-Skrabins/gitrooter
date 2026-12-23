@@ -10,7 +10,8 @@ use tokio_util::sync::CancellationToken;
 use super::AppContext;
 use crate::tasks::{receive_on_ui, spawn_future_then};
 use crate::updates::{Installation, ReadyUpdate, Update, download, newer_release};
-use crate::{LauncherUpdate, LauncherUpdatePhase};
+use crate::windows::WindowController;
+use crate::{UpdatePhase, UpdateStatus};
 
 const OWNER: &str = "Edgars-Skrabins";
 const NAME: &str = "gitrooter";
@@ -27,7 +28,7 @@ pub(super) struct Updates {
 #[derive(Default)]
 struct UpdateState {
     available: Option<Update>,
-    phase: LauncherUpdatePhase,
+    phase: UpdatePhase,
     progress: f32,
     error: String,
     announced: bool,
@@ -65,13 +66,11 @@ impl AppContext {
         let phase = self.updates.state.borrow().phase;
         if matches!(
             phase,
-            LauncherUpdatePhase::Checking
-                | LauncherUpdatePhase::Downloading
-                | LauncherUpdatePhase::Waiting
+            UpdatePhase::Checking | UpdatePhase::Downloading | UpdatePhase::Waiting
         ) {
             return;
         }
-        self.set_update_phase(LauncherUpdatePhase::Checking);
+        self.set_update_phase(UpdatePhase::Checking);
         let feed = self.github.releases();
         let context = Rc::downgrade(self);
         spawn_future_then(
@@ -88,13 +87,13 @@ impl AppContext {
                                 let installation = Installation::detect();
                                 newer_release(env!("CARGO_PKG_VERSION"), &installation, &release)
                             });
-                        context.set_update_phase(LauncherUpdatePhase::Checked);
+                        context.set_update_phase(UpdatePhase::Checked);
                         context.announce_update();
                     }
                     Err(error) if asked => context.update_failed(&error.to_string()),
                     Err(error) => {
                         tracing::warn!(%error, "could not check for a new version");
-                        context.set_update_phase(LauncherUpdatePhase::Idle);
+                        context.set_update_phase(UpdatePhase::Idle);
                     }
                 }
             },
@@ -119,7 +118,7 @@ impl AppContext {
             state.progress = 0.0;
             package
         };
-        self.set_update_phase(LauncherUpdatePhase::Downloading);
+        self.set_update_phase(UpdatePhase::Downloading);
         let (sender, receiver) = unbounded_channel();
         let context = Rc::downgrade(self);
         receive_on_ui(receiver, move |progress| {
@@ -150,7 +149,7 @@ impl AppContext {
                         context.updates.state.borrow_mut().cancel = None;
                         context.update_failed(&error.to_string());
                     }
-                    None => context.set_update_phase(LauncherUpdatePhase::Checked),
+                    None => context.set_update_phase(UpdatePhase::Checked),
                 }
             },
         );
@@ -161,7 +160,7 @@ impl AppContext {
         if let Some(cancel) = cancel {
             cancel.cancel();
             self.updates.idle_check.stop();
-            self.set_update_phase(LauncherUpdatePhase::Checked);
+            self.set_update_phase(UpdatePhase::Checked);
         }
     }
 
@@ -173,7 +172,7 @@ impl AppContext {
             self.quit_for_update(ready);
             return;
         }
-        self.set_update_phase(LauncherUpdatePhase::Waiting);
+        self.set_update_phase(UpdatePhase::Waiting);
         let context = Rc::downgrade(self);
         self.updates
             .idle_check
@@ -214,24 +213,28 @@ impl AppContext {
     fn update_failed(&self, error: &str) {
         tracing::warn!(error, "the update failed");
         self.updates.state.borrow_mut().error = error.to_owned();
-        self.set_update_phase(LauncherUpdatePhase::Failed);
+        self.set_update_phase(UpdatePhase::Failed);
     }
 
-    fn set_update_phase(&self, phase: LauncherUpdatePhase) {
+    fn set_update_phase(&self, phase: UpdatePhase) {
         self.updates.state.borrow_mut().phase = phase;
         self.show_update();
     }
 
     fn show_update(&self) {
+        let update = self.update_view();
         if let Some(launcher) = self.launcher() {
-            launcher.show_update(self.update_view());
+            launcher.show_update(update.clone());
+        }
+        for repository in self.repository_windows() {
+            repository.show_update(update.clone());
         }
     }
 
-    pub fn update_view(&self) -> LauncherUpdate {
+    pub fn update_view(&self) -> UpdateStatus {
         let state = self.updates.state.borrow();
         let available = state.available.as_ref();
-        LauncherUpdate {
+        UpdateStatus {
             version: available
                 .map(|update| SharedString::from(update.version.as_str()))
                 .unwrap_or_default(),
@@ -254,13 +257,5 @@ impl AppContext {
             repository.toasts().new_version(&update.version);
             state.announced = true;
         }
-    }
-
-    pub fn open_update(self: &Rc<Self>) -> anyhow::Result<()> {
-        self.open_launcher()?;
-        if let Some(launcher) = self.launcher() {
-            launcher.open_update();
-        }
-        Ok(())
     }
 }

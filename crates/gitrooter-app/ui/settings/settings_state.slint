@@ -1,0 +1,22 @@
+import { SettingsForm, UpdateStatus } from "settings_types.slint";
+
+export global SettingsState {
+    in property <string> version;
+    in-out property <bool> open;
+    in-out property <int> tab;
+    in-out property <SettingsForm> form;
+    in property <string> error;
+    in property <UpdateStatus> update;
+    in-out property <bool> update-open;
+    callback show();
+    callback preview(form: SettingsForm);
+    callback save(form: SettingsForm);
+    callback cancelled();
+    callback browse-clone-root();
+    callback browse-git-executable();
+    callback check-for-updates();
+    callback show-update();
+    callback install-update();
+    callback cancel-update();
+    callback show-update-page();
+}

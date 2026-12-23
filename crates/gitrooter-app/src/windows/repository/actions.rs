@@ -5,6 +5,7 @@ use slint::ComponentHandle;
 use slint::platform::WindowEvent;
 
 use crate::WorkspaceTab;
+use crate::windows::WindowController;
 use crate::windows::repository::sidebar::{
     SidebarTarget, VIEW_CHANGES, VIEW_HISTORY, VIEW_PULL_REQUESTS, VIEW_WORKTREES, parse_target,
 };
@@ -136,7 +137,7 @@ impl RepositoryController {
     pub(super) fn menu_activated(self: &Rc<Self>, id: &str) {
         match id {
             "launcher" => self.workspace.show_launcher(),
-            "settings" => self.workspace.open_settings(),
+            "settings" => self.settings_state().invoke_show(),
             "close" => self.close_window(),
             other => tracing::debug!(id = other, "unknown menu entry"),
         }
@@ -151,7 +152,7 @@ impl RepositoryController {
             Some(ToastAction::ForcePush { target, tags }) => {
                 self.review_force_push(target, tags);
             }
-            Some(ToastAction::Update) => self.workspace.show_update(),
+            Some(ToastAction::Update) => self.settings_state().invoke_show_update(),
             None => {}
         }
     }

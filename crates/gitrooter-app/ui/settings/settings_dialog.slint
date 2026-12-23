@@ -1,0 +1,75 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { Tabs } from "../components/tabs.slint";
+import { SettingsState } from "settings_state.slint";
+import { GeneralSection } from "general_section.slint";
+import { AppearanceSection } from "appearance_section.slint";
+import { AboutSection } from "about_section.slint";
+
+export component SettingsDialog inherits Dialog {
+    title: "Settings";
+    dialog-width: Theme.dialog-width-lg;
+
+    close-requested => {
+        SettingsState.cancelled();
+    }
+
+    Tabs {
+        vertical-stretch: 0;
+        items: ["General", "Appearance", "About"];
+        current-index <=> SettingsState.tab;
+    }
+
+    scroll := ScrollView {
+        vertical-stretch: 1;
+        min-height: min(section.preferred-height, Theme.row-height);
+        preferred-height: section.preferred-height;
+        content-width: self.visible-width;
+        content-height: section.preferred-height;
+
+        section := VerticalLayout {
+            x: 0px;
+            y: 0px;
+            width: scroll.visible-width;
+            height: self.preferred-height;
+
+            if SettingsState.tab == 0: GeneralSection { }
+
+            if SettingsState.tab == 1: AppearanceSection { }
+
+            if SettingsState.tab == 2: AboutSection { }
+        }
+    }
+
+    if SettingsState.error != "": Text {
+        vertical-stretch: 0;
+        text: SettingsState.error;
+        color: Theme.danger;
+        accessible-live-region: AccessibleLiveness.polite;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        vertical-stretch: 0;
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            clicked => {
+                SettingsState.cancelled();
+            }
+        }
+
+        Button {
+            text: "Save";
+            variant: ButtonVariant.primary;
+            clicked => {
+                SettingsState.save(SettingsState.form);
+            }
+        }
+    }
+}

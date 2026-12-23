@@ -152,21 +152,21 @@ pub fn newer_version(app: Rc<App>) -> Finished {
         context.check_for_updates();
         repository.wait_for("GitRooter 999.0.0 is available").await;
         repository.click("Update…").await;
-        let launcher = context.launcher().unwrap();
-        launcher.window().set_size(LogicalSize::new(1100.0, 720.0));
-        until("the update dialog opens", || {
-            find(&launcher, "Update to 999.0.0").is_some() && find(&launcher, "Later").is_some()
-        })
-        .await;
+        repository.wait_for("Update to 999.0.0").await;
+        repository.wait_for("Later").await;
+        assert!(context.launcher().is_none());
         assert_eq!(
-            find(&launcher, "Update now").is_some(),
+            repository.shows("Update now"),
             cfg!(all(windows, target_arch = "x86_64"))
         );
-        click(&launcher, "Later").await;
-        assert!(!launcher.component().get_update_open());
-        launcher.component().invoke_open_settings();
-        launcher.component().set_settings_tab(1);
+        repository.click("Later").await;
+        assert!(!repository.shows("Later"));
+        context.open_launcher().unwrap();
+        let launcher = context.launcher().unwrap();
+        launcher.window().set_size(LogicalSize::new(1100.0, 720.0));
+        launcher.settings_state().invoke_show();
         settle().await;
+        click(&launcher, "About").await;
         assert!(find(&launcher, "Check for updates").is_none());
         app.wait_on(server.reset());
         app.wait_on(serve_release(&server, "v0.0.1"));

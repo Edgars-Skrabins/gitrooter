@@ -4,10 +4,10 @@ use std::rc::{Rc, Weak};
 use slint::SharedString;
 
 use super::LauncherController;
-use super::file_picker::pick_folder;
 use super::launcher_handle::{LauncherHandle, parse_id, with_id, with_window};
 use crate::Tone;
 use crate::app_context::AppContext;
+use crate::windows::file_picker::pick_folder;
 
 impl LauncherController {
     pub(super) fn wire_repositories(&self, context: Weak<AppContext>) {

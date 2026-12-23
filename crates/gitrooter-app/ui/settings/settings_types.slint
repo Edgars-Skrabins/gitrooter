@@ -1,0 +1,22 @@
+export struct SettingsForm {
+    theme-index: int,
+    palette-index: int,
+    font-size-index: int,
+    clone-root: string,
+    fetch-interval: string,
+    diff-context: string,
+    ignore-whitespace: bool,
+    git-executable: string,
+    confirm-destructive: bool,
+    check-for-updates: bool,
+}
+
+export enum UpdatePhase { idle, checking, checked, downloading, waiting, failed }
+
+export struct UpdateStatus {
+    version: string,
+    installable: bool,
+    phase: UpdatePhase,
+    progress: float,
+    error: string,
+}

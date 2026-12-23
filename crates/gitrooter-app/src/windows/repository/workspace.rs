@@ -18,6 +18,7 @@ use crate::windows::repository::files::FileTarget;
 use crate::windows::repository::reload::{ReloadKind, ReloadSet};
 use crate::windows::repository::tasks::BackgroundTasks;
 use crate::windows::repository::{CheckoutTarget, RepositorySnapshot, StartPoint};
+use crate::windows::settings::wire_settings;
 use crate::windows::toasts::Toasts;
 use crate::{FileViewMode, RepositoryDialog, RepositoryWindow, WorkspaceTab};
 
@@ -98,6 +99,7 @@ impl Workspace {
         window.set_window_title(entry.display_name.clone().into());
         let toasts = Toasts::new();
         window.set_toasts(toasts.model());
+        wire_settings(&window, context, &toasts);
         Ok(Rc::new(Self {
             context: Rc::downgrade(context),
             runtime: context.runtime().clone(),

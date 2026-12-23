@@ -31,6 +31,8 @@ import { ChangesView } from "repository/changes_view.slint";
 import { WorktreesView } from "repository/worktrees_view.slint";
 import { PullRequestsView, PullRequestsViewState } from "repository/pull_requests_view.slint";
 import { Clipboard } from "components/clipboard.slint";
+import { SettingsOverlay } from "settings/settings_overlay.slint";
+import { SettingsState } from "settings/settings_state.slint";
 
 export { HistoryViewState }
 export { ChangesViewState, ConflictViewState } from "repository/changes_view.slint";
@@ -128,6 +130,7 @@ export component RepositoryWindow inherits Window {
     property <FileViewMode> file-mode: FileViewState.mode;
     property <SyncDialog> sync-dialog: SyncState.dialog;
     property <bool> identity-shown: IdentityState.shown;
+    property <bool> settings-shown: SettingsState.open || SettingsState.update-open;
     property <bool> details-right: HistoryViewState.details-right;
     property <bool> details-visible: HistoryViewState.details-visible;
 
@@ -160,6 +163,11 @@ export component RepositoryWindow inherits Window {
     }
     changed identity-shown => {
         if !root.identity-shown {
+            root.restore-focus();
+        }
+    }
+    changed settings-shown => {
+        if !root.settings-shown {
             root.restore-focus();
         }
     }
@@ -489,4 +497,6 @@ export component RepositoryWindow inherits Window {
     }
 
     if IdentityState.shown: IdentityDialog { }
+
+    SettingsOverlay { }
 }

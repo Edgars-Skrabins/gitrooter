@@ -1,6 +1,5 @@
 mod clone_events;
 mod cloning;
-mod file_picker;
 mod github;
 mod github_events;
 mod launcher_handle;
@@ -10,10 +9,7 @@ mod remote_rows;
 mod repositories;
 mod repository_events;
 mod repository_rows;
-mod settings_events;
-mod settings_form;
 mod trust;
-mod updating;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -28,8 +24,9 @@ use self::launcher_handle::{LauncherHandle, LauncherState};
 use crate::app_context::AppContext;
 use crate::theme::{ThemeChoice, apply_theme};
 use crate::windows::WindowController;
+use crate::windows::settings::wire_settings;
 use crate::windows::toasts::Toasts;
-use crate::{LauncherWindow, Tone};
+use crate::{LauncherWindow, SettingsState, Tone};
 
 const NEW_TOKEN_PAGE: &str =
     "https://github.com/settings/tokens/new?scopes=repo&description=GitRooter";
@@ -46,7 +43,6 @@ impl LauncherController {
     pub fn new(context: &Rc<AppContext>) -> anyhow::Result<Rc<Self>> {
         let window = LauncherWindow::new()?;
         apply_theme(&window, context.theme());
-        window.set_version(SharedString::from(env!("CARGO_PKG_VERSION")));
         let handle = LauncherHandle {
             window: window.as_weak(),
             state: Rc::new(RefCell::new(LauncherState {
@@ -71,10 +67,8 @@ impl LauncherController {
         controller.wire_repositories(Rc::downgrade(context));
         controller.wire_cloning(Rc::downgrade(context));
         controller.wire_github(Rc::downgrade(context));
-        controller.wire_settings(Rc::downgrade(context));
-        controller.wire_updates(Rc::downgrade(context));
+        wire_settings(&controller.window, context, &controller.handle.toasts);
         controller.wire_trust(Rc::downgrade(context));
-        controller.show_update(context.update_view());
         controller.wire_closing();
         controller.start_clock();
         controller.handle.reload_repositories(&controller.window);
@@ -103,10 +97,8 @@ impl LauncherController {
         self.handle.reload_repositories(&self.window);
     }
 
-    pub fn open_settings(&self) {
-        if !self.window.get_settings_open() {
-            self.window.invoke_open_settings();
-        }
+    pub fn is_busy(&self) -> bool {
+        self.window.get_clone_running() || self.window.get_sign_in_busy()
     }
 
     pub fn close_requested(&self) -> bool {
@@ -165,6 +157,10 @@ impl WindowController for LauncherController {
 
     fn component(&self) -> &LauncherWindow {
         &self.window
+    }
+
+    fn settings_state(&self) -> SettingsState<'_> {
+        self.window.global()
     }
 
     fn apply_theme(&self, theme: ThemeChoice) {

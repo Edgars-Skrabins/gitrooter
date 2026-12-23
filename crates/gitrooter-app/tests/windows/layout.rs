@@ -110,8 +110,9 @@ pub fn narrow_window(app: Rc<App>) -> Finished {
         window.resize(900.0, 480.0).await;
         for size in [MIN_FONT_SIZE, MAX_FONT_SIZE] {
             app.context()
-                .update_settings(|settings| settings.font_size = size)
-                .unwrap();
+                .update_settings(window.controller.toasts(), |settings| {
+                    settings.font_size = size
+                });
             for tab in [
                 WorkspaceTab::History,
                 WorkspaceTab::Changes,
@@ -142,8 +143,9 @@ pub fn text_size(app: Rc<App>) -> Finished {
         let theme = component.global::<Theme>();
         let resize = |size| {
             app.context()
-                .update_settings(|settings| settings.font_size = size)
-                .unwrap();
+                .update_settings(window.controller.toasts(), |settings| {
+                    settings.font_size = size
+                });
         };
         assert_eq!(theme.get_font_size_md(), 14.0);
         history.set_scroll_y(-10.0 * history.get_row_height());

@@ -1,0 +1,54 @@
+import { Theme } from "../theme.slint";
+import { Select } from "../components/select.slint";
+import { SegmentedControl } from "../components/segmented_control.slint";
+import { SettingsState } from "settings_state.slint";
+import { SettingsField } from "settings_field.slint";
+
+export component AppearanceSection inherits VerticalLayout {
+    spacing: Theme.space-8;
+
+    SettingsField {
+        label: "Theme";
+
+        Select {
+            accessible-label: "Theme";
+            placeholder: "Theme";
+            items: ["GitRooter", "High contrast", "GitHub", "Coffee", "Paper", "Nature", "Grey"];
+            current-index: SettingsState.form.palette-index;
+            selected(index, value) => {
+                SettingsState.form.palette-index = index;
+                SettingsState.preview(SettingsState.form);
+            }
+        }
+
+        SegmentedControl {
+            items: ["System", "Light", "Dark"];
+            current-index: SettingsState.form.theme-index;
+            selected(index) => {
+                SettingsState.form.theme-index = index;
+                SettingsState.preview(SettingsState.form);
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    SettingsField {
+        label: "Font size";
+
+        SegmentedControl {
+            items: ["12", "13", "14", "15", "16", "17", "18"];
+            current-index: SettingsState.form.font-size-index;
+            selected(index) => {
+                SettingsState.form.font-size-index = index;
+                SettingsState.preview(SettingsState.form);
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+}

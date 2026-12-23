@@ -1,5 +1,5 @@
 import { Theme } from "../theme.slint";
-import { LauncherMetrics } from "launcher_metrics.slint";
+import { SettingsMetrics } from "settings_metrics.slint";
 
 export component SettingsField inherits HorizontalLayout {
     in property <string> label;
@@ -7,7 +7,7 @@ export component SettingsField inherits HorizontalLayout {
     spacing: Theme.space-8;
 
     Text {
-        width: LauncherMetrics.settings-label-width;
+        width: SettingsMetrics.label-width;
         text: root.label;
         accessible-role: none;
         color: Theme.text-secondary;

@@ -4,10 +4,10 @@ use std::rc::Weak;
 use slint::SharedString;
 
 use super::LauncherController;
-use super::file_picker::pick_folder;
 use super::launcher_handle::with_window;
 use crate::app_context::AppContext;
 use crate::github_address::Protocol;
+use crate::windows::file_picker::pick_folder;
 
 impl LauncherController {
     pub(super) fn wire_cloning(&self, context: Weak<AppContext>) {
@@ -22,9 +22,7 @@ impl LauncherController {
             };
             let protocol = if ssh { Protocol::Ssh } else { Protocol::Https };
             handle.set_clone_protocol(&window, protocol);
-            if let Err(error) = context.update_settings(|settings| settings.clone_with_ssh = ssh) {
-                tracing::warn!(%error, "could not save the clone protocol");
-            }
+            context.update_settings(&handle.toasts, |settings| settings.clone_with_ssh = ssh);
         });
         let handle = self.handle.clone();
         window.on_show_clone(move |url| {

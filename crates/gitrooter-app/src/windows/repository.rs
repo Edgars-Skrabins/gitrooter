@@ -42,7 +42,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gitrooter_store::{RepositoryEntry, RepositoryTab};
-use slint::Timer;
+use slint::{ComponentHandle, Timer};
 use uuid::Uuid;
 
 use crate::app_context::{AppContext, OpenedRepository};
@@ -61,7 +61,7 @@ use crate::windows::repository::sidebar_panel::SidebarPanel;
 use crate::windows::repository::stashes::StashesView;
 use crate::windows::repository::sync::SyncDialogs;
 use crate::windows::toasts::Toasts;
-use crate::{DiffPaneId, RepositoryWindow, WorkspaceTab};
+use crate::{DiffPaneId, RepositoryWindow, SettingsState, WorkspaceTab};
 
 pub use branches::{CheckoutTarget, StartPoint};
 pub use changes::ChangesView;
@@ -159,7 +159,7 @@ impl RepositoryController {
         &self.workspace
     }
 
-    pub fn toasts(&self) -> &Toasts {
+    pub fn toasts(&self) -> &Rc<Toasts> {
         &self.workspace.toasts
     }
 
@@ -284,6 +284,10 @@ impl WindowController for RepositoryController {
 
     fn component(&self) -> &RepositoryWindow {
         &self.workspace.window
+    }
+
+    fn settings_state(&self) -> SettingsState<'_> {
+        self.workspace.window.global()
     }
 
     fn apply_theme(&self, theme: ThemeChoice) {
