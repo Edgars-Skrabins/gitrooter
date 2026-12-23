@@ -217,6 +217,28 @@ mod tests {
     }
 
     #[test]
+    fn unreadable_window_leaves_the_others() {
+        let dir = TempDir::new().unwrap();
+        let paths = temp_paths(&dir);
+        let (kept, broken) = (Uuid::new_v4(), Uuid::new_v4());
+        let mut states = WindowStates::default();
+        states.set(kept, sample_state());
+        states.set(broken, sample_state());
+        states.save(&paths).unwrap();
+        let file = paths.window_state_file();
+        let mut raw: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        raw["windows"][broken.to_string()]["selected_tab"] = "future".into();
+        fs::write(&file, raw.to_string()).unwrap();
+        let loaded = WindowStates::load(&paths).unwrap();
+        assert_eq!(loaded.value.get(kept), Some(&sample_state()));
+        assert_eq!(loaded.value.get(broken), None);
+        assert_eq!(
+            loaded.recovered.unwrap().unreadable,
+            Some(vec!["windows".to_string()])
+        );
+    }
+
+    #[test]
     fn corrupt_file_recovers_to_no_windows() {
         let dir = TempDir::new().unwrap();
         let paths = temp_paths(&dir);

@@ -12,7 +12,7 @@ Persist the user's settings, the list of repositories shown in the launcher, and
 - Config dir: `settings.json`, `repositories.json`.
 - Data dir: `window-state.json`, `logs/`.
 - Writes are atomic: write to a temp file in the same folder, then rename.
-- Every file carries `"version": 1`; unknown fields are kept on load and save; corrupt files are renamed to `<name>.corrupt-<timestamp>` and replaced with defaults, and the app is told so it can show a notice.
+- Every file carries `"version": 1`; unknown fields are kept on load and save; corrupt files are renamed to `<name>.corrupt-<timestamp>` and replaced with defaults, and the app is told so it can show a notice. When only some values cannot be read, the others are kept.
 
 ## Settings
 

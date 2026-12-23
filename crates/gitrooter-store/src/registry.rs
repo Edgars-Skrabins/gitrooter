@@ -717,6 +717,28 @@ mod tests {
     }
 
     #[test]
+    fn unreadable_entry_leaves_the_other_repositories() {
+        let fixture = Fixture::new();
+        let mut registry = fixture.registry();
+        let kept = registry
+            .add(&fixture.repository("alpha"))
+            .unwrap()
+            .entry()
+            .clone();
+        let file = fixture.paths.repositories_file();
+        let mut raw: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let entries = raw["repositories"].as_array_mut().unwrap();
+        entries.insert(0, serde_json::json!({"id": "not-a-uuid"}));
+        fs::write(&file, raw.to_string()).unwrap();
+        let loaded = RepositoryRegistry::load(&fixture.paths).unwrap();
+        assert_eq!(loaded.value.list(), [&kept]);
+        assert_eq!(
+            loaded.recovered.unwrap().unreadable,
+            Some(vec!["repositories".to_string()])
+        );
+    }
+
+    #[test]
     fn groups_keep_their_order() {
         let fixture = Fixture::new();
         let mut registry = fixture.registry();

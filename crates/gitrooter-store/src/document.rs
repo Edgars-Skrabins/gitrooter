@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use crate::{Error, Result};
@@ -16,6 +16,7 @@ pub(crate) const CURRENT_VERSION: u64 = 1;
 pub struct CorruptFile {
     pub path: PathBuf,
     pub backup: PathBuf,
+    pub unreadable: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -59,12 +60,18 @@ where
             });
         }
     };
-    match parse_document(path, &bytes)? {
-        Some(value) => Ok(Loaded {
+    let Some(fields) = parse_fields(path, &bytes)? else {
+        return recover_document(path, T::default(), None);
+    };
+    match serde_json::from_value(Value::Object(fields.clone())) {
+        Ok(value) => Ok(Loaded {
             value,
             recovered: None,
         }),
-        None => recover_document(path),
+        Err(_) => {
+            let (value, unreadable) = readable_fields(fields);
+            recover_document(path, value, unreadable)
+        }
     }
 }
 
@@ -81,7 +88,7 @@ pub(crate) fn save_document<T: Serialize>(path: &Path, content: &T) -> Result<()
     write_atomically(path, &bytes)
 }
 
-fn parse_document<T: DeserializeOwned>(path: &Path, bytes: &[u8]) -> Result<Option<T>> {
+fn parse_fields(path: &Path, bytes: &[u8]) -> Result<Option<Map<String, Value>>> {
     let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
         return Ok(None);
     };
@@ -99,25 +106,75 @@ fn parse_document<T: DeserializeOwned>(path: &Path, bytes: &[u8]) -> Result<Opti
         return Ok(None);
     };
     fields.remove("version");
-    Ok(serde_json::from_value(Value::Object(fields)).ok())
+    Ok(Some(fields))
 }
 
-fn recover_document<T>(path: &Path) -> Result<Loaded<T>>
+fn readable_fields<T>(fields: Map<String, Value>) -> (T, Option<Vec<String>>)
 where
-    T: Serialize + Default,
+    T: DeserializeOwned + Default,
 {
+    let mut unreadable = Vec::new();
+    let mut readable = Map::new();
+    for (name, value) in fields {
+        if is_readable::<T>(&name, &value) {
+            readable.insert(name, value);
+            continue;
+        }
+        if let Some(value) = readable_entries::<T>(&name, value) {
+            readable.insert(name.clone(), value);
+        }
+        unreadable.push(name);
+    }
+    match serde_json::from_value(Value::Object(readable)) {
+        Ok(value) => (value, Some(unreadable)),
+        Err(_) => (T::default(), None),
+    }
+}
+
+fn readable_entries<T: DeserializeOwned>(name: &str, value: Value) -> Option<Value> {
+    let entries = match value {
+        Value::Array(items) => Value::Array(
+            items
+                .into_iter()
+                .filter(|item| is_readable::<T>(name, &Value::Array(vec![item.clone()])))
+                .collect(),
+        ),
+        Value::Object(entries) => Value::Object(
+            entries
+                .into_iter()
+                .filter(|(key, entry)| {
+                    let single = Map::from_iter([(key.clone(), entry.clone())]);
+                    is_readable::<T>(name, &Value::Object(single))
+                })
+                .collect(),
+        ),
+        _ => return None,
+    };
+    is_readable::<T>(name, &entries).then_some(entries)
+}
+
+fn is_readable<T: DeserializeOwned>(name: &str, value: &Value) -> bool {
+    let field = Map::from_iter([(name.to_owned(), value.clone())]);
+    serde_json::from_value::<T>(Value::Object(field)).is_ok()
+}
+
+fn recover_document<T: Serialize>(
+    path: &Path,
+    value: T,
+    unreadable: Option<Vec<String>>,
+) -> Result<Loaded<T>> {
     let backup = backup_path(path);
     fs::rename(path, &backup).map_err(|source| Error::Io {
         path: path.to_path_buf(),
         source,
     })?;
-    let value = T::default();
     save_document(path, &value)?;
     Ok(Loaded {
         value,
         recovered: Some(CorruptFile {
             path: path.to_path_buf(),
             backup,
+            unreadable,
         }),
     })
 }
@@ -302,6 +359,7 @@ mod tests {
         let loaded = load_document::<Sample>(&path).unwrap();
         assert_eq!(loaded.value, Sample::default());
         let recovered = loaded.recovered.unwrap();
+        assert_eq!(recovered.unreadable, None);
         assert_eq!(recovered.path, path);
         let backup_name = recovered.backup.file_name().unwrap().to_string_lossy();
         assert!(backup_name.starts_with("sample.json.corrupt-"));
@@ -329,6 +387,25 @@ mod tests {
             assert_eq!(loaded.value, Sample::default());
             assert!(loaded.recovered.is_some(), "{content}");
         }
+    }
+
+    #[test]
+    fn readable_fields_survive_an_unreadable_one() {
+        let dir = TempDir::new().unwrap();
+        let path = sample_path(&dir);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let content = r#"{"version":1,"name":"kept","count":"many","future":true}"#;
+        fs::write(&path, content).unwrap();
+        let loaded = load_document::<Sample>(&path).unwrap();
+        assert_eq!(loaded.value.name, "kept");
+        assert_eq!(loaded.value.count, 7);
+        assert_eq!(loaded.value.extra["future"], json!(true));
+        let recovered = loaded.recovered.unwrap();
+        assert_eq!(recovered.unreadable, Some(vec!["count".to_string()]));
+        assert_eq!(fs::read(&recovered.backup).unwrap(), content.as_bytes());
+        let again = load_document::<Sample>(&path).unwrap();
+        assert_eq!(again.value, loaded.value);
+        assert_eq!(again.recovered, None);
     }
 
     #[test]

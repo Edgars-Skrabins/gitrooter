@@ -103,7 +103,8 @@ impl AppContext {
             tracing::warn!(
                 path = %recovered.path.display(),
                 backup = %recovered.backup.display(),
-                "replaced a corrupt store file with defaults"
+                unreadable = ?recovered.unreadable,
+                "replaced unreadable parts of a store file with defaults"
             );
         }
         let (git, unusable_git) = locate_git(&settings.value)?;

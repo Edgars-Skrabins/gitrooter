@@ -208,13 +208,17 @@ fn recovery_notice(recoveries: &[CorruptFile]) -> Option<String> {
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_else(|| file.path.display().to_string());
-            format!("{name} (backup: {})", file.backup.display())
+            let backup = file.backup.display();
+            match &file.unreadable {
+                Some(fields) => format!(
+                    "{name}: could not read all of {}. The rest was kept (backup: {backup}).",
+                    fields.join(", ")
+                ),
+                None => format!("{name}: damaged and replaced with defaults (backup: {backup})."),
+            }
         })
         .collect();
-    Some(format!(
-        "These files were damaged and replaced with defaults: {}.",
-        files.join(", ")
-    ))
+    Some(files.join("\n"))
 }
 
 #[cfg(test)]
@@ -225,12 +229,17 @@ mod tests {
 
     #[test]
     fn notice_names_each_file_and_backup() {
-        let notice = recovery_notice(&[CorruptFile {
+        let file = |unreadable| CorruptFile {
             path: PathBuf::from("config").join("settings.json"),
             backup: PathBuf::from("config").join("settings.json.corrupt-1"),
-        }])
-        .unwrap();
-        assert!(notice.contains("settings.json (backup: "));
+            unreadable,
+        };
+        let notice = recovery_notice(&[file(None)]).unwrap();
+        assert!(notice.contains("settings.json: damaged"));
+        assert!(notice.contains("settings.json.corrupt-1"));
+        let fields = vec!["theme".to_owned(), "palette".to_owned()];
+        let notice = recovery_notice(&[file(Some(fields))]).unwrap();
+        assert!(notice.contains("theme, palette"));
         assert!(notice.contains("settings.json.corrupt-1"));
     }
 

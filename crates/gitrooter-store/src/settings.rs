@@ -251,14 +251,24 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_file_recovers_to_defaults() {
+    fn unknown_value_resets_only_its_own_setting() {
         let dir = TempDir::new().unwrap();
         let paths = temp_paths(&dir);
         fs::create_dir_all(paths.config_dir()).unwrap();
-        fs::write(paths.settings_file(), r#"{"version":1,"theme":"neon"}"#).unwrap();
+        fs::write(
+            paths.settings_file(),
+            r#"{"version":1,"palette":"neon","theme":"dark","font_size":16}"#,
+        )
+        .unwrap();
         let loaded = Settings::load(&paths).unwrap();
-        assert_eq!(loaded.value, Settings::default());
+        let expected = Settings {
+            theme: ThemePreference::Dark,
+            font_size: 16,
+            ..Settings::default()
+        };
+        assert_eq!(loaded.value, expected);
         let recovered = loaded.recovered.unwrap();
+        assert_eq!(recovered.unreadable, Some(vec!["palette".to_string()]));
         assert!(recovered.backup.is_file());
         assert_eq!(Settings::load(&paths).unwrap().recovered, None);
     }
