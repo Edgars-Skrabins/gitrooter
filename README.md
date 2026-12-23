@@ -116,6 +116,8 @@ cargo test --workspace
 
 `.github/workflows/build.yml` runs these on Windows and Linux for pushes to `main` and for pull requests.
 
+`.github/workflows/audit.yml` checks the dependencies for known vulnerabilities every week and when `Cargo.lock` changes on `main`.
+
 ### Releasing
 
 Nothing is released by itself. On GitHub, open Actions, choose Release and Run workflow, and pick the kind of version:
