@@ -9,6 +9,7 @@ use slint::{ComponentHandle, Model};
 use tempfile::TempDir;
 use tokio::runtime::{Builder, Runtime};
 
+use crate::accounts::load_without_accounts;
 use crate::app_context::{AppContext, open_and_register};
 use crate::windows::repository::diff_panes::DiffPanes;
 use crate::windows::repository::files::FileTarget;
@@ -42,7 +43,7 @@ impl Opened {
             .build()
             .unwrap();
         let store = StorePaths::new(dir.path().join("config"), dir.path().join("data"));
-        let context = AppContext::load(store, runtime.handle().clone()).unwrap();
+        let context = load_without_accounts(store, runtime.handle().clone()).unwrap();
         let opened = open_and_register(context.registry(), context.git(), &folder).unwrap();
         let workspace = Workspace::new(&context, opened).unwrap();
         let commands = Rc::new(RefCell::new(Vec::new()));

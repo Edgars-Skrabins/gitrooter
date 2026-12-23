@@ -1,6 +1,5 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use gitrooter_git::{CancelFlag, Progress, Repository};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -193,7 +192,7 @@ impl Workspace {
         GitActionContext::new(
             repository.cancelled_by(cancel, stopped.clone()),
             stopped,
-            Arc::clone(&self.github),
+            self.accounts.remote_access(),
             self.snapshot().remotes.clone().unwrap_or_default(),
             self.network.clone(),
             self.actions.clone(),
@@ -234,7 +233,7 @@ impl Workspace {
                 &notice.title,
                 &notice.message,
                 &notice.details,
-                ToastAction::SignIn,
+                ToastAction::ShowAccounts,
             ),
             _ => self
                 .toasts

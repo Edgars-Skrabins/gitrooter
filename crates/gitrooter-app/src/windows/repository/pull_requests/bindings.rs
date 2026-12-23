@@ -18,7 +18,6 @@ impl PullRequestsView {
     fn bind_list(&self, ui: &PullRequestsViewState) {
         let this = &self.this;
         ui.on_refresh(handler0(this, |view| view.refresh()));
-        ui.on_open_launcher(handler0(this, |view| view.workspace.show_launcher()));
         ui.on_repository_selected(handler1(this, |view, row: i32| {
             view.choose_repository(index(row));
         }));

@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use gitrooter_git::{Branch, CancelFlag, DiffTarget};
 use gitrooter_github::{PullRequest, PullRequestDetails, RepositoryName};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, VecModel};
+use uuid::Uuid;
 
 use crate::model_index::count;
 use crate::path_display::folder_name;
@@ -72,6 +73,7 @@ pub struct PullRequestsView {
     local: Listing,
     closed: Listing,
     signed_out: Cell<bool>,
+    account: Cell<Option<Uuid>>,
     compare_all: Cell<bool>,
     refreshed_at: Cell<Option<Instant>>,
     scope: Cell<PullRequestScope>,
@@ -117,6 +119,7 @@ impl PullRequestsView {
             local: Listing::default(),
             closed: Listing::default(),
             signed_out: Cell::new(false),
+            account: Cell::new(usable_account(workspace)),
             compare_all: Cell::new(false),
             refreshed_at: Cell::new(None),
             scope: Cell::new(PullRequestScope::Open),
@@ -292,6 +295,14 @@ impl PullRequestsView {
         self.refresh();
     }
 
+    pub fn accounts_changed(&self) {
+        let account = usable_account(&self.workspace);
+        if self.account.replace(account) != account {
+            self.forget();
+            self.refresh();
+        }
+    }
+
     fn forget(&self) {
         for listing in [&self.open, &self.local, &self.closed] {
             listing.clear();
@@ -414,6 +425,11 @@ impl PullRequestsView {
             self.refresh();
         }
     }
+}
+
+fn usable_account(workspace: &Workspace) -> Option<Uuid> {
+    let account = workspace.accounts.token_account()?;
+    (!account.refused).then_some(account.id)
 }
 
 fn published(local: &[LocalBranch], branches: &[Branch]) -> Published {

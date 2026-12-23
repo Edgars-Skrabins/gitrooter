@@ -41,8 +41,10 @@ fn main() -> anyhow::Result<ExitCode> {
     }
 }
 
-fn saved_token() -> Option<String> {
-    let token = KeyringTokenStore::new().load().ok()??;
+fn saved_token(account: &str) -> Option<String> {
+    let token = KeyringTokenStore::new()
+        .load(account.parse().ok()?)
+        .ok()??;
     Some(token.expose().to_owned())
 }
 

@@ -257,15 +257,19 @@ impl PullRequestsView {
         W: FnOnce(GitHubClient) -> F + Send + 'static,
         F: Future<Output = Result<T>> + Send + 'static,
     {
-        let github = Arc::clone(&self.workspace.github);
+        let accounts = Arc::clone(&self.workspace.accounts);
         let weak = self.this.clone();
         spawn_ui_future(
             &self.workspace.runtime,
             self.workspace.window.as_weak(),
-            async move { work(github.client()?).await },
+            async move { accounts.ask(work).await },
             move |_, result| {
+                let refused = matches!(result, Err(Error::Unauthorized));
                 if let Some(view) = weak.upgrade() {
                     apply(&view, result);
+                    if let Some(context) = view.workspace.context().filter(|_| refused) {
+                        context.accounts_changed();
+                    }
                 }
             },
         );

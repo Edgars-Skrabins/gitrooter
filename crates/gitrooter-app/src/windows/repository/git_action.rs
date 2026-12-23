@@ -1,14 +1,13 @@
 use std::cell::{Cell, OnceCell};
-use std::sync::{Arc, MutexGuard};
+use std::sync::MutexGuard;
 
 use gitrooter_git::{
     CancelFlag, CommitId, Error, HeadState, HttpsCredential, Operation, Progress, Remote,
     Repository, Result,
 };
-use gitrooter_github::GitHubAuth;
 use tokio::sync::mpsc::UnboundedSender;
 
-use crate::clone_service::credential_for;
+use crate::accounts::RemoteAccess;
 use crate::windows::repository::action_queue::{ActionQueue, ActionTurn};
 use crate::windows::repository::auto_fetch::NetworkLock;
 use crate::windows::repository::title::operation_label;
@@ -16,12 +15,11 @@ use crate::windows::repository::title::operation_label;
 pub struct GitActionContext {
     repository: Repository,
     cancel: CancelFlag,
-    github: Arc<GitHubAuth>,
+    access: RemoteAccess,
     remotes: Vec<Remote>,
     network: NetworkLock,
     actions: ActionQueue,
     turn: Cell<Option<ActionTurn>>,
-    signed_in: OnceCell<bool>,
     credential: OnceCell<Option<HttpsCredential>>,
     progress: UnboundedSender<Progress>,
 }
@@ -30,21 +28,20 @@ impl GitActionContext {
     pub(super) fn new(
         repository: Repository,
         cancel: CancelFlag,
-        github: Arc<GitHubAuth>,
+        access: RemoteAccess,
         remotes: Vec<Remote>,
         network: NetworkLock,
         actions: ActionQueue,
         progress: UnboundedSender<Progress>,
     ) -> GitActionContext {
         GitActionContext {
-            repository,
+            repository: repository.with_ssh_key(access.key_for(urls(&remotes, None))),
             cancel,
-            github,
+            access,
             remotes,
             network,
             actions,
             turn: Cell::new(None),
-            signed_in: OnceCell::new(),
             credential: OnceCell::new(),
             progress,
         }
@@ -78,22 +75,12 @@ impl GitActionContext {
 
     pub fn credential(&self) -> Option<&HttpsCredential> {
         self.credential
-            .get_or_init(|| remote_credential(&self.remotes, None, self.signed_in()))
+            .get_or_init(|| remote_credential(&self.remotes, None, &self.access))
             .as_ref()
     }
 
     pub fn credential_for_remote(&self, remote: &str) -> Option<HttpsCredential> {
-        remote_credential(&self.remotes, Some(remote), self.signed_in())
-    }
-
-    fn signed_in(&self) -> bool {
-        *self.signed_in.get_or_init(|| match self.github.token() {
-            Ok(token) => token.is_some(),
-            Err(error) => {
-                tracing::warn!(%error, "could not read the GitHub token");
-                false
-            }
-        })
+        remote_credential(&self.remotes, Some(remote), &self.access)
     }
 
     pub fn report(&self, progress: Progress) {
@@ -108,11 +95,15 @@ impl GitActionContext {
 fn remote_credential(
     remotes: &[Remote],
     remote: Option<&str>,
-    signed_in: bool,
+    access: &RemoteAccess,
 ) -> Option<HttpsCredential> {
+    urls(remotes, remote).find_map(|url| access.credential_for(url))
+}
+
+fn urls<'a>(remotes: &'a [Remote], remote: Option<&'a str>) -> impl Iterator<Item = &'a str> {
     remotes
         .iter()
-        .filter(|candidate| remote.is_none_or(|name| candidate.name == name))
+        .filter(move |candidate| remote.is_none_or(|name| candidate.name == name))
         .flat_map(|candidate| {
             [
                 candidate.push_url.as_deref(),
@@ -120,7 +111,6 @@ fn remote_credential(
             ]
         })
         .flatten()
-        .find_map(|url| credential_for(url, signed_in))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -221,7 +211,7 @@ fn failure_message(label: &str, error: &Error) -> String {
         Error::RefMoved { name, expected, actual } => ref_moved(name, expected.as_ref(), actual.as_ref()),
         Error::StashChanged { .. } =>
             "The stash list changed since it was shown, for example because another tool or agent stashed or dropped something. The list has been refreshed; check the stash and try again.".to_owned(),
-        Error::AuthenticationFailed => "Authentication with the remote failed. For HTTPS remotes on github.com, sign in with an access token in the launcher, or change the remote to its SSH address.".to_owned(),
+        Error::AuthenticationFailed => "Authentication with the remote failed. For HTTPS remotes on github.com, add an account with an access token in the settings under Auth, or change the remote to its SSH address.".to_owned(),
         other => sentence(&other.to_string()),
     }
 }
@@ -480,11 +470,18 @@ mod tests {
                 Some("https://github.com/o/r.git"),
             ),
         ];
-        assert_eq!(remote_credential(&remotes, Some("corp"), true), None);
-        let origin = remote_credential(&remotes, Some("origin"), true).unwrap();
+        let access = RemoteAccess {
+            token_account: Some(1),
+            ssh_key: None,
+        };
+        assert_eq!(remote_credential(&remotes, Some("corp"), &access), None);
+        let origin = remote_credential(&remotes, Some("origin"), &access).unwrap();
         assert_eq!(origin.host(), "github.com");
-        assert!(remote_credential(&remotes, None, true).is_some());
-        assert_eq!(remote_credential(&remotes, Some("origin"), false), None);
-        assert_eq!(remote_credential(&remotes, Some("gone"), true), None);
+        assert!(remote_credential(&remotes, None, &access).is_some());
+        assert_eq!(
+            remote_credential(&remotes, Some("origin"), &RemoteAccess::default()),
+            None
+        );
+        assert_eq!(remote_credential(&remotes, Some("gone"), &access), None);
     }
 }

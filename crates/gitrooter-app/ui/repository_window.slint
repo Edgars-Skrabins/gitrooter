@@ -130,7 +130,7 @@ export component RepositoryWindow inherits Window {
     property <FileViewMode> file-mode: FileViewState.mode;
     property <SyncDialog> sync-dialog: SyncState.dialog;
     property <bool> identity-shown: IdentityState.shown;
-    property <bool> settings-shown: SettingsState.open || SettingsState.update-open;
+    property <bool> settings-shown: SettingsState.shown;
     property <bool> details-right: HistoryViewState.details-right;
     property <bool> details-visible: HistoryViewState.details-visible;
 

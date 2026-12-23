@@ -167,6 +167,11 @@ impl RepositoryController {
         self.workspace.window.get_task_count() > 0
             || self.workspace.window.get_operation_busy()
             || self.workspace.window.get_dialog_busy()
+            || self.settings_state().get_account_busy()
+    }
+
+    pub fn accounts_changed(&self) {
+        self.pull_requests.accounts_changed();
     }
 
     pub fn select_tab(self: &Rc<Self>, tab: WorkspaceTab) {

@@ -145,7 +145,7 @@ impl RepositoryController {
 
     pub(super) fn toast_action(self: &Rc<Self>, id: i32, index: usize) {
         match self.workspace.toasts.action(id, index) {
-            Some(ToastAction::SignIn) => self.workspace.show_launcher(),
+            Some(ToastAction::ShowAccounts) => self.settings_state().invoke_show_accounts(),
             Some(ToastAction::ShowWorktree(path)) => self.show_worktree(&path),
             Some(ToastAction::ShowStash(id)) => self.stashes.show_stash_by_id(&id),
             Some(ToastAction::Pull) => self.open_pull(),

@@ -4,11 +4,11 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use gitrooter_git::{CancelFlag, CommitId, HeadState, Repository, RepositoryPaths};
-use gitrooter_github::GitHubAuth;
 use gitrooter_store::{RepositoryEntry, Settings, WindowState};
 use tokio::runtime::Handle;
 use tokio::task::JoinError;
 
+use crate::accounts::Accounts;
 use crate::app_context::{AppContext, OpenedRepository};
 use crate::tasks::{spawn_result, spawn_then};
 use crate::theme::apply_theme;
@@ -70,7 +70,7 @@ type CommandHandler = Box<dyn Fn(Command)>;
 pub struct Workspace {
     context: Weak<AppContext>,
     pub(super) runtime: Handle,
-    pub(super) github: Arc<GitHubAuth>,
+    pub(super) accounts: Arc<Accounts>,
     pub(super) entry: RepositoryEntry,
     pub(super) window: RepositoryWindow,
     pub(super) repository: Arc<Repository>,
@@ -103,7 +103,7 @@ impl Workspace {
         Ok(Rc::new(Self {
             context: Rc::downgrade(context),
             runtime: context.runtime().clone(),
-            github: Arc::clone(context.github()),
+            accounts: Arc::clone(context.accounts()),
             entry,
             window,
             repository: Arc::new(repository),

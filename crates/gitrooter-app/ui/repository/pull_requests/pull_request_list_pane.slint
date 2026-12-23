@@ -1,4 +1,6 @@
 import { ListView } from "std-widgets.slint";
+import { SettingsState } from "../../settings/settings_state.slint";
+import { GitHubReadiness } from "../../settings/settings_types.slint";
 import { Theme, ControlSize } from "../../theme.slint";
 import { Icons } from "../../icons.slint";
 import { SearchField } from "../../components/search_field.slint";
@@ -114,17 +116,17 @@ export component PullRequestListPane inherits Rectangle {
 
             EmptyState {
                 icon: Icons.user;
-                title: "Sign in to GitHub";
-                message: "Pull requests need a GitHub access token. If you already added one, it may have expired.";
+                title: SettingsState.github-readiness == GitHubReadiness.refused ? "GitHub refused your token" : "Pull requests need an access token";
+                message: SettingsState.github-readiness == GitHubReadiness.refused ? "The token of " + SettingsState.github-login + " expired or was revoked. Add a new one." : SettingsState.github-readiness == GitHubReadiness.only-ssh ? "SSH keys can fetch and push, but only an access token can show pull requests." : "Add a GitHub account with an access token to see them.";
             }
 
             HorizontalLayout {
                 alignment: center;
 
                 Button {
-                    text: "Open the launcher";
+                    text: "Show accounts";
                     clicked => {
-                        PullRequestsViewState.open-launcher();
+                        SettingsState.show-accounts();
                     }
                 }
             }
