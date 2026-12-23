@@ -27,9 +27,9 @@ export global HistoryViewState {
     in-out property <length> files-size-bottom: Theme.pane-min-size * 2.5;
     in-out property <length> files-size-right: Theme.pane-min-size * 1.5;
     in-out property <length> graph-width: Theme.space-16 * 6;
-    in-out property <length> author-width: Theme.pane-min-size;
-    in-out property <length> date-width: Theme.space-16 * 7;
-    in-out property <length> commit-width: Theme.space-16 * 5;
+    in-out property <length> author-width: Theme.scaled(Theme.pane-min-size);
+    in-out property <length> date-width: Theme.scaled(Theme.space-16 * 7);
+    in-out property <length> commit-width: Theme.scaled(Theme.space-16 * 5);
 
     in property <bool> details-loading;
     in property <bool> has-details;

@@ -140,12 +140,23 @@ export global Theme {
     out property <string> font-ui: Platform.os == OperatingSystemType.windows ? "Segoe UI" : "";
     out property <string> font-mono: Platform.os == OperatingSystemType.windows ? "Consolas" : Platform.os == OperatingSystemType.macos ? "Menlo" : "DejaVu Sans Mono";
 
-    out property <length> font-size-xs: 11px;
-    out property <length> font-size-sm: 12px;
-    out property <length> font-size-md: 13px;
-    out property <length> font-size-lg: 15px;
-    out property <length> font-size-xl: 18px;
-    out property <length> font-size-xxl: 24px;
+    out property <length> text-size: 14px;
+    out property <float> text-scale: root.text-size / 13px;
+
+    public pure function scaled(size: length) -> length {
+        round(size * root.text-scale / 1px) * 1px
+    }
+
+    public function resize-text(size: length) {
+        root.text-size = size;
+    }
+
+    out property <length> font-size-xs: root.scaled(11px);
+    out property <length> font-size-sm: root.scaled(12px);
+    out property <length> font-size-md: root.scaled(13px);
+    out property <length> font-size-lg: root.scaled(15px);
+    out property <length> font-size-xl: root.scaled(18px);
+    out property <length> font-size-xxl: root.scaled(24px);
     out property <int> font-weight-regular: 400;
     out property <int> font-weight-medium: 500;
     out property <int> font-weight-semibold: 600;
@@ -166,47 +177,47 @@ export global Theme {
     out property <length> radius-lg: 8px;
     out property <length> radius-xl: 10px;
 
-    out property <length> control-height-xs: 24px;
-    out property <length> control-height-sm: 28px;
-    out property <length> control-height-md: 32px;
+    out property <length> control-height-xs: root.scaled(24px);
+    out property <length> control-height-sm: root.scaled(28px);
+    out property <length> control-height-md: root.scaled(32px);
 
     out property <length> border-width: 1px;
     out property <length> focus-ring-width: 2px;
     out property <length> focus-ring-offset: 2px;
-    out property <length> icon-size-xs: 12px;
-    out property <length> icon-size-sm: 14px;
-    out property <length> icon-size-md: 16px;
-    out property <length> icon-size-lg: 20px;
-    out property <length> icon-size-xl: 32px;
-    out property <length> checkbox-size: 16px;
-    out property <length> toggle-width: 32px;
-    out property <length> toggle-height: 18px;
-    out property <length> toggle-knob-size: 14px;
-    out property <length> dot-size: 8px;
-    out property <length> avatar-size-sm: 20px;
-    out property <length> avatar-size-md: 30px;
-    out property <length> avatar-size-lg: 40px;
-    out property <length> spinner-size: 16px;
+    out property <length> icon-size-xs: root.scaled(12px);
+    out property <length> icon-size-sm: root.scaled(14px);
+    out property <length> icon-size-md: root.scaled(16px);
+    out property <length> icon-size-lg: root.scaled(20px);
+    out property <length> icon-size-xl: root.scaled(32px);
+    out property <length> checkbox-size: root.scaled(16px);
+    out property <length> toggle-width: root.scaled(32px);
+    out property <length> toggle-height: root.scaled(18px);
+    out property <length> toggle-knob-size: root.scaled(14px);
+    out property <length> dot-size: root.scaled(8px);
+    out property <length> avatar-size-sm: root.scaled(20px);
+    out property <length> avatar-size-md: root.scaled(30px);
+    out property <length> avatar-size-lg: root.scaled(40px);
+    out property <length> spinner-size: root.scaled(16px);
     out property <length> progress-height: 4px;
     out property <float> progress-segment: 0.3;
     out property <length> tab-indicator-height: 2px;
     out property <length> splitter-size: 1px;
     out property <length> splitter-hit-size: 7px;
     out property <length> pane-min-size: 160px;
-    out property <length> row-height: 32px;
-    out property <length> row-height-lg: 48px;
-    out property <length> diff-row-height: 22px;
-    out property <length> diff-action-height: 18px;
-    out property <length> diff-file-list-width: 260px;
-    out property <length> menu-min-width: 200px;
-    out property <length> menu-item-height: 28px;
-    out property <length> select-min-width: 140px;
-    out property <length> tooltip-max-width: 320px;
-    out property <length> toast-width: 360px;
-    out property <length> dialog-width: 440px;
-    out property <length> dialog-width-lg: 600px;
-    out property <length> field-width: 240px;
-    out property <length> empty-state-width: 360px;
+    out property <length> row-height: root.scaled(32px);
+    out property <length> row-height-lg: root.scaled(48px);
+    out property <length> diff-row-height: root.scaled(22px);
+    out property <length> diff-action-height: root.scaled(18px);
+    out property <length> diff-file-list-width: root.scaled(260px);
+    out property <length> menu-min-width: root.scaled(200px);
+    out property <length> menu-item-height: root.scaled(28px);
+    out property <length> select-min-width: root.scaled(140px);
+    out property <length> tooltip-max-width: root.scaled(320px);
+    out property <length> toast-width: root.scaled(360px);
+    out property <length> dialog-width: root.scaled(440px);
+    out property <length> dialog-width-lg: root.scaled(600px);
+    out property <length> field-width: root.scaled(240px);
+    out property <length> empty-state-width: root.scaled(360px);
     out property <length> shadow-blur: 24px;
     out property <length> shadow-offset: 8px;
     out property <length> window-width: 1100px;

@@ -60,6 +60,10 @@ impl App {
         context
     }
 
+    pub fn context(&self) -> Rc<AppContext> {
+        self.context.borrow().clone().unwrap()
+    }
+
     pub async fn open(&self) -> Window {
         let context = self.load();
         context.open_repository(&self.fixture.repository()).unwrap();

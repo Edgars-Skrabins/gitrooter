@@ -160,6 +160,24 @@ impl HistoryView {
             });
     }
 
+    pub fn text_resized(&self) {
+        let ui = self.ui();
+        let before = self.rows.scale().row_height;
+        let scale = self.graph_scale();
+        self.rows.set_scale(scale);
+        if before > 0.0 && before != scale.row_height {
+            ui.set_scroll_y(ui.get_scroll_y() / before * scale.row_height);
+        }
+    }
+
+    fn graph_scale(&self) -> GraphScale {
+        let ui = self.ui();
+        GraphScale {
+            lane_width: ui.get_lane_width(),
+            row_height: ui.get_row_height(),
+        }
+    }
+
     fn visible(&self) -> bool {
         self.workspace.window.get_selected_tab() == WorkspaceTab::History
     }
@@ -305,10 +323,7 @@ impl RepositoryView for HistoryView {
         ui.set_loading(true);
         self.rows
             .set_show_remotes(self.state.borrow().filter.show_remotes);
-        self.rows.set_scale(GraphScale {
-            lane_width: ui.get_lane_width(),
-            row_height: ui.get_row_height(),
-        });
+        self.rows.set_scale(self.graph_scale());
         self.restore_layout();
         self.bind();
     }

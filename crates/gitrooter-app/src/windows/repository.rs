@@ -288,6 +288,7 @@ impl WindowController for RepositoryController {
 
     fn apply_theme(&self, theme: ThemeChoice) {
         apply_theme(&self.workspace.window, theme);
+        self.history.text_resized();
     }
 }
 

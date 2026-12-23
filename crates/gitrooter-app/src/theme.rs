@@ -14,6 +14,7 @@ const FRAME_DELAY: Duration = Duration::from_millis(20);
 pub struct ThemeChoice {
     pub mode: ThemeMode,
     pub palette: ThemePalette,
+    pub text_size: f32,
 }
 
 impl From<&Settings> for ThemeChoice {
@@ -21,6 +22,7 @@ impl From<&Settings> for ThemeChoice {
         ThemeChoice {
             mode: theme_mode(settings.theme),
             palette: theme_palette(settings.palette),
+            text_size: settings.font_size as f32,
         }
     }
 }
@@ -50,9 +52,9 @@ where
     C: ComponentHandle,
     for<'a> Theme<'a>: Global<'a, C>,
 {
-    component
-        .global::<Theme>()
-        .invoke_choose(choice.mode, choice.palette);
+    let theme = component.global::<Theme>();
+    theme.invoke_choose(choice.mode, choice.palette);
+    theme.invoke_resize_text(choice.text_size);
     apply_frame_theme(component.window(), choice.mode);
 }
 

@@ -55,7 +55,7 @@ export component WorktreeListPane inherits Rectangle {
                 items: ["Recent", "Name", "Branch"];
                 current-index <=> WorktreesViewState.sort-index;
                 label: "Sort";
-                min-width: Theme.space-32 * 3 + Theme.space-24;
+                min-width: Theme.scaled(Theme.space-32 * 3 + Theme.space-24);
                 selected(index) => {
                     WorktreesViewState.sort-selected(index);
                 }

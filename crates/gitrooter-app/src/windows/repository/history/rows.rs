@@ -59,6 +59,10 @@ impl HistoryRows {
         }
     }
 
+    pub fn scale(&self) -> GraphScale {
+        self.scale.get()
+    }
+
     pub fn set_scale(&self, scale: GraphScale) {
         if self.scale.replace(scale) != scale {
             self.notify.reset();

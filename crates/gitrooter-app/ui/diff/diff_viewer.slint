@@ -59,6 +59,8 @@ export component DiffViewer inherits Rectangle {
 
     property <bool> reached-by-tab;
     property <int> cursor: -1;
+    property <length> row-height: Theme.diff-row-height;
+    property <length> scrolled-row-height;
     property <bool> all-collapsed;
     property <bool> compact;
     property <bool> tight;
@@ -132,7 +134,12 @@ export component DiffViewer inherits Rectangle {
     accessible-label: "Diff";
 
     init => {
+        root.scrolled-row-height = root.row-height;
         root.fit-width();
+    }
+    changed row-height => {
+        list.content-y = list.content-y / root.scrolled-row-height * root.row-height;
+        root.scrolled-row-height = root.row-height;
     }
     changed width => {
         root.fit-width();

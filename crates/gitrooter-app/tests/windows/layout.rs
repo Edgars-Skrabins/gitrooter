@@ -1,9 +1,11 @@
 use std::pin::Pin;
 use std::rc::Rc;
 
-use gitrooter_app::WorkspaceTab;
+use gitrooter_app::{HistoryViewState, Theme, WorkspaceTab};
+use gitrooter_store::{MAX_FONT_SIZE, MIN_FONT_SIZE};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::Key;
+use slint::{ComponentHandle, Model};
 
 use crate::driver::{App, Window, settle};
 
@@ -106,14 +108,63 @@ pub fn narrow_window(app: Rc<App>) -> Finished {
         app.fixture.edit_notes();
         let window = app.open().await;
         window.resize(900.0, 480.0).await;
-        for tab in [
-            WorkspaceTab::History,
-            WorkspaceTab::Changes,
-            WorkspaceTab::Worktrees,
-        ] {
-            window.show(tab).await;
-            assert_buttons_fit(&window, tab);
+        for size in [MIN_FONT_SIZE, MAX_FONT_SIZE] {
+            app.context()
+                .update_settings(|settings| settings.font_size = size)
+                .unwrap();
+            for tab in [
+                WorkspaceTab::History,
+                WorkspaceTab::Changes,
+                WorkspaceTab::Worktrees,
+            ] {
+                window.show(tab).await;
+                assert_buttons_fit(&window, tab);
+            }
+            window.show(WorkspaceTab::Changes).await;
+            let commit = window.find("Commit and push").unwrap();
+            assert!(
+                bottom(&commit) <= window.height(),
+                "{size}: {}",
+                bottom(&commit)
+            );
         }
+    })
+}
+
+pub fn text_size(app: Rc<App>) -> Finished {
+    Box::pin(async move {
+        app.fixture.add_commits(60);
+        let window = app.open().await;
+        window.show(WorkspaceTab::History).await;
+        window.wait_for("change 60").await;
+        let component = window.component();
+        let history = component.global::<HistoryViewState>();
+        let theme = component.global::<Theme>();
+        let resize = |size| {
+            app.context()
+                .update_settings(|settings| settings.font_size = size)
+                .unwrap();
+        };
+        assert_eq!(theme.get_font_size_md(), 14.0);
+        history.set_scroll_y(-10.0 * history.get_row_height());
+        settle().await;
+        let graph = |history: &HistoryViewState| {
+            let paths = history.get_rows().row_data(12).unwrap().paths;
+            paths.row_data(0).unwrap().commands
+        };
+        let drawn = graph(&history);
+        let mut before = 0.0;
+        for size in MIN_FONT_SIZE..=MAX_FONT_SIZE {
+            resize(size);
+            settle().await;
+            assert_eq!(theme.get_font_size_md(), size as f32);
+            let row = history.get_row_height();
+            assert!(row > before);
+            assert!(theme.get_diff_row_height() > theme.get_font_size_sm() * 1.4);
+            assert!((history.get_scroll_y() + 10.0 * row).abs() < 1.0);
+            before = row;
+        }
+        assert_ne!(graph(&history), drawn);
     })
 }
 
@@ -168,7 +219,7 @@ pub fn conflicts_in_a_small_window(app: Rc<App>) -> Finished {
             assert!(position.y + 60.0 < commit.absolute_position().y);
             for _ in 0..20 {
                 window
-                    .scroll(position.x + 40.0, position.y + 10.0, -200.0)
+                    .scroll(position.x + 40.0, position.y + 40.0, -200.0)
                     .await;
             }
             let staged = group(&window, "Staged");
@@ -179,7 +230,7 @@ pub fn conflicts_in_a_small_window(app: Rc<App>) -> Finished {
                 commit.absolute_position().y
             );
             window
-                .scroll(position.x + 40.0, position.y + 10.0, 4000.0)
+                .scroll(position.x + 40.0, position.y + 40.0, 4000.0)
                 .await;
         }
     })
