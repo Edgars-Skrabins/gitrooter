@@ -12,6 +12,7 @@ mod keyboard;
 mod launcher;
 mod layout;
 mod operations;
+mod preferences;
 mod pull_requests;
 mod references;
 mod runner;
@@ -106,6 +107,14 @@ const SCENARIOS: &[Scenario] = &[
         keyboard::new_folder,
     ),
     ("the_shortcut_bar_can_be_clicked", keyboard::shortcuts),
+    (
+        "a_repository_has_settings_of_its_own",
+        preferences::repository_settings,
+    ),
+    (
+        "repository_settings_fit_in_the_smallest_window",
+        preferences::small_window,
+    ),
     ("branches_show_what_they_add", diffs::branch_contents),
     ("arrow_keys_select_worktrees", keyboard::worktrees),
     (
