@@ -7,6 +7,7 @@ import { SearchField } from "../../components/search_field.slint";
 
 export component DiffModeSwitch inherits Rectangle {
     in property <int> mode;
+    in property <bool> compact;
     in property <string> base-branch;
     in property <[string]> branches;
     in-out property <string> branch-filter;
@@ -141,7 +142,7 @@ export component DiffModeSwitch inherits Rectangle {
                 spacing: Theme.space-4;
 
                 Text {
-                    text: "Against";
+                    text: root.compact ? "vs" : "Against";
                     color: against.active ? Theme.text-strong : Theme.text-muted;
                     font-size: Theme.font-size-sm;
                     font-weight: against.active ? Theme.font-weight-medium : Theme.font-weight-regular;

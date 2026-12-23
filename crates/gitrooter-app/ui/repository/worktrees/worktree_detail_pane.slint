@@ -70,6 +70,7 @@ export component WorktreeDetailPane inherits Rectangle {
 
             DiffModeSwitch {
                 mode: WorktreesViewState.diff-mode;
+                compact: root.tight;
                 base-branch: WorktreesViewState.base-branch;
                 branches: WorktreesViewState.branch-choices;
                 branch-filter <=> WorktreesViewState.branch-filter;
