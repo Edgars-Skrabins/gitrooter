@@ -19,11 +19,13 @@ export component WorktreeDetailPane inherits Rectangle {
 
     property <bool> compact;
     property <bool> tight;
+    property <bool> nameless;
     property <bool> has-commits: WorktreesViewState.diff-mode == 1 && WorktreesViewState.commits-ahead > 0;
 
     function measure() {
         root.compact = root.width < Theme.pane-min-size * 6;
         root.tight = root.width < Theme.pane-min-size * 4.2;
+        root.nameless = root.width < Theme.scaled(400px);
     }
 
     init => {
@@ -48,7 +50,7 @@ export component WorktreeDetailPane inherits Rectangle {
 
     if WorktreesViewState.has-selection: VerticalLayout {
         Toolbar {
-            Text {
+            if !root.nameless: Text {
                 text: WorktreesViewState.detail-name;
                 height: Theme.control-height-sm;
                 color: Theme.text;
