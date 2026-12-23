@@ -8,9 +8,35 @@ use uuid::Uuid;
 
 use crate::document::{load_document, save_document};
 use crate::location::{RepositoryLocation, locate_repository};
-use crate::{Error, Loaded, Result, StorePaths};
+use crate::{Error, Loaded, Result, Settings, StorePaths};
 
 const FORMER_REMOTE_URL: &str = "remote_url";
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RepositoryPreferences {
+    pub color: Option<usize>,
+    pub account: Option<Uuid>,
+    pub fetch_interval_minutes: Option<u32>,
+    pub diff_context: Option<u32>,
+    pub ignore_whitespace: Option<bool>,
+    #[serde(flatten)]
+    extra: Map<String, Value>,
+}
+
+impl RepositoryPreferences {
+    pub fn apply(&self, settings: &mut Settings) {
+        if let Some(minutes) = self.fetch_interval_minutes {
+            settings.fetch_interval_minutes = minutes;
+        }
+        if let Some(lines) = self.diff_context {
+            settings.default_diff_context = lines;
+        }
+        if let Some(ignore) = self.ignore_whitespace {
+            settings.diff_ignore_whitespace = ignore;
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositoryEntry {
@@ -25,6 +51,8 @@ pub struct RepositoryEntry {
     pub last_opened: Option<Timestamp>,
     #[serde(default)]
     pub trusted_programs: Vec<String>,
+    #[serde(default)]
+    pub preferences: RepositoryPreferences,
     #[serde(flatten)]
     extra: Map<String, Value>,
 }
@@ -87,6 +115,7 @@ impl RepositoryRegistry {
             pinned: false,
             last_opened: None,
             trusted_programs: Vec::new(),
+            preferences: RepositoryPreferences::default(),
             extra: Map::new(),
         };
         let added = entry.clone();
@@ -143,6 +172,10 @@ impl RepositoryRegistry {
 
     pub fn trust_programs(&mut self, id: Uuid, programs: Vec<String>) -> Result<()> {
         self.update_entry(id, |entry| entry.trusted_programs = programs)
+    }
+
+    pub fn set_preferences(&mut self, id: Uuid, preferences: RepositoryPreferences) -> Result<()> {
+        self.update_entry(id, |entry| entry.preferences = preferences)
     }
 
     pub fn touch_opened(&mut self, id: Uuid) -> Result<()> {

@@ -12,7 +12,7 @@ pub use accounts::{AccountAccess, AccountEntry, AccountList};
 pub use document::{CorruptFile, Loaded};
 pub use error::{Error, Result};
 pub use paths::StorePaths;
-pub use registry::{AddedRepository, RepositoryEntry, RepositoryRegistry};
+pub use registry::{AddedRepository, RepositoryEntry, RepositoryPreferences, RepositoryRegistry};
 pub use rgb_color::{ParseColorError, RgbColor};
 pub use settings::{
     CodeFontPreference, DiffColors, DiffStyle, MAX_CORNER_RADIUS, MAX_FONT_SIZE, MIN_FONT_SIZE,
