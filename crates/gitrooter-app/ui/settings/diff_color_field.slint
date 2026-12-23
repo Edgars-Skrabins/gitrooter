@@ -1,0 +1,113 @@
+import { Theme } from "../theme.slint";
+import { FocusArea } from "../components/focus_area.slint";
+import { TextField } from "../components/text_field.slint";
+import { AppearanceField } from "appearance_field.slint";
+import { SettingsMetrics } from "settings_metrics.slint";
+import { SettingsState } from "settings_state.slint";
+
+struct DiffColorPreset {
+    name: string,
+    text: string,
+    color: color,
+}
+
+component Swatch inherits Rectangle {
+    in property <DiffColorPreset> preset;
+    in property <string> purpose;
+    in property <bool> chosen;
+    callback clicked();
+
+    width: Theme.control-height-xs;
+    height: Theme.control-height-xs;
+    accessible-role: button;
+    accessible-label: root.preset.name + " for " + root.purpose;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Rectangle {
+        border-radius: Theme.radius-sm + (Theme.square ? 0px : 1px);
+        border-width: root.chosen ? Theme.focus-ring-width : 0px;
+        border-color: Theme.text;
+    }
+
+    Rectangle {
+        width: parent.width - 2 * Theme.space-4;
+        height: parent.height - 2 * Theme.space-4;
+        border-radius: max(Theme.radius-sm - 2px, 0px);
+        background: root.preset.color;
+    }
+
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    FocusArea {
+        ring-radius: Theme.radius-sm;
+        activated => {
+            root.clicked();
+        }
+    }
+}
+
+export component DiffColorField inherits AppearanceField {
+    in property <string> value;
+    callback chosen(value: string);
+
+    property <[DiffColorPreset]> presets: Theme.dark ? [
+        { name: "Green", text: "#8be0a4", color: #8be0a4 },
+        { name: "Teal", text: "#5fd6c8", color: #5fd6c8 },
+        { name: "Blue", text: "#7ab8ff", color: #7ab8ff },
+        { name: "Purple", text: "#c3a6ff", color: #c3a6ff },
+        { name: "Orange", text: "#ffab70", color: #ffab70 },
+        { name: "Red", text: "#ff8f87", color: #ff8f87 },
+    ] : [
+        { name: "Green", text: "#17603a", color: #17603a },
+        { name: "Teal", text: "#0b5c55", color: #0b5c55 },
+        { name: "Blue", text: "#1a52a8", color: #1a52a8 },
+        { name: "Purple", text: "#5839a8", color: #5839a8 },
+        { name: "Orange", text: "#8f4700", color: #8f4700 },
+        { name: "Red", text: "#a3261d", color: #a3261d },
+    ];
+
+    modified: root.value != "";
+    reset => {
+        root.chosen("");
+    }
+    changed value => {
+        if hex.text != root.value {
+            hex.text = root.value;
+        }
+    }
+
+    for preset in root.presets: VerticalLayout {
+        alignment: center;
+
+        Swatch {
+            preset: preset;
+            purpose: root.label.to-lowercase();
+            chosen: preset.text == root.value;
+            clicked => {
+                root.chosen(preset.text);
+            }
+        }
+    }
+
+    hex := TextField {
+        accessible-label: "Colour code for " + root.label.to-lowercase();
+        placeholder: "Theme";
+        text: root.value;
+        mono: true;
+        invalid: !SettingsState.color-valid(self.text);
+        min-width: SettingsMetrics.color-width;
+        max-width: SettingsMetrics.color-width;
+        edited(text) => {
+            root.chosen(text);
+        }
+    }
+}

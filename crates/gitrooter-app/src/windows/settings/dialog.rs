@@ -1,10 +1,14 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use gitrooter_store::Settings;
 use slint::{ComponentHandle, Global, SharedString};
 
 use super::SettingsHandle;
-use super::form::{SettingsInput, apply_input, apply_theme_input, settings_input};
+use super::form::{
+    SettingsInput, apply_input, apply_theme_input, is_color_choice, reset_theme_input,
+    settings_input,
+};
 use crate::app_context::AppContext;
 use crate::theme::ThemeChoice;
 use crate::windows::file_picker::{pick_file, pick_folder};
@@ -46,12 +50,14 @@ where
     });
     let preview_handle = handle.clone();
     state.on_preview(move |form| {
-        preview_handle.with(|_, context| {
-            let mut settings = context.settings();
-            apply_theme_input(&mut settings, &input_from_view(&form));
-            context.show_theme(ThemeChoice::from(&settings));
-        });
+        preview_handle.with(|_, context| preview(context, &input_from_view(&form)));
     });
+    state.on_color_valid(|text| is_color_choice(&text));
+    state.on_reset_appearance(handle.handler(|state, context| {
+        let input = reset_theme_input(&input_from_view(&state.get_form()));
+        state.set_form(view_settings(&input));
+        preview(context, &input);
+    }));
     state.on_cancelled(handle.handler(|state, context| {
         state.set_open(false);
         context.show_theme(context.theme());
@@ -62,11 +68,18 @@ where
     });
 }
 
+fn preview(context: &AppContext, input: &SettingsInput) {
+    let mut settings = context.settings();
+    apply_theme_input(&mut settings, input);
+    context.show_theme(ThemeChoice::from(&settings));
+}
+
 fn open(state: &SettingsState, context: &AppContext, tab: i32) {
     if context.focus_open_settings() {
         return;
     }
     state.set_form(view_settings(&settings_input(&context.settings())));
+    state.set_defaults(view_settings(&settings_input(&Settings::default())));
     state.set_error(SharedString::new());
     state.set_tab(tab);
     state.set_open(true);
@@ -95,6 +108,12 @@ fn view_settings(input: &SettingsInput) -> SettingsForm {
         theme_index: i32::try_from(input.theme_index).unwrap_or_default(),
         palette_index: i32::try_from(input.palette_index).unwrap_or_default(),
         font_size_index: i32::try_from(input.font_size_index).unwrap_or_default(),
+        corner_radius: i32::try_from(input.corner_radius).unwrap_or_default(),
+        diff_text_only: input.diff_text_only,
+        light_added: SharedString::from(input.light_added.as_str()),
+        light_removed: SharedString::from(input.light_removed.as_str()),
+        dark_added: SharedString::from(input.dark_added.as_str()),
+        dark_removed: SharedString::from(input.dark_removed.as_str()),
         clone_root: SharedString::from(input.clone_root.as_str()),
         fetch_interval: SharedString::from(input.fetch_interval.as_str()),
         diff_context: SharedString::from(input.diff_context.as_str()),
@@ -110,6 +129,12 @@ fn input_from_view(form: &SettingsForm) -> SettingsInput {
         theme_index: usize::try_from(form.theme_index).unwrap_or_default(),
         palette_index: usize::try_from(form.palette_index).unwrap_or_default(),
         font_size_index: usize::try_from(form.font_size_index).unwrap_or_default(),
+        corner_radius: u32::try_from(form.corner_radius).unwrap_or_default(),
+        diff_text_only: form.diff_text_only,
+        light_added: form.light_added.to_string(),
+        light_removed: form.light_removed.to_string(),
+        dark_added: form.dark_added.to_string(),
+        dark_removed: form.dark_removed.to_string(),
         clone_root: form.clone_root.to_string(),
         fetch_interval: form.fetch_interval.to_string(),
         diff_context: form.diff_context.to_string(),

@@ -5,6 +5,7 @@ export global SettingsState {
     in-out property <bool> open;
     in-out property <int> tab;
     in-out property <SettingsForm> form;
+    in property <SettingsForm> defaults;
     in property <string> error;
     in property <UpdateStatus> update;
     in-out property <bool> update-open;
@@ -35,6 +36,8 @@ export global SettingsState {
     callback ask-to-remove(id: string);
     callback remove-account(id: string);
     callback preview(form: SettingsForm);
+    callback reset-appearance();
+    pure callback color-valid(text: string) -> bool;
     callback save(form: SettingsForm);
     callback cancelled();
     callback browse-clone-root();

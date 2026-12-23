@@ -1,0 +1,110 @@
+import { Theme } from "../theme.slint";
+
+export component Slider inherits Rectangle {
+    in property <int> value;
+    in property <int> minimum;
+    in property <int> maximum: 10;
+    in property <string> label;
+    out property <bool> has-focus: focus-scope.has-focus;
+    callback changed(value: int);
+
+    property <float> portion: (root.value - root.minimum) / max(1, root.maximum - root.minimum);
+
+    function choose(value: int) {
+        if max(root.minimum, min(root.maximum, value)) != root.value {
+            root.changed(max(root.minimum, min(root.maximum, value)));
+        }
+    }
+
+    function choose-at(x: length) {
+        root.choose(root.minimum + round((x - knob.width / 2) / (root.width - knob.width) * (root.maximum - root.minimum)));
+    }
+
+    min-width: Theme.scaled(120px);
+    preferred-width: Theme.scaled(180px);
+    max-width: Theme.scaled(180px);
+    min-height: Theme.control-height-sm;
+    forward-focus: focus-scope;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 1;
+    accessible-action-increment => {
+        root.choose(root.value + 1);
+    }
+    accessible-action-decrement => {
+        root.choose(root.value - 1);
+    }
+    accessible-action-set-value(value) => {
+        root.choose(round(value.to-float()));
+    }
+
+    focus-scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow || event.text == Key.DownArrow {
+                root.choose(root.value - 1);
+                return accept;
+            }
+            if event.text == Key.RightArrow || event.text == Key.UpArrow {
+                root.choose(root.value + 1);
+                return accept;
+            }
+            if event.text == Key.Home {
+                root.choose(root.minimum);
+                return accept;
+            }
+            if event.text == Key.End {
+                root.choose(root.maximum);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.choose-at(self.mouse-x);
+            }
+        }
+        moved => {
+            root.choose-at(self.mouse-x);
+        }
+    }
+
+    Rectangle {
+        height: Theme.progress-height;
+        border-radius: Theme.full-radius(self.height);
+        background: Theme.toggle-off;
+    }
+
+    Rectangle {
+        x: 0px;
+        width: knob.x + knob.width / 2;
+        height: Theme.progress-height;
+        border-radius: Theme.full-radius(self.height);
+        background: Theme.accent-fill;
+    }
+
+    knob := Rectangle {
+        x: (root.width - self.width) * root.portion;
+        width: Theme.toggle-knob-size;
+        height: Theme.toggle-knob-size;
+        border-radius: Theme.full-radius(self.height);
+        background: Theme.accent-fill;
+    }
+
+    if root.has-focus: Rectangle {
+        x: knob.x - Theme.focus-ring-offset;
+        y: knob.y - Theme.focus-ring-offset;
+        width: knob.width + 2 * Theme.focus-ring-offset;
+        height: knob.height + 2 * Theme.focus-ring-offset;
+        border-radius: Theme.full-radius(self.height);
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
+    }
+}

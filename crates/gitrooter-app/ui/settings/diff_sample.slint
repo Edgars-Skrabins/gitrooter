@@ -1,0 +1,67 @@
+import { Theme } from "../theme.slint";
+import { DiffCell } from "../diff/diff_cell.slint";
+import { DiffViewCell, DiffViewLineKind, DiffViewToken } from "../diff/diff_types.slint";
+
+export component DiffSample inherits Rectangle {
+    property <[DiffViewCell]> lines: [
+        {
+            kind: DiffViewLineKind.context,
+            old-number: "12",
+            new-number: "12",
+            text: "fn total(&self) -> Money {",
+            segments: [
+                { text: "fn ", token: DiffViewToken.keyword },
+                { text: "total", token: DiffViewToken.function },
+                { text: "(&self) -> ", token: DiffViewToken.punctuation },
+                { text: "Money", token: DiffViewToken.type },
+                { text: " {", token: DiffViewToken.punctuation },
+            ],
+        },
+        {
+            kind: DiffViewLineKind.removed,
+            old-number: "13",
+            text: "    self.net() * 0.21",
+            segments: [
+                { text: "    self.", token: DiffViewToken.plain },
+                { text: "net", token: DiffViewToken.function },
+                { text: "() * ", token: DiffViewToken.plain },
+                { text: "0.21", token: DiffViewToken.number, changed: true },
+            ],
+        },
+        {
+            kind: DiffViewLineKind.added,
+            new-number: "13",
+            text: "    self.net() * self.tax_rate()",
+            segments: [
+                { text: "    self.", token: DiffViewToken.plain },
+                { text: "net", token: DiffViewToken.function },
+                { text: "() * ", token: DiffViewToken.plain },
+                { text: "self.tax_rate()", token: DiffViewToken.function, changed: true },
+            ],
+        },
+        {
+            kind: DiffViewLineKind.context,
+            old-number: "14",
+            new-number: "14",
+            text: "}",
+        },
+    ];
+
+    background: Theme.surface;
+    border-radius: Theme.radius-md;
+    border-width: Theme.border-width;
+    border-color: Theme.border;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: "Sample diff";
+
+    VerticalLayout {
+        padding: Theme.border-width;
+
+        for line in root.lines: DiffCell {
+            cell: line;
+            number-width: Theme.scaled(28px);
+            selectable: false;
+        }
+    }
+}

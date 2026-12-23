@@ -1,19 +1,36 @@
 import { Theme } from "../theme.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
 import { Select } from "../components/select.slint";
 import { SegmentedControl } from "../components/segmented_control.slint";
+import { Slider } from "../components/slider.slint";
+import { AppearanceField } from "appearance_field.slint";
+import { Contrast } from "contrast.slint";
+import { DiffColorField } from "diff_color_field.slint";
+import { DiffSample } from "diff_sample.slint";
 import { SettingsState } from "settings_state.slint";
-import { SettingsField } from "settings_field.slint";
 
 export component AppearanceSection inherits VerticalLayout {
+    property <float> readable: 4.5;
+    property <color> added-behind: Theme.diff-text-only ? Theme.surface : Theme.diff-added-bg;
+    property <color> removed-behind: Theme.diff-text-only ? Theme.surface : Theme.diff-removed-bg;
+    property <bool> added-faint: Contrast.between(Theme.diff-added-text, root.added-behind) < root.readable;
+    property <bool> removed-faint: Contrast.between(Theme.diff-removed-text, root.removed-behind) < root.readable;
+
     spacing: Theme.space-8;
 
-    SettingsField {
+    AppearanceField {
         label: "Theme";
+        modified: SettingsState.form.palette-index != SettingsState.defaults.palette-index || SettingsState.form.theme-index != SettingsState.defaults.theme-index;
+        reset => {
+            SettingsState.form.palette-index = SettingsState.defaults.palette-index;
+            SettingsState.form.theme-index = SettingsState.defaults.theme-index;
+            SettingsState.preview(SettingsState.form);
+        }
 
         Select {
             accessible-label: "Theme";
             placeholder: "Theme";
-            items: ["GitRooter", "High contrast", "GitHub", "Coffee", "Paper", "Nature", "Grey"];
+            items: ["GitRooter", "High contrast", "GitHub", "Coffee", "Paper", "Nature", "Grey", "Amber"];
             current-index: SettingsState.form.palette-index;
             selected(index, value) => {
                 SettingsState.form.palette-index = index;
@@ -29,14 +46,15 @@ export component AppearanceSection inherits VerticalLayout {
                 SettingsState.preview(SettingsState.form);
             }
         }
-
-        Rectangle {
-            horizontal-stretch: 1;
-        }
     }
 
-    SettingsField {
+    AppearanceField {
         label: "Font size";
+        modified: SettingsState.form.font-size-index != SettingsState.defaults.font-size-index;
+        reset => {
+            SettingsState.form.font-size-index = SettingsState.defaults.font-size-index;
+            SettingsState.preview(SettingsState.form);
+        }
 
         SegmentedControl {
             items: ["12", "13", "14", "15", "16", "17", "18"];
@@ -46,9 +64,111 @@ export component AppearanceSection inherits VerticalLayout {
                 SettingsState.preview(SettingsState.form);
             }
         }
+    }
 
-        Rectangle {
+    AppearanceField {
+        label: "Corners";
+        modified: SettingsState.form.corner-radius != SettingsState.defaults.corner-radius;
+        reset => {
+            SettingsState.form.corner-radius = SettingsState.defaults.corner-radius;
+            SettingsState.preview(SettingsState.form);
+        }
+
+        Slider {
+            label: "Corners";
+            value: SettingsState.form.corner-radius;
+            maximum: 12;
+            changed(value) => {
+                SettingsState.form.corner-radius = value;
+                SettingsState.preview(SettingsState.form);
+            }
+        }
+
+        Text {
+            text: SettingsState.form.corner-radius == 0 ? "Square" : SettingsState.form.corner-radius;
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    AppearanceField {
+        label: "Changed lines";
+        modified: SettingsState.form.diff-text-only != SettingsState.defaults.diff-text-only;
+        reset => {
+            SettingsState.form.diff-text-only = SettingsState.defaults.diff-text-only;
+            SettingsState.preview(SettingsState.form);
+        }
+
+        SegmentedControl {
+            items: ["Background", "Text only"];
+            current-index: SettingsState.form.diff-text-only ? 1 : 0;
+            selected(index) => {
+                SettingsState.form.diff-text-only = index == 1;
+                SettingsState.preview(SettingsState.form);
+            }
+        }
+    }
+
+    DiffColorField {
+        label: "Added lines";
+        value: Theme.dark ? SettingsState.form.dark-added : SettingsState.form.light-added;
+        chosen(value) => {
+            if Theme.dark {
+                SettingsState.form.dark-added = value;
+            } else {
+                SettingsState.form.light-added = value;
+            }
+            SettingsState.preview(SettingsState.form);
+        }
+    }
+
+    DiffColorField {
+        label: "Removed lines";
+        value: Theme.dark ? SettingsState.form.dark-removed : SettingsState.form.light-removed;
+        chosen(value) => {
+            if Theme.dark {
+                SettingsState.form.dark-removed = value;
+            } else {
+                SettingsState.form.light-removed = value;
+            }
+            SettingsState.preview(SettingsState.form);
+        }
+    }
+
+    DiffSample { }
+
+    if root.added-faint || root.removed-faint: Text {
+        text: root.added-faint && root.removed-faint ? "Both colours are hard to read in this theme." : root.added-faint ? "The colour for added lines is hard to read in this theme." : "The colour for removed lines is hard to read in this theme.";
+        color: Theme.warning;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-8;
+
+        Text {
+            text: Theme.dark ? "The two colours are for dark themes. Light themes have their own." : "The two colours are for light themes. Dark themes have their own.";
+            color: Theme.text-muted;
+            font-size: Theme.font-size-sm;
             horizontal-stretch: 1;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            Button {
+                text: "Reset appearance";
+                variant: ButtonVariant.ghost;
+                clicked => {
+                    SettingsState.reset-appearance();
+                }
+            }
         }
     }
 }

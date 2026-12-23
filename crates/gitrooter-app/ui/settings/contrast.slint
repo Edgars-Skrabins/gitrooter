@@ -1,0 +1,13 @@
+export global Contrast {
+    pure function linear(channel: float) -> float {
+        channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055).pow(2.4)
+    }
+
+    pure function luminance(color: color) -> float {
+        0.2126 * root.linear(color.red / 255) + 0.7152 * root.linear(color.green / 255) + 0.0722 * root.linear(color.blue / 255)
+    }
+
+    public pure function between(first: color, second: color) -> float {
+        (max(root.luminance(first), root.luminance(second)) + 0.05) / (min(root.luminance(first), root.luminance(second)) + 0.05)
+    }
+}

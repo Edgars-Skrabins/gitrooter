@@ -1,0 +1,27 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { SettingsField } from "settings_field.slint";
+
+export component AppearanceField inherits SettingsField {
+    in property <bool> modified;
+    callback reset();
+
+    @children
+
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+
+    if root.modified: VerticalLayout {
+        alignment: center;
+
+        IconButton {
+            icon: Icons.reset;
+            tooltip: "Reset " + root.label.to-lowercase();
+            clicked => {
+                root.reset();
+            }
+        }
+    }
+}

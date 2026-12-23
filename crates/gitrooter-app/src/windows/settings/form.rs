@@ -1,6 +1,9 @@
 use std::path::PathBuf;
 
-use gitrooter_store::{MAX_FONT_SIZE, MIN_FONT_SIZE, PalettePreference, Settings, ThemePreference};
+use gitrooter_store::{
+    DiffStyle, MAX_CORNER_RADIUS, MAX_FONT_SIZE, MIN_FONT_SIZE, PalettePreference, RgbColor,
+    Settings, ThemePreference,
+};
 
 const MAX_FETCH_INTERVAL: u32 = 24 * 60;
 const MAX_DIFF_CONTEXT: u32 = 100;
@@ -9,7 +12,7 @@ const THEMES: [ThemePreference; 3] = [
     ThemePreference::Light,
     ThemePreference::Dark,
 ];
-const PALETTES: [PalettePreference; 7] = [
+const PALETTES: [PalettePreference; 8] = [
     PalettePreference::Standard,
     PalettePreference::HighContrast,
     PalettePreference::Github,
@@ -17,6 +20,7 @@ const PALETTES: [PalettePreference; 7] = [
     PalettePreference::Paper,
     PalettePreference::Nature,
     PalettePreference::Grey,
+    PalettePreference::Amber,
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +28,12 @@ pub struct SettingsInput {
     pub theme_index: usize,
     pub palette_index: usize,
     pub font_size_index: usize,
+    pub corner_radius: u32,
+    pub diff_text_only: bool,
+    pub light_added: String,
+    pub light_removed: String,
+    pub dark_added: String,
+    pub dark_removed: String,
     pub clone_root: String,
     pub fetch_interval: String,
     pub diff_context: String,
@@ -46,6 +56,12 @@ pub fn settings_input(settings: &Settings) -> SettingsInput {
         font_size_index: (MIN_FONT_SIZE..=MAX_FONT_SIZE)
             .position(|size| size == settings.font_size)
             .unwrap_or_default(),
+        corner_radius: settings.corner_radius,
+        diff_text_only: settings.diff_style == DiffStyle::Text,
+        light_added: color_text(settings.light_diff_colors.added),
+        light_removed: color_text(settings.light_diff_colors.removed),
+        dark_added: color_text(settings.dark_diff_colors.added),
+        dark_removed: color_text(settings.dark_diff_colors.removed),
         clone_root: settings.clone_root.display().to_string(),
         fetch_interval: settings.fetch_interval_minutes.to_string(),
         diff_context: settings.default_diff_context.to_string(),
@@ -79,6 +95,18 @@ pub fn apply_input(settings: &mut Settings, input: &SettingsInput) -> Result<(),
     {
         return Err(format!("{} is not a file.", executable.display()));
     }
+    let colors = [
+        &input.light_added,
+        &input.light_removed,
+        &input.dark_added,
+        &input.dark_removed,
+    ];
+    if let Some(color) = colors.into_iter().find(|color| !is_color_choice(color)) {
+        return Err(format!(
+            "{} is not a colour code. Write it like #1f8a4c.",
+            color.trim()
+        ));
+    }
     apply_theme_input(settings, input);
     settings.clone_root = PathBuf::from(clone_root);
     settings.fetch_interval_minutes = fetch_interval;
@@ -99,6 +127,37 @@ pub fn apply_theme_input(settings: &mut Settings, input: &SettingsInput) {
     settings.font_size = (MIN_FONT_SIZE..=MAX_FONT_SIZE)
         .nth(input.font_size_index)
         .unwrap_or(settings.font_size);
+    settings.corner_radius = input.corner_radius.min(MAX_CORNER_RADIUS);
+    settings.diff_style = if input.diff_text_only {
+        DiffStyle::Text
+    } else {
+        DiffStyle::Background
+    };
+    settings.light_diff_colors.added = input.light_added.parse().ok();
+    settings.light_diff_colors.removed = input.light_removed.parse().ok();
+    settings.dark_diff_colors.added = input.dark_added.parse().ok();
+    settings.dark_diff_colors.removed = input.dark_removed.parse().ok();
+}
+
+pub fn reset_theme_input(input: &SettingsInput) -> SettingsInput {
+    SettingsInput {
+        clone_root: input.clone_root.clone(),
+        fetch_interval: input.fetch_interval.clone(),
+        diff_context: input.diff_context.clone(),
+        ignore_whitespace: input.ignore_whitespace,
+        git_executable: input.git_executable.clone(),
+        confirm_destructive: input.confirm_destructive,
+        check_for_updates: input.check_for_updates,
+        ..settings_input(&Settings::default())
+    }
+}
+
+pub fn is_color_choice(text: &str) -> bool {
+    text.trim().is_empty() || text.parse::<RgbColor>().is_ok()
+}
+
+fn color_text(color: Option<RgbColor>) -> String {
+    color.map(|color| color.to_string()).unwrap_or_default()
 }
 
 fn parse_number(text: &str, max: u32) -> Option<u32> {
@@ -120,6 +179,10 @@ mod tests {
         settings.theme = ThemePreference::Dark;
         settings.palette = PalettePreference::Paper;
         settings.font_size = 17;
+        settings.corner_radius = 11;
+        settings.diff_style = DiffStyle::Text;
+        settings.light_diff_colors.removed = "#8f4700".parse().ok();
+        settings.dark_diff_colors.added = "#7ab8ff".parse().ok();
         settings.fetch_interval_minutes = 0;
         let input = settings_input(&settings);
         assert_eq!(input.theme_index, 2);
@@ -142,6 +205,12 @@ mod tests {
             theme_index: 1,
             palette_index: 1,
             font_size_index: 0,
+            corner_radius: 40,
+            diff_text_only: false,
+            light_added: " 1A52A8 ".to_string(),
+            light_removed: String::new(),
+            dark_added: " ".to_string(),
+            dark_removed: String::new(),
             clone_root: "  D:\\clones ".to_string(),
             fetch_interval: " 15 ".to_string(),
             diff_context: "5".to_string(),
@@ -154,6 +223,9 @@ mod tests {
         assert_eq!(settings.theme, ThemePreference::Light);
         assert_eq!(settings.palette, PalettePreference::HighContrast);
         assert_eq!(settings.font_size, MIN_FONT_SIZE);
+        assert_eq!(settings.corner_radius, MAX_CORNER_RADIUS);
+        assert_eq!(settings.light_diff_colors.added, "#1a52a8".parse().ok());
+        assert_eq!(settings.dark_diff_colors.added, None);
         assert_eq!(settings.clone_root, PathBuf::from("D:\\clones"));
         assert_eq!(settings.fetch_interval_minutes, 15);
         assert_eq!(settings.default_diff_context, 5);
@@ -161,6 +233,22 @@ mod tests {
         assert_eq!(settings.git_executable, Some(git));
         assert!(!settings.confirm_destructive);
         assert!(!settings.check_for_updates);
+    }
+
+    #[test]
+    fn resetting_the_appearance_leaves_the_rest() {
+        let mut settings = Settings::default();
+        settings.palette = PalettePreference::Amber;
+        settings.corner_radius = 0;
+        settings.dark_diff_colors.added = "#7ab8ff".parse().ok();
+        settings.default_diff_context = 9;
+        settings.confirm_destructive = false;
+        let input = reset_theme_input(&settings_input(&settings));
+        apply_input(&mut settings, &input).unwrap();
+        let mut expected = Settings::default();
+        expected.default_diff_context = 9;
+        expected.confirm_destructive = false;
+        assert_eq!(settings, expected);
     }
 
     #[test]
@@ -177,6 +265,10 @@ mod tests {
             },
             SettingsInput {
                 fetch_interval: "1441".to_string(),
+                ..valid.clone()
+            },
+            SettingsInput {
+                dark_removed: "red".to_string(),
                 ..valid.clone()
             },
             SettingsInput {
