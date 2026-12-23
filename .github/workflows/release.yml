@@ -32,8 +32,8 @@ defaults:
     shell: bash
 
 jobs:
-  build:
-    runs-on: windows-latest
+  prepare:
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -51,24 +51,36 @@ jobs:
             exit 1
           fi
           run="$(gh run list --workflow build.yml --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-          result=""
-          if [ -n "$run" ]; then
-            result="$(gh run view "$run" --json jobs --jq '.jobs[] | select(.name == "windows-latest") | .conclusion')"
-          fi
-          if [ "$result" != "success" ]; then
-            echo "::error::The Windows checks of this commit have not passed (${result:-no result yet}). Wait for them or fix them, then release again."
-            exit 1
-          fi
+          for system in windows-latest ubuntu-latest; do
+            result=""
+            if [ -n "$run" ]; then
+              result="$(gh run view "$run" --json jobs --jq ".jobs[] | select(.name == \"$system\") | .conclusion")"
+            fi
+            if [ "$result" != "success" ]; then
+              echo "::error::The $system checks of this commit have not passed (${result:-no result yet}). Wait for them or fix them, then release again."
+              exit 1
+            fi
+          done
 
-      - name: Set the version
+      - name: Choose the version
         id: version
         env:
           CHANGE: ${{ inputs.change }}
         run: |
           version="$(bash tools/release/next-version.sh "$CHANGE")"
-          bash tools/release/set-version.sh "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    needs: prepare
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Set the version
+        run: bash tools/release/set-version.sh "$VERSION"
 
       - name: Install Rust toolchain
         run: |
@@ -88,8 +100,6 @@ jobs:
           fi
 
       - name: Package
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
         run: |
           cargo install cargo-packager --version "$PACKAGER_VERSION" --locked
           cargo packager --release --packages gitrooter-app --formats nsis
@@ -101,8 +111,52 @@ jobs:
           path: target/packages/*.exe
           if-no-files-found: error
 
+  linux:
+    needs: prepare
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Set the version
+        run: bash tools/release/set-version.sh "$VERSION"
+
+      - name: Install Linux packages
+        run: bash tools/linux-packages.sh
+
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+
+      - name: Build
+        run: cargo build --release -p gitrooter-app
+
+      - name: Package
+        run: |
+          cargo install cargo-packager --version "$PACKAGER_VERSION" --locked
+          cargo packager --release --packages gitrooter-app --formats deb,appimage
+
+      - name: Try the packages
+        run: |
+          for image in debian:13 ubuntu:24.04; do
+            docker run --rm --volume "$PWD:/work:ro" "$image" bash /work/tools/release/try-linux.sh /work/target/packages
+          done
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gitrooter-linux
+          path: |
+            target/packages/*.deb
+            target/packages/*.AppImage
+          if-no-files-found: error
+
   publish:
-    needs: build
+    needs: [prepare, windows, linux]
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
@@ -114,13 +168,14 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: gitrooter-windows
+          pattern: gitrooter-*
+          merge-multiple: true
           path: installers
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           bash tools/release/notes.sh "$VERSION" > notes.md
           (cd installers && sha256sum * > SHA256SUMS.txt)
