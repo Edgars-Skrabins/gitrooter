@@ -46,6 +46,8 @@ pub struct RepositoryEntry {
     #[serde(default)]
     pub group: Option<String>,
     #[serde(default)]
+    pub group_position: Option<usize>,
+    #[serde(default)]
     pub pinned: bool,
     #[serde(default)]
     pub last_opened: Option<Timestamp>,
@@ -112,6 +114,7 @@ impl RepositoryRegistry {
             display_name: display_name(&location.root),
             path: location.root,
             group: None,
+            group_position: None,
             pinned: false,
             last_opened: None,
             trusted_programs: Vec::new(),
@@ -163,7 +166,61 @@ impl RepositoryRegistry {
             .map(str::trim)
             .filter(|group| !group.is_empty())
             .map(str::to_string);
-        self.update_entry(id, |entry| entry.group = group)
+        self.update_entry(id, |entry| {
+            if entry.group != group {
+                entry.group_position = None;
+            }
+            entry.group = group;
+        })
+    }
+
+    pub fn group_members(&self, group: &str) -> Vec<&RepositoryEntry> {
+        let mut members: Vec<&RepositoryEntry> = self
+            .list()
+            .into_iter()
+            .filter(|entry| is_in_group(entry, group))
+            .collect();
+        members.sort_by_cached_key(|entry| {
+            (
+                entry.group_position.unwrap_or(usize::MAX),
+                entry.display_name.to_lowercase(),
+            )
+        });
+        members
+    }
+
+    pub fn move_in_group(&mut self, id: Uuid, neighbour: Uuid, after: bool) -> Result<()> {
+        let Some(group) = self.get(id).and_then(|entry| entry.group.clone()) else {
+            return Ok(());
+        };
+        let mut members: Vec<Uuid> = self
+            .group_members(&group)
+            .iter()
+            .map(|entry| entry.id)
+            .filter(|member| *member != id)
+            .collect();
+        if let Some(position) = members.iter().position(|member| *member == neighbour) {
+            members.insert(position + usize::from(after), id);
+            self.save_group(&group, &members)?;
+        }
+        Ok(())
+    }
+
+    pub fn save_group(&mut self, group: &str, members: &[Uuid]) -> Result<()> {
+        let group = group.trim();
+        self.update(|document| {
+            for entry in &mut document.repositories {
+                let position = members.iter().position(|id| *id == entry.id);
+                if position.is_some() {
+                    entry.group = Some(group.to_owned());
+                    entry.group_position = position;
+                } else if is_in_group(entry, group) {
+                    entry.group = None;
+                    entry.group_position = None;
+                }
+            }
+            Ok(())
+        })
     }
 
     pub fn set_pinned(&mut self, id: Uuid, pinned: bool) -> Result<()> {
@@ -245,6 +302,13 @@ fn display_name(root: &Path) -> String {
     root.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| root.display().to_string())
+}
+
+fn is_in_group(entry: &RepositoryEntry, group: &str) -> bool {
+    entry
+        .group
+        .as_ref()
+        .is_some_and(|own| own.to_lowercase() == group.to_lowercase())
 }
 
 fn compare_entries(left: &RepositoryEntry, right: &RepositoryEntry) -> Ordering {
@@ -650,5 +714,34 @@ mod tests {
         let loaded = RepositoryRegistry::load(&fixture.paths).unwrap();
         assert!(loaded.value.list().is_empty());
         assert!(loaded.recovered.unwrap().backup.is_file());
+    }
+
+    #[test]
+    fn groups_keep_their_order() {
+        let fixture = Fixture::new();
+        let mut registry = fixture.registry();
+        let ids: Vec<Uuid> = ["one", "two", "three"]
+            .iter()
+            .map(|name| registry.add(&fixture.repository(name)).unwrap().entry().id)
+            .collect();
+        let members = |registry: &RepositoryRegistry| -> Vec<Uuid> {
+            registry
+                .group_members("work")
+                .iter()
+                .map(|entry| entry.id)
+                .collect()
+        };
+        registry.save_group(" Work ", &[ids[2], ids[0]]).unwrap();
+        assert_eq!(members(&registry), [ids[2], ids[0]]);
+        registry.set_group(ids[1], Some("Work")).unwrap();
+        assert_eq!(members(&registry), [ids[2], ids[0], ids[1]]);
+        registry.move_in_group(ids[1], ids[2], false).unwrap();
+        assert_eq!(members(&registry), [ids[1], ids[2], ids[0]]);
+        registry.move_in_group(ids[1], ids[2], true).unwrap();
+        assert_eq!(members(&registry), [ids[2], ids[1], ids[0]]);
+        registry.save_group("work", &[ids[1], ids[2]]).unwrap();
+        let registry = fixture.registry();
+        assert_eq!(members(&registry), [ids[1], ids[2]]);
+        assert_eq!(registry.get(ids[0]).unwrap().group, None);
     }
 }
