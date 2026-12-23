@@ -187,44 +187,49 @@ export component WorktreeDetailPane inherits Rectangle {
                     }
                 }
 
-                if WorktreesViewState.summary-ready: HorizontalLayout {
-                    spacing: Theme.space-6;
+                if WorktreesViewState.summary-ready: Rectangle {
+                    preferred-width: 0px;
                     horizontal-stretch: 1;
+                    clip: true;
                     accessible-role: AccessibleRole.text;
                     accessible-label: WorktreesViewState.changed-files + " files changed, " + WorktreesViewState.additions + " additions, " + WorktreesViewState.deletions + " deletions, " + WorktreesViewState.commits-ahead + " commits ahead";
 
-                    Text {
-                        text: (WorktreesViewState.changed-files == 1 ? "1 file" : WorktreesViewState.changed-files + " files") + " ·";
-                        color: Theme.text-muted;
-                        font-size: Theme.font-size-sm;
-                        vertical-alignment: center;
-                        accessible-role: none;
-                    }
+                    HorizontalLayout {
+                        spacing: Theme.space-6;
 
-                    Text {
-                        text: "+" + WorktreesViewState.additions;
-                        color: Theme.success;
-                        font-size: Theme.font-size-sm;
-                        vertical-alignment: center;
-                        accessible-role: none;
-                    }
+                        Text {
+                            text: (WorktreesViewState.changed-files == 1 ? "1 file" : WorktreesViewState.changed-files + " files") + " ·";
+                            color: Theme.text-muted;
+                            font-size: Theme.font-size-sm;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
 
-                    Text {
-                        text: "−" + WorktreesViewState.deletions;
-                        color: Theme.danger;
-                        font-size: Theme.font-size-sm;
-                        vertical-alignment: center;
-                        accessible-role: none;
-                    }
+                        Text {
+                            text: "+" + WorktreesViewState.additions;
+                            color: Theme.success;
+                            font-size: Theme.font-size-sm;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
 
-                    Text {
-                        text: "· " + (WorktreesViewState.commits-ahead == 1 ? "1 commit ahead" : WorktreesViewState.commits-ahead + " commits ahead");
-                        color: Theme.text-muted;
-                        font-size: Theme.font-size-sm;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                        overflow: elide;
-                        accessible-role: none;
+                        Text {
+                            text: "−" + WorktreesViewState.deletions;
+                            color: Theme.danger;
+                            font-size: Theme.font-size-sm;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+
+                        Text {
+                            text: "· " + (WorktreesViewState.commits-ahead == 1 ? "1 commit ahead" : WorktreesViewState.commits-ahead + " commits ahead");
+                            color: Theme.text-muted;
+                            font-size: Theme.font-size-sm;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                            accessible-role: none;
+                        }
                     }
                 }
 
