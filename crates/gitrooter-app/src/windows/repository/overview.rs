@@ -1,7 +1,7 @@
 use std::fs;
 use std::time::UNIX_EPOCH;
 
-use gitrooter_git::{Head, Operation, RepositoryPaths};
+use gitrooter_git::{Head, Operation, RepositoryPaths, WorktreeState};
 
 use crate::model_index::count;
 use crate::relative_time::{now_seconds, relative_time};
@@ -52,7 +52,12 @@ impl RepositoryController {
                 .map_or(0, |status| status.files.len()),
         ));
         let window = &self.workspace.window;
-        window.set_worktree_count(count(snapshot.worktrees.as_ref().map_or(0, Vec::len)));
+        window.set_worktree_count(count(snapshot.worktrees.as_ref().map_or(0, |worktrees| {
+            worktrees
+                .iter()
+                .filter(|worktree| worktree.state == WorktreeState::Ok)
+                .count()
+        })));
         window.set_stash_count(count(snapshot.stashes.as_ref().map_or(0, Vec::len)));
         window.set_pull_request_count(count(self.pull_requests.open_count()));
         window.set_sync_text(

@@ -14,6 +14,12 @@ export component RepositoryRow inherits Rectangle {
     in property <bool> focused;
     in property <int> index;
     in property <int> count;
+    in property <bool> movable;
+    in property <bool> compact;
+    callback dragged(distance: length);
+    callback drag-ended(kept: bool);
+
+    property <bool> dragging;
     callback clicked();
     callback open();
     callback toggle-pin();
@@ -52,7 +58,17 @@ export component RepositoryRow inherits Rectangle {
                 root.open();
             }
         }
+        moved => {
+            if root.movable && self.pressed && (root.dragging || abs(self.mouse-y - self.pressed-y) > Theme.space-8) {
+                root.dragging = true;
+                root.dragged(self.mouse-y - self.pressed-y);
+            }
+        }
         pointer-event(event) => {
+            if root.dragging && event.button == PointerEventButton.left && event.kind != PointerEventKind.down && event.kind != PointerEventKind.move {
+                root.dragging = false;
+                root.drag-ended(event.kind == PointerEventKind.up);
+            }
             if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
                 root.clicked();
                 root.context-requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
@@ -109,11 +125,11 @@ export component RepositoryRow inherits Rectangle {
             }
 
             if root.entry.missing: HorizontalLayout {
-                width: LauncherMetrics.branch-width + LauncherMetrics.badge-width + LauncherMetrics.actions-width + 2 * Theme.space-16;
+                width: LauncherMetrics.branch-width + (root.compact ? 0px : LauncherMetrics.badge-width + Theme.space-16) + LauncherMetrics.actions-width + Theme.space-16;
                 alignment: end;
                 spacing: Theme.space-8;
 
-                Text {
+                if !root.compact: Text {
                     text: "Folder not found";
                     color: Theme.warning;
                     font-size: Theme.font-size-sm;
@@ -173,7 +189,7 @@ export component RepositoryRow inherits Rectangle {
                 }
             }
 
-            if !root.entry.missing: HorizontalLayout {
+            if !root.entry.missing && !root.compact: HorizontalLayout {
                 width: LauncherMetrics.badge-width;
                 alignment: start;
 

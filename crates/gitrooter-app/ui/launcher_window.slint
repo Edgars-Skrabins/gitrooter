@@ -64,6 +64,8 @@ export component LauncherWindow inherits Window {
     callback remove-repository(id: string);
     callback locate-repository(id: string);
     callback save-group(id: string, group: string);
+    callback open-group(group: string);
+    callback move-in-group(id: string, neighbour: string, after: bool);
     callback path-chars-changed(chars: int);
 
     callback remote-query-changed(query: string);
@@ -201,6 +203,12 @@ export component LauncherWindow inherits Window {
                     }
                     path-chars-changed(chars) => {
                         root.path-chars-changed(chars);
+                    }
+                    open-group(group) => {
+                        root.open-group(group);
+                    }
+                    move-in-group(id, neighbour, after) => {
+                        root.move-in-group(id, neighbour, after);
                     }
                     set-group(id, group) => {
                         root.group-id = id;

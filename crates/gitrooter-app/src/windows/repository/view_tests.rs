@@ -45,7 +45,7 @@ impl Opened {
         let store = StorePaths::new(dir.path().join("config"), dir.path().join("data"));
         let context = load_without_accounts(store, runtime.handle().clone()).unwrap();
         let opened = open_and_register(context.registry(), context.git(), &folder).unwrap();
-        let workspace = Workspace::new(&context, opened).unwrap();
+        let workspace = Workspace::new(&context, opened, None).unwrap();
         let commands = Rc::new(RefCell::new(Vec::new()));
         workspace.on_command({
             let commands = Rc::clone(&commands);

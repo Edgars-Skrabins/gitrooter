@@ -1,0 +1,77 @@
+import { Theme } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Dialog } from "../../components/dialog.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { TextField } from "../../components/text_field.slint";
+import { RepositoryTabsState } from "repository_tabs_state.slint";
+
+export component SaveGroupDialog inherits Dialog {
+    function submit() {
+        if RepositoryTabsState.group-name != "" {
+            RepositoryTabsState.group-saved(RepositoryTabsState.group-name);
+        }
+    }
+
+    title: "Save tabs as group";
+    close-requested => {
+        RepositoryTabsState.group-shown = false;
+    }
+
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            name-field.focus();
+            name-field.select-all();
+        }
+    }
+
+    Text {
+        text: "The launcher lists the repositories of a group together and can open all of them as tabs of one window.";
+        color: Theme.text-muted;
+        font-size: Theme.font-size-sm;
+        wrap: word-wrap;
+    }
+
+    name-field := TextField {
+        accessible-label: "Group name";
+        text <=> RepositoryTabsState.group-name;
+        placeholder: "Group name";
+        icon: Icons.list-tree;
+        edited(text) => {
+            RepositoryTabsState.group-name-edited(text);
+        }
+        accepted => {
+            root.submit();
+        }
+    }
+
+    if RepositoryTabsState.group-note != "": Text {
+        text: RepositoryTabsState.group-note;
+        color: Theme.text-secondary;
+        font-size: Theme.font-size-sm;
+        accessible-live-region: AccessibleLiveness.polite;
+        wrap: word-wrap;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-8;
+
+        Button {
+            text: "Cancel";
+            clicked => {
+                RepositoryTabsState.group-shown = false;
+            }
+        }
+
+        Button {
+            text: "Save group";
+            variant: ButtonVariant.primary;
+            enabled: RepositoryTabsState.group-name != "";
+            clicked => {
+                root.submit();
+            }
+        }
+    }
+}

@@ -26,6 +26,7 @@ use crate::{BranchesState, WorkspaceTab};
 pub use checkout::CheckoutTarget;
 pub use menu::{BranchAction, branch_folder_menu, branch_menu, branches_header_menu};
 pub use start_points::StartPoint;
+pub use switcher::{first_choice, next_choice};
 pub use view::BranchesView;
 
 const NO_UPSTREAM: &str = "No upstream";

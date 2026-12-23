@@ -68,6 +68,18 @@ impl LauncherController {
             });
         }));
         let handle = self.handle.clone();
+        window.on_move_in_group(move |id, neighbour, after| {
+            if let (Some(id), Some(neighbour)) = (parse_id(&id), parse_id(&neighbour)) {
+                handle.move_in_group(id, neighbour, after);
+            }
+        });
+        let group_context = context.clone();
+        window.on_open_group(move |group| {
+            if let Some(context) = group_context.upgrade() {
+                context.open_group(&group);
+            }
+        });
+        let handle = self.handle.clone();
         window.on_save_group(move |id, group| {
             if let Some(id) = parse_id(&id) {
                 handle.set_group(id, &group);

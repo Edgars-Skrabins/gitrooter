@@ -1,0 +1,32 @@
+import { SwitcherRow } from "../../components/search_popup.slint";
+
+export struct RepositoryTabRow {
+    id: string,
+    name: string,
+    path: string,
+    color: int,
+}
+
+export global RepositoryTabsState {
+    in property <bool> shown: true;
+    in property <[RepositoryTabRow]> tabs;
+    in property <int> selected;
+    callback chosen(index: int);
+    callback stepped(delta: int);
+    callback closed(id: string);
+
+    in-out property <string> filter;
+    in property <[SwitcherRow]> choices;
+    in property <int> choice: -1;
+    callback picker-opened();
+    callback filter-edited(text: string);
+    callback moved(delta: int);
+    callback picked(id: string);
+    callback folder-requested();
+
+    in-out property <bool> group-shown;
+    in-out property <string> group-name;
+    in property <string> group-note;
+    callback group-name-edited(name: string);
+    callback group-saved(name: string);
+}

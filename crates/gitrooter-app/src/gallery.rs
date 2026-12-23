@@ -3,6 +3,7 @@ mod sample_diff;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use crate::code_fonts::register_code_fonts;
 use crate::diff_view::{DiffLayout, DiffViewController};
 use crate::model_index::{count, index};
 use crate::{DiffViewSide, GalleryWindow, Theme, ThemeMode, ThemePalette};
@@ -25,6 +26,7 @@ pub fn run() -> anyhow::Result<()> {
 
 fn open(mode: ThemeMode) -> anyhow::Result<GalleryWindow> {
     let window = GalleryWindow::new()?;
+    register_code_fonts(window.window());
     window
         .global::<Theme>()
         .invoke_choose(mode, ThemePalette::Standard);

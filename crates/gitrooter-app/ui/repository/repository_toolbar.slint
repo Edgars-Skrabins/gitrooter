@@ -17,6 +17,8 @@ export component RepositoryToolbar inherits Rectangle {
     in property <bool> push-running;
     in property <bool> stash-busy;
     in property <string> modifier-key;
+    in property <int> tab-count;
+    callback tab-requested(x: length, y: length);
     callback fetch();
     callback pull();
     callback push();
@@ -123,6 +125,15 @@ export component RepositoryToolbar inherits Rectangle {
                 }
             }
 
+        if root.tab-count < 2: IconButton {
+            icon: Icons.plus;
+            tooltip: "Open another repository in a tab";
+            shortcut: root.modifier-key + "+T";
+            clicked => {
+                root.tab-requested(self.absolute-position.x, self.absolute-position.y + self.height + Theme.space-4);
+            }
+        }
+
         IconButton {
             icon: Icons.terminal;
             tooltip: "Open in terminal";
@@ -160,7 +171,8 @@ export component RepositoryToolbar inherits Rectangle {
             { id: "repository-settings", text: "Repository settings…", icon: Icons.sliders },
             { id: "settings", text: "Settings", icon: Icons.settings, shortcut: [root.modifier-key, ","] },
             { separator: true },
-            { id: "close", text: "Close window", icon: Icons.close, shortcut: [root.modifier-key, "W"] },
+            { id: "save-group", text: "Save tabs as group…", icon: Icons.list-tree, disabled: root.tab-count < 2 },
+            { id: "close", text: root.tab-count > 1 ? "Close tab" : "Close window", icon: Icons.close, shortcut: [root.modifier-key, "W"] },
         ];
         activated(index, id) => {
             root.menu-activated(id);

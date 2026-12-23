@@ -18,6 +18,18 @@ export component RefTreePane inherits Rectangle {
     property <int> focus-serial: ViewFocus.serial;
     property <int> search-serial: ViewFocus.search-serial;
 
+    property <string> selected-id: BranchesViewState.selected-id;
+    property <int> row-count: BranchesViewState.rows.length;
+    property <bool> placed;
+
+    function follow-selection() {
+        let position = BranchesViewState.row-of(root.selected-id);
+        if position >= 0 {
+            root.placed = true;
+            root.move-to(position);
+        }
+    }
+
     pure function selectable(row: RefRow) -> bool {
         row.kind == RefRowKind.branch || row.kind == RefRowKind.remote-branch || row.kind == RefRowKind.tag
     }
@@ -56,6 +68,14 @@ export component RefTreePane inherits Rectangle {
     accessible-role: groupbox;
     accessible-label: "Branches and tags";
 
+    changed selected-id => {
+        root.follow-selection();
+    }
+    changed row-count => {
+        if !root.placed {
+            root.follow-selection();
+        }
+    }
     changed focus-serial => {
         keys.focus();
     }
@@ -72,6 +92,7 @@ export component RefTreePane inherits Rectangle {
         interval: 1ms;
         triggered => {
             self.running = false;
+            root.follow-selection();
             keys.focus();
         }
     }

@@ -1,8 +1,6 @@
 use std::rc::Rc;
 
 use gitrooter_git::Operation;
-use slint::ComponentHandle;
-use slint::platform::WindowEvent;
 
 use crate::windows::WindowController;
 use crate::windows::repository::ref_tree::{RefTarget, parse_target};
@@ -12,10 +10,9 @@ use crate::windows::toasts::ToastAction;
 
 impl RepositoryController {
     pub fn close_window(&self) {
-        self.workspace
-            .window
-            .window()
-            .dispatch_event(WindowEvent::CloseRequested);
+        if let Some(context) = self.workspace.context() {
+            context.close_tab(self.id());
+        }
     }
 
     pub fn continue_operation(self: &Rc<Self>) {
@@ -137,6 +134,7 @@ impl RepositoryController {
             "settings" => self.settings_state().invoke_show(),
             "repository-settings" => self.open_repository_settings(),
             "refresh" => self.reload_all(),
+            "save-group" => self.open_save_group(),
             "close" => self.close_window(),
             other => tracing::debug!(id = other, "unknown menu entry"),
         }

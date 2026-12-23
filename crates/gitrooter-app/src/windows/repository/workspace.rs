@@ -5,11 +5,13 @@ use std::sync::Arc;
 
 use gitrooter_git::{CancelFlag, CommitId, HeadState, Repository, RepositoryPaths};
 use gitrooter_store::{RepositoryEntry, RepositoryPreferences, Settings, WindowState};
+use slint::ComponentHandle;
 use tokio::runtime::Handle;
 use tokio::task::JoinError;
 
 use crate::accounts::Accounts;
 use crate::app_context::{AppContext, OpenedRepository};
+use crate::code_fonts::register_code_fonts;
 use crate::tasks::{spawn_result, spawn_then};
 use crate::theme::apply_theme;
 use crate::windows::repository::action_queue::ActionQueue;
@@ -86,13 +88,21 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn new(context: &Rc<AppContext>, opened: OpenedRepository) -> anyhow::Result<Rc<Self>> {
+    pub fn new(
+        context: &Rc<AppContext>,
+        opened: OpenedRepository,
+        existing: Option<&slint::Window>,
+    ) -> anyhow::Result<Rc<Self>> {
         let OpenedRepository {
             entry,
             repository,
             paths,
         } = opened;
-        let window = RepositoryWindow::new()?;
+        let window = match existing {
+            Some(existing) => RepositoryWindow::new_with_existing_window(existing)?,
+            None => RepositoryWindow::new()?,
+        };
+        register_code_fonts(window.window());
         apply_theme(&window, context.theme());
         window.set_repository_name(entry.display_name.clone().into());
         window.set_repository_path(entry.path.display().to_string().into());

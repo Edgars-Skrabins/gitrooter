@@ -25,6 +25,7 @@ export global BranchesViewState {
     in-out property <int> selected-commit;
     in property <string> diff-title;
     in property <string> error;
+    callback row-of(id: string) -> int;
     callback filter-edited(text: string);
     callback row-clicked(id: string);
     callback row-activated(id: string);

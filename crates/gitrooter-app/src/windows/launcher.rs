@@ -22,6 +22,7 @@ use slint::{ComponentHandle, SharedString, Timer, TimerMode};
 
 use self::launcher_handle::{LauncherHandle, LauncherState};
 use crate::app_context::AppContext;
+use crate::code_fonts::register_code_fonts;
 use crate::theme::{ThemeChoice, apply_theme};
 use crate::windows::WindowController;
 use crate::windows::settings::wire_settings;
@@ -40,6 +41,7 @@ pub struct LauncherController {
 impl LauncherController {
     pub fn new(context: &Rc<AppContext>) -> anyhow::Result<Rc<Self>> {
         let window = LauncherWindow::new()?;
+        register_code_fonts(window.window());
         apply_theme(&window, context.theme());
         let handle = LauncherHandle {
             window: window.as_weak(),

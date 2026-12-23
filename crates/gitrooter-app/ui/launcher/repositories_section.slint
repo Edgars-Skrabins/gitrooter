@@ -1,5 +1,5 @@
 import { ListView } from "std-widgets.slint";
-import { Theme } from "../theme.slint";
+import { Theme, ControlSize } from "../theme.slint";
 import { Icons } from "../icons.slint";
 import { Button, ButtonVariant } from "../components/button.slint";
 import { SearchField } from "../components/search_field.slint";
@@ -24,14 +24,34 @@ export component RepositoriesSection inherits Rectangle {
     callback remove(id: string);
     callback locate(id: string);
     callback set-group(id: string, group: string);
+    callback open-group(group: string);
+    callback move-in-group(id: string, neighbour: string, after: bool);
     callback path-chars-changed(chars: int);
 
     property <LauncherRepositoryRow> selected-row: root.selected-index >= 0 && root.selected-index < root.rows.length ? root.rows[root.selected-index] : { };
     property <int> menu-serial;
+    property <int> menu-attempts;
+    property <int> dragged: -1;
+    property <int> dropped: -1;
+    property <bool> can-move-up: root.selected-row.group-last > root.selected-row.group-first && root.selected-index > root.selected-row.group-first;
+    property <bool> can-move-down: root.selected-row.group-last > root.selected-row.group-first && root.selected-index < root.selected-row.group-last;
     property <int> item-count: root.rows.length;
     property <bool> mac: Platform.os == OperatingSystemType.macos;
     property <string> modifier: root.mac ? "⌘" : "Ctrl+";
-    property <length> path-width: root.width - 2 * LauncherMetrics.content-padding-x - LauncherMetrics.list-scrollbar-width - Theme.space-12 - Theme.space-8 - LauncherMetrics.branch-width - LauncherMetrics.badge-width - LauncherMetrics.actions-width - 3 * Theme.space-16;
+    property <bool> compact;
+    property <length> side-padding: root.compact ? Theme.space-16 : LauncherMetrics.content-padding-x;
+    property <length> path-width: root.width - 2 * root.side-padding - LauncherMetrics.list-scrollbar-width - Theme.space-12 - Theme.space-8 - LauncherMetrics.branch-width - (root.compact ? 0px : LauncherMetrics.badge-width + Theme.space-16) - LauncherMetrics.actions-width - 2 * Theme.space-16;
+
+    function fit-width() {
+        root.compact = root.width < Theme.scaled(680px);
+    }
+
+    init => {
+        root.fit-width();
+    }
+    changed width => {
+        root.fit-width();
+    }
     out property <int> path-chars: max(1, floor(root.path-width / (Theme.font-size-xs * Theme.mono-char-ratio)));
 
     changed path-chars => {
@@ -72,6 +92,18 @@ export component RepositoriesSection inherits Rectangle {
         }
     }
 
+    function move-row(from: int, to: int) {
+        if from >= 0 && to >= 0 && from != to && from < root.rows.length && to < root.rows.length {
+            root.move-in-group(root.rows[from].id, root.rows[to].id, to > from);
+        }
+    }
+
+    function move-selected(delta: int) {
+        if delta < 0 ? root.can-move-up : root.can-move-down {
+            root.move-row(root.selected-index, root.selected-index + delta);
+        }
+    }
+
     function open-selected() {
         if root.selected-row.id != "" && !root.selected-row.missing {
             root.open(root.selected-row.id);
@@ -81,8 +113,8 @@ export component RepositoriesSection inherits Rectangle {
     background: Theme.background;
 
     VerticalLayout {
-        padding-left: LauncherMetrics.content-padding-x;
-        padding-right: LauncherMetrics.content-padding-x;
+        padding-left: root.side-padding;
+        padding-right: root.side-padding;
         padding-top: LauncherMetrics.content-padding-y;
         padding-bottom: Theme.space-16;
         spacing: Theme.space-16;
@@ -104,7 +136,8 @@ export component RepositoriesSection inherits Rectangle {
                 alignment: center;
 
                 Button {
-                    text: "Add local…";
+                    text: root.compact ? "" : "Add local…";
+                    accessible-label: "Add local…";
                     icon: Icons.folder;
                     tooltip: "Add a repository from disk";
                     shortcut: root.modifier + "O";
@@ -118,7 +151,8 @@ export component RepositoriesSection inherits Rectangle {
                 alignment: center;
 
                 Button {
-                    text: "New…";
+                    text: root.compact ? "" : "New…";
+                    accessible-label: "New…";
                     icon: Icons.plus;
                     tooltip: "Create a new repository";
                     clicked => {
@@ -213,6 +247,10 @@ export component RepositoriesSection inherits Rectangle {
                 accessible-label: "Repositories";
                 accessible-delegate-focus: root.selected-index;
                 key-pressed(event) => {
+                    if event.modifiers.alt && (event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                        root.move-selected(event.text == Key.UpArrow ? -1 : 1);
+                        return accept;
+                    }
                     if event.text == Key.DownArrow {
                         root.step(1);
                         return accept;
@@ -234,7 +272,8 @@ export component RepositoriesSection inherits Rectangle {
                         return accept;
                     }
                     if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
-                        root.menu-serial += 1;
+                        root.select(root.selected-index);
+                        root.menu-attempts = 20;
                         return accept;
                     }
                     if event.text == Key.Delete && !event.repeat && root.selected-row.id != "" {
@@ -263,11 +302,33 @@ export component RepositoriesSection inherits Rectangle {
                             accessible-role: AccessibleRole.text;
                         }
 
+                        if row.header && row.group != "": Button {
+                            x: parent.width - self.width - Theme.space-8;
+                            y: parent.height - self.height + Theme.space-2;
+                            width: self.preferred-width;
+                            text: "Open group";
+                            accessible-label: "Open group " + row.group;
+                            tooltip: "Open all its repositories as tabs of one window";
+                            size: ControlSize.small;
+                            variant: ButtonVariant.ghost;
+                            clicked => {
+                                root.open-group(row.group);
+                            }
+                        }
+
+                        if index == root.dropped && index != root.dragged: Rectangle {
+                            y: root.dropped > root.dragged ? parent.height - self.height : 0px;
+                            z: 1;
+                            height: Theme.focus-ring-width;
+                            background: Theme.accent;
+                        }
+
                         if !row.header: RepositoryRow {
                             property <int> menu-serial: root.menu-serial;
 
                             changed menu-serial => {
-                                if self.selected {
+                                if self.selected && root.menu-attempts > 0 {
+                                    root.menu-attempts = 0;
                                     self.context-requested(self.absolute-position.x + Theme.space-32, self.absolute-position.y + self.height);
                                 }
                             }
@@ -276,11 +337,25 @@ export component RepositoriesSection inherits Rectangle {
                             entry: row;
                             index: index;
                             count: root.item-count;
+                            compact: root.compact;
+                            movable: row.group-last > row.group-first;
+                            opacity: root.dragged == index ? 0.5 : 1;
                             selected: index == root.selected-index;
                             focused: keys.has-focus && index == root.selected-index;
                             clicked => {
                                 root.selected-index = index;
                                 keys.focus();
+                            }
+                            dragged(distance) => {
+                                root.dragged = index;
+                                root.dropped = max(row.group-first, min(row.group-last, index + round(distance / parent.height)));
+                            }
+                            drag-ended(kept) => {
+                                if kept {
+                                    root.move-row(root.dragged, root.dropped);
+                                }
+                                root.dragged = -1;
+                                root.dropped = -1;
                             }
                             open => {
                                 root.open(row.id);
@@ -307,6 +382,15 @@ export component RepositoriesSection inherits Rectangle {
         }
     }
 
+    Timer {
+        interval: 16ms;
+        running: root.menu-attempts > 0;
+        triggered => {
+            root.menu-attempts -= 1;
+            root.menu-serial += 1;
+        }
+    }
+
     row-menu := Menu {
         x: 0px;
         y: 0px;
@@ -320,6 +404,8 @@ export component RepositoriesSection inherits Rectangle {
             { id: "pin", text: root.selected-row.pinned ? "Unpin" : "Pin", icon: Icons.pin },
             { id: "folder", text: "Open folder", icon: Icons.folder-open },
             { id: "group", text: "Set group…", icon: Icons.list-tree },
+            { id: "up", text: "Move up in group", icon: Icons.arrow-up, shortcut: [root.mac ? "⌥" : "Alt", "↑"], disabled: !root.can-move-up },
+            { id: "down", text: "Move down in group", icon: Icons.arrow-down, shortcut: [root.mac ? "⌥" : "Alt", "↓"], disabled: !root.can-move-down },
             { separator: true },
             { id: "remove", text: "Remove from list", icon: Icons.trash, danger: true, shortcut: ["Del"] },
         ];
@@ -334,6 +420,10 @@ export component RepositoriesSection inherits Rectangle {
                 root.set-group(root.selected-row.id, root.selected-row.group);
             } else if id == "remove" {
                 root.remove(root.selected-row.id);
+            } else if id == "up" {
+                root.move-selected(-1);
+            } else if id == "down" {
+                root.move-selected(1);
             } else if id == "locate" {
                 root.locate(root.selected-row.id);
             }

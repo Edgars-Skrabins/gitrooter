@@ -13,6 +13,7 @@ use gitrooter_store::{
     AccountList, CorruptFile, RepositoryEntry, RepositoryRegistry, Settings, StorePaths,
     WindowStates,
 };
+use slint::platform::WindowEvent;
 use slint::{CloseRequestResponse, Timer};
 use tokio::runtime::Handle;
 use uuid::Uuid;
@@ -21,11 +22,12 @@ use self::updating::Updates;
 use crate::Tone;
 use crate::accounts::Accounts;
 use crate::requests::OrderedWrites;
+use crate::tab_window::TabWindow;
 use crate::tasks::{spawn_future_then, spawn_then};
 use crate::theme::{ThemeChoice, apply_frame_theme_when_shown};
 use crate::window_geometry::{
-    WindowChange, keep_on_screen, record_geometry, restore_geometry, restore_maximized,
-    track_window,
+    WindowChange, capture_geometry, keep_on_screen, record_geometry, restore_geometry,
+    restore_maximized, track_window,
 };
 use crate::window_registry::WindowRegistry;
 use crate::window_state_store::WindowStateStore;
@@ -47,7 +49,7 @@ pub struct OpenedRepository {
 #[derive(Debug, thiserror::Error)]
 #[error("{} no longer exists", path.display())]
 pub struct FolderMissing {
-    path: PathBuf,
+    pub path: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -70,6 +72,7 @@ pub struct AppContext {
     unusable_git: Option<PathBuf>,
     updates: Updates,
     windows: RefCell<Windows>,
+    tab_windows: RefCell<Vec<Rc<TabWindow>>>,
 }
 
 impl AppContext {
@@ -121,6 +124,7 @@ impl AppContext {
             unusable_git,
             updates: Updates::default(),
             windows: RefCell::new(Windows::default()),
+            tab_windows: RefCell::default(),
         }))
     }
 
@@ -175,6 +179,9 @@ impl AppContext {
             repository.show_changed_entry(common_dir, entry);
             repository.show_accounts(&self.accounts);
             repository.accounts_changed();
+        }
+        for tabs in self.tab_windows.borrow().iter() {
+            tabs.refresh();
         }
     }
 
@@ -259,6 +266,15 @@ impl AppContext {
     }
 
     pub fn open_repository(self: &Rc<Self>, path: &Path) -> anyhow::Result<()> {
+        self.open_path(path, Destination::NewWindow);
+        Ok(())
+    }
+
+    pub fn open_in_tab(self: &Rc<Self>, path: &Path, window: &Rc<TabWindow>) {
+        self.open_path(path, Destination::Tab(Rc::downgrade(window)));
+    }
+
+    fn open_path(self: &Rc<Self>, path: &Path, destination: Destination) {
         let registry = Arc::clone(&self.registry);
         let git = self.git.clone();
         let path = path.to_path_buf();
@@ -268,17 +284,15 @@ impl AppContext {
             move || open_and_register(&registry, &git, &path).map_err(|error| (path, error)),
             move |opened| {
                 if let Some(context) = context.upgrade() {
-                    context.show_or_report(opened);
+                    context.show_or_report(opened, &destination);
                 }
             },
         );
-        Ok(())
     }
 
     pub fn open_repository_entry(self: &Rc<Self>, entry: RepositoryEntry) -> anyhow::Result<()> {
-        let existing = self.windows.borrow().repository(entry.id).cloned();
-        if let Some(repository) = existing {
-            return focus_window(repository.window());
+        if self.focus_repository(entry.id)? {
+            return Ok(());
         }
         let git = self.git.clone();
         let context = Rc::downgrade(self);
@@ -290,7 +304,7 @@ impl AppContext {
             },
             move |opened| {
                 if let Some(context) = context.upgrade() {
-                    context.show_or_report(opened);
+                    context.show_or_report(opened, &Destination::NewWindow);
                 }
             },
         );
@@ -298,6 +312,18 @@ impl AppContext {
     }
 
     pub fn trust_and_open(self: &Rc<Self>, untrusted: UntrustedPrograms) {
+        self.trust_then_open(untrusted, Destination::NewWindow);
+    }
+
+    pub fn trust_and_open_in_tab(
+        self: &Rc<Self>,
+        untrusted: UntrustedPrograms,
+        window: &Rc<TabWindow>,
+    ) {
+        self.trust_then_open(untrusted, Destination::Tab(Rc::downgrade(window)));
+    }
+
+    fn trust_then_open(self: &Rc<Self>, untrusted: UntrustedPrograms, destination: Destination) {
         let registry = Arc::clone(&self.registry);
         let git = self.git.clone();
         let context = Rc::downgrade(self);
@@ -311,71 +337,241 @@ impl AppContext {
             },
             move |opened| {
                 if let Some(context) = context.upgrade() {
-                    context.show_or_report(opened);
+                    context.show_or_report(opened, &destination);
                 }
             },
         );
     }
 
-    fn show_or_report(self: &Rc<Self>, opened: Result<OpenedRepository, (PathBuf, anyhow::Error)>) {
+    fn show_or_report(
+        self: &Rc<Self>,
+        opened: Result<OpenedRepository, (PathBuf, anyhow::Error)>,
+        destination: &Destination,
+    ) {
         let shown = opened.and_then(|opened| {
             let path = opened.entry.path.clone();
-            self.show_repository(opened).map_err(|error| (path, error))
+            self.show_repository(opened, destination)
+                .map_err(|error| (path, error))
         });
         if let Err((path, error)) = shown {
-            self.report_open_failure(&path, &error);
+            match destination
+                .tab_window()
+                .and_then(|window| window.selected())
+            {
+                Some(repository) => repository.report_open_failure(&error),
+                None => self.report_open_failure(&path, &error),
+            }
         }
     }
 
-    fn show_repository(self: &Rc<Self>, opened: OpenedRepository) -> anyhow::Result<()> {
+    fn show_repository(
+        self: &Rc<Self>,
+        opened: OpenedRepository,
+        destination: &Destination,
+    ) -> anyhow::Result<()> {
         if let Some(launcher) = self.launcher() {
             launcher.repositories_changed();
         }
-        let id = opened.entry.id;
-        let existing = self.windows.borrow().repository(id).cloned();
-        if let Some(repository) = existing {
-            return focus_window(repository.window());
+        if self.focus_repository(opened.entry.id)? {
+            return Ok(());
         }
-        let repository = RepositoryController::new(self, opened)?;
-        let state = self.window_states.get(id);
+        match destination.tab_window() {
+            Some(window) => {
+                let id = opened.entry.id;
+                self.add_tab(&window, opened)?;
+                if let Some(position) = window.position(id) {
+                    window.select(position);
+                }
+            }
+            None => {
+                self.show_window(opened)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn add_tab(
+        self: &Rc<Self>,
+        window: &Rc<TabWindow>,
+        opened: OpenedRepository,
+    ) -> anyhow::Result<()> {
+        let shown = window.selected();
+        let existing = shown.as_ref().map(|shown| shown.window());
+        let id = opened.entry.id;
+        let repository = RepositoryController::new(self, opened, existing)?;
+        window.push(Rc::clone(&repository));
+        self.windows.borrow_mut().insert_repository(id, repository);
+        if let Some(position) = shown.and_then(|shown| window.position(shown.id())) {
+            window.select(position);
+        }
+        Ok(())
+    }
+
+    fn show_window(self: &Rc<Self>, opened: OpenedRepository) -> anyhow::Result<Rc<TabWindow>> {
+        let state = self.window_states.get(opened.entry.id);
+        let tabs = Rc::new(TabWindow::default());
+        self.add_tab(&tabs, opened)?;
+        let Some(repository) = tabs.selected() else {
+            return Ok(tabs);
+        };
         restore_geometry(repository.window(), &state);
         let context = Rc::downgrade(self);
+        let closing = Rc::downgrade(&tabs);
         repository.window().on_close_requested(move || {
-            after_close(&context, move |context| context.repository_closed(id));
+            let closing = closing.clone();
+            after_close(&context, move |context| {
+                if let Some(tabs) = closing.upgrade() {
+                    context.tab_window_closed(&tabs);
+                }
+            });
             CloseRequestResponse::HideWindow
         });
+        self.tab_windows.borrow_mut().push(Rc::clone(&tabs));
         repository.window().show()?;
         apply_frame_theme_when_shown(repository.component(), self.theme().mode);
         if state.position.is_some() {
             keep_on_screen(repository.window());
         }
         restore_maximized(repository.window(), &state);
+        self.track_tabs(&tabs, repository.window());
+        self.announce_update();
+        Ok(tabs)
+    }
+
+    fn track_tabs(self: &Rc<Self>, tabs: &Rc<TabWindow>, window: &slint::Window) {
         let context = Rc::downgrade(self);
-        track_window(repository.component(), move |change| {
-            let Some(context) = context.upgrade() else {
+        let tabs = Rc::downgrade(tabs);
+        track_window(window, move |change| {
+            let (Some(context), Some(tabs)) = (context.upgrade(), tabs.upgrade()) else {
                 return;
             };
             match change {
-                WindowChange::Geometry(geometry) => context
-                    .window_states
-                    .update(id, |state| record_geometry(state, geometry)),
-                WindowChange::Focus(focused) => {
-                    let repository = context.windows.borrow().repository(id).cloned();
-                    if let Some(repository) = repository {
-                        repository.focus_changed(focused);
+                WindowChange::Geometry => {
+                    if let Some(repository) = tabs.selected() {
+                        let geometry = capture_geometry(repository.window());
+                        context
+                            .window_states
+                            .update(repository.id(), |state| record_geometry(state, geometry));
                     }
                 }
+                WindowChange::Focus(focused) => tabs.focus_changed(focused),
             }
         });
-        self.windows.borrow_mut().insert_repository(id, repository);
-        self.announce_update();
-        Ok(())
+    }
+
+    fn focus_repository(&self, id: Uuid) -> anyhow::Result<bool> {
+        let Some(tabs) = self.tab_window(id) else {
+            return Ok(false);
+        };
+        if let Some(position) = tabs.position(id) {
+            tabs.select(position);
+        }
+        if let Some(repository) = tabs.selected() {
+            focus_window(repository.window())?;
+        }
+        Ok(true)
+    }
+
+    pub fn tab_window(&self, id: Uuid) -> Option<Rc<TabWindow>> {
+        self.tab_windows
+            .borrow()
+            .iter()
+            .find(|tabs| tabs.position(id).is_some())
+            .cloned()
+    }
+
+    pub fn close_tab(self: &Rc<Self>, id: Uuid) {
+        let Some(tabs) = self.tab_window(id) else {
+            return;
+        };
+        if tabs.len() < 2 {
+            if let Some(repository) = tabs.selected() {
+                repository
+                    .window()
+                    .dispatch_event(WindowEvent::CloseRequested);
+            }
+            return;
+        }
+        after_close(&Rc::downgrade(self), move |context| {
+            let closed = tabs.remove(id);
+            context.windows.borrow_mut().remove_repository(id);
+            drop(closed);
+        });
+    }
+
+    pub fn open_group(self: &Rc<Self>, group: &str) {
+        let registry = Arc::clone(&self.registry);
+        let git = self.git.clone();
+        let group = group.to_owned();
+        let context = Rc::downgrade(self);
+        spawn_then(
+            &self.runtime,
+            move || open_members(&registry, &git, &group),
+            move |members| {
+                if let Some(context) = context.upgrade() {
+                    context.show_group(members);
+                }
+            },
+        );
+    }
+
+    fn show_group(self: &Rc<Self>, members: Vec<GroupMember>) {
+        let mut tabs: Option<Rc<TabWindow>> = None;
+        let mut elsewhere = Vec::new();
+        let mut problems = Vec::new();
+        for GroupMember { entry, opened } in members {
+            if self.tab_window(entry.id).is_some() {
+                elsewhere.push(entry);
+                continue;
+            }
+            let shown = opened.and_then(|opened| match &tabs {
+                Some(tabs) => self.add_tab(tabs, opened),
+                None => {
+                    tabs = Some(self.show_window(opened)?);
+                    Ok(())
+                }
+            });
+            if let Err(error) = shown {
+                tracing::warn!(%error, "could not open a repository of the group");
+                problems.push(group_problem(&entry.display_name, &error));
+            }
+        }
+        if let Some(launcher) = self.launcher() {
+            launcher.repositories_changed();
+        }
+        if let Some(repository) = tabs.as_ref().and_then(|tabs| tabs.selected()) {
+            problems.extend(
+                elsewhere
+                    .iter()
+                    .map(|entry| format!("{} is open in another window.", entry.display_name)),
+            );
+            if !problems.is_empty() {
+                repository
+                    .toasts()
+                    .warning("Not everything was opened", &problems.join("\n"), "");
+            }
+            return;
+        }
+        if let Some(entry) = elsewhere.first()
+            && let Err(error) = self.focus_repository(entry.id)
+        {
+            tracing::warn!(%error, "could not show the repository");
+        }
+        if let Some(launcher) = self.launcher().filter(|_| !problems.is_empty()) {
+            launcher.notify(
+                Tone::Warning,
+                "Could not open the group",
+                &problems.join("\n"),
+            );
+        }
     }
 
     pub fn shutdown(&self) {
         self.window_states.flush();
+        let tabs = std::mem::take(&mut *self.tab_windows.borrow_mut());
         let windows = self.windows.borrow_mut().clear();
         drop(windows);
+        drop(tabs);
     }
 
     pub fn launcher(&self) -> Option<Rc<LauncherController>> {
@@ -456,9 +652,13 @@ impl AppContext {
         self.quit_if_no_windows();
     }
 
-    fn repository_closed(&self, id: Uuid) {
-        let repository = self.windows.borrow_mut().remove_repository(id);
-        drop(repository);
+    fn tab_window_closed(&self, tabs: &Rc<TabWindow>) {
+        self.tab_windows
+            .borrow_mut()
+            .retain(|open| !Rc::ptr_eq(open, tabs));
+        for repository in tabs.controllers() {
+            self.windows.borrow_mut().remove_repository(repository.id());
+        }
         self.show_theme(self.theme());
         self.quit_if_no_windows();
     }
@@ -470,6 +670,58 @@ impl AppContext {
         if let Err(error) = slint::quit_event_loop() {
             tracing::warn!(%error, "could not quit the event loop");
         }
+    }
+}
+
+enum Destination {
+    NewWindow,
+    Tab(Weak<TabWindow>),
+}
+
+impl Destination {
+    fn tab_window(&self) -> Option<Rc<TabWindow>> {
+        match self {
+            Destination::NewWindow => None,
+            Destination::Tab(window) => window.upgrade().filter(|window| window.len() > 0),
+        }
+    }
+}
+
+struct GroupMember {
+    entry: RepositoryEntry,
+    opened: anyhow::Result<OpenedRepository>,
+}
+
+fn open_members(
+    registry: &Mutex<RepositoryRegistry>,
+    git: &GitCli,
+    group: &str,
+) -> Vec<GroupMember> {
+    let entries: Vec<RepositoryEntry> = lock(registry)
+        .group_members(group)
+        .into_iter()
+        .cloned()
+        .collect();
+    entries
+        .into_iter()
+        .map(|entry| GroupMember {
+            opened: open_entry(git, entry.clone()).inspect(|_| {
+                if let Err(error) = lock(registry).touch_opened(entry.id) {
+                    tracing::warn!(%error, "could not save when the repository was opened");
+                }
+            }),
+            entry,
+        })
+        .collect()
+}
+
+fn group_problem(name: &str, error: &anyhow::Error) -> String {
+    if error.downcast_ref::<UntrustedPrograms>().is_some() {
+        format!("{name} runs programs of its own. Open it by itself to decide about them.")
+    } else if error.downcast_ref::<FolderMissing>().is_some() {
+        format!("{name}: its folder was not found.")
+    } else {
+        format!("{name}: {error}")
     }
 }
 

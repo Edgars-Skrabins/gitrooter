@@ -1,0 +1,183 @@
+import { Theme, ControlSize } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { FocusArea } from "../../components/focus_area.slint";
+import { IconButton } from "../../components/icon_button.slint";
+import { TooltipBubble } from "../../components/tooltip_bubble.slint";
+import { RepositoryTabRow, RepositoryTabsState } from "repository_tabs_state.slint";
+
+component RepositoryTab inherits Rectangle {
+    in property <RepositoryTabRow> entry;
+    in property <bool> active;
+    in property <int> index;
+    in property <int> count;
+    in property <string> modifier-key;
+
+    background: root.active ? Theme.background : touch.has-hover ? Theme.hover : transparent;
+    accessible-role: tab;
+    accessible-label: root.entry.name;
+    accessible-description: root.entry.path;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.active;
+    accessible-item-index: root.index;
+    accessible-item-count: root.count;
+    accessible-action-default => {
+        RepositoryTabsState.chosen(root.index);
+    }
+
+    touch := TouchArea {
+        clicked => {
+            RepositoryTabsState.chosen(root.index);
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.middle && event.kind == PointerEventKind.up {
+                RepositoryTabsState.closed(root.entry.id);
+            }
+        }
+    }
+
+    FocusArea {
+        ring-radius: Theme.radius-sm;
+        activated => {
+            RepositoryTabsState.chosen(root.index);
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.space-12;
+        padding-right: Theme.space-4;
+        spacing: Theme.space-6;
+
+        if root.entry.color >= 0: VerticalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: Theme.space-8;
+                height: Theme.space-8;
+                border-radius: min(Theme.radius-sm, Theme.space-8 / 2);
+                background: Theme.graph-lanes[root.entry.color];
+            }
+        }
+
+        Text {
+            text: root.entry.name;
+            color: root.active ? Theme.text-strong : Theme.text-secondary;
+            font-size: Theme.font-size-sm;
+            font-weight: root.active ? Theme.font-weight-semibold : Theme.font-weight-regular;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        VerticalLayout {
+            alignment: center;
+
+            IconButton {
+                icon: Icons.close;
+                tooltip: "Close " + root.entry.name;
+                shortcut: root.active ? root.modifier-key + "+W" : "";
+                size: ControlSize.small;
+                clicked => {
+                    RepositoryTabsState.closed(root.entry.id);
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        x: parent.width - self.width;
+        width: Theme.border-width;
+        background: Theme.border;
+    }
+
+    if root.active: Rectangle {
+        y: 0px;
+        height: Theme.focus-ring-width;
+        background: Theme.accent;
+    }
+
+    if !root.active: Rectangle {
+        y: parent.height - self.height;
+        height: Theme.border-width;
+        background: Theme.border;
+    }
+
+    Tooltip {
+        TooltipBubble {
+            text: root.entry.path;
+        }
+    }
+}
+
+export component RepositoryTabBar inherits Rectangle {
+    in property <string> modifier-key;
+    callback add-requested(x: length, y: length);
+
+    property <length> least-width: Theme.scaled(96px);
+    property <length> most-width: Theme.scaled(220px);
+    property <length> room: root.width - Theme.control-height-sm - Theme.space-12;
+    property <length> tab-width: max(root.least-width, min(root.most-width, root.room / max(1, RepositoryTabsState.tabs.length)));
+    property <length> all-width: root.tab-width * RepositoryTabsState.tabs.length;
+    property <int> selected: RepositoryTabsState.selected;
+
+    function reveal() {
+        let start = root.tab-width * root.selected;
+        if start + tabs.content-x < 0px {
+            tabs.content-x = -start;
+        } else if start + root.tab-width + tabs.content-x > tabs.width {
+            tabs.content-x = tabs.width - start - root.tab-width;
+        }
+    }
+
+    height: Theme.control-height-sm;
+    vertical-stretch: 0;
+    background: Theme.surface-sidebar;
+    accessible-role: tab-list;
+    accessible-label: "Open repositories";
+
+    init => {
+        root.reveal();
+    }
+    changed selected => {
+        root.reveal();
+    }
+
+    Rectangle {
+        y: parent.height - self.height;
+        height: Theme.border-width;
+        background: Theme.border;
+    }
+
+    tabs := Flickable {
+        x: 0px;
+        y: 0px;
+        width: min(root.room, root.all-width);
+        height: root.height;
+        content-width: root.all-width;
+
+        for tab[index] in RepositoryTabsState.tabs: RepositoryTab {
+            x: index * root.tab-width;
+            y: 0px;
+            width: root.tab-width;
+            height: root.height;
+            entry: tab;
+            index: index;
+            count: RepositoryTabsState.tabs.length;
+            active: index == RepositoryTabsState.selected;
+            modifier-key: root.modifier-key;
+        }
+    }
+
+    add := IconButton {
+        x: tabs.width + Theme.space-4;
+        y: (parent.height - self.height) / 2;
+        icon: Icons.plus;
+        tooltip: "Open another repository in a tab";
+        shortcut: root.modifier-key + "+T";
+        size: ControlSize.small;
+        clicked => {
+            root.add-requested(add.absolute-position.x, add.absolute-position.y + add.height + Theme.space-4);
+        }
+    }
+}

@@ -4,6 +4,7 @@ mod clone_destination;
 mod clone_error;
 mod clone_service;
 mod clone_source;
+mod code_fonts;
 pub mod diff_view;
 pub mod gallery;
 mod github_address;
@@ -19,8 +20,10 @@ mod requests;
 #[cfg(windows)]
 pub mod search_path;
 pub mod single_instance;
+mod tab_window;
 pub mod tasks;
 pub mod theme;
+mod trust_question;
 mod updates;
 mod window_geometry;
 mod window_registry;

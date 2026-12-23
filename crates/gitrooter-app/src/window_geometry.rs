@@ -4,7 +4,7 @@ use std::time::Duration;
 use gitrooter_store::{WindowPosition, WindowSize, WindowState};
 use slint::winit_030::winit::event::WindowEvent;
 use slint::winit_030::{EventResult, WinitWindowAccessor};
-use slint::{ComponentHandle, LogicalSize, PhysicalPosition, PhysicalSize, Timer};
+use slint::{LogicalSize, PhysicalPosition, PhysicalSize, Timer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WindowGeometry {
@@ -145,32 +145,20 @@ pub fn keep_on_screen(window: &slint::Window) {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowChange {
-    Geometry(WindowGeometry),
+    Geometry,
     Focus(bool),
 }
 
-pub fn track_window<C>(component: &C, on_change: impl Fn(WindowChange) + 'static)
-where
-    C: ComponentHandle + 'static,
-{
-    let weak = component.as_weak();
+pub fn track_window(window: &slint::Window, on_change: impl Fn(WindowChange) + 'static) {
     let on_change = Rc::new(on_change);
-    component.window().on_winit_window_event(move |_, event| {
-        let focus = match event {
-            WindowEvent::Moved(_) | WindowEvent::Resized(_) => None,
-            WindowEvent::Focused(focused) => Some(*focused),
+    window.on_winit_window_event(move |_, event| {
+        let change = match event {
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => WindowChange::Geometry,
+            WindowEvent::Focused(focused) => WindowChange::Focus(*focused),
             _ => return EventResult::Propagate,
         };
-        let weak = weak.clone();
         let on_change = Rc::clone(&on_change);
-        Timer::single_shot(Duration::ZERO, move || {
-            if let Some(component) = weak.upgrade() {
-                on_change(match focus {
-                    Some(focused) => WindowChange::Focus(focused),
-                    None => WindowChange::Geometry(capture_geometry(component.window())),
-                });
-            }
-        });
+        Timer::single_shot(Duration::ZERO, move || on_change(change));
         EventResult::Propagate
     });
 }

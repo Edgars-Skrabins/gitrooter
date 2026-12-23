@@ -1,0 +1,228 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { SearchField } from "search_field.slint";
+import { Button, ButtonVariant } from "button.slint";
+
+export struct SwitcherRow {
+    id: string,
+    text: string,
+    detail: string,
+    heading: bool,
+    current: bool,
+    remote: bool,
+}
+
+export component SearchPopup inherits Rectangle {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <string> list-label;
+    in property <string> empty-text;
+    in property <image> row-icon;
+    in property <string> first-action;
+    in property <image> first-icon;
+    in property <string> second-action;
+    in property <[SwitcherRow]> rows;
+    in property <int> selected: -1;
+    in-out property <string> filter;
+    callback opened();
+    callback filter-edited(text: string);
+    callback moved(delta: int);
+    callback activated(id: string);
+    callback first-requested();
+    callback second-requested();
+    out property <length> popup-width: Theme.scaled(400px);
+
+    public function open() {
+        root.filter = "";
+        root.opened();
+        popup.show();
+    }
+
+    function activate(index: int) {
+        if index >= 0 && index < root.rows.length && !root.rows[index].heading {
+            popup.close();
+            root.activated(root.rows[index].id);
+        }
+    }
+
+    width: 0px;
+    height: 0px;
+
+    popup := PopupWindow {
+        x: 0px;
+        y: 0px;
+        width: root.popup-width;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        Rectangle {
+            background: Theme.surface-overlay;
+            border-radius: Theme.radius-lg;
+            border-width: Theme.border-width;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-offset;
+            drop-shadow-color: Theme.shadow;
+            accessible-role: groupbox;
+            accessible-label: root.label;
+
+            VerticalLayout {
+                padding: Theme.space-6;
+                spacing: Theme.space-6;
+
+                search := SearchField {
+                    text <=> root.filter;
+                    placeholder: root.placeholder;
+                    key-pressed(event) => {
+                        if event.text == Key.DownArrow {
+                            root.moved(1);
+                            list.ensure-row-visible(max(0, root.selected), ScrollBehavior.instant);
+                            return accept;
+                        }
+                        if event.text == Key.UpArrow {
+                            root.moved(-1);
+                            list.ensure-row-visible(max(0, root.selected), ScrollBehavior.instant);
+                            return accept;
+                        }
+                        if event.text == Key.Escape {
+                            popup.close();
+                            return accept;
+                        }
+                        reject
+                    }
+                    edited(text) => {
+                        root.filter-edited(text);
+                    }
+                    cleared => {
+                        root.filter-edited("");
+                    }
+                    accepted => {
+                        root.activate(root.selected);
+                    }
+
+                    Timer {
+                        interval: 1ms;
+                        triggered => {
+                            self.running = false;
+                            search.focus();
+                        }
+                    }
+                }
+
+                if root.rows.length == 0: Text {
+                    height: Theme.menu-item-height;
+                    text: root.empty-text;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                list := ListView {
+                    height: min(root.rows.length, 11) * Theme.control-height-xs;
+                    accessible-role: AccessibleRole.list;
+                    accessible-label: root.list-label;
+
+                    for row[index] in root.rows: Rectangle {
+                        property <bool> active: index == root.selected;
+
+                        height: Theme.control-height-xs;
+                        border-radius: Theme.radius-inner;
+                        background: self.active ? Theme.selection : touch.has-hover && !row.heading ? Theme.hover : transparent;
+                        accessible-role: AccessibleRole.list-item;
+                        accessible-label: row.text;
+                        accessible-description: row.detail;
+                        accessible-item-selectable: !row.heading;
+                        accessible-item-selected: self.active;
+                        accessible-action-default => {
+                            root.activate(index);
+                        }
+
+                        touch := TouchArea {
+                            enabled: !row.heading;
+                            mouse-cursor: row.heading ? MouseCursor.default : MouseCursor.pointer;
+                            clicked => {
+                                root.activate(index);
+                            }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: Theme.space-8;
+                            padding-right: Theme.space-8;
+                            spacing: Theme.space-6;
+
+                            if !row.heading: VerticalLayout {
+                                alignment: center;
+
+                                Image {
+                                    source: row.current ? Icons.check : row.remote ? Icons.cloud : root.row-icon;
+                                    colorize: row.current ? Theme.accent : Theme.text-muted;
+                                    width: Theme.icon-size-xs;
+                                    height: Theme.icon-size-xs;
+                                    accessible-role: none;
+                                }
+                            }
+
+                            Text {
+                                text: row.text;
+                                color: row.heading ? Theme.text-muted : Theme.text;
+                                font-size: row.heading ? Theme.font-size-xs : Theme.font-size-sm;
+                                font-weight: row.heading || row.current ? Theme.font-weight-semibold : Theme.font-weight-regular;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                min-width: Theme.pane-min-size;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+
+                            Text {
+                                text: row.detail;
+                                color: Theme.text-muted;
+                                font-size: Theme.font-size-xs;
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: Theme.border-width;
+                    background: Theme.border;
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.space-6;
+
+                    Button {
+                        text: root.first-action;
+                        icon: root.first-icon;
+                        size: ControlSize.small;
+                        variant: ButtonVariant.ghost;
+                        clicked => {
+                            popup.close();
+                            root.first-requested();
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    Button {
+                        visible: root.second-action != "";
+                        text: root.second-action;
+                        size: ControlSize.small;
+                        variant: ButtonVariant.ghost;
+                        clicked => {
+                            popup.close();
+                            root.second-requested();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

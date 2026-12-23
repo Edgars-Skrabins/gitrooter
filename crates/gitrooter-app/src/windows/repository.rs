@@ -29,6 +29,7 @@ mod snapshot;
 mod stashes;
 mod sync;
 mod sync_target;
+mod tabs;
 mod tags;
 mod tasks;
 mod title;
@@ -62,7 +63,9 @@ use crate::windows::repository::remotes::RemotesState;
 use crate::windows::repository::stashes::StashesView;
 use crate::windows::repository::sync::SyncDialogs;
 use crate::windows::toasts::Toasts;
-use crate::{BranchesViewState, DiffPaneId, RepositoryWindow, SettingsState, WorkspaceTab};
+use crate::{
+    BranchesViewState, DiffPaneId, RepositoryTabRow, RepositoryWindow, SettingsState, WorkspaceTab,
+};
 
 pub use branches::{CheckoutTarget, StartPoint};
 pub use changes::ChangesView;
@@ -76,6 +79,7 @@ pub use view::RepositoryView;
 pub use workspace::{Command, Confirmation, RefCommand, Workspace};
 pub use worktrees::WorktreesView;
 
+const TAB_COLORS: usize = 8;
 const RELOAD: &str = "Refresh";
 const CLOCK_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -102,9 +106,13 @@ pub struct RepositoryController {
 }
 
 impl RepositoryController {
-    pub fn new(context: &Rc<AppContext>, opened: OpenedRepository) -> anyhow::Result<Rc<Self>> {
+    pub fn new(
+        context: &Rc<AppContext>,
+        opened: OpenedRepository,
+        existing: Option<&slint::Window>,
+    ) -> anyhow::Result<Rc<Self>> {
         let opened_at = Instant::now();
-        let workspace = Workspace::new(context, opened)?;
+        let workspace = Workspace::new(context, opened, existing)?;
         let state = workspace.window_state();
         let diff_panes = DiffPanes::new();
         let controller = Rc::new(Self {
@@ -155,6 +163,19 @@ impl RepositoryController {
 
     pub fn id(&self) -> Uuid {
         self.workspace.entry.id
+    }
+
+    pub fn tab_row(&self) -> RepositoryTabRow {
+        let entry = &self.workspace.entry;
+        let color = self.workspace.preferences.borrow().color;
+        RepositoryTabRow {
+            id: entry.id.to_string().into(),
+            name: self.workspace.name.borrow().as_str().into(),
+            path: entry.path.display().to_string().into(),
+            color: color
+                .and_then(|color| i32::try_from(color % TAB_COLORS).ok())
+                .unwrap_or(-1),
+        }
     }
 
     pub fn entry(&self) -> &RepositoryEntry {

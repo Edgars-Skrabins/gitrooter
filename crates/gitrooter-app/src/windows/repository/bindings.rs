@@ -1,7 +1,8 @@
 use std::rc::{Rc, Weak};
 
-use slint::{ComponentHandle, SharedString};
+use slint::{ComponentHandle, Model, SharedString};
 
+use crate::model_index::count;
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::handlers::{handler0, handler1, handler3};
 use crate::{BranchesViewState, RefMenuState, RepositoryWindow, WorkspaceTab};
@@ -17,6 +18,7 @@ impl RepositoryController {
         self.bind_branches();
         self.bind_branch_switcher();
         self.bind_preferences();
+        self.bind_tabs();
         self.bind_sync();
         self.bind_tags();
         self.bind_remotes();
@@ -81,6 +83,16 @@ fn bind_refs(window: &RepositoryWindow, this: &Weak<RepositoryController>) {
     ui.on_filter_edited(handler1(this, |controller, text: SharedString| {
         controller.filter_refs(&text);
     }));
+    let window = window.as_weak();
+    ui.on_row_of(move |id| {
+        window
+            .upgrade()
+            .and_then(|window| {
+                let rows = window.global::<BranchesViewState>().get_rows();
+                rows.iter().position(|row| row.id == id)
+            })
+            .map_or(-1, count)
+    });
     ui.on_row_clicked(handler1(this, |controller, id: SharedString| {
         controller.branches.show(&id);
     }));

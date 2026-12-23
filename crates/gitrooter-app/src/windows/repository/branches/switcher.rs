@@ -72,14 +72,14 @@ fn switcher_rows(
     rows
 }
 
-fn first_choice(rows: &[SwitcherRow]) -> Option<usize> {
+pub fn first_choice(rows: &[SwitcherRow]) -> Option<usize> {
     let selectable = |row: &SwitcherRow| !row.heading;
     rows.iter()
         .position(|row| selectable(row) && !row.current)
         .or_else(|| rows.iter().position(selectable))
 }
 
-fn next_choice(rows: &[SwitcherRow], selected: usize, forward: bool) -> Option<usize> {
+pub fn next_choice(rows: &[SwitcherRow], selected: usize, forward: bool) -> Option<usize> {
     let selectable = |index: &usize| rows.get(*index).is_some_and(|row| !row.heading);
     if forward {
         (selected + 1..rows.len()).find(selectable)

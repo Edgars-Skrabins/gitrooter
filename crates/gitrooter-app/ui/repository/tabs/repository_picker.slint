@@ -1,0 +1,31 @@
+import { Icons } from "../../icons.slint";
+import { SearchPopup } from "../../components/search_popup.slint";
+import { RepositoryTabsState } from "repository_tabs_state.slint";
+
+export component RepositoryPicker inherits SearchPopup {
+    label: "Open in a new tab";
+    placeholder: "Find a repository";
+    list-label: "Repositories";
+    empty-text: RepositoryTabsState.filter == "" ? "No other repositories in your list" : "No matching repositories";
+    row-icon: Icons.folder;
+    first-action: "Open folder…";
+    first-icon: Icons.folder-open;
+    rows: RepositoryTabsState.choices;
+    selected: RepositoryTabsState.choice;
+    filter <=> RepositoryTabsState.filter;
+    opened => {
+        RepositoryTabsState.picker-opened();
+    }
+    filter-edited(text) => {
+        RepositoryTabsState.filter-edited(text);
+    }
+    moved(delta) => {
+        RepositoryTabsState.moved(delta);
+    }
+    activated(id) => {
+        RepositoryTabsState.picked(id);
+    }
+    first-requested => {
+        RepositoryTabsState.folder-requested();
+    }
+}

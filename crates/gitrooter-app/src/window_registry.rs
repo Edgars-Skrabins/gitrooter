@@ -30,10 +30,6 @@ impl<L, R> WindowRegistry<L, R> {
         self.launcher.take()
     }
 
-    pub fn repository(&self, id: Uuid) -> Option<&R> {
-        self.repositories.get(&id)
-    }
-
     pub fn insert_repository(&mut self, id: Uuid, repository: R) {
         self.repositories.insert(id, repository);
     }
@@ -70,7 +66,8 @@ mod tests {
         registry.insert_repository(id, "repository");
         assert_eq!(registry.take_launcher(), Some("launcher"));
         assert!(!registry.is_empty());
-        assert_eq!(registry.repository(id), Some(&"repository"));
+        let open: Vec<_> = registry.repositories().collect();
+        assert_eq!(open, [(id, &"repository")]);
     }
 
     #[test]

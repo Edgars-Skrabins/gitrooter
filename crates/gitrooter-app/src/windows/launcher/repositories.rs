@@ -126,6 +126,21 @@ impl LauncherHandle {
         );
     }
 
+    pub fn move_in_group(&self, id: Uuid, neighbour: Uuid, after: bool) {
+        self.update_registry(
+            move |registry| registry.move_in_group(id, neighbour, after),
+            move |launcher, window, result| match result {
+                Ok(()) => {
+                    launcher.reload_repositories(window);
+                    launcher.reveal(window, id);
+                }
+                Err(error) => {
+                    launcher.notify(Tone::Danger, "Could not move the repository", &error)
+                }
+            },
+        );
+    }
+
     pub fn set_group(&self, id: Uuid, group: &str) {
         let group = group.to_owned();
         self.update_registry(
@@ -391,6 +406,12 @@ fn view_row(row: &RepositoryRow) -> LauncherRepositoryRow {
             title: SharedString::from(title.to_uppercase()),
             ..LauncherRepositoryRow::default()
         },
+        RepositoryRow::Group(name) => LauncherRepositoryRow {
+            header: true,
+            title: SharedString::from(name.to_uppercase()),
+            group: SharedString::from(name.as_str()),
+            ..LauncherRepositoryRow::default()
+        },
         RepositoryRow::Item(item) => view_item(item),
     }
 }
@@ -405,6 +426,8 @@ fn view_item(item: &RepositoryItem) -> LauncherRepositoryRow {
         group: SharedString::from(item.group.as_deref().unwrap_or_default()),
         opened: SharedString::from(item.opened.as_str()),
         pinned: item.pinned,
+        group_first: item.group_rows.map_or(0, |(first, _)| to_index(first)),
+        group_last: item.group_rows.map_or(0, |(_, last)| to_index(last)),
         ..LauncherRepositoryRow::default()
     };
     apply_row_details(&mut row, item.details.as_ref());
@@ -450,6 +473,7 @@ mod tests {
             name: "repo".to_owned(),
             path: PathBuf::from(path),
             group: None,
+            group_position: None,
             pinned: false,
             last_opened: None,
         }

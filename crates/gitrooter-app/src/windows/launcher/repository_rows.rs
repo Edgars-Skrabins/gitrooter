@@ -17,6 +17,7 @@ pub struct RepositorySummary {
     pub name: String,
     pub path: PathBuf,
     pub group: Option<String>,
+    pub group_position: Option<usize>,
     pub pinned: bool,
     pub last_opened: Option<Timestamp>,
 }
@@ -28,6 +29,7 @@ impl From<&RepositoryEntry> for RepositorySummary {
             name: entry.display_name.clone(),
             path: entry.path.clone(),
             group: entry.group.clone(),
+            group_position: entry.group_position,
             pinned: entry.pinned,
             last_opened: entry.last_opened,
         }
@@ -44,6 +46,7 @@ pub struct RepositoryDetails {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RepositoryRow {
     Header(String),
+    Group(String),
     Item(RepositoryItem),
 }
 
@@ -54,6 +57,7 @@ pub struct RepositoryItem {
     pub path: String,
     pub short_path: String,
     pub group: Option<String>,
+    pub group_rows: Option<(usize, usize)>,
     pub pinned: bool,
     pub opened: String,
     pub details: Option<RepositoryDetails>,
@@ -84,26 +88,39 @@ pub fn repository_rows(
         .filter(|repository| matches_query(repository, query))
         .collect();
     let sections = sections(&matching);
-    let headed = sections.len() > 1 || sections.iter().any(|(title, _)| title.is_some());
+    let headed = sections
+        .iter()
+        .any(|section| !matches!(section, Section::Rest(_)));
     let mut rows = Vec::with_capacity(matching.len() + sections.len());
-    for (title, members) in sections {
+    for section in sections {
+        let (header, members) = match section {
+            Section::Pinned(members) => (RepositoryRow::Header(PINNED_HEADER.to_owned()), members),
+            Section::Group(name, members) => (RepositoryRow::Group(name), members),
+            Section::Rest(members) => (RepositoryRow::Header(UNGROUPED_HEADER.to_owned()), members),
+        };
+        let grouped = matches!(header, RepositoryRow::Group(_));
         if headed {
-            rows.push(RepositoryRow::Header(
-                title.unwrap_or_else(|| UNGROUPED_HEADER.to_string()),
-            ));
+            rows.push(header);
         }
-        rows.extend(
-            members
-                .into_iter()
-                .map(|repository| RepositoryRow::Item(item(repository, details, path_chars, now))),
-        );
+        let first = rows.len();
+        let group_rows = (grouped && members.len() > 1).then(|| (first, first + members.len() - 1));
+        rows.extend(members.into_iter().map(|repository| {
+            RepositoryRow::Item(RepositoryItem {
+                group_rows,
+                ..item(repository, details, path_chars, now)
+            })
+        }));
     }
     rows
 }
 
-fn sections<'a>(
-    repositories: &[&'a RepositorySummary],
-) -> Vec<(Option<String>, Vec<&'a RepositorySummary>)> {
+enum Section<'a> {
+    Pinned(Vec<&'a RepositorySummary>),
+    Group(String, Vec<&'a RepositorySummary>),
+    Rest(Vec<&'a RepositorySummary>),
+}
+
+fn sections<'a>(repositories: &[&'a RepositorySummary]) -> Vec<Section<'a>> {
     let pinned: Vec<&RepositorySummary> = repositories
         .iter()
         .copied()
@@ -126,15 +143,19 @@ fn sections<'a>(
     groups.sort_by_key(|(name, _)| name.to_lowercase());
     let mut sections = Vec::new();
     if !pinned.is_empty() {
-        sections.push((Some(PINNED_HEADER.to_string()), pinned));
+        sections.push(Section::Pinned(pinned));
     }
-    sections.extend(
-        groups
-            .into_iter()
-            .map(|(name, members)| (Some(name), members)),
-    );
+    for (name, mut members) in groups {
+        members.sort_by_cached_key(|repository| {
+            (
+                repository.group_position.unwrap_or(usize::MAX),
+                repository.name.to_lowercase(),
+            )
+        });
+        sections.push(Section::Group(name, members));
+    }
     if !ungrouped.is_empty() {
-        sections.push((None, ungrouped));
+        sections.push(Section::Rest(ungrouped));
     }
     sections
 }
@@ -152,6 +173,7 @@ fn item(
         short_path: middle_truncate(&path, path_chars),
         path,
         group: repository.group.clone(),
+        group_rows: None,
         pinned: repository.pinned,
         opened: opened_label(repository.last_opened, now),
         details: details.get(&repository.id).cloned(),
@@ -183,6 +205,7 @@ mod tests {
             name: name.to_string(),
             path: PathBuf::from(format!("D:\\repos\\{name}")),
             group: group.map(str::to_string),
+            group_position: None,
             pinned,
             last_opened: None,
         }
@@ -191,7 +214,7 @@ mod tests {
     fn labels(rows: &[RepositoryRow]) -> Vec<String> {
         rows.iter()
             .map(|row| match row {
-                RepositoryRow::Header(title) => format!("# {title}"),
+                RepositoryRow::Header(title) | RepositoryRow::Group(title) => format!("# {title}"),
                 RepositoryRow::Item(item) => item.name.clone(),
             })
             .collect()
@@ -225,6 +248,26 @@ mod tests {
                 "# Other", "alpha",
             ]
         );
+    }
+
+    #[test]
+    fn groups_follow_their_saved_order() {
+        let mut repositories = [
+            repository("alpha", Some("work"), false),
+            repository("beta", Some("work"), false),
+            repository("gamma", Some("work"), false),
+        ];
+        repositories[2].group_position = Some(0);
+        let rows = repository_rows(&repositories, &HashMap::new(), "", PATH_CHARS, now());
+        assert_eq!(labels(&rows), vec!["# work", "gamma", "alpha", "beta"]);
+        let ranges: Vec<_> = rows
+            .iter()
+            .filter_map(|row| match row {
+                RepositoryRow::Item(item) => item.group_rows,
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ranges, [(1, 3); 3]);
     }
 
     #[test]

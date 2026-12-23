@@ -36,6 +36,10 @@ import { ChangesViewState } from "repository/changes/changes_view_state.slint";
 import { DiffPanes, DiffPaneId } from "diff/diff_pane.slint";
 import { RepositorySettingsDialog } from "repository/settings/repository_settings_dialog.slint";
 import { RepositorySettingsState } from "repository/settings/repository_settings_state.slint";
+import { RepositoryTabBar } from "repository/tabs/repository_tab_bar.slint";
+import { RepositoryPicker } from "repository/tabs/repository_picker.slint";
+import { SaveGroupDialog } from "repository/tabs/save_group_dialog.slint";
+import { RepositoryTabsState } from "repository/tabs/repository_tabs_state.slint";
 import { SettingsOverlay } from "settings/settings_overlay.slint";
 import { SettingsState } from "settings/settings_state.slint";
 
@@ -53,7 +57,7 @@ export { StashViewState }
 export { BranchesViewState, BranchSwitcherState, RefMenuState, WorkspaceTab }
 export { PullRequestsViewState }
 export { SyncState }
-export { RepositorySettingsState }
+export { RepositorySettingsState, RepositoryTabsState }
 
 export enum RepositoryDialog { none, confirm, stash, stash-branch, create-tag, remote }
 
@@ -122,6 +126,8 @@ export component RepositoryWindow inherits Window {
     property <SyncDialog> sync-dialog: SyncState.dialog;
     property <bool> identity-shown: IdentityState.shown;
     property <bool> settings-shown: SettingsState.shown;
+    property <bool> tab-shown: RepositoryTabsState.shown;
+    property <bool> group-shown: RepositoryTabsState.group-shown;
     property <bool> repository-settings-shown: RepositorySettingsState.shown;
     property <bool> details-right: HistoryViewState.details-right;
     property <bool> details-visible: HistoryViewState.details-visible;
@@ -219,12 +225,23 @@ export component RepositoryWindow inherits Window {
     }
 
     function focus-view() {
-        keys.focus();
-        ViewFocus.serial += 1;
+        if RepositoryTabsState.shown {
+            keys.focus();
+            ViewFocus.serial += 1;
+        }
+    }
+
+    function open-picker(x: length, y: length) {
+        picker.x = max(0px, min(x, root.width - picker.popup-width - Theme.space-8));
+        picker.y = y;
+        picker.open();
     }
 
     function restore-focus() {
         root.focus-view();
+        if !RepositoryTabsState.shown {
+            return;
+        }
         if root.dialog != RepositoryDialog.none || root.branch-dialog != BranchDialog.none || root.sync-dialog != SyncDialog.none {
             DialogFocus.restore-serial += 1;
         }
@@ -247,6 +264,16 @@ export component RepositoryWindow inherits Window {
     }
     changed identity-shown => {
         if !root.identity-shown {
+            root.restore-focus();
+        }
+    }
+    changed tab-shown => {
+        if root.tab-shown {
+            root.restore-focus();
+        }
+    }
+    changed group-shown => {
+        if !root.group-shown {
             root.restore-focus();
         }
     }
@@ -333,7 +360,15 @@ export component RepositoryWindow inherits Window {
                 DiffPanes.step(event.modifiers.shift ? -1 : 1);
                 return accept;
             }
+            if event.modifiers.control && (event.text == Key.Tab || event.text == Key.Backtab) {
+                RepositoryTabsState.stepped(event.text == Key.Backtab || event.modifiers.shift ? -1 : 1);
+                return accept;
+            }
             if event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift {
+                if event.text == "t" || event.text == "T" {
+                    root.open-picker((root.width - picker.popup-width) / 2, Theme.bar-height + Theme.space-8);
+                    return accept;
+                }
                 if event.text == "1" {
                     root.tab-selected(WorkspaceTab.history);
                     return accept;
@@ -379,7 +414,18 @@ export component RepositoryWindow inherits Window {
         }
 
         VerticalLayout {
+            if RepositoryTabsState.shown && RepositoryTabsState.tabs.length > 1: RepositoryTabBar {
+                modifier-key: root.modifier-key;
+                add-requested(x, y) => {
+                    root.open-picker(x, y);
+                }
+            }
+
             toolbar := RepositoryToolbar {
+                tab-count: RepositoryTabsState.tabs.length;
+                tab-requested(x, y) => {
+                    root.open-picker(x, y);
+                }
                 branch-label: root.branch-label;
                 has-branch: root.has-branch;
                 ahead: root.ahead;
@@ -576,6 +622,13 @@ export component RepositoryWindow inherits Window {
     if IdentityState.shown: IdentityDialog { }
 
     if RepositorySettingsState.shown: RepositorySettingsDialog { }
+
+    if RepositoryTabsState.group-shown: SaveGroupDialog { }
+
+    picker := RepositoryPicker {
+        x: 0px;
+        y: 0px;
+    }
 
     SettingsOverlay { }
 }
