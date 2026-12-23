@@ -18,7 +18,7 @@ export component CloneDialog inherits Dialog {
     in property <string> error;
     in property <bool> protocol-known;
     in property <bool> with-ssh;
-    in property <bool> signed-in;
+    in property <bool> with-token;
     callback protocol-selected(ssh: bool);
     callback url-edited(url: string);
     callback destination-edited(destination: string);
@@ -85,7 +85,7 @@ export component CloneDialog inherits Dialog {
             }
 
             Text {
-                text: root.with-ssh ? "Uses your SSH key" : root.signed-in ? "Uses your GitHub access token" : "Private repositories need you to sign in to GitHub first";
+                text: root.with-ssh ? "Uses your SSH key" : root.with-token ? "Uses your GitHub access token" : "Private repositories need an account with an access token";
                 color: Theme.text-muted;
                 font-size: Theme.font-size-xs;
                 vertical-alignment: center;

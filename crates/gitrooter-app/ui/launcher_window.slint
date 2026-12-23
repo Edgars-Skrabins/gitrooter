@@ -5,20 +5,14 @@ import { LauncherRail } from "launcher/launcher_rail.slint";
 import { RepositoriesSection } from "launcher/repositories_section.slint";
 import { GitHubSection } from "launcher/github_section.slint";
 import { CloneDialog } from "launcher/clone_dialog.slint";
-import { SignInDialog } from "launcher/sign_in_dialog.slint";
 import { SettingsOverlay } from "settings/settings_overlay.slint";
 import { SettingsState } from "settings/settings_state.slint";
+import { GitHubReadiness } from "settings/settings_types.slint";
 import { GroupDialog } from "launcher/group_dialog.slint";
 import { ConfirmDialog } from "components/confirm_dialog.slint";
 
 export component LauncherWindow inherits Window {
     in-out property <LauncherSection> section: LauncherSection.repositories;
-
-    in property <bool> signed-in;
-    in property <bool> account-busy;
-    in property <string> account-login;
-    in property <string> account-name;
-    in property <string> account-initials;
 
     in property <[LauncherRepositoryRow]> repository-rows;
     in property <int> repository-count;
@@ -44,10 +38,6 @@ export component LauncherWindow inherits Window {
     in property <bool> clone-progress-known;
     in property <string> clone-phase;
     in property <string> clone-error;
-
-    in-out property <bool> sign-in-open;
-    in property <bool> sign-in-busy;
-    in property <string> sign-in-error;
 
     in-out property <bool> group-open;
     in-out property <string> group-id;
@@ -86,16 +76,10 @@ export component LauncherWindow inherits Window {
     callback start-clone();
     callback cancel-clone();
 
-    callback show-sign-in();
-    callback sign-in(token: string);
-    callback create-token();
-    callback cancel-sign-in();
-    callback sign-out();
-
     callback close-confirmed();
 
-    property <bool> settings-shown: SettingsState.open || SettingsState.update-open;
-    property <bool> dialog-open: root.clone-open || root.sign-in-open || root.settings-shown || root.group-open || root.trust-open || root.close-confirm-open;
+    property <bool> settings-shown: SettingsState.shown;
+    property <bool> dialog-open: root.clone-open || root.settings-shown || root.group-open || root.trust-open || root.close-confirm-open;
 
     public function reveal-repository(index: int) {
         root.section = LauncherSection.repositories;
@@ -161,18 +145,15 @@ export component LauncherWindow inherits Window {
         HorizontalLayout {
             LauncherRail {
                 section <=> root.section;
-                signed-in: root.signed-in;
-                account-busy: root.account-busy;
-                account-login: root.account-login;
-                account-name: root.account-name;
-                account-initials: root.account-initials;
+                account: SettingsState.default-account;
+                account-count: SettingsState.accounts.length;
                 repository-count: root.repository-count;
                 update-version: SettingsState.update.version;
-                sign-in => {
-                    root.show-sign-in();
+                add-account => {
+                    SettingsState.add-account();
                 }
-                sign-out => {
-                    root.sign-out();
+                show-accounts => {
+                    SettingsState.show-accounts();
                 }
                 open-settings => {
                     SettingsState.show();
@@ -230,9 +211,8 @@ export component LauncherWindow inherits Window {
 
                 github := GitHubSection {
                     visible: root.section == LauncherSection.github;
-                    signed-in: root.signed-in;
-                    account-busy: root.account-busy;
-                    account-login: root.account-login;
+                    readiness: SettingsState.github-readiness;
+                    account-login: SettingsState.github-login;
                     rows: root.remote-rows;
                     remote-count: root.remote-count;
                     status: root.remote-status;
@@ -244,8 +224,8 @@ export component LauncherWindow inherits Window {
                     refresh => {
                         root.refresh-remote();
                     }
-                    sign-in => {
-                        root.show-sign-in();
+                    add-account => {
+                        SettingsState.add-account();
                     }
                     clone-remote(index) => {
                         root.clone-remote(index);
@@ -273,7 +253,7 @@ export component LauncherWindow inherits Window {
         url-valid: root.clone-url-valid;
         protocol-known: root.clone-protocol-known;
         with-ssh: root.clone-with-ssh;
-        signed-in: root.signed-in;
+        with-token: SettingsState.github-readiness == GitHubReadiness.ready;
         protocol-selected(ssh) => {
             root.clone-protocol-selected(ssh);
         }
@@ -296,20 +276,6 @@ export component LauncherWindow inherits Window {
         }
         cancel => {
             root.cancel-clone();
-        }
-    }
-
-    if root.sign-in-open: SignInDialog {
-        busy: root.sign-in-busy;
-        error: root.sign-in-error;
-        create-token => {
-            root.create-token();
-        }
-        submit(token) => {
-            root.sign-in(token);
-        }
-        cancel => {
-            root.cancel-sign-in();
         }
     }
 

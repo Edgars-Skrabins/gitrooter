@@ -6,13 +6,13 @@ import { IconButton } from "../components/icon_button.slint";
 import { SearchField } from "../components/search_field.slint";
 import { EmptyState } from "../components/empty_state.slint";
 import { Spinner } from "../components/spinner.slint";
+import { GitHubReadiness } from "../settings/settings_types.slint";
 import { LauncherRemoteRow, LauncherRemoteStatus } from "launcher_types.slint";
 import { LauncherMetrics } from "launcher_metrics.slint";
 import { RemoteRow } from "remote_row.slint";
 
 export component GitHubSection inherits Rectangle {
-    in property <bool> signed-in;
-    in property <bool> account-busy;
+    in property <GitHubReadiness> readiness;
     in property <string> account-login;
     in property <[LauncherRemoteRow]> rows;
     in property <int> remote-count;
@@ -21,9 +21,10 @@ export component GitHubSection inherits Rectangle {
     in-out property <string> query;
     callback query-changed(query: string);
     callback refresh();
-    callback sign-in();
+    callback add-account();
     callback clone-remote(index: int);
 
+    property <bool> ready: root.readiness == GitHubReadiness.ready;
     property <bool> mac: Platform.os == OperatingSystemType.macos;
 
     public function focus-search() {
@@ -55,7 +56,7 @@ export component GitHubSection inherits Rectangle {
                     accessible-role: none;
                 }
 
-                if root.signed-in: Text {
+                if root.ready: Text {
                     text: root.status == LauncherRemoteStatus.loaded ? (root.remote-count == 1 ? "1 repository" : root.remote-count + " repositories") + " available to " + root.account-login : "Repositories available to " + root.account-login;
                     color: Theme.text-muted;
                     font-size: Theme.font-size-sm;
@@ -63,7 +64,7 @@ export component GitHubSection inherits Rectangle {
                 }
             }
 
-            if root.signed-in: VerticalLayout {
+            if root.ready: VerticalLayout {
                 alignment: center;
 
                 IconButton {
@@ -78,9 +79,9 @@ export component GitHubSection inherits Rectangle {
         }
 
         search := SearchField {
-            visible: root.signed-in;
-            min-height: root.signed-in ? LauncherMetrics.search-height : 0px;
-            max-height: root.signed-in ? LauncherMetrics.search-height : 0px;
+            visible: root.ready;
+            min-height: root.ready ? LauncherMetrics.search-height : 0px;
+            max-height: root.ready ? LauncherMetrics.search-height : 0px;
             preferred-width: 100%;
             text <=> root.query;
             placeholder: "Filter by name, description or language";
@@ -93,24 +94,23 @@ export component GitHubSection inherits Rectangle {
             }
         }
 
-        if !root.signed-in: EmptyState {
+        if !root.ready: EmptyState {
             vertical-stretch: 1;
             icon: Icons.cloud;
-            title: "Sign in to GitHub";
-            message: root.account-busy ? "Checking your GitHub account…" : "See your repositories, including organization ones, and clone them in one click.";
+            title: root.readiness == GitHubReadiness.refused ? "GitHub refused your token" : root.readiness == GitHubReadiness.only-ssh ? "Add an access token" : "Add your GitHub account";
+            message: root.readiness == GitHubReadiness.refused ? "The token of " + root.account-login + " expired or was revoked. Add a new one to see your repositories." : root.readiness == GitHubReadiness.only-ssh ? "SSH keys can fetch and push, but only an access token can list your repositories." : "See your repositories, including organization ones, and clone them in one click.";
 
             Button {
-                text: "Sign in to GitHub";
+                text: "Add GitHub account";
                 icon: Icons.user;
                 variant: ButtonVariant.primary;
-                enabled: !root.account-busy;
                 clicked => {
-                    root.sign-in();
+                    root.add-account();
                 }
             }
         }
 
-        if root.signed-in && root.status == LauncherRemoteStatus.loading && root.rows.length == 0: VerticalLayout {
+        if root.ready && root.status == LauncherRemoteStatus.loading && root.rows.length == 0: VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
             spacing: Theme.space-12;
@@ -130,7 +130,7 @@ export component GitHubSection inherits Rectangle {
             }
         }
 
-        if root.signed-in && root.status == LauncherRemoteStatus.failed: EmptyState {
+        if root.ready && root.status == LauncherRemoteStatus.failed: EmptyState {
             vertical-stretch: 1;
             icon: Icons.error;
             title: "Could not load your repositories";
@@ -145,14 +145,14 @@ export component GitHubSection inherits Rectangle {
             }
         }
 
-        if root.signed-in && root.status == LauncherRemoteStatus.loaded && root.rows.length == 0: EmptyState {
+        if root.ready && root.status == LauncherRemoteStatus.loaded && root.rows.length == 0: EmptyState {
             vertical-stretch: 1;
             icon: Icons.search;
             title: root.remote-count == 0 ? "No repositories" : "No matching repositories";
             message: root.remote-count == 0 ? "This account has no repositories yet." : "Nothing matches “" + root.query + "”.";
         }
 
-        if root.signed-in && root.status != LauncherRemoteStatus.failed && root.rows.length > 0: ListView {
+        if root.ready && root.status != LauncherRemoteStatus.failed && root.rows.length > 0: ListView {
             vertical-stretch: 1;
             accessible-label: "GitHub repositories";
 

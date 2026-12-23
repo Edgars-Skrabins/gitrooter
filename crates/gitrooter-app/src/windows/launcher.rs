@@ -28,8 +28,6 @@ use crate::windows::settings::wire_settings;
 use crate::windows::toasts::Toasts;
 use crate::{LauncherWindow, SettingsState, Tone};
 
-const NEW_TOKEN_PAGE: &str =
-    "https://github.com/settings/tokens/new?scopes=repo&description=GitRooter";
 const CLOCK_INTERVAL: Duration = Duration::from_secs(60);
 const DEFAULT_PATH_CHARS: usize = 48;
 
@@ -53,7 +51,8 @@ impl LauncherController {
             runtime: context.runtime().clone(),
             git: context.git().clone(),
             registry: Arc::clone(context.registry()),
-            github: Arc::clone(context.github()),
+            accounts: Arc::clone(context.accounts()),
+            context: Rc::downgrade(context),
         };
         let controller = Rc::new(Self {
             window,
@@ -72,7 +71,7 @@ impl LauncherController {
         controller.wire_closing();
         controller.start_clock();
         controller.handle.reload_repositories(&controller.window);
-        controller.handle.check_account(&controller.window);
+        controller.accounts_changed();
         if let Some(executable) = context.unusable_git() {
             controller.notify(
                 Tone::Warning,
@@ -97,8 +96,12 @@ impl LauncherController {
         self.handle.reload_repositories(&self.window);
     }
 
+    pub fn accounts_changed(&self) {
+        self.handle.show_account(&self.window);
+    }
+
     pub fn is_busy(&self) -> bool {
-        self.window.get_clone_running() || self.window.get_sign_in_busy()
+        self.window.get_clone_running() || self.settings_state().get_account_busy()
     }
 
     pub fn close_requested(&self) -> bool {

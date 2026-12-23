@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use gitrooter_git::{CancelFlag, Error, Progress, SubmoduleFailure};
 use slint::platform::WindowEvent;
@@ -91,21 +92,18 @@ impl LauncherHandle {
         window.set_clone_progress_known(false);
         window.set_clone_running(true);
         let service = CloneService::new(self.git.clone(), self.registry.clone());
-        let github = self.github.clone();
+        let accounts = Arc::clone(&self.accounts);
         let progress_window = self.window.clone();
         let launcher = self.clone();
         spawn_ui_future(
             &self.runtime,
             self.window.clone(),
             async move {
-                let (signed_in, unreadable) = match github.token() {
-                    Ok(token) => (token.is_some(), None),
-                    Err(error) => (false, Some(error.to_string())),
-                };
+                let unreadable = accounts.token_problem();
                 let request = CloneRequest {
                     source,
                     destination_root: destination.into(),
-                    signed_in,
+                    access: accounts.remote_access(),
                 };
                 service
                     .clone_repository(request, cancel, move |progress| {

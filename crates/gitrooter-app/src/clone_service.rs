@@ -4,16 +4,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use gitrooter_git::{
-    CancelFlag, GitCli, HttpsCredential, Progress, Repository, SubmoduleFailure,
-    without_credentials,
+    CancelFlag, GitCli, Progress, Repository, SubmoduleFailure, without_credentials,
 };
 use gitrooter_store::{RepositoryEntry, RepositoryRegistry};
 
+use crate::accounts::RemoteAccess;
 use crate::{CloneError, CloneSource, create_destination};
 
-const GITHUB_HOST: &str = "github.com";
-const HTTPS_SCHEME: &str = "https://";
-const TOKEN_USERNAME: &str = "x-access-token";
 const REMOVE_ATTEMPTS: u32 = 50;
 const REMOVE_RETRY_DELAY: Duration = Duration::from_millis(100);
 
@@ -21,7 +18,7 @@ const REMOVE_RETRY_DELAY: Duration = Duration::from_millis(100);
 pub struct CloneRequest {
     pub source: CloneSource,
     pub destination_root: PathBuf,
-    pub signed_in: bool,
+    pub access: RemoteAccess,
 }
 
 #[derive(Debug)]
@@ -69,9 +66,13 @@ impl CloneService {
             .folder_name()
             .ok_or_else(|| CloneError::InvalidUrl(without_credentials(&url)))?;
         let destination = create_destination(&request.destination_root, &name)?;
-        let credential = credential_for(&url, request.signed_in);
+        let credential = request.access.credential_for(&url);
+        let cli = self
+            .cli
+            .clone()
+            .with_ssh_key(request.access.key_for([url.as_str()]));
         let cloned = Repository::clone_cancellable(
-            self.cli.clone(),
+            cli,
             &url,
             &destination,
             credential.as_ref(),
@@ -99,25 +100,6 @@ impl CloneService {
     }
 }
 
-pub(crate) fn credential_for(url: &str, signed_in: bool) -> Option<HttpsCredential> {
-    (signed_in && is_github_https(url)).then(|| HttpsCredential::new(TOKEN_USERNAME, GITHUB_HOST))
-}
-
-fn is_github_https(url: &str) -> bool {
-    let url = url.trim();
-    let Some(rest) = url
-        .get(..HTTPS_SCHEME.len())
-        .filter(|scheme| scheme.eq_ignore_ascii_case(HTTPS_SCHEME))
-        .map(|_| &url[HTTPS_SCHEME.len()..])
-    else {
-        return false;
-    };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = authority.rsplit('@').next().unwrap_or_default();
-    let host = host.split(':').next().unwrap_or_default();
-    host.eq_ignore_ascii_case(GITHUB_HOST)
-}
-
 fn remove_partial(path: &Path) {
     for _ in 0..REMOVE_ATTEMPTS {
         match std::fs::remove_dir_all(path) {
@@ -135,46 +117,6 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-
-    #[test]
-    fn github_https_urls_are_recognised() {
-        for url in [
-            "https://github.com/octocat/hello.git",
-            "HTTPS://GitHub.com/octocat/hello",
-            "https://octocat@github.com/octocat/hello.git",
-            "https://github.com:443/octocat/hello.git",
-            "  https://github.com/octocat/hello.git ",
-        ] {
-            assert!(is_github_https(url), "{url}");
-        }
-    }
-
-    #[test]
-    fn other_urls_are_not_github_https() {
-        for url in [
-            "http://github.com/octocat/hello.git",
-            "git@github.com:octocat/hello.git",
-            "ssh://git@github.com/octocat/hello.git",
-            "https://gitlab.com/octocat/hello.git",
-            "https://github.com.evil.example/octocat/hello.git",
-            "https://evil.example/github.com/hello.git",
-            "file:///C:/repos/github.com",
-            "https:",
-            "",
-        ] {
-            assert!(!is_github_https(url), "{url}");
-        }
-    }
-
-    #[test]
-    fn credentials_are_supplied_only_for_github_https() {
-        let credential = credential_for("https://github.com/o/r.git", true).unwrap();
-        assert_eq!(credential.username(), TOKEN_USERNAME);
-        assert_eq!(credential.host(), GITHUB_HOST);
-        assert_eq!(credential_for("https://github.com/o/r.git", false), None);
-        assert_eq!(credential_for("git@github.com:o/r.git", true), None);
-        assert_eq!(credential_for("https://example.com/o/r.git", true), None);
-    }
 
     #[test]
     fn remove_partial_deletes_read_only_files() {

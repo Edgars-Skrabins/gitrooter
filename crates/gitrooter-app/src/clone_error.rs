@@ -6,7 +6,7 @@ pub enum CloneError {
     InvalidUrl(String),
     #[error(transparent)]
     Git(gitrooter_git::Error),
-    #[error("GitHub asked for a sign-in, but the saved token could not be read: {0}")]
+    #[error("GitHub asked for a token, but the saved token could not be read: {0}")]
     TokenUnreadable(String),
     #[error(transparent)]
     Store(#[from] gitrooter_store::Error),

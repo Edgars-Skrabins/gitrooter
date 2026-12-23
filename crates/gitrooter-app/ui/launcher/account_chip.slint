@@ -1,16 +1,16 @@
 import { Theme, ControlSize } from "../theme.slint";
 import { Icons } from "../icons.slint";
+import { AccountRow } from "../settings/settings_types.slint";
 import { Motion } from "../motion.slint";
 import { Avatar } from "../components/avatar.slint";
-import { Spinner } from "../components/spinner.slint";
 
 export component AccountChip inherits Rectangle {
-    in property <bool> signed-in;
-    in property <bool> busy;
-    in property <string> login;
-    in property <string> initials;
+    in property <AccountRow> account;
+    in property <int> count;
     out property <bool> has-focus: focus-scope.has-focus;
     callback clicked();
+
+    property <bool> known: root.count > 0;
 
     background: touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : Theme.surface-raised;
     border-radius: Theme.radius-lg;
@@ -18,7 +18,7 @@ export component AccountChip inherits Rectangle {
     border-color: Theme.border;
     forward-focus: focus-scope;
     accessible-role: button;
-    accessible-label: root.signed-in ? "GitHub account " + root.login : "Sign in to GitHub";
+    accessible-label: root.known ? "GitHub account " + root.account.login : "Add GitHub account";
     accessible-action-default => {
         root.clicked();
     }
@@ -50,20 +50,18 @@ export component AccountChip inherits Rectangle {
         padding: Theme.space-8;
         spacing: Theme.space-8;
 
-        if root.signed-in: Avatar {
-            initials: root.initials;
-            name: root.login;
+        if root.known: Avatar {
+            initials: root.account.initials;
+            name: root.account.login;
         }
 
-        if !root.signed-in: Rectangle {
+        if !root.known: Rectangle {
             width: Theme.avatar-size-md;
             height: Theme.avatar-size-md;
             border-radius: self.width / 2;
             background: Theme.neutral-bg;
 
-            if root.busy: Spinner { }
-
-            if !root.busy: Image {
+            Image {
                 source: Icons.user;
                 colorize: Theme.text-muted;
                 width: Theme.icon-size-md;
@@ -78,7 +76,7 @@ export component AccountChip inherits Rectangle {
             horizontal-stretch: 1;
 
             Text {
-                text: root.signed-in ? root.login : "Sign in to GitHub";
+                text: root.known ? root.account.login : "Add GitHub account";
                 color: Theme.text;
                 font-size: Theme.font-size-md;
                 font-weight: Theme.font-weight-medium;
@@ -87,8 +85,8 @@ export component AccountChip inherits Rectangle {
             }
 
             Text {
-                text: root.signed-in ? "Signed in to GitHub" : root.busy ? "Checking account…" : "Not signed in";
-                color: Theme.text-muted;
+                text: !root.known ? "Access token or SSH key" : root.account.refused ? "Needs a new token" : root.count > 1 ? "Default of " + root.count + " accounts" : root.account.with-key ? "SSH key" : "Access token";
+                color: root.known && root.account.refused ? Theme.warning : Theme.text-muted;
                 font-size: Theme.font-size-xs;
                 overflow: elide;
                 accessible-role: none;
@@ -99,7 +97,7 @@ export component AccountChip inherits Rectangle {
             alignment: center;
 
             Image {
-                source: root.signed-in ? Icons.chevron-up : Icons.chevron-right;
+                source: root.known ? Icons.chevron-right : Icons.plus;
                 colorize: Theme.text-faint;
                 width: Theme.icon-size-sm;
                 height: Theme.icon-size-sm;

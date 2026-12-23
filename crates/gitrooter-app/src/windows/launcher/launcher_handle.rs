@@ -1,18 +1,18 @@
 use std::cell::{RefCell, RefMut};
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use gitrooter_git::{CancelFlag, GitCli};
-use gitrooter_github::{Account, GitHubAuth, RemoteRepository};
+use gitrooter_github::RemoteRepository;
 use gitrooter_store::RepositoryRegistry;
 use slint::SharedString;
 use tokio::runtime::Handle;
-use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::repository_rows::{RepositoryDetails, RepositorySummary};
-use crate::app_context::UntrustedPrograms;
+use crate::accounts::Accounts;
+use crate::app_context::{AppContext, UntrustedPrograms};
 use crate::requests::Requests;
 use crate::windows::toasts::Toasts;
 use crate::{LauncherWindow, Tone};
@@ -23,13 +23,12 @@ pub struct LauncherState {
     pub details: HashMap<Uuid, RepositoryDetails>,
     pub query: String,
     pub path_chars: usize,
-    pub account: Option<Account>,
+    pub account: Option<Uuid>,
     pub remote: Vec<RemoteRepository>,
     pub remote_query: String,
     pub remote_requests: Requests,
     pub clone_remote: Option<RemoteRepository>,
     pub clone_cancel: Option<CancelFlag>,
-    pub sign_in_cancel: Option<CancellationToken>,
     pub untrusted: Option<UntrustedPrograms>,
     pub closing: bool,
 }
@@ -42,7 +41,8 @@ pub struct LauncherHandle {
     pub runtime: Handle,
     pub git: GitCli,
     pub registry: Arc<Mutex<RepositoryRegistry>>,
-    pub github: Arc<GitHubAuth>,
+    pub accounts: Arc<Accounts>,
+    pub context: Weak<AppContext>,
 }
 
 impl LauncherHandle {
@@ -59,11 +59,7 @@ impl LauncherHandle {
     }
 
     pub fn cancel_all(&self) {
-        let mut state = self.state();
-        if let Some(cancel) = state.clone_cancel.take() {
-            cancel.cancel();
-        }
-        if let Some(cancel) = state.sign_in_cancel.take() {
+        if let Some(cancel) = self.state().clone_cancel.take() {
             cancel.cancel();
         }
     }

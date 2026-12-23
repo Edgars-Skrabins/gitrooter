@@ -6,11 +6,19 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use gitrooter_app::accounts::RemoteAccess;
 use gitrooter_app::{CloneError, CloneRequest, CloneService, CloneSource};
 use gitrooter_git::{CancelFlag, Error, GitCli, Progress};
 use gitrooter_github::RemoteRepository;
 use gitrooter_store::{RepositoryRegistry, StorePaths};
 use tempfile::TempDir;
+
+fn with_token() -> RemoteAccess {
+    RemoteAccess {
+        token_account: Some(1),
+        ssh_key: None,
+    }
+}
 
 struct Fixture {
     dir: TempDir,
@@ -105,7 +113,7 @@ impl Fixture {
         CloneRequest {
             source,
             destination_root: self.root(),
-            signed_in: false,
+            access: RemoteAccess::default(),
         }
     }
 
@@ -290,7 +298,7 @@ async fn remote_repositories_clone_into_their_name_without_a_credential() {
     let request = CloneRequest {
         source: CloneSource::Remote(remote("hello-world", &url)),
         destination_root: fixture.root(),
-        signed_in: true,
+        access: with_token(),
     };
 
     let entry = fixture
@@ -312,7 +320,7 @@ async fn github_https_urls_need_the_askpass_program() {
             "https://github.com/octocat/hello-world.git",
         )),
         destination_root: fixture.root(),
-        signed_in: true,
+        access: with_token(),
     };
 
     let error = fixture

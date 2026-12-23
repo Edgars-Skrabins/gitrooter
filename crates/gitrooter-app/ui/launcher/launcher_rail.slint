@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Menu, MenuEntry } from "../components/menu.slint";
+import { AccountRow } from "../settings/settings_types.slint";
 import { LauncherSection } from "launcher_types.slint";
 import { LauncherMetrics } from "launcher_metrics.slint";
 import { RailItem } from "rail_item.slint";
@@ -8,15 +8,12 @@ import { AccountChip } from "account_chip.slint";
 
 export component LauncherRail inherits Rectangle {
     in-out property <LauncherSection> section;
-    in property <bool> signed-in;
-    in property <bool> account-busy;
-    in property <string> account-login;
-    in property <string> account-name;
-    in property <string> account-initials;
+    in property <AccountRow> account;
+    in property <int> account-count;
     in property <int> repository-count;
     in property <string> update-version;
-    callback sign-in();
-    callback sign-out();
+    callback add-account();
+    callback show-accounts();
     callback open-settings();
     callback open-update();
 
@@ -96,16 +93,14 @@ export component LauncherRail inherits Rectangle {
             }
         }
 
-        chip := AccountChip {
-            signed-in: root.signed-in;
-            busy: root.account-busy;
-            login: root.account-login;
-            initials: root.account-initials;
+        AccountChip {
+            account: root.account;
+            count: root.account-count;
             clicked => {
-                if root.signed-in {
-                    account-menu.open(chip.x, chip.y - 2 * Theme.menu-item-height - Theme.space-8 - Theme.border-width - 2 * Theme.space-4 - Theme.space-4);
-                } else if !root.account-busy {
-                    root.sign-in();
+                if root.account-count > 0 {
+                    root.show-accounts();
+                } else {
+                    root.add-account();
                 }
             }
         }
@@ -115,19 +110,6 @@ export component LauncherRail inherits Rectangle {
             icon: Icons.settings;
             clicked => {
                 root.open-settings();
-            }
-        }
-    }
-
-    account-menu := Menu {
-        entries: [
-            { id: "account", text: root.account-name != "" ? root.account-name + " (" + root.account-login + ")" : root.account-login, icon: Icons.user, disabled: true },
-            { separator: true },
-            { id: "sign-out", text: "Sign out", icon: Icons.sign-out },
-        ];
-        activated(index, id) => {
-            if id == "sign-out" {
-                root.sign-out();
             }
         }
     }
