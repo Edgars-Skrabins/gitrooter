@@ -15,8 +15,8 @@ pub use paths::StorePaths;
 pub use registry::{AddedRepository, RepositoryEntry, RepositoryRegistry};
 pub use rgb_color::{ParseColorError, RgbColor};
 pub use settings::{
-    CodeFontPreference, DiffColors, DiffStyle, MAX_CORNER_RADIUS, MAX_FONT_SIZE, MIN_FONT_SIZE, PalettePreference,
-    Settings, ThemePreference, default_clone_root,
+    CodeFontPreference, DiffColors, DiffStyle, MAX_CORNER_RADIUS, MAX_FONT_SIZE, MIN_FONT_SIZE,
+    PalettePreference, Settings, ThemePreference, default_clone_root,
 };
 pub use window_state::{
     AmendDraft, CommitMessage, ConflictChoice, ConflictDraft, RepositoryTab, WindowPosition,

@@ -83,6 +83,7 @@ pub struct Settings {
     pub git_executable: Option<PathBuf>,
     pub confirm_destructive: bool,
     pub check_for_updates: bool,
+    pub show_shortcuts: bool,
     #[serde(flatten)]
     extra: Map<String, Value>,
 }
@@ -106,6 +107,7 @@ impl Default for Settings {
             git_executable: None,
             confirm_destructive: true,
             check_for_updates: true,
+            show_shortcuts: true,
             extra: Map::new(),
         }
     }
@@ -199,6 +201,7 @@ mod tests {
         assert_eq!(raw["light_diff_colors"]["added"], Value::Null);
         assert_eq!(raw["fetch_interval_minutes"], 10);
         assert_eq!(raw["confirm_destructive"], true);
+        assert_eq!(raw["show_shortcuts"], true);
         assert_eq!(raw["git_executable"], Value::Null);
     }
 
