@@ -82,7 +82,7 @@ pub fn untrusted_programs(app: Rc<App>) -> Finished {
     })
 }
 
-fn find(launcher: &LauncherController, label: &str) -> Option<ElementHandle> {
+pub fn find(launcher: &LauncherController, label: &str) -> Option<ElementHandle> {
     ElementHandle::find_by_accessible_label(launcher.component(), label).next()
 }
 
@@ -92,32 +92,6 @@ pub async fn click(launcher: &LauncherController, label: &str) {
         .unwrap()
         .mock_single_click(PointerEventButton::Left);
     settle().await;
-}
-
-pub fn token_sign_in(app: Rc<App>) -> Finished {
-    Box::pin(async move {
-        let context = app.load();
-        context.open_launcher().unwrap();
-        let launcher = context.launcher().unwrap();
-        launcher.window().set_size(LogicalSize::new(1100.0, 720.0));
-        launcher.component().invoke_show_sign_in();
-        until("the token field appears", || {
-            find(&launcher, "Personal access token").is_some()
-        })
-        .await;
-        let enabled = || find(&launcher, "Sign in").unwrap().accessible_enabled();
-        assert_eq!(enabled(), Some(false));
-        let field = find(&launcher, "Personal access token").unwrap();
-        field.set_accessible_value("ghp_example");
-        settle().await;
-        assert_eq!(enabled(), Some(true));
-        assert_eq!(field.accessible_value().as_deref(), Some(""));
-        click(&launcher, "Cancel").await;
-        assert!(!launcher.component().get_sign_in_open());
-        launcher.component().invoke_show_sign_in();
-        settle().await;
-        assert_eq!(enabled(), Some(false));
-    })
 }
 
 pub fn clone_protocol(app: Rc<App>) -> Finished {

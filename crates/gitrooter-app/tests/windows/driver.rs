@@ -14,6 +14,7 @@ use tokio::runtime::{Builder, Runtime};
 use crate::fixture::Fixture;
 use crate::github::auth;
 
+const NOWHERE: &str = "http://127.0.0.1:9";
 const PATIENCE: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(10);
 const SETTLE: Duration = Duration::from_millis(150);
@@ -51,11 +52,12 @@ impl App {
 
     pub fn load(&self) -> Rc<AppContext> {
         let (store, runtime) = (self.fixture.store(), self.runtime.handle().clone());
-        let context = match self.github.borrow_mut().take() {
-            Some(github) => AppContext::load_with_github(store, runtime, github),
-            None => AppContext::load(store, runtime),
-        }
-        .unwrap();
+        let github = self
+            .github
+            .borrow_mut()
+            .take()
+            .unwrap_or_else(|| auth(NOWHERE.to_owned(), None));
+        let context = AppContext::load_with_github(store, runtime, github).unwrap();
         *self.context.borrow_mut() = Some(Rc::clone(&context));
         context
     }

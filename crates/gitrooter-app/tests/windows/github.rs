@@ -2,11 +2,13 @@ use std::sync::Mutex;
 
 use gitrooter_github::{GitHubAuth, GitHubConfig, Result, SecretToken, TokenStore};
 use serde_json::{Value, json};
-use wiremock::matchers::{body_string_contains, method, path_regex};
+use wiremock::matchers::{body_string_contains, header, method, path, path_regex};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use crate::fixture::Fixture;
 
+const ACCOUNT_ID: u64 = 7;
+const LOWEST_PRIORITY: u8 = u8::MAX;
 const REMOTE: &str = "https://github.com/team/app.git";
 
 struct MemoryTokenStore {
@@ -19,13 +21,17 @@ impl TokenStore for MemoryTokenStore {
         Ok(())
     }
 
-    fn load(&self) -> Result<Option<SecretToken>> {
+    fn load(&self, _account_id: u64) -> Result<Option<SecretToken>> {
         Ok(self.token.lock().unwrap().clone())
     }
 
-    fn clear(&self) -> Result<()> {
+    fn delete(&self, _account_id: u64) -> Result<()> {
         *self.token.lock().unwrap() = None;
         Ok(())
+    }
+
+    fn former_account(&self) -> Result<Option<u64>> {
+        Ok(self.token.lock().unwrap().as_ref().map(|_| ACCOUNT_ID))
     }
 }
 
@@ -193,4 +199,26 @@ fn details(mut summary: Value, base: &str, commits: Value) -> Value {
         .unwrap()
         .extend(more.as_object().unwrap().clone());
     summary
+}
+
+pub async fn serve_account(server: &MockServer, token: &str, login: &str) {
+    Mock::given(path_regex("^/user"))
+        .respond_with(ResponseTemplate::new(401))
+        .with_priority(LOWEST_PRIORITY)
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/user"))
+        .and(header("authorization", format!("Bearer {token}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "id": ACCOUNT_ID, "login": login, "name": "Mona", "avatar_url": ""
+        })))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/user/repos"))
+        .and(header("authorization", format!("Bearer {token}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .mount(server)
+        .await;
 }

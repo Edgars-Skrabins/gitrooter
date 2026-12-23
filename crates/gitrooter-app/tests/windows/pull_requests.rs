@@ -107,7 +107,8 @@ pub fn without_a_token(app: Rc<App>) -> Finished {
         window.show(WorkspaceTab::PullRequests).await;
         window.wait_for("Not on GitHub").await;
         Stack::new(&app.fixture);
-        window.wait_for("Sign in to GitHub").await;
-        assert!(window.shows("Open the launcher"));
+        window.wait_for("Pull requests need an access token").await;
+        window.click("Show accounts").await;
+        window.wait_for("Add account").await;
     })
 }

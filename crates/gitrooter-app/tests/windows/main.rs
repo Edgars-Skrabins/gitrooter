@@ -1,3 +1,4 @@
+mod accounts;
 mod branches;
 mod changes;
 mod conflicts;
@@ -51,7 +52,12 @@ const SCENARIOS: &[Scenario] = &[
         "failed_refreshes_are_reported_until_they_work",
         layout::broken_repository,
     ),
-    ("signing_in_needs_a_token", launcher::token_sign_in),
+    ("accounts_are_added_with_a_token", accounts::add_a_token),
+    ("refused_tokens_keep_their_account", accounts::refused_token),
+    (
+        "accounts_can_be_made_default_and_removed",
+        accounts::default_and_removal,
+    ),
     ("github_clones_can_use_ssh", launcher::clone_protocol),
     ("newer_versions_are_offered", launcher::newer_version),
     ("themes_are_readable", themes::readable),

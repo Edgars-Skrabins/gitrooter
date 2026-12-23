@@ -296,7 +296,7 @@ pub fn small_window(app: Rc<App>) -> Finished {
             });
         window.resize(900.0, 480.0).await;
         window.controller.settings_state().invoke_show();
-        for section in ["General", "Appearance", "About"] {
+        for section in ["General", "Appearance", "Auth", "About"] {
             window.click(section).await;
             for button in ["Cancel", "Save"] {
                 let button = window.wait_for(button).await;
