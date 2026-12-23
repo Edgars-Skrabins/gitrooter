@@ -54,7 +54,7 @@ Questions and choices collected while building, for the owner to settle. Each en
 ## Diff viewer
 
 - Slint's generated types come from the library (`slint::include_modules!()` in `lib.rs`), so the diff adapter in `diff_view` can build Slint models.
-- Every diff row has the same height (`Theme.diff-row-height`, 22 px), so jumping to a file and drag selection in the gutter land on exact rows. With wrapping on, rows grow and both become approximate.
+- Every diff row has the same height (`Theme.diff-row-height`, 24 px at the default font size), so jumping to a file and drag selection in the gutter land on exact rows. With wrapping on, rows grow and both become approximate.
 - Wrapped lines are drawn as plain text without syntax colours or changed-range marks: a row of span `Text` elements cannot wrap, and Slint 1.19's `StyledText` has no per-range background and parses markdown. Without wrapping, lines use coloured span `Text` elements.
 - Tabs are expanded to 4 columns; wide characters count as one column when sizing the horizontal scroll range.
 - Highlighting a whole 20k-line diff takes about 2 s on a background thread (release build). Visible hunks go first, but colours further down can take that long to appear.
@@ -62,7 +62,10 @@ Questions and choices collected while building, for the owner to settle. Each en
 ## Themes
 
 - Settings has a theme (GitRooter, High contrast, GitHub, Coffee, Paper, Nature, Grey) and, next to it, System, Light or Dark. Every theme has a light and a dark version in its own file in `ui/themes`.
-- Picking a theme shows it in the launcher right away. Repository windows change when the settings are saved, and Cancel brings the saved theme back.
+- Picking a theme or a font size shows it in every open window right away. Cancel, or closing the window with the dialog, brings the saved one back.
+- The font size goes from 12 to 18, 14 by default, and applies to code too. `Theme.text-size` sets it, and `Theme.scaled` makes rows, buttons, icons and fixed widths grow with it. Spacing, corners and the smallest window size stay the same.
+- At size 18 in the smallest window everything can be reached, but some toolbar labels are shortened.
+- FemtoVG and the software renderer draw text almost the same. Skia has not been compared, because it needs a download of about 25 MB to build.
 - A window test checks the contrast of text on its background in every theme: at least 4.5 to 1, and 7 to 1 for High contrast (button labels keep 4.5).
 - Added, removed and warning colours keep their usual hues in every theme, also in Grey, so diffs stay easy to read.
 - The title bar is drawn by the system, so it is light or dark but does not take the theme's colours.
@@ -73,7 +76,8 @@ Questions and choices collected while building, for the owner to settle. Each en
 - When reading the repository fails, one message stays until a later refresh works.
 - The History badge shows unpushed commits (`↑2`), Changes the number of changed files, Worktrees the number of worktrees. Alternatives: incoming commits for History, or no History badge.
 - Window focus is detected by polling winit's `has_focus` every 400 ms, because `track_geometry` already owns the window's single winit event hook. Alternative: let `track_geometry` forward focus events.
-- Menu → Settings opens the launcher's settings dialog through `AppContext::open_settings`.
+- Settings and the update dialog open in the window they were asked for in (`ui/settings`, `src/windows/settings`). Only one window has Settings open at a time; asking for it elsewhere goes to that window, so two dialogs cannot overwrite each other.
+- Errors while saving the settings show in the window the change came from.
 - Views are created with `if` on the selected tab, so a view's Slint elements are rebuilt on every switch; view state belongs in the view's global and its Rust struct. Keeping all three alive with `visible` made the split view's height-for-width layout recurse through wrapped text.
 - Background results reach the controller with `slint::spawn_local` (awaiting the Tokio join handle) so they can use `Rc` state; watcher events and git progress travel over Tokio unbounded channels, which needs Tokio's `sync` feature.
 - The Fetch, Pull and Push buttons open dialogs (see "Branch and sync"). Commit and push still pushes with defaults: the current branch to its upstream remote, or `origin`, setting the upstream.
