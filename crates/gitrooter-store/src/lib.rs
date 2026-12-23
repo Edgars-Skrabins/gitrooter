@@ -4,6 +4,7 @@ mod error;
 mod location;
 mod paths;
 mod registry;
+mod rgb_color;
 mod settings;
 mod window_state;
 
@@ -12,8 +13,10 @@ pub use document::{CorruptFile, Loaded};
 pub use error::{Error, Result};
 pub use paths::StorePaths;
 pub use registry::{AddedRepository, RepositoryEntry, RepositoryRegistry};
+pub use rgb_color::{ParseColorError, RgbColor};
 pub use settings::{
-    MAX_FONT_SIZE, MIN_FONT_SIZE, PalettePreference, Settings, ThemePreference, default_clone_root,
+    DiffColors, DiffStyle, MAX_CORNER_RADIUS, MAX_FONT_SIZE, MIN_FONT_SIZE, PalettePreference,
+    Settings, ThemePreference, default_clone_root,
 };
 pub use window_state::{
     AmendDraft, CommitMessage, ConflictChoice, ConflictDraft, RepositoryTab, WindowPosition,
