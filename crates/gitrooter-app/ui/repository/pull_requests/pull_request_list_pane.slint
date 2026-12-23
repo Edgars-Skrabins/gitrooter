@@ -15,11 +15,16 @@ import { PullRequestsViewState, PullRequestScope, PullRequestListStatus } from "
 import { ViewFocus } from "../view_focus.slint";
 
 export component PullRequestListPane inherits Rectangle {
+    property <int> search-serial: ViewFocus.search-serial;
     property <bool> listed: PullRequestsViewState.status == PullRequestListStatus.loaded && PullRequestsViewState.rows.length > 0;
 
     background: Theme.surface;
     accessible-role: groupbox;
     accessible-label: "Pull request list";
+
+    changed search-serial => {
+        search.focus();
+    }
 
     VerticalLayout {
         VerticalLayout {
@@ -69,7 +74,7 @@ export component PullRequestListPane inherits Rectangle {
                 }
             }
 
-            SearchField {
+            search := SearchField {
                 text <=> PullRequestsViewState.filter;
                 placeholder: "Filter pull requests";
                 edited(text) => {

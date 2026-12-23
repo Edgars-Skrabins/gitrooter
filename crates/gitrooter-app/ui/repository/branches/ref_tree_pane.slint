@@ -1,0 +1,237 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { SearchField } from "../../components/search_field.slint";
+import { IconButton } from "../../components/icon_button.slint";
+import { Toolbar } from "../../components/toolbar.slint";
+import { RefMenu } from "../ref_menu.slint";
+import { ViewFocus } from "../view_focus.slint";
+import { RefRow, RefRowItem, RefRowKind } from "ref_row.slint";
+import { BranchesViewState } from "branches_view_state.slint";
+
+export component RefTreePane inherits Rectangle {
+
+    property <int> cursor;
+    property <int> menu-serial;
+    property <int> menu-attempts;
+
+    property <int> focus-serial: ViewFocus.serial;
+    property <int> search-serial: ViewFocus.search-serial;
+
+    pure function selectable(row: RefRow) -> bool {
+        row.kind == RefRowKind.branch || row.kind == RefRowKind.remote-branch || row.kind == RefRowKind.tag
+    }
+
+    function move-to(index: int) {
+        if BranchesViewState.rows.length > 0 {
+            root.cursor = max(0, min(index, BranchesViewState.rows.length - 1));
+            list.ensure-row-visible(root.cursor, ScrollBehavior.instant);
+        }
+    }
+
+    function step-to(index: int) {
+        root.move-to(index);
+        if root.selectable(BranchesViewState.rows[root.cursor]) {
+            BranchesViewState.row-clicked(BranchesViewState.rows[root.cursor].id);
+        }
+    }
+
+    function activate(row: RefRow) {
+        if row.expandable || row.kind == RefRowKind.section {
+            BranchesViewState.row-toggled(row.id);
+        } else {
+            BranchesViewState.row-activated(row.id);
+        }
+    }
+
+    function set-expanded(row: RefRow, expanded: bool) {
+        if (row.expandable || row.kind == RefRowKind.section) && row.expanded != expanded {
+            BranchesViewState.row-toggled(row.id);
+        } else {
+            root.step-to(root.cursor + (expanded ? 1 : -1));
+        }
+    }
+
+    background: Theme.surface-sidebar;
+    accessible-role: groupbox;
+    accessible-label: "Branches and tags";
+
+    changed focus-serial => {
+        keys.focus();
+    }
+    changed search-serial => {
+        search.focus();
+    }
+
+    menu := RefMenu {
+        x: 0px;
+        y: 0px;
+    }
+
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            keys.focus();
+        }
+    }
+
+    Timer {
+        interval: 16ms;
+        running: root.menu-attempts > 0;
+        triggered => {
+            root.menu-attempts -= 1;
+            root.menu-serial += 1;
+        }
+    }
+
+    VerticalLayout {
+        Toolbar {
+            search := SearchField {
+                text <=> BranchesViewState.filter;
+                placeholder: "Filter branches";
+                min-width: Theme.control-height-md * 2;
+                horizontal-stretch: 1;
+                edited(text) => {
+                    BranchesViewState.filter-edited(text);
+                }
+                cleared => {
+                    BranchesViewState.filter-edited("");
+                }
+                accepted => {
+                    keys.focus();
+                }
+                left-downwards => {
+                    keys.focus();
+                }
+            }
+
+            IconButton {
+                icon: Icons.plus;
+                tooltip: "New branch";
+                clicked => {
+                    BranchesViewState.add-requested("section:branches");
+                }
+            }
+
+            IconButton {
+                icon: Icons.folder-plus;
+                tooltip: "New folder";
+                clicked => {
+                    BranchesViewState.folder-requested();
+                }
+            }
+        }
+
+        keys := FocusScope {
+            vertical-stretch: 1;
+            accessible-role: AccessibleRole.list;
+            accessible-label: "Branches and tags";
+            accessible-delegate-focus: root.cursor;
+            focus-gained => {
+                ViewFocus.list-focused = true;
+                root.move-to(root.cursor);
+            }
+            focus-lost => {
+                ViewFocus.list-focused = false;
+            }
+            key-pressed(event) => {
+                if !self.has-focus || BranchesViewState.rows.length == 0 || event.modifiers.control || event.modifiers.alt {
+                    return reject;
+                }
+                if event.text == Key.DownArrow {
+                    root.step-to(root.cursor + 1);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    root.step-to(root.cursor - 1);
+                    return accept;
+                }
+                if event.text == Key.Home {
+                    root.step-to(0);
+                    return accept;
+                }
+                if event.text == Key.End {
+                    root.step-to(BranchesViewState.rows.length - 1);
+                    return accept;
+                }
+                if event.text == Key.RightArrow {
+                    root.set-expanded(BranchesViewState.rows[root.cursor], true);
+                    return accept;
+                }
+                if event.text == Key.LeftArrow {
+                    root.set-expanded(BranchesViewState.rows[root.cursor], false);
+                    return accept;
+                }
+                if event.text == Key.Return || event.text == " " {
+                    if !event.repeat {
+                        root.activate(BranchesViewState.rows[root.cursor]);
+                    }
+                    return accept;
+                }
+                if event.text == Key.F2 && root.selectable(BranchesViewState.rows[root.cursor]) {
+                    BranchesViewState.action("rename");
+                    return accept;
+                }
+                if event.text == Key.Delete {
+                    if !event.repeat && root.selectable(BranchesViewState.rows[root.cursor]) {
+                        BranchesViewState.action("delete");
+                    }
+                    return accept;
+                }
+                if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                    root.move-to(root.cursor);
+                    root.menu-attempts = 20;
+                    return accept;
+                }
+                reject
+            }
+
+            list := ListView {
+                accessible-role: none;
+
+                for row[index] in BranchesViewState.rows: RefRowItem {
+                    property <int> menu-serial: root.menu-serial;
+
+                    entry: row;
+                    accessible-item-index: index;
+                    selected: row.id == BranchesViewState.selected-id;
+                    focused: keys.has-focus && index == root.cursor;
+                    changed menu-serial => {
+                        if index == root.cursor && root.menu-attempts > 0 {
+                            root.menu-attempts = 0;
+                            self.context-requested(Theme.space-32, self.height);
+                        }
+                    }
+                    clicked => {
+                        keys.focus();
+                        root.cursor = index;
+                        if row.expandable {
+                            BranchesViewState.row-toggled(row.id);
+                        } else if root.selectable(row) {
+                            BranchesViewState.row-clicked(row.id);
+                        }
+                    }
+                    double-clicked => {
+                        if root.selectable(row) {
+                            BranchesViewState.row-activated(row.id);
+                        }
+                    }
+                    toggled => {
+                        BranchesViewState.row-toggled(row.id);
+                    }
+                    add-requested => {
+                        BranchesViewState.add-requested(row.id);
+                    }
+                    context-requested(x, y) => {
+                        root.cursor = index;
+                        if root.selectable(row) {
+                            BranchesViewState.row-clicked(row.id);
+                        }
+                        menu.open(row.id, self.absolute-position.x + x, self.absolute-position.y + y);
+                    }
+                }
+            }
+        }
+    }
+}

@@ -5,6 +5,7 @@ import { DialogLabel } from "dialog_label.slint";
 
 export component BranchNameField inherits VerticalLayout {
     in property <string> label: "Name";
+    in property <bool> focused: true;
     in property <string> placeholder: "feature/my-change";
     callback accepted();
 
@@ -35,8 +36,10 @@ export component BranchNameField inherits VerticalLayout {
         interval: 1ms;
         triggered => {
             self.running = false;
-            field.focus();
-            field.select-all();
+            if root.focused {
+                field.focus();
+                field.select-all();
+            }
         }
     }
 

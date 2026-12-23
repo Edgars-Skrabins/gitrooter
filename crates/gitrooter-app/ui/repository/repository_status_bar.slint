@@ -3,6 +3,7 @@ import { Icons } from "../icons.slint";
 import { IconButton } from "../components/icon_button.slint";
 import { Spinner } from "../components/spinner.slint";
 import { ProgressBar } from "../components/progress_bar.slint";
+import { ShortcutBar, ShortcutHint } from "shortcut_bar.slint";
 
 export component RepositoryStatusBar inherits Rectangle {
     in property <string> branch-label;
@@ -14,6 +15,9 @@ export component RepositoryStatusBar inherits Rectangle {
     in property <int> task-count;
     in property <bool> task-cancelling;
     in property <string> watching-text;
+    in property <bool> show-shortcuts: true;
+    in property <[ShortcutHint]> hints;
+    callback shortcut-activated(id: string);
     callback cancel-task();
 
     property <bool> busy: root.task-count > 0;
@@ -30,11 +34,18 @@ export component RepositoryStatusBar inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: Theme.space-16;
-        padding-right: Theme.space-16;
+        padding-left: Theme.space-12;
+        padding-right: Theme.space-12;
         spacing: Theme.space-8;
 
-        if root.branch-label != "": VerticalLayout {
+        if root.show-shortcuts: ShortcutBar {
+            hints: root.hints;
+            activated(id) => {
+                root.shortcut-activated(id);
+            }
+        }
+
+        if !root.show-shortcuts && root.branch-label != "": VerticalLayout {
             alignment: center;
 
             Image {
@@ -46,7 +57,7 @@ export component RepositoryStatusBar inherits Rectangle {
             }
         }
 
-        Text {
+        if !root.show-shortcuts: Text {
             text: root.branch-label + (root.upstream != "" ? " → " + root.upstream : "") + (root.ahead-behind != "" ? " · " + root.ahead-behind : "");
             color: Theme.text-muted;
             font-size: Theme.font-size-xs;

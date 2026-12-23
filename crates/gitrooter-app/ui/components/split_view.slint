@@ -4,6 +4,7 @@ export component SplitView inherits Rectangle {
     in-out property <length> first-size: Theme.pane-min-size * 2;
     in property <length> min-first-size: Theme.pane-min-size;
     in property <length> min-second-size: Theme.pane-min-size;
+    in property <length> max-first-size: 100000px;
     in property <bool> vertical;
     out property <bool> dragging: touch.pressed;
     out property <length> pane-size: root.limit(root.first-size);
@@ -12,7 +13,7 @@ export component SplitView inherits Rectangle {
     property <length> extent: root.vertical ? root.height : root.width;
 
     function limit(size: length) -> length {
-        max(root.min-first-size, min(size, root.extent - root.min-second-size - Theme.splitter-size))
+        max(root.min-first-size, min(min(size, root.max-first-size), root.extent - root.min-second-size - Theme.splitter-size))
     }
 
     function resize-by(delta: length) {
@@ -51,7 +52,7 @@ export component SplitView inherits Rectangle {
         accessible-label: "Resize panes";
         accessible-value: round(root.pane-size / 1px);
         accessible-value-minimum: round(root.min-first-size / 1px);
-        accessible-value-maximum: round((root.extent - root.min-second-size) / 1px);
+        accessible-value-maximum: round(min(root.max-first-size, root.extent - root.min-second-size) / 1px);
         accessible-value-step: round(Theme.space-16 / 1px);
         accessible-orientation: root.vertical ? Orientation.vertical : Orientation.horizontal;
         accessible-action-increment => {

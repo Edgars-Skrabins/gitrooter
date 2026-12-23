@@ -13,13 +13,14 @@ use crate::{
     DiffPaneData, DiffPaneId, DiffPaneScroll, DiffPanes as DiffPanesState, DiffViewAction,
 };
 
-const PANES: [DiffPaneId; 6] = [
+const PANES: [DiffPaneId; 7] = [
     DiffPaneId::History,
     DiffPaneId::Changes,
     DiffPaneId::Worktrees,
     DiffPaneId::Stash,
     DiffPaneId::File,
     DiffPaneId::PullRequest,
+    DiffPaneId::Branch,
 ];
 const DEFAULT_CONTEXT_LINES: usize = 3;
 
@@ -183,6 +184,7 @@ impl DiffPanes {
             DiffPaneId::Stash => 3,
             DiffPaneId::File => 4,
             DiffPaneId::PullRequest => 5,
+            DiffPaneId::Branch => 6,
         }]
     }
 }
@@ -195,6 +197,7 @@ fn choice_name(id: DiffPaneId, choice: &str) -> String {
         DiffPaneId::Stash => "stash",
         DiffPaneId::File => "file",
         DiffPaneId::PullRequest => "pull-request",
+        DiffPaneId::Branch => "branch",
     };
     format!("{pane}-{choice}")
 }
@@ -243,6 +246,14 @@ impl RepositoryController {
             this,
             |controller, id: DiffPaneId, x: f32, y: f32| {
                 controller.diff_panes.pane(id).scroll.set((x, y));
+            },
+        ));
+        ui.on_next_change(handler3(
+            this,
+            |controller, id: DiffPaneId, row: i32, direction: i32| {
+                let diff = &controller.diff_panes.pane(id).diff;
+                diff.next_change(index(row), direction > 0)
+                    .map_or(-1, count)
             },
         ));
         ui.on_rows_shown(handler3(

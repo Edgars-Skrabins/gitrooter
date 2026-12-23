@@ -2,6 +2,8 @@ import { Theme, ControlSize, Tone } from "../../theme.slint";
 import { Icons } from "../../icons.slint";
 import { Badge } from "../../components/badge.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
+import { IconButton } from "../../components/icon_button.slint";
+import { DiffPaneTools, DiffPaneId } from "../../diff/diff_pane.slint";
 import { DiffViewAction } from "../../diff/diff_types.slint";
 import { ChangesFileStatus } from "changes_types.slint";
 import { ChangeStatusIcon } from "change_status_icon.slint";
@@ -15,13 +17,17 @@ export component DiffHeader inherits Rectangle {
     in property <[DiffViewAction]> file-actions;
     in property <[DiffViewAction]> line-actions;
     in property <string> notice;
+    in property <bool> show-tools;
     callback file-action(id: string);
     callback line-action(id: string);
 
     property <bool> compact;
+    property <bool> narrow;
+    property <bool> show-file-actions: root.file-actions.length > 0 && !(root.narrow && root.line-actions.length > 0);
 
     function fit-width() {
-        root.compact = root.width < Theme.pane-min-size * 2.5;
+        root.compact = root.width < Theme.pane-min-size * 4;
+        root.narrow = root.width < Theme.pane-min-size * 5.5;
     }
 
     init => {
@@ -37,10 +43,10 @@ export component DiffHeader inherits Rectangle {
 
     VerticalLayout {
         HorizontalLayout {
-            padding-left: Theme.space-16;
-            padding-right: Theme.space-12;
+            padding-left: Theme.space-12;
+            padding-right: Theme.space-8;
             spacing: Theme.space-8;
-            height: Theme.control-height-md + Theme.space-8;
+            height: Theme.bar-height - Theme.border-width;
 
             VerticalLayout {
                 alignment: center;
@@ -94,15 +100,24 @@ export component DiffHeader inherits Rectangle {
                 }
             }
 
-            if root.line-actions.length > 0 && root.file-actions.length > 0: Rectangle {
+            if root.line-actions.length > 0 && root.show-file-actions: Rectangle {
                 width: Theme.border-width;
                 background: Theme.border;
             }
 
-            for action in root.file-actions: VerticalLayout {
+            for action in root.show-file-actions ? root.file-actions : []: VerticalLayout {
                 alignment: center;
 
-                Button {
+                if root.compact: IconButton {
+                    icon: action.danger ? Icons.trash : action.id == "unstage" ? Icons.minus : action.id == "mark-resolved" ? Icons.check : Icons.plus;
+                    tooltip: action.text;
+                    size: ControlSize.small;
+                    clicked => {
+                        root.file-action(action.id);
+                    }
+                }
+
+                if !root.compact: Button {
                     text: action.text;
                     min-width: self.preferred-width;
                     icon: action.danger ? Icons.trash : action.id == "unstage" ? Icons.minus : action.id == "mark-resolved" ? Icons.check : Icons.plus;
@@ -113,6 +128,11 @@ export component DiffHeader inherits Rectangle {
                     }
                 }
             }
+
+            if root.show-tools: DiffPaneTools {
+                pane: DiffPaneId.changes;
+                compact: root.compact || root.narrow;
+            }
         }
 
         if root.notice != "": Rectangle {
@@ -120,8 +140,8 @@ export component DiffHeader inherits Rectangle {
             background: Theme.info-bg;
 
             HorizontalLayout {
-                padding-left: Theme.space-16;
-                padding-right: Theme.space-12;
+                padding-left: Theme.space-12;
+                padding-right: Theme.space-8;
                 padding-top: Theme.space-4;
                 padding-bottom: Theme.space-4;
                 spacing: Theme.space-8;

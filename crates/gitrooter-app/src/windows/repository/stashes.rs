@@ -3,8 +3,7 @@ mod view;
 
 use gitrooter_git::{CommitId, Stash};
 
-use crate::relative_time::relative_time_short;
-use crate::windows::repository::sidebar_menu::MenuItem;
+use crate::windows::repository::ref_menu::MenuItem;
 
 pub use view::StashesView;
 
@@ -49,25 +48,20 @@ pub fn stash_menu() -> Vec<MenuItem> {
     vec![
         MenuItem::action(StashAction::Apply.id(), "Apply"),
         MenuItem::action(StashAction::Pop.id(), "Pop"),
-        MenuItem::action(StashAction::Branch.id(), "Create branch from stash…"),
+        MenuItem::action(StashAction::Branch.id(), "New branch…"),
         MenuItem::Separator,
         MenuItem::danger(StashAction::Drop.id(), "Drop…"),
     ]
-}
-
-pub fn stashes_header_menu() -> Vec<MenuItem> {
-    vec![MenuItem::action(StashAction::Push.id(), "Stash changes…")]
 }
 
 pub fn stash_name(index: usize) -> String {
     format!("stash@{{{index}}}")
 }
 
-pub fn stash_detail(stash: &Stash, now: i64) -> String {
-    let age = relative_time_short(now, stash.time.seconds);
+pub fn stash_detail(stash: &Stash) -> String {
     match &stash.branch {
-        Some(branch) => format!("{branch} · {age}"),
-        None => age,
+        Some(branch) => format!("on {branch} · {}", stash.id.short()),
+        None => stash.id.short().to_owned(),
     }
 }
 
@@ -129,13 +123,12 @@ mod tests {
     }
 
     #[test]
-    fn sidebar_details_show_branch_and_age() {
-        let now = 1_000_000;
+    fn stash_details_show_the_branch_and_the_commit() {
         assert_eq!(
-            stash_detail(&stash(0, 'a', Some("main"), now - 3 * 3600), now),
-            "main · 3h"
+            stash_detail(&stash(0, 'a', Some("main"), 0)),
+            "on main · aaaaaaa"
         );
-        assert_eq!(stash_detail(&stash(0, 'a', None, now - 120), now), "2m");
+        assert_eq!(stash_detail(&stash(0, 'a', None, 0)), "aaaaaaa");
     }
 
     #[test]

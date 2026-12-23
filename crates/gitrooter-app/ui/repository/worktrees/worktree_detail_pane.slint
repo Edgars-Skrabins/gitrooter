@@ -1,9 +1,12 @@
 import { Theme, ControlSize } from "../../theme.slint";
 import { Icons } from "../../icons.slint";
-import { Button } from "../../components/button.slint";
-import { Pill, PillKind } from "../../components/pill.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { IconButton } from "../../components/icon_button.slint";
+import { Toolbar } from "../../components/toolbar.slint";
+import { Menu } from "../../components/menu.slint";
+import { TooltipBubble } from "../../components/tooltip_bubble.slint";
 import { EmptyState } from "../../components/empty_state.slint";
-import { DiffPane, DiffPaneId } from "../../diff/diff_pane.slint";
+import { DiffPane, DiffPaneId, DiffPaneTools, DiffPaneTotals } from "../../diff/diff_pane.slint";
 import { DiffModeSwitch } from "diff_mode_switch.slint";
 import { WorktreeCommits } from "worktree_commits.slint";
 import { WorktreesViewState } from "worktrees_view_state.slint";
@@ -15,9 +18,12 @@ export component WorktreeDetailPane inherits Rectangle {
     accessible-label: "Worktree details";
 
     property <bool> compact;
+    property <bool> tight;
+    property <bool> has-commits: WorktreesViewState.diff-mode == 1 && WorktreesViewState.commits-ahead > 0;
 
     function measure() {
-        root.compact = root.width < Theme.pane-min-size * 4.5;
+        root.compact = root.width < Theme.pane-min-size * 6;
+        root.tight = root.width < Theme.pane-min-size * 4.2;
     }
 
     init => {
@@ -41,215 +47,122 @@ export component WorktreeDetailPane inherits Rectangle {
     }
 
     if WorktreesViewState.has-selection: VerticalLayout {
-        VerticalLayout {
-            padding-left: Theme.space-20;
-            padding-right: Theme.space-20;
-            padding-top: Theme.space-12;
-            padding-bottom: Theme.space-12;
-            spacing: Theme.space-8;
-
-            HorizontalLayout {
-                spacing: Theme.space-8;
-
-                Text {
-                    text: WorktreesViewState.detail-name;
-                    color: Theme.text;
-                    font-size: Theme.font-size-xl;
-                    font-weight: Theme.font-weight-semibold;
-                    vertical-alignment: center;
-                    horizontal-stretch: 0;
-                    min-width: 0px;
-                    overflow: elide;
-                    accessible-role: AccessibleRole.text;
-                }
-
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 0;
-                    min-width: 0px;
-
-                    Pill {
-                        text: WorktreesViewState.detail-branch;
-                        kind: WorktreesViewState.detail-detached ? PillKind.head : PillKind.branch;
-                        show-icon: WorktreesViewState.detail-detached;
-                        min-width: 0px;
-                    }
-                }
-
-                if WorktreesViewState.detail-is-current: Text {
-                    text: "this window";
-                    color: Theme.accent;
-                    font-size: Theme.font-size-xs;
-                    vertical-alignment: center;
-                    accessible-role: none;
-                }
-
-                Rectangle {
-                    horizontal-stretch: 1;
-                }
-
-                if WorktreesViewState.detail-pull-request > 0: VerticalLayout {
-                    alignment: center;
-
-                    Button {
-                        text: root.compact ? "" : WorktreesViewState.detail-pull-request-text;
-                        icon: Icons.pull-request;
-                        size: ControlSize.small;
-                        tooltip: "Show pull request " + WorktreesViewState.detail-pull-request-text;
-                        clicked => {
-                            WorktreesViewState.pull-request-shown(WorktreesViewState.detail-pull-request);
-                        }
-                    }
-                }
-
-                VerticalLayout {
-                    alignment: center;
-
-                    Button {
-                        text: root.compact ? "" : "Open folder";
-                        icon: Icons.folder-open;
-                        size: ControlSize.small;
-                        tooltip: "Open folder";
-                        clicked => {
-                            WorktreesViewState.open-folder();
-                        }
-                    }
-                }
-
-                VerticalLayout {
-                    alignment: center;
-
-                    Button {
-                        text: root.compact ? "" : "Terminal";
-                        icon: Icons.terminal;
-                        size: ControlSize.small;
-                        tooltip: "Open in terminal";
-                        clicked => {
-                            WorktreesViewState.open-terminal();
-                        }
-                    }
-                }
-
-                VerticalLayout {
-                    alignment: center;
-
-                    Button {
-                        text: root.compact ? "" : "New window";
-                        icon: Icons.external-link;
-                        size: ControlSize.small;
-                        tooltip: "Open in new window";
-                        enabled: !WorktreesViewState.detail-is-current;
-                        clicked => {
-                            WorktreesViewState.open-window();
-                        }
-                    }
-                }
-
-                VerticalLayout {
-                    alignment: center;
-
-                    Button {
-                        icon: Icons.copy;
-                        size: ControlSize.small;
-                        tooltip: "Copy path";
-                        clicked => {
-                            root.copy-path();
-                        }
-                    }
-                }
-            }
-
+        Toolbar {
             Text {
-                text: WorktreesViewState.detail-path;
-                color: Theme.text-faint;
-                font-family: Theme.font-mono;
-                font-size: Theme.font-size-xs;
+                text: WorktreesViewState.detail-name;
+                color: Theme.text;
+                font-size: Theme.font-size-md;
+                font-weight: Theme.font-weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: 0;
+                min-width: Theme.space-32;
                 overflow: elide;
                 accessible-role: AccessibleRole.text;
+                accessible-description: WorktreesViewState.detail-path;
+
+                Tooltip {
+                    TooltipBubble {
+                        text: WorktreesViewState.detail-path;
+                    }
+                }
             }
 
-            HorizontalLayout {
-                spacing: Theme.space-12;
-
-                DiffModeSwitch {
-                    mode: WorktreesViewState.diff-mode;
-                    base-branch: WorktreesViewState.base-branch;
-                    branches: WorktreesViewState.branch-choices;
-                    branch-filter <=> WorktreesViewState.branch-filter;
-                    mode-selected(mode) => {
-                        WorktreesViewState.diff-mode-selected(mode);
-                    }
-                    base-selected(branch) => {
-                        WorktreesViewState.base-selected(branch);
-                    }
-                    branch-filter-edited(text) => {
-                        WorktreesViewState.branch-filter-edited(text);
-                    }
+            DiffModeSwitch {
+                mode: WorktreesViewState.diff-mode;
+                base-branch: WorktreesViewState.base-branch;
+                branches: WorktreesViewState.branch-choices;
+                branch-filter <=> WorktreesViewState.branch-filter;
+                mode-selected(mode) => {
+                    WorktreesViewState.diff-mode-selected(mode);
                 }
-
-                if WorktreesViewState.summary-ready: Rectangle {
-                    preferred-width: 0px;
-                    horizontal-stretch: 1;
-                    clip: true;
-                    accessible-role: AccessibleRole.text;
-                    accessible-label: WorktreesViewState.changed-files + " files changed, " + WorktreesViewState.additions + " additions, " + WorktreesViewState.deletions + " deletions, " + WorktreesViewState.commits-ahead + " commits ahead";
-
-                    HorizontalLayout {
-                        spacing: Theme.space-6;
-
-                        Text {
-                            text: (WorktreesViewState.changed-files == 1 ? "1 file" : WorktreesViewState.changed-files + " files") + " ·";
-                            color: Theme.text-muted;
-                            font-size: Theme.font-size-sm;
-                            vertical-alignment: center;
-                            accessible-role: none;
-                        }
-
-                        Text {
-                            text: "+" + WorktreesViewState.additions;
-                            color: Theme.success;
-                            font-size: Theme.font-size-sm;
-                            vertical-alignment: center;
-                            accessible-role: none;
-                        }
-
-                        Text {
-                            text: "−" + WorktreesViewState.deletions;
-                            color: Theme.danger;
-                            font-size: Theme.font-size-sm;
-                            vertical-alignment: center;
-                            accessible-role: none;
-                        }
-
-                        Text {
-                            text: "· " + (WorktreesViewState.commits-ahead == 1 ? "1 commit ahead" : WorktreesViewState.commits-ahead + " commits ahead");
-                            color: Theme.text-muted;
-                            font-size: Theme.font-size-sm;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                            overflow: elide;
-                            accessible-role: none;
-                        }
-                    }
+                base-selected(branch) => {
+                    WorktreesViewState.base-selected(branch);
                 }
+                branch-filter-edited(text) => {
+                    WorktreesViewState.branch-filter-edited(text);
+                }
+            }
 
-                if !WorktreesViewState.summary-ready: Rectangle {
-                    horizontal-stretch: 1;
+            if root.has-commits: Button {
+                text: WorktreesViewState.commits-ahead;
+                icon: Icons.git-commit;
+                variant: ButtonVariant.ghost;
+                size: ControlSize.small;
+                tooltip: (WorktreesViewState.commits-expanded ? "Hide " : "Show ") + (WorktreesViewState.commits-ahead == 1 ? "1 commit" : WorktreesViewState.commits-ahead + " commits") + " not in " + WorktreesViewState.base-branch;
+                accessible-label: "Commits";
+                accessible-description: (WorktreesViewState.commits-ahead == 1 ? "1 commit" : WorktreesViewState.commits-ahead + " commits") + " since the merge base with " + WorktreesViewState.base-branch;
+                accessible-expandable: true;
+                accessible-expanded: WorktreesViewState.commits-expanded;
+                clicked => {
+                    WorktreesViewState.commits-expanded = !WorktreesViewState.commits-expanded;
+                }
+            }
+
+            if !root.tight: DiffPaneTotals {
+                pane: DiffPaneId.worktrees;
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            if WorktreesViewState.detail-pull-request > 0: Button {
+                text: root.compact ? "" : WorktreesViewState.detail-pull-request-text;
+                icon: Icons.pull-request;
+                variant: ButtonVariant.ghost;
+                size: ControlSize.small;
+                tooltip: "Show pull request " + WorktreesViewState.detail-pull-request-text;
+                clicked => {
+                    WorktreesViewState.pull-request-shown(WorktreesViewState.detail-pull-request);
+                }
+            }
+
+            DiffPaneTools {
+                pane: DiffPaneId.worktrees;
+                show-diff-options: false;
+                compact: root.compact;
+            }
+
+            if !root.compact: IconButton {
+                icon: Icons.external-link;
+                size: ControlSize.small;
+                tooltip: "Open in new window";
+                enabled: !WorktreesViewState.detail-is-current;
+                clicked => {
+                    WorktreesViewState.open-window();
+                }
+            }
+
+            if !root.compact: IconButton {
+                icon: Icons.terminal;
+                size: ControlSize.small;
+                tooltip: "Open worktree in terminal";
+                clicked => {
+                    WorktreesViewState.open-terminal();
+                }
+            }
+
+            if !root.compact: IconButton {
+                icon: Icons.folder-open;
+                size: ControlSize.small;
+                tooltip: "Open worktree folder";
+                clicked => {
+                    WorktreesViewState.open-folder();
+                }
+            }
+
+            IconButton {
+                icon: Icons.more;
+                size: ControlSize.small;
+                tooltip: "Worktree actions";
+                clicked => {
+                    actions.open(self.absolute-position.x - root.absolute-position.x + self.width - Theme.menu-min-width, self.absolute-position.y - root.absolute-position.y + self.height + Theme.space-4);
                 }
             }
         }
 
-        Rectangle {
-            height: Theme.border-width;
-            background: Theme.border-subtle;
-        }
-
-        if WorktreesViewState.diff-mode == 1 && WorktreesViewState.commits-ahead > 0: WorktreeCommits {
+        if root.has-commits && WorktreesViewState.commits-expanded: WorktreeCommits {
             commits: WorktreesViewState.commits;
-            total: WorktreesViewState.commits-ahead;
-            base-branch: WorktreesViewState.base-branch;
-            loading: WorktreesViewState.commits-loading;
-            expanded <=> WorktreesViewState.commits-expanded;
         }
 
         if WorktreesViewState.diff-notice != "" && WorktreesViewState.diff-error == "": Rectangle {
@@ -259,8 +172,8 @@ export component WorktreeDetailPane inherits Rectangle {
             accessible-label: WorktreesViewState.diff-notice;
 
             HorizontalLayout {
-                padding-left: Theme.space-20;
-                padding-right: Theme.space-20;
+                padding-left: Theme.space-12;
+                padding-right: Theme.space-12;
                 padding-top: Theme.space-4;
                 padding-bottom: Theme.space-4;
                 spacing: Theme.space-8;
@@ -299,9 +212,32 @@ export component WorktreeDetailPane inherits Rectangle {
         if WorktreesViewState.diff-error == "": DiffPane {
             vertical-stretch: 1;
             pane: DiffPaneId.worktrees;
-            show-diff-options: false;
+            show-toolbar: false;
             empty-title: "No changes";
             empty-message: WorktreesViewState.diff-mode == 0 ? "This worktree has no uncommitted changes." : "No differences from " + WorktreesViewState.base-branch + ".";
+        }
+    }
+
+    actions := Menu {
+        x: 0px;
+        y: 0px;
+        entries: [
+            { id: "window", text: "Open in new window", icon: Icons.external-link, disabled: WorktreesViewState.detail-is-current },
+            { id: "terminal", text: "Open in terminal", icon: Icons.terminal },
+            { id: "folder", text: "Open folder", icon: Icons.folder-open },
+            { separator: true },
+            { id: "copy", text: "Copy path", icon: Icons.copy },
+        ];
+        activated(index, id) => {
+            if id == "window" {
+                WorktreesViewState.open-window();
+            } else if id == "terminal" {
+                WorktreesViewState.open-terminal();
+            } else if id == "folder" {
+                WorktreesViewState.open-folder();
+            } else if id == "copy" {
+                root.copy-path();
+            }
         }
     }
 }

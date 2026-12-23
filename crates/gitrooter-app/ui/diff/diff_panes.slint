@@ -1,0 +1,60 @@
+import { DiffViewRow, DiffViewFile, DiffViewSide, DiffViewAction } from "diff_types.slint";
+
+export enum DiffPaneId { history, changes, worktrees, stash, file, pull-request, branch }
+
+export struct DiffPaneData {
+    rows: [DiffViewRow],
+    files: [DiffViewFile],
+    additions: int,
+    deletions: int,
+    max-columns: int,
+    gutter-digits: int,
+    selected-lines: int,
+    loading: bool,
+    empty-title: string,
+    empty-message: string,
+    hunk-actions: [DiffViewAction],
+    side-by-side: bool,
+    wrap: bool,
+    context-lines: int,
+    ignore-whitespace: bool,
+    scroll-serial: int,
+}
+
+export struct DiffPaneScroll {
+    x: length,
+    y: length,
+}
+
+export global DiffPanes {
+    in-out property <int> change-serial;
+    in-out property <int> change-direction: 1;
+    in property <[DiffPaneData]> panes;
+    pure callback scroll-position(pane: DiffPaneId) -> DiffPaneScroll;
+    callback next-change(pane: DiffPaneId, row: int, direction: int) -> int;
+    callback scrolled(pane: DiffPaneId, x: length, y: length);
+    callback layout-toggled(pane: DiffPaneId, side-by-side: bool);
+    callback wrap-toggled(pane: DiffPaneId, wrap: bool);
+    callback context-lines-changed(pane: DiffPaneId, lines: int);
+    callback ignore-whitespace-changed(pane: DiffPaneId, ignore: bool);
+    callback file-toggled(pane: DiffPaneId, file: int);
+    callback all-files-toggled(pane: DiffPaneId, collapsed: bool);
+    callback gutter-pressed(pane: DiffPaneId, row: int, side: DiffViewSide, extend: bool);
+    callback gutter-dragged(pane: DiffPaneId, row: int, side: DiffViewSide);
+    callback line-stepped(pane: DiffPaneId, row: int, delta: int, extend: bool) -> int;
+    callback selection-cleared(pane: DiffPaneId);
+    callback copy-selection(pane: DiffPaneId) -> string;
+    callback rows-shown(pane: DiffPaneId, first: int, count: int);
+    callback open-file(pane: DiffPaneId, file: int);
+    callback show-history(pane: DiffPaneId, file: int);
+    callback hunk-action(pane: DiffPaneId, id: string, file: int, hunk: int);
+
+    public pure function position(pane: DiffPaneId) -> int {
+        pane == DiffPaneId.history ? 0 : pane == DiffPaneId.changes ? 1 : pane == DiffPaneId.worktrees ? 2 : pane == DiffPaneId.stash ? 3 : pane == DiffPaneId.file ? 4 : pane == DiffPaneId.pull-request ? 5 : 6
+    }
+
+    public function step(direction: int) {
+        self.change-direction = direction;
+        self.change-serial += 1;
+    }
+}

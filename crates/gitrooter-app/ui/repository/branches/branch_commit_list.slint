@@ -1,0 +1,103 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../theme.slint";
+import { Motion } from "../../motion.slint";
+import { BranchesViewState } from "branches_view_state.slint";
+
+export component BranchCommitList inherits Rectangle {
+    out property <length> row-height: Theme.scaled(40px);
+
+    function select(index: int) {
+        if BranchesViewState.commits.length > 0 {
+            let target = max(0, min(index, BranchesViewState.commits.length - 1));
+            BranchesViewState.commit-selected(target);
+            list.ensure-row-visible(target, ScrollBehavior.instant);
+        }
+    }
+
+    background: Theme.surface-sidebar;
+
+    keys := FocusScope {
+        accessible-role: AccessibleRole.list;
+        accessible-label: BranchesViewState.commits-title;
+        accessible-delegate-focus: BranchesViewState.selected-commit;
+        key-pressed(event) => {
+            if event.text == Key.DownArrow {
+                root.select(BranchesViewState.selected-commit + 1);
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                root.select(BranchesViewState.selected-commit - 1);
+                return accept;
+            }
+            if event.text == Key.Return {
+                BranchesViewState.commit-activated(BranchesViewState.selected-commit);
+                return accept;
+            }
+            reject
+        }
+
+        list := ListView {
+            accessible-role: none;
+
+            for commit[index] in BranchesViewState.commits: row := Rectangle {
+                property <bool> selected: index == BranchesViewState.selected-commit;
+
+                height: root.row-height;
+                background: self.selected ? Theme.selection : touch.has-hover ? Theme.hover : transparent;
+                accessible-role: list-item;
+                accessible-label: commit.subject;
+                accessible-description: commit.detail;
+                accessible-item-selectable: true;
+                accessible-item-selected: self.selected;
+                accessible-item-index: index;
+                accessible-item-count: BranchesViewState.commits.length;
+                accessible-action-default => {
+                    BranchesViewState.commit-selected(index);
+                }
+
+                animate background {
+                    duration: Motion.duration-fast;
+                    easing: Motion.easing;
+                }
+
+                touch := TouchArea {
+                    clicked => {
+                        keys.focus();
+                        BranchesViewState.commit-selected(index);
+                    }
+                    double-clicked => {
+                        BranchesViewState.commit-activated(index);
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    padding-left: Theme.space-12;
+                    padding-right: Theme.space-8;
+                    spacing: Theme.space-2;
+
+                    Text {
+                        text: commit.subject;
+                        color: row.selected ? Theme.text-strong : Theme.text;
+                        font-size: Theme.font-size-sm;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+
+                    Text {
+                        text: commit.detail;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-size-xs;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+                }
+
+                if row.selected && keys.has-focus: Rectangle {
+                    border-width: Theme.focus-ring-width;
+                    border-color: Theme.focus-ring;
+                }
+            }
+        }
+    }
+}

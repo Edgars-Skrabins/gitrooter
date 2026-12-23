@@ -1,0 +1,38 @@
+import { RefRow } from "ref_row.slint";
+
+export struct BranchCommitRow {
+    id: string,
+    subject: string,
+    detail: string,
+}
+
+export struct BranchHeaderAction {
+    id: string,
+    text: string,
+}
+
+export global BranchesViewState {
+    in property <[RefRow]> rows;
+    in property <string> selected-id;
+    in-out property <string> filter;
+    in-out property <length> tree-width: 250px;
+    in-out property <length> commits-width: 250px;
+    in property <string> name;
+    in property <string> summary;
+    in property <[BranchHeaderAction]> actions;
+    in property <[BranchCommitRow]> commits;
+    in property <string> commits-title;
+    in-out property <int> selected-commit;
+    in property <string> diff-title;
+    in property <string> error;
+    callback filter-edited(text: string);
+    callback row-clicked(id: string);
+    callback row-activated(id: string);
+    callback row-toggled(id: string);
+    callback add-requested(id: string);
+    callback folder-requested();
+    callback action(id: string);
+    callback commit-selected(index: int);
+    callback commit-activated(index: int);
+    callback pane-resized(key: string, size: length);
+}

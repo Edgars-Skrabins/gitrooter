@@ -1,6 +1,7 @@
 import { Theme } from "../../theme.slint";
 import { Dialog } from "../../components/dialog.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
+import { TextField } from "../../components/text_field.slint";
 import { Select } from "../../components/select.slint";
 import { Checkbox } from "../../components/checkbox.slint";
 import { BranchesState } from "branches_state.slint";
@@ -10,13 +11,45 @@ import { DialogLabel } from "dialog_label.slint";
 export component CreateBranchDialog inherits Dialog {
     callback cancelled();
 
-    title: "Create branch";
+    title: BranchesState.foldered ? "New folder" : "New branch";
     closable: !BranchesState.busy;
     close-requested => {
         root.cancelled();
     }
 
+    if BranchesState.foldered: VerticalLayout {
+        spacing: Theme.space-6;
+
+        DialogLabel {
+            text: "Folder";
+        }
+
+        folder := TextField {
+            accessible-label: "Folder";
+            text <=> BranchesState.folder;
+            placeholder: "feature";
+            mono: true;
+            enabled: !BranchesState.busy;
+            edited => {
+                BranchesState.name-edited(BranchesState.name);
+            }
+        }
+
+        Timer {
+            interval: 1ms;
+            triggered => {
+                self.running = false;
+                if BranchesState.folder == "" {
+                    folder.focus();
+                }
+            }
+        }
+    }
+
     BranchNameField {
+        label: BranchesState.foldered ? "First branch" : "Name";
+        placeholder: BranchesState.foldered ? "my-change" : "feature/my-change";
+        focused: !BranchesState.foldered || BranchesState.folder != "";
         accepted => {
             BranchesState.accepted();
         }

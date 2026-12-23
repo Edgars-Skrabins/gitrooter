@@ -1,18 +1,14 @@
 import { ListView } from "std-widgets.slint";
-import { Theme, ControlSize } from "../theme.slint";
+import { Theme } from "../theme.slint";
 import { Icons } from "../icons.slint";
-import { Button } from "../components/button.slint";
-import { IconButton } from "../components/icon_button.slint";
-import { Toggle } from "../components/toggle.slint";
-import { SegmentedControl } from "../components/segmented_control.slint";
 import { Toolbar } from "../components/toolbar.slint";
 import { EmptyState } from "../components/empty_state.slint";
 import { Spinner } from "../components/spinner.slint";
-import { Menu } from "../components/menu.slint";
 import { DiffViewRow, DiffViewFile, DiffViewSide, DiffViewAction } from "diff_types.slint";
 import { DiffRowItem } from "diff_row.slint";
 import { DiffFileList } from "diff_file_list.slint";
-import { DiffStat } from "diff_stat.slint";
+import { DiffTotals } from "diff_totals.slint";
+import { DiffTools } from "diff_tools.slint";
 import { Clipboard } from "../components/clipboard.slint";
 
 export component DiffViewer inherits Rectangle {
@@ -61,7 +57,6 @@ export component DiffViewer inherits Rectangle {
     property <int> cursor: -1;
     property <length> row-height: Theme.diff-row-height;
     property <length> scrolled-row-height;
-    property <bool> all-collapsed;
     property <bool> compact;
     property <bool> tight;
     property <length> file-list-width: Theme.diff-file-list-width;
@@ -73,24 +68,9 @@ export component DiffViewer inherits Rectangle {
     property <int> wrapped-first-row: list.content-height > 0px ? max(0, min(root.rows.length - 1, floor(-list.content-y / list.content-height * root.rows.length))) : 0;
 
     function fit-width() {
-        root.compact = root.width < Theme.pane-min-size * (root.show-diff-options ? 6 : 4.5);
+        root.compact = root.width < Theme.pane-min-size * 4;
         root.tight = root.width < Theme.pane-min-size * 3;
         root.file-list-width = min(Theme.diff-file-list-width, max(Theme.pane-min-size, root.width * 0.3));
-    }
-
-    function change-context(lines: int) {
-        root.context-lines = max(0, lines);
-        root.context-lines-changed(root.context-lines);
-    }
-
-    function change-ignore-whitespace(ignore: bool) {
-        root.ignore-whitespace = ignore;
-        root.ignore-whitespace-changed(ignore);
-    }
-
-    function change-wrap(wrap: bool) {
-        root.wrap = wrap;
-        root.wrap-toggled(wrap);
     }
 
     public function scroll-to-row(row: int) {
@@ -228,15 +208,8 @@ export component DiffViewer inherits Rectangle {
 
         VerticalLayout {
             if root.show-toolbar: Toolbar {
-                if root.files.length > 0 && !root.tight: Text {
-                    text: root.files.length == 1 ? "1 file changed" : root.files.length + " files changed";
-                    color: Theme.text-secondary;
-                    font-family: Theme.font-ui;
-                    font-size: Theme.font-size-sm;
-                    vertical-alignment: center;
-                }
-
-                if root.files.length > 0 && !(root.compact && root.selected-lines > 0): DiffStat {
+                if !root.tight: DiffTotals {
+                    file-count: root.files.length;
                     additions: root.additions;
                     deletions: root.deletions;
                 }
@@ -245,118 +218,39 @@ export component DiffViewer inherits Rectangle {
                     horizontal-stretch: 1;
                 }
 
-                if root.selected-lines > 0: Button {
-                    text: root.compact ? "Copy" : root.selected-lines == 1 ? "Copy 1 line" : "Copy " + root.selected-lines + " lines";
-                    icon: Icons.copy;
-                    size: ControlSize.small;
-                    shortcut: "Ctrl+C";
-                    clicked => {
-                        root.copy-selected();
+                DiffTools {
+                    file-count: root.files.length;
+                    selected-lines: root.selected-lines;
+                    side-by-side: root.side-by-side;
+                    wrap: root.wrap;
+                    show-diff-options: root.show-diff-options;
+                    context-lines: root.context-lines;
+                    ignore-whitespace: root.ignore-whitespace;
+                    compact: root.compact;
+                    layout-toggled(side-by-side) => {
+                        root.side-by-side = side-by-side;
+                        root.layout-toggled(side-by-side);
                     }
-                }
-
-                if root.selected-lines > 0: IconButton {
-                    icon: Icons.close;
-                    tooltip: "Clear selection";
-                    shortcut: "Esc";
-                    size: ControlSize.small;
-                    clicked => {
+                    wrap-toggled(wrap) => {
+                        root.wrap = wrap;
+                        root.wrap-toggled(wrap);
+                    }
+                    context-lines-changed(lines) => {
+                        root.context-lines = lines;
+                        root.context-lines-changed(lines);
+                    }
+                    ignore-whitespace-changed(ignore) => {
+                        root.ignore-whitespace = ignore;
+                        root.ignore-whitespace-changed(ignore);
+                    }
+                    all-files-toggled(collapsed) => {
+                        root.all-files-toggled(collapsed);
+                    }
+                    selection-cleared => {
                         root.selection-cleared();
                     }
-                }
-
-                if root.show-diff-options && !root.compact: HorizontalLayout {
-                    spacing: Theme.space-2;
-                    horizontal-stretch: 0;
-
-                    Text {
-                        text: "Context";
-                        color: Theme.text-muted;
-                        font-family: Theme.font-ui;
-                        font-size: Theme.font-size-sm;
-                        vertical-alignment: center;
-                    }
-
-                    VerticalLayout {
-                        alignment: center;
-
-                        IconButton {
-                            icon: Icons.minus;
-                            tooltip: "Fewer context lines";
-                            size: ControlSize.small;
-                            enabled: root.context-lines > 0;
-                            clicked => {
-                                root.change-context(root.context-lines - 1);
-                            }
-                        }
-                    }
-
-                    Text {
-                        min-width: Theme.space-16;
-                        text: root.context-lines;
-                        color: Theme.text;
-                        font-family: Theme.font-mono;
-                        font-size: Theme.font-size-sm;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        accessible-label: root.context-lines + " context lines";
-                    }
-
-                    VerticalLayout {
-                        alignment: center;
-
-                        IconButton {
-                            icon: Icons.plus;
-                            tooltip: "More context lines";
-                            size: ControlSize.small;
-                            clicked => {
-                                root.change-context(root.context-lines + 1);
-                            }
-                        }
-                    }
-                }
-
-                if root.show-diff-options && !root.compact: Toggle {
-                    text: "Ignore whitespace";
-                    checked: root.ignore-whitespace;
-                    toggled(checked) => {
-                        root.change-ignore-whitespace(checked);
-                    }
-                }
-
-                if !root.compact: Toggle {
-                    text: "Wrap";
-                    checked: root.wrap;
-                    toggled(checked) => {
-                        root.change-wrap(checked);
-                    }
-                }
-
-                SegmentedControl {
-                    items: ["Unified", "Split"];
-                    current-index: root.side-by-side ? 1 : 0;
-                    selected(index) => {
-                        root.side-by-side = index == 1;
-                        root.layout-toggled(root.side-by-side);
-                    }
-                }
-
-                if root.compact: IconButton {
-                    icon: Icons.more;
-                    tooltip: "Diff options";
-                    size: ControlSize.small;
-                    clicked => {
-                        options-menu.open(self.absolute-position.x - root.absolute-position.x + self.width - Theme.menu-min-width, self.absolute-position.y - root.absolute-position.y + self.height + Theme.space-4);
-                    }
-                }
-
-                if root.files.length > 1: IconButton {
-                    icon: root.all-collapsed ? Icons.chevron-down : Icons.chevron-up;
-                    tooltip: root.all-collapsed ? "Expand all files" : "Collapse all files";
-                    size: ControlSize.small;
-                    clicked => {
-                        root.all-collapsed = !root.all-collapsed;
-                        root.all-files-toggled(root.all-collapsed);
+                    copy-selection => {
+                        root.copy-selection()
                     }
                 }
             }
@@ -447,30 +341,5 @@ export component DiffViewer inherits Rectangle {
     if keys.has-focus && root.reached-by-tab: Rectangle {
         border-width: Theme.focus-ring-width;
         border-color: Theme.focus-ring;
-    }
-
-    options-menu := Menu {
-        x: 0px;
-        y: 0px;
-        entries: root.show-diff-options ? [
-            { id: "less-context", text: "Fewer context lines (" + root.context-lines + ")", icon: Icons.minus, disabled: root.context-lines == 0 },
-            { id: "more-context", text: "More context lines (" + root.context-lines + ")", icon: Icons.plus },
-            { separator: true },
-            { id: "whitespace", text: "Ignore whitespace", icon: root.ignore-whitespace ? Icons.check : @image-url("") },
-            { id: "wrap", text: "Wrap lines", icon: root.wrap ? Icons.check : @image-url("") },
-        ] : [
-            { id: "wrap", text: "Wrap lines", icon: root.wrap ? Icons.check : @image-url("") },
-        ];
-        activated(index, id) => {
-            if id == "less-context" {
-                root.change-context(root.context-lines - 1);
-            } else if id == "more-context" {
-                root.change-context(root.context-lines + 1);
-            } else if id == "whitespace" {
-                root.change-ignore-whitespace(!root.ignore-whitespace);
-            } else if id == "wrap" {
-                root.change-wrap(!root.wrap);
-            }
-        }
     }
 }

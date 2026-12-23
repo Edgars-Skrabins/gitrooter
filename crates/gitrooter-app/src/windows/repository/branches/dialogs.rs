@@ -25,7 +25,7 @@ impl RepositoryController {
         let given = start.is_some();
         let others = start
             .into_iter()
-            .chain(self.selected_sidebar_branch())
+            .chain(self.selected_branch())
             .chain(self.selected_commit())
             .collect();
         let head = self
@@ -41,8 +41,17 @@ impl RepositoryController {
         ));
         ui.set_start_index(count(index));
         ui.set_checkout(true);
+        ui.set_foldered(false);
         self.open_branch_dialog(BranchDialog::Create, Pending::Create { starts });
         self.show_branch_name(name);
+    }
+
+    pub fn open_create_folder(self: &Rc<Self>, folder: &str) {
+        self.open_create_branch_at(None, "");
+        let ui = self.branches_ui();
+        ui.set_folder(folder.into());
+        ui.set_foldered(true);
+        ui.set_checkout(false);
     }
 
     pub fn open_merge(&self, source: &str) {
@@ -123,6 +132,7 @@ impl RepositoryController {
         ui.set_subject(branch.name.as_str().into());
         ui.set_remote_branch(remote_label(remote.as_ref()).into());
         ui.set_include_remote(false);
+        ui.set_foldered(false);
         self.open_branch_dialog(
             BranchDialog::Rename,
             Pending::Rename {
@@ -232,7 +242,7 @@ impl RepositoryController {
 
     fn accept_create(self: &Rc<Self>, starts: &[StartPoint]) {
         let ui = self.branches_ui();
-        let name = ui.get_name().trim().to_owned();
+        let name = self.entered_branch_name();
         if !self.check_branch_name(&name) {
             return;
         }
@@ -302,6 +312,19 @@ impl RepositoryController {
         ui.set_unmerged(state.at_risk(false));
         ui.set_only_upstream(!state.at_risk(false) && state.at_risk(true));
         ui.set_checking(false);
+    }
+
+    pub(super) fn entered_branch_name(&self) -> String {
+        let ui = self.branches_ui();
+        let name = ui.get_name().trim().to_owned();
+        if !ui.get_foldered() {
+            return name;
+        }
+        match ui.get_folder().trim().trim_matches('/') {
+            "" => String::new(),
+            _ if name.is_empty() => name,
+            folder => format!("{folder}/{name}"),
+        }
     }
 
     pub(super) fn check_branch_name(&self, name: &str) -> bool {

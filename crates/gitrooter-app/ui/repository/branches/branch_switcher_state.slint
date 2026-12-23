@@ -1,0 +1,20 @@
+export struct SwitcherRow {
+    id: string,
+    text: string,
+    detail: string,
+    heading: bool,
+    current: bool,
+    remote: bool,
+}
+
+export global BranchSwitcherState {
+    in-out property <string> filter;
+    in property <[SwitcherRow]> rows;
+    in property <int> selected: -1;
+    callback opened();
+    callback filter-edited(text: string);
+    callback moved(delta: int);
+    callback activated(id: string);
+    callback create-requested();
+    callback all-requested();
+}

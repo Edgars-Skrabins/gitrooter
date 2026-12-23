@@ -18,12 +18,12 @@ mod model_sync;
 mod opening;
 mod overview;
 mod pull_requests;
+mod ref_menu;
+mod ref_panel;
+mod ref_tree;
 mod reload;
 mod reloading;
 mod remotes;
-mod sidebar;
-mod sidebar_menu;
-mod sidebar_panel;
 mod snapshot;
 mod stashes;
 mod sync;
@@ -42,33 +42,33 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gitrooter_store::{RepositoryEntry, RepositoryTab};
-use slint::{ComponentHandle, Timer};
+use slint::{ComponentHandle, Timer, TimerMode};
 use uuid::Uuid;
 
 use crate::app_context::{AppContext, OpenedRepository};
 use crate::theme::{ThemeChoice, apply_theme};
 use crate::windows::WindowController;
-use crate::windows::repository::branches::BranchDialogs;
+use crate::windows::repository::branches::{BranchDialogs, BranchesView};
 use crate::windows::repository::diff_panes::DiffPanes;
 use crate::windows::repository::fetching::AutoFetch;
 use crate::windows::repository::files::FilesView;
 use crate::windows::repository::identity::IdentityQuestion;
 use crate::windows::repository::live_refresh::LiveRefresh;
 use crate::windows::repository::pull_requests::PullRequestsView;
+use crate::windows::repository::ref_panel::RefPanel;
 use crate::windows::repository::reload::Reloads;
 use crate::windows::repository::remotes::RemotesState;
-use crate::windows::repository::sidebar_panel::SidebarPanel;
 use crate::windows::repository::stashes::StashesView;
 use crate::windows::repository::sync::SyncDialogs;
 use crate::windows::toasts::Toasts;
-use crate::{DiffPaneId, RepositoryWindow, SettingsState, WorkspaceTab};
+use crate::{BranchesViewState, DiffPaneId, RepositoryWindow, SettingsState, WorkspaceTab};
 
 pub use branches::{CheckoutTarget, StartPoint};
 pub use changes::ChangesView;
 pub use git_action::{FailureNotice, GitActionContext, failure_notice};
 pub use history::HistoryView;
+pub use ref_tree::RefTarget;
 pub use reload::{ReloadKind, ReloadSet};
-pub use sidebar::SidebarTarget;
 pub use snapshot::RepositorySnapshot;
 pub use sync_target::PushTarget;
 pub use view::RepositoryView;
@@ -76,13 +76,15 @@ pub use workspace::{Command, Confirmation, RefCommand, Workspace};
 pub use worktrees::WorktreesView;
 
 const RELOAD: &str = "Refresh";
+const CLOCK_INTERVAL: Duration = Duration::from_secs(30);
 
 pub struct RepositoryController {
     workspace: Rc<Workspace>,
     reloads: Reloads,
-    sidebar: SidebarPanel,
+    ref_panel: RefPanel,
     live: LiveRefresh,
     auto_fetch: AutoFetch,
+    clock: Timer,
     opened_at: Instant,
     diff_panes: DiffPanes,
     history: Rc<HistoryView>,
@@ -90,6 +92,7 @@ pub struct RepositoryController {
     worktrees: Rc<WorktreesView>,
     branch_dialogs: BranchDialogs,
     sync_dialogs: SyncDialogs,
+    branches: Rc<BranchesView>,
     stashes: Rc<StashesView>,
     files: Rc<FilesView>,
     pull_requests: Rc<PullRequestsView>,
@@ -102,21 +105,20 @@ impl RepositoryController {
         let opened_at = Instant::now();
         let workspace = Workspace::new(context, opened)?;
         let state = workspace.window_state();
-        if let Some(width) = state.sidebar_width {
-            workspace.window.set_sidebar_width(width);
-        }
         let diff_panes = DiffPanes::new();
         let controller = Rc::new(Self {
             reloads: Reloads::default(),
-            sidebar: SidebarPanel::default(),
+            ref_panel: RefPanel::default(),
             live: LiveRefresh::default(),
             auto_fetch: AutoFetch::default(),
+            clock: Timer::default(),
             opened_at,
             history: HistoryView::new(&workspace, diff_panes.get(DiffPaneId::History)),
             changes: ChangesView::new(&workspace, diff_panes.get(DiffPaneId::Changes)),
             worktrees: WorktreesView::new(&workspace, diff_panes.get(DiffPaneId::Worktrees)),
             branch_dialogs: BranchDialogs::default(),
             sync_dialogs: SyncDialogs::default(),
+            branches: BranchesView::new(&workspace, diff_panes.get(DiffPaneId::Branch)),
             stashes: StashesView::new(&workspace, diff_panes.get(DiffPaneId::Stash)),
             files: FilesView::new(&workspace, diff_panes.get(DiffPaneId::File)),
             pull_requests: PullRequestsView::new(
@@ -131,7 +133,8 @@ impl RepositoryController {
         controller
             .workspace
             .window
-            .set_sidebar_rows(controller.sidebar.rows());
+            .global::<BranchesViewState>()
+            .set_rows(controller.ref_panel.rows());
         controller.handle_commands();
         controller.bind();
         controller.start_diff_panes();
@@ -140,6 +143,8 @@ impl RepositoryController {
         controller.reload_all();
         controller.start_watching();
         controller.schedule_auto_fetch();
+        controller.show_shortcuts();
+        controller.start_clock();
         for view in controller.views() {
             view.start();
         }
@@ -176,11 +181,7 @@ impl RepositoryController {
 
     pub fn select_tab(self: &Rc<Self>, tab: WorkspaceTab) {
         let left_file = self.files.close();
-        let left_stash = self.stashes.close();
-        if self.workspace.window.get_selected_tab() == tab && !left_stash && !left_file {
-            self.workspace
-                .window
-                .set_sidebar_selected_id(view_id(tab).into());
+        if self.workspace.window.get_selected_tab() == tab && !left_file {
             return;
         }
         self.show_tab(tab);
@@ -213,14 +214,6 @@ impl RepositoryController {
                 self.worktrees
                     .show_pull_requests(self.pull_requests.of_branches());
             }
-            Command::CloseFile => {
-                self.files.close();
-            }
-            Command::ReturnToTab => {
-                let tab = self.workspace.window.get_selected_tab();
-                self.show_tab(tab);
-                self.view(tab).on_shown();
-            }
             Command::ShowCommit(id) => {
                 self.select_tab(WorkspaceTab::History);
                 self.history.show_commit(id);
@@ -233,11 +226,12 @@ impl RepositoryController {
         self.pull_requests.reveal(number);
     }
 
-    fn views(&self) -> [&dyn RepositoryView; 6] {
+    fn views(&self) -> [&dyn RepositoryView; 7] {
         [
             &*self.history,
             &*self.changes,
             &*self.worktrees,
+            &*self.branches,
             &*self.stashes,
             &*self.files,
             &*self.pull_requests,
@@ -250,6 +244,8 @@ impl RepositoryController {
             WorkspaceTab::Changes => &*self.changes,
             WorkspaceTab::Worktrees => &*self.worktrees,
             WorkspaceTab::PullRequests => &*self.pull_requests,
+            WorkspaceTab::Branches => &*self.branches,
+            WorkspaceTab::Stashes => &*self.stashes,
         }
     }
 
@@ -261,14 +257,28 @@ impl RepositoryController {
             DiffPaneId::Stash => &*self.stashes,
             DiffPaneId::File => &*self.files,
             DiffPaneId::PullRequest => &*self.pull_requests,
+            DiffPaneId::Branch => &*self.branches,
         }
     }
 
     fn show_tab(&self, tab: WorkspaceTab) {
         self.workspace.window.set_selected_tab(tab);
+    }
+
+    pub(super) fn show_shortcuts(&self) {
         self.workspace
             .window
-            .set_sidebar_selected_id(view_id(tab).into());
+            .set_show_shortcuts(self.workspace.settings().show_shortcuts);
+    }
+
+    fn start_clock(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        self.clock
+            .start(TimerMode::Repeated, CLOCK_INTERVAL, move || {
+                if let Some(controller) = weak.upgrade() {
+                    controller.refresh();
+                }
+            });
     }
 
     fn log_first_frame(&self) {
@@ -301,21 +311,14 @@ impl WindowController for RepositoryController {
     }
 }
 
-fn view_id(tab: WorkspaceTab) -> &'static str {
-    match tab {
-        WorkspaceTab::History => sidebar::VIEW_HISTORY,
-        WorkspaceTab::Changes => sidebar::VIEW_CHANGES,
-        WorkspaceTab::Worktrees => sidebar::VIEW_WORKTREES,
-        WorkspaceTab::PullRequests => sidebar::VIEW_PULL_REQUESTS,
-    }
-}
-
 fn workspace_tab(tab: RepositoryTab) -> WorkspaceTab {
     match tab {
         RepositoryTab::History => WorkspaceTab::History,
         RepositoryTab::Changes => WorkspaceTab::Changes,
         RepositoryTab::Worktrees => WorkspaceTab::Worktrees,
         RepositoryTab::PullRequests => WorkspaceTab::PullRequests,
+        RepositoryTab::Branches => WorkspaceTab::Branches,
+        RepositoryTab::Stashes => WorkspaceTab::Stashes,
     }
 }
 
@@ -325,5 +328,7 @@ fn repository_tab(tab: WorkspaceTab) -> RepositoryTab {
         WorkspaceTab::Changes => RepositoryTab::Changes,
         WorkspaceTab::Worktrees => RepositoryTab::Worktrees,
         WorkspaceTab::PullRequests => RepositoryTab::PullRequests,
+        WorkspaceTab::Branches => RepositoryTab::Branches,
+        WorkspaceTab::Stashes => RepositoryTab::Stashes,
     }
 }

@@ -1,0 +1,208 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, ControlSize } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Motion } from "../../motion.slint";
+import { Toolbar } from "../../components/toolbar.slint";
+import { Button } from "../../components/button.slint";
+import { EmptyState } from "../../components/empty_state.slint";
+import { RefMenu } from "../ref_menu.slint";
+import { ViewFocus } from "../view_focus.slint";
+import { StashViewState } from "stash_view_state.slint";
+
+export component StashListPane inherits Rectangle {
+    property <int> focus-serial: ViewFocus.serial;
+    property <length> row-height: Theme.scaled(43px);
+
+    function select(index: int) {
+        if StashViewState.rows.length > 0 {
+            let target = max(0, min(index, StashViewState.rows.length - 1));
+            StashViewState.row-selected(target);
+            list.ensure-row-visible(target, ScrollBehavior.instant);
+        }
+    }
+
+    background: Theme.surface-sidebar;
+    accessible-role: groupbox;
+    accessible-label: "Stash list";
+
+    changed focus-serial => {
+        keys.focus();
+    }
+
+    Timer {
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            keys.focus();
+        }
+    }
+
+    menu := RefMenu {
+        x: 0px;
+        y: 0px;
+    }
+
+    VerticalLayout {
+        Toolbar {
+            Text {
+                text: StashViewState.rows.length == 1 ? "1 stash" : StashViewState.rows.length + " stashes";
+                color: Theme.text;
+                font-size: Theme.font-size-md;
+                font-weight: Theme.font-weight-semibold;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Button {
+                text: "Stash changes…";
+                icon: Icons.plus;
+                size: ControlSize.small;
+                clicked => {
+                    StashViewState.stash-requested();
+                }
+            }
+        }
+
+        if StashViewState.loaded && StashViewState.rows.length == 0: EmptyState {
+            vertical-stretch: 1;
+            icon: Icons.stash;
+            title: "No stashes";
+            message: "Stash changes to set them aside and get a clean working copy.";
+        }
+
+        keys := FocusScope {
+            vertical-stretch: 1;
+            enabled: StashViewState.rows.length > 0;
+            accessible-role: AccessibleRole.list;
+            accessible-label: "Stashes";
+            accessible-delegate-focus: StashViewState.selected-index;
+            focus-gained => {
+                ViewFocus.list-focused = true;
+            }
+            focus-lost => {
+                ViewFocus.list-focused = false;
+            }
+            key-pressed(event) => {
+                if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                    return reject;
+                }
+                if event.text == Key.DownArrow {
+                    root.select(StashViewState.selected-index + 1);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    root.select(StashViewState.selected-index - 1);
+                    return accept;
+                }
+                if event.text == Key.Return {
+                    if !event.repeat {
+                        StashViewState.action("stash.apply");
+                    }
+                    return accept;
+                }
+                if event.text == Key.Delete {
+                    if !event.repeat {
+                        StashViewState.action("stash.drop");
+                    }
+                    return accept;
+                }
+                if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                    if StashViewState.selected-index >= 0 {
+                        list.ensure-row-visible(StashViewState.selected-index, ScrollBehavior.instant);
+                        menu.open(StashViewState.rows[StashViewState.selected-index].id, list.absolute-position.x + Theme.space-32, list.absolute-position.y + list.content-y + (StashViewState.selected-index + 1) * root.row-height);
+                    }
+                    return accept;
+                }
+                reject
+            }
+
+            list := ListView {
+                accessible-role: none;
+
+                for stash[index] in StashViewState.rows: row := Rectangle {
+                    property <bool> selected: index == StashViewState.selected-index;
+
+                    height: root.row-height;
+                    background: self.selected ? Theme.selection-subtle : touch.has-hover ? Theme.hover : transparent;
+                    accessible-role: list-item;
+                    accessible-label: stash.title;
+                    accessible-description: stash.detail + ", " + stash.age;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: self.selected;
+                    accessible-item-index: index;
+                    accessible-item-count: StashViewState.rows.length;
+                    accessible-action-default => {
+                        root.select(index);
+                    }
+
+                    animate background {
+                        duration: Motion.duration-fast;
+                        easing: Motion.easing;
+                    }
+
+                    if row.selected: Rectangle {
+                        x: 0px;
+                        width: Theme.space-2;
+                        background: Theme.accent;
+                    }
+
+                    if row.selected && keys.has-focus: Rectangle {
+                        border-width: Theme.focus-ring-width;
+                        border-color: Theme.focus-ring;
+                    }
+
+                    touch := TouchArea {
+                        clicked => {
+                            keys.focus();
+                            root.select(index);
+                        }
+                        pointer-event(event) => {
+                            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                                root.select(index);
+                                menu.open(stash.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        padding-left: Theme.space-12;
+                        padding-right: Theme.space-8;
+                        spacing: Theme.space-2;
+
+                        HorizontalLayout {
+                            spacing: Theme.space-8;
+
+                            Text {
+                                text: stash.title;
+                                color: row.selected ? Theme.text-strong : Theme.text;
+                                font-size: Theme.font-size-md;
+                                font-weight: Theme.font-weight-semibold;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+
+                            Text {
+                                text: stash.age;
+                                color: Theme.text-muted;
+                                font-size: Theme.font-size-xs;
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                accessible-role: none;
+                            }
+                        }
+
+                        Text {
+                            text: stash.detail;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-size-xs;
+                            overflow: elide;
+                            accessible-role: none;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

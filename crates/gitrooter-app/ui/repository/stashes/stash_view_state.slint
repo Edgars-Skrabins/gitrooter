@@ -1,14 +1,24 @@
+export struct StashRow {
+    id: string,
+    title: string,
+    detail: string,
+    age: string,
+}
+
 
 export global StashViewState {
+    in property <[StashRow]> rows;
+    in property <int> selected-index: -1;
+    in property <bool> loaded;
+    in-out property <length> list-width: 290px;
     in property <string> name;
     in property <string> message;
-    in property <string> branch;
-    in property <string> time;
-    in property <string> short-id;
     in property <bool> busy;
     in property <string> branch-dialog-stash;
     in property <string> diff-error;
     callback action(id: string);
     callback create-branch(name: string);
-    callback closed();
+    callback row-selected(index: int);
+    callback stash-requested();
+    callback list-resized(size: length);
 }

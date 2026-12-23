@@ -1,0 +1,200 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, ControlSize } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { SearchField } from "../../components/search_field.slint";
+import { Button, ButtonVariant } from "../../components/button.slint";
+import { BranchSwitcherState } from "branch_switcher_state.slint";
+
+export component BranchSwitcher inherits Rectangle {
+    public function open() {
+        BranchSwitcherState.filter = "";
+        BranchSwitcherState.opened();
+        popup.show();
+    }
+
+    function activate(index: int) {
+        if index >= 0 && index < BranchSwitcherState.rows.length && !BranchSwitcherState.rows[index].heading {
+            popup.close();
+            BranchSwitcherState.activated(BranchSwitcherState.rows[index].id);
+        }
+    }
+
+    width: 0px;
+    height: 0px;
+
+    popup := PopupWindow {
+        x: 0px;
+        y: 0px;
+        width: Theme.scaled(400px);
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        Rectangle {
+            background: Theme.surface-overlay;
+            border-radius: Theme.radius-lg;
+            border-width: Theme.border-width;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-offset;
+            drop-shadow-color: Theme.shadow;
+            accessible-role: groupbox;
+            accessible-label: "Switch branch";
+
+            VerticalLayout {
+                padding: Theme.space-6;
+                spacing: Theme.space-6;
+
+                search := SearchField {
+                    text <=> BranchSwitcherState.filter;
+                    placeholder: "Find a branch";
+                    key-pressed(event) => {
+                        if event.text == Key.DownArrow {
+                            BranchSwitcherState.moved(1);
+                            list.ensure-row-visible(max(0, BranchSwitcherState.selected), ScrollBehavior.instant);
+                            return accept;
+                        }
+                        if event.text == Key.UpArrow {
+                            BranchSwitcherState.moved(-1);
+                            list.ensure-row-visible(max(0, BranchSwitcherState.selected), ScrollBehavior.instant);
+                            return accept;
+                        }
+                        if event.text == Key.Escape {
+                            popup.close();
+                            return accept;
+                        }
+                        reject
+                    }
+                    edited(text) => {
+                        BranchSwitcherState.filter-edited(text);
+                    }
+                    cleared => {
+                        BranchSwitcherState.filter-edited("");
+                    }
+                    accepted => {
+                        root.activate(BranchSwitcherState.selected);
+                    }
+
+                    Timer {
+                        interval: 1ms;
+                        triggered => {
+                            self.running = false;
+                            search.focus();
+                        }
+                    }
+                }
+
+                if BranchSwitcherState.rows.length == 0: Text {
+                    height: Theme.menu-item-height;
+                    text: "No matching branches";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                list := ListView {
+                    height: min(BranchSwitcherState.rows.length, 11) * Theme.control-height-xs;
+                    accessible-role: AccessibleRole.list;
+                    accessible-label: "Branches";
+
+                    for row[index] in BranchSwitcherState.rows: Rectangle {
+                        property <bool> active: index == BranchSwitcherState.selected;
+
+                        height: Theme.control-height-xs;
+                        border-radius: Theme.radius-inner;
+                        background: self.active ? Theme.selection : touch.has-hover && !row.heading ? Theme.hover : transparent;
+                        accessible-role: AccessibleRole.list-item;
+                        accessible-label: row.text;
+                        accessible-description: row.detail;
+                        accessible-item-selectable: !row.heading;
+                        accessible-item-selected: self.active;
+                        accessible-action-default => {
+                            root.activate(index);
+                        }
+
+                        touch := TouchArea {
+                            enabled: !row.heading;
+                            mouse-cursor: row.heading ? MouseCursor.default : MouseCursor.pointer;
+                            clicked => {
+                                root.activate(index);
+                            }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: Theme.space-8;
+                            padding-right: Theme.space-8;
+                            spacing: Theme.space-6;
+
+                            if !row.heading: VerticalLayout {
+                                alignment: center;
+
+                                Image {
+                                    source: row.current ? Icons.check : row.remote ? Icons.cloud : Icons.git-branch;
+                                    colorize: row.current ? Theme.accent : Theme.text-muted;
+                                    width: Theme.icon-size-xs;
+                                    height: Theme.icon-size-xs;
+                                    accessible-role: none;
+                                }
+                            }
+
+                            Text {
+                                text: row.text;
+                                color: row.heading ? Theme.text-muted : Theme.text;
+                                font-size: row.heading ? Theme.font-size-xs : Theme.font-size-sm;
+                                font-weight: row.heading || row.current ? Theme.font-weight-semibold : Theme.font-weight-regular;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                min-width: Theme.pane-min-size;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+
+                            Text {
+                                text: row.detail;
+                                color: Theme.text-muted;
+                                font-size: Theme.font-size-xs;
+                                vertical-alignment: center;
+                                horizontal-stretch: 0;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: Theme.border-width;
+                    background: Theme.border;
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.space-6;
+
+                    Button {
+                        text: "New branch…";
+                        icon: Icons.plus;
+                        size: ControlSize.small;
+                        variant: ButtonVariant.ghost;
+                        clicked => {
+                            popup.close();
+                            BranchSwitcherState.create-requested();
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    Button {
+                        text: "All branches";
+                        size: ControlSize.small;
+                        variant: ButtonVariant.ghost;
+                        clicked => {
+                            popup.close();
+                            BranchSwitcherState.all-requested();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

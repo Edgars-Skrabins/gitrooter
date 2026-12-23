@@ -2,21 +2,24 @@ import { ListView } from "std-widgets.slint";
 import { Theme, ControlSize } from "../../theme.slint";
 import { Icons } from "../../icons.slint";
 import { SearchField } from "../../components/search_field.slint";
-import { Select } from "../../components/select.slint";
-import { Button, ButtonVariant } from "../../components/button.slint";
+import { Toolbar } from "../../components/toolbar.slint";
+import { IconButton } from "../../components/icon_button.slint";
+import { Menu } from "../../components/menu.slint";
 import { FocusArea } from "../../components/focus_area.slint";
 import { EmptyState } from "../../components/empty_state.slint";
 import { SkeletonBar } from "skeleton_bar.slint";
 import { WorktreeRowItem } from "worktree_row.slint";
 import { MissingWorktreeRow } from "missing_worktree_row.slint";
+import { ViewFocus } from "../view_focus.slint";
 import { WorktreesViewState } from "worktrees_view_state.slint";
 import { ViewFocus } from "../view_focus.slint";
 
 export component WorktreeListPane inherits Rectangle {
-    property <int> path-chars: max(8, floor((root.width - Theme.space-12 * 2 - Theme.space-8 * 2 - Theme.dot-size - Theme.space-8) / (Theme.font-size-xs * 0.55)));
+    property <int> path-chars: max(8, floor((root.width - Theme.space-8 * 2 - Theme.dot-size - Theme.space-8) / (Theme.font-size-xs * 0.55)));
     property <length> missing-row-height: Theme.row-height-lg + Theme.space-8;
     property <length> missing-height: min(WorktreesViewState.missing.length, 5) * root.missing-row-height;
 
+    property <int> search-serial: ViewFocus.search-serial;
     property <bool> listed: !WorktreesViewState.loading && WorktreesViewState.rows.length > 0;
 
     background: Theme.surface;
@@ -26,18 +29,19 @@ export component WorktreeListPane inherits Rectangle {
     init => {
         WorktreesViewState.path-chars-changed(root.path-chars);
     }
+    changed search-serial => {
+        search.focus();
+    }
     changed path-chars => {
         WorktreesViewState.path-chars-changed(root.path-chars);
     }
 
     VerticalLayout {
-        HorizontalLayout {
-            padding: Theme.space-12;
-            spacing: Theme.space-8;
-
-            SearchField {
+        Toolbar {
+            search := SearchField {
                 text <=> WorktreesViewState.filter;
-                placeholder: "Filter worktrees";
+                placeholder: WorktreesViewState.total < 2 ? "Filter worktrees" : "Filter " + WorktreesViewState.total + " worktrees";
+                accessible-label: "Filter worktrees";
                 horizontal-stretch: 1;
                 min-width: Theme.control-height-md * 2;
                 edited(text) => {
@@ -51,20 +55,14 @@ export component WorktreeListPane inherits Rectangle {
                 }
             }
 
-            Select {
-                items: ["Recent", "Name", "Branch"];
-                current-index <=> WorktreesViewState.sort-index;
-                label: "Sort";
-                min-width: Theme.scaled(Theme.space-32 * 3 + Theme.space-24);
-                selected(index) => {
-                    WorktreesViewState.sort-selected(index);
+            IconButton {
+                icon: Icons.sort;
+                tooltip: "Sort by " + (WorktreesViewState.sort-index == 0 ? "recent" : WorktreesViewState.sort-index == 1 ? "name" : "branch");
+                accessible-label: "Sort";
+                clicked => {
+                    sort-menu.open(self.absolute-position.x - root.absolute-position.x + self.width - Theme.menu-min-width, self.absolute-position.y - root.absolute-position.y + self.height + Theme.space-4);
                 }
             }
-        }
-
-        Rectangle {
-            height: Theme.border-width;
-            background: Theme.border-subtle;
         }
 
         if WorktreesViewState.loading: VerticalLayout {
@@ -124,21 +122,14 @@ export component WorktreeListPane inherits Rectangle {
                         list.ensure-row-visible(WorktreesViewState.reveal-index, ScrollBehavior.instant);
                     }
 
-                    for row[index] in WorktreesViewState.rows: HorizontalLayout {
-                        padding-left: Theme.space-6;
-                        padding-right: Theme.space-6;
-                        padding-top: Theme.space-2;
-                        padding-bottom: Theme.space-2;
-
-                        WorktreeRowItem {
-                            focused: keys.has-focus;
-                            accessible-item-index: index;
-                            item: row;
-                            selected: row.id == WorktreesViewState.selected-id;
-                            clicked => {
-                                keys.focus();
-                                WorktreesViewState.row-clicked(row.id);
-                            }
+                    for row[index] in WorktreesViewState.rows: WorktreeRowItem {
+                        focused: keys.has-focus;
+                        accessible-item-index: index;
+                        item: row;
+                        selected: row.id == WorktreesViewState.selected-id;
+                        clicked => {
+                            keys.focus();
+                            WorktreesViewState.row-clicked(row.id);
                         }
                     }
                 }
@@ -200,14 +191,27 @@ export component WorktreeListPane inherits Rectangle {
                 }
 
                 Text {
-                    text: "MISSING · " + WorktreesViewState.missing.length;
-                    color: Theme.text-faint;
+                    text: WorktreesViewState.missing.length == 1 ? "1 folder missing" : WorktreesViewState.missing.length + " folders missing";
+                    color: Theme.warning;
                     font-size: Theme.font-size-xs;
-                    font-weight: Theme.font-weight-semibold;
-                    letter-spacing: 0.06 * Theme.font-size-xs;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                     accessible-role: none;
+                }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    IconButton {
+                        icon: Icons.trash;
+                        tooltip: "Prune stale worktrees";
+                        size: ControlSize.small;
+                        loading: WorktreesViewState.pruning;
+                        enabled: !WorktreesViewState.loading;
+                        clicked => {
+                            WorktreesViewState.prune-stale();
+                        }
+                    }
                 }
             }
         }
@@ -236,38 +240,19 @@ export component WorktreeListPane inherits Rectangle {
                 }
             }
         }
+    }
 
-        Rectangle {
-            height: Theme.border-width;
-            background: Theme.border-subtle;
-        }
-
-        HorizontalLayout {
-            padding: Theme.space-8;
-            padding-left: Theme.space-12;
-            padding-right: Theme.space-12;
-            spacing: Theme.space-8;
-
-            Text {
-                text: WorktreesViewState.loading ? "" : WorktreesViewState.total == 1 ? "1 worktree" : WorktreesViewState.total + " worktrees";
-                color: Theme.text-muted;
-                font-size: Theme.font-size-xs;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                accessible-role: none;
-            }
-
-            Button {
-                text: "Prune stale worktrees";
-                icon: Icons.trash;
-                variant: ButtonVariant.ghost;
-                size: ControlSize.small;
-                loading: WorktreesViewState.pruning;
-                enabled: !WorktreesViewState.loading;
-                clicked => {
-                    WorktreesViewState.prune-stale();
-                }
-            }
+    sort-menu := Menu {
+        x: 0px;
+        y: 0px;
+        entries: [
+            { id: "recent", text: "Recent first", icon: WorktreesViewState.sort-index == 0 ? Icons.check : @image-url("") },
+            { id: "name", text: "Name", icon: WorktreesViewState.sort-index == 1 ? Icons.check : @image-url("") },
+            { id: "branch", text: "Branch", icon: WorktreesViewState.sort-index == 2 ? Icons.check : @image-url("") },
+        ];
+        activated(index, id) => {
+            WorktreesViewState.sort-index = index;
+            WorktreesViewState.sort-selected(index);
         }
     }
 }

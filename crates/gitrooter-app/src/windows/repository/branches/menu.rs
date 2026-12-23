@@ -1,6 +1,6 @@
 use gitrooter_git::{Branch, Head, Remote};
 
-use crate::windows::repository::sidebar_menu::MenuItem;
+use crate::windows::repository::ref_menu::MenuItem;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BranchAction {
@@ -56,9 +56,13 @@ impl BranchAction {
 }
 
 pub fn branches_header_menu() -> Vec<MenuItem> {
+    vec![MenuItem::action(BranchAction::Create.id(), "New branch…")]
+}
+
+pub fn branch_folder_menu() -> Vec<MenuItem> {
     vec![MenuItem::action(
         BranchAction::Create.id(),
-        "Create branch…",
+        "New branch in this folder…",
     )]
 }
 
@@ -95,7 +99,7 @@ pub fn branch_menu(branch: &Branch, head: Option<&Head>, remotes: &[Remote]) -> 
             !current && on_branch,
         ),
         MenuItem::Separator,
-        item(BranchAction::Create, "Create branch from…", true),
+        item(BranchAction::Create, "New branch from here…", true),
         item(BranchAction::Rename, "Rename…", true),
         MenuItem::Separator,
         item(BranchAction::Push, "Push…", has_remotes),

@@ -4,11 +4,8 @@ use gitrooter_git::Operation;
 use slint::ComponentHandle;
 use slint::platform::WindowEvent;
 
-use crate::WorkspaceTab;
 use crate::windows::WindowController;
-use crate::windows::repository::sidebar::{
-    SidebarTarget, VIEW_CHANGES, VIEW_HISTORY, VIEW_PULL_REQUESTS, VIEW_WORKTREES, parse_target,
-};
+use crate::windows::repository::ref_tree::{RefTarget, parse_target};
 use crate::windows::repository::title::operation_label;
 use crate::windows::repository::{Confirmation, RepositoryController};
 use crate::windows::toasts::ToastAction;
@@ -138,6 +135,7 @@ impl RepositoryController {
         match id {
             "launcher" => self.workspace.show_launcher(),
             "settings" => self.settings_state().invoke_show(),
+            "refresh" => self.reload_all(),
             "close" => self.close_window(),
             other => tracing::debug!(id = other, "unknown menu entry"),
         }
@@ -157,46 +155,23 @@ impl RepositoryController {
         }
     }
 
-    pub(super) fn filter_sidebar(&self, text: &str) {
-        self.sidebar.filter(text);
+    pub(super) fn filter_refs(&self, text: &str) {
+        self.ref_panel.filter(text);
         self.refresh();
     }
 
-    pub(super) fn toggle_sidebar_row(&self, id: &str) {
-        self.sidebar.toggle(id);
+    pub(super) fn toggle_ref_row(&self, id: &str) {
+        self.ref_panel.toggle(id);
         self.refresh();
     }
 
-    pub(super) fn sidebar_row_clicked(self: &Rc<Self>, id: &str) {
+    pub(super) fn ref_row_activated(self: &Rc<Self>, id: &str) {
         match parse_target(id) {
-            Some(SidebarTarget::View(view)) => {
-                let tab = match view {
-                    VIEW_CHANGES => WorkspaceTab::Changes,
-                    VIEW_WORKTREES => WorkspaceTab::Worktrees,
-                    VIEW_PULL_REQUESTS => WorkspaceTab::PullRequests,
-                    VIEW_HISTORY => WorkspaceTab::History,
-                    _ => return,
-                };
-                self.select_tab(tab);
-            }
-            Some(SidebarTarget::Stash(index)) => self.stashes.show_stash(index),
-            Some(SidebarTarget::Tag(name)) => self.show_tag(name),
-            Some(
-                SidebarTarget::Folder(_) | SidebarTarget::Remote(_) | SidebarTarget::Section(_),
-            ) => {
-                self.toggle_sidebar_row(id);
-            }
-            Some(_) => self.workspace.window.set_sidebar_selected_id(id.into()),
-            None => {}
-        }
-    }
-
-    pub(super) fn sidebar_row_double_clicked(self: &Rc<Self>, id: &str) {
-        match parse_target(id) {
-            Some(SidebarTarget::Branch(full_ref) | SidebarTarget::RemoteBranch(full_ref)) => {
+            Some(RefTarget::Branch(full_ref) | RefTarget::RemoteBranch(full_ref)) => {
                 self.branch_double_clicked(full_ref);
             }
-            _ => tracing::debug!(id, "sidebar item double-clicked"),
+            Some(RefTarget::Tag(name)) => self.show_tag(name),
+            _ => {}
         }
     }
 

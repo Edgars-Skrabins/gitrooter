@@ -4,6 +4,7 @@ import { Icons } from "../../icons.slint";
 import { Badge } from "../../components/badge.slint";
 import { Button, ButtonVariant } from "../../components/button.slint";
 import { IconButton } from "../../components/icon_button.slint";
+import { ViewFocus } from "../view_focus.slint";
 import { ChangesRow } from "changes_types.slint";
 import { ChangeRowItem } from "change_row_item.slint";
 import { ChangesMetrics } from "changes_metrics.slint";
@@ -36,15 +37,15 @@ export component ChangeListSection inherits Rectangle {
     function reveal() {
         if root.active && root.selected-index >= 0 {
             list.ensure-row-visible(root.selected-index, ScrollBehavior.instant);
-            root.revealed(root.selected-top(), root.selected-top() + Theme.control-height-sm);
+            root.revealed(root.selected-top(), root.selected-top() + Theme.control-height-xs);
         }
     }
 
     function selected-top() -> length {
-        list.absolute-position.y + list.content-y + root.selected-index * Theme.control-height-sm
+        list.absolute-position.y + list.content-y + root.selected-index * Theme.control-height-xs
     }
 
-    min-height: root.unrolled ? max(ChangesMetrics.section-min-height, Theme.control-height-md + min(root.rows.length, ChangesMetrics.unrolled-rows) * Theme.control-height-sm) : ChangesMetrics.section-min-height;
+    min-height: root.unrolled ? max(ChangesMetrics.section-min-height, Theme.control-height-sm + min(root.rows.length, ChangesMetrics.unrolled-rows) * Theme.control-height-xs) : ChangesMetrics.section-min-height;
     accessible-role: groupbox;
     accessible-label: root.title;
 
@@ -64,7 +65,7 @@ export component ChangeListSection inherits Rectangle {
     changed menu-serial => {
         if root.active && root.selected-index >= 0 {
             root.reveal();
-            root.row-context-requested(root.rows[root.selected-index], list.absolute-position.x + Theme.space-32, root.selected-top() + Theme.control-height-sm);
+            root.row-context-requested(root.rows[root.selected-index], list.absolute-position.x + Theme.space-32, root.selected-top() + Theme.control-height-xs);
         }
     }
 
@@ -72,10 +73,10 @@ export component ChangeListSection inherits Rectangle {
         HorizontalLayout {
             padding-left: Theme.space-12;
             padding-right: Theme.space-8;
-            padding-top: Theme.space-4;
-            padding-bottom: Theme.space-4;
+            padding-top: Theme.space-2;
+            padding-bottom: Theme.space-2;
             spacing: Theme.space-6;
-            min-height: Theme.control-height-md;
+            min-height: Theme.control-height-sm;
 
             Text {
                 text: root.title;
@@ -140,9 +141,11 @@ export component ChangeListSection inherits Rectangle {
                 accessible-label: root.title;
                 accessible-delegate-focus: root.active ? root.selected-index : -1;
                 focus-gained => {
+                    ViewFocus.list-focused = true;
                     root.focus-changed(true);
                 }
                 focus-lost => {
+                    ViewFocus.list-focused = false;
                     root.focus-changed(false);
                 }
                 key-pressed(event) => {

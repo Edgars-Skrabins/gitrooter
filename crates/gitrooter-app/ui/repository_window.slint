@@ -1,10 +1,11 @@
 import { Theme } from "theme.slint";
-import { SplitView } from "components/split_view.slint";
 import { ConfirmDialog } from "components/confirm_dialog.slint";
-import { Menu, MenuEntry } from "components/menu.slint";
 import { RepositoryToolbar } from "repository/repository_toolbar.slint";
-import { RepositorySidebar } from "repository/repository_sidebar.slint";
-import { SidebarRow, SidebarRowKind } from "repository/sidebar_row.slint";
+import { RepositoryRail } from "repository/repository_rail.slint";
+import { WorkspaceTab } from "repository/workspace_tab.slint";
+import { ShortcutHint } from "repository/shortcut_bar.slint";
+import { RefMenuState } from "repository/ref_menu.slint";
+import { BranchSwitcherState } from "repository/branches/branch_switcher_state.slint";
 import { RepositoryStatusBar } from "repository/repository_status_bar.slint";
 import { OperationBanner } from "repository/operation_banner.slint";
 import { ToastItem, ToastStack } from "components/toast_stack.slint";
@@ -19,7 +20,8 @@ import { SyncState } from "repository/sync/sync_state.slint";
 import { SyncDialog } from "repository/sync/sync_types.slint";
 import { StashDialog } from "repository/stashes/stash_dialog.slint";
 import { StashBranchDialog } from "repository/stashes/stash_branch_dialog.slint";
-import { StashView } from "repository/stashes/stash_view.slint";
+import { StashesView, StashViewState } from "repository/stashes_view.slint";
+import { BranchesView, BranchesViewState } from "repository/branches_view.slint";
 import { CreateTagDialog } from "repository/tags/create_tag_dialog.slint";
 import { RemoteDialog } from "repository/remotes/remote_dialog.slint";
 import { IdentityDialog } from "repository/identity/identity_dialog.slint";
@@ -30,25 +32,25 @@ import { HistoryView, HistoryViewState } from "repository/history_view.slint";
 import { ChangesView } from "repository/changes_view.slint";
 import { WorktreesView } from "repository/worktrees_view.slint";
 import { PullRequestsView, PullRequestsViewState } from "repository/pull_requests_view.slint";
-import { Clipboard } from "components/clipboard.slint";
+import { ChangesViewState } from "repository/changes/changes_view_state.slint";
+import { DiffPanes, DiffPaneId } from "diff/diff_pane.slint";
 import { SettingsOverlay } from "settings/settings_overlay.slint";
 import { SettingsState } from "settings/settings_state.slint";
 
 export { HistoryViewState }
-export { ChangesViewState, ConflictViewState } from "repository/changes_view.slint";
+export { ChangesViewState }
+export { ConflictViewState } from "repository/changes/conflict_state.slint";
 export { WorktreesViewState } from "repository/worktrees_view.slint";
-import { StashViewState } from "repository/stashes/stash_view_state.slint";
 export { TagDialogState } from "repository/tags/tag_dialog_state.slint";
 export { RemoteDialogState } from "repository/remotes/remote_dialog_state.slint";
 export { BranchesState }
 export { IdentityState }
-export { DiffPanes, DiffPaneId } from "diff/diff_pane.slint";
+export { DiffPanes, DiffPaneId }
 export { FileViewState, FileViewMode }
 export { StashViewState }
+export { BranchesViewState, BranchSwitcherState, RefMenuState, WorkspaceTab }
 export { PullRequestsViewState }
 export { SyncState }
-
-export enum WorkspaceTab { history, changes, worktrees, pull-requests }
 
 export enum RepositoryDialog { none, confirm, stash, stash-branch, create-tag, remote }
 
@@ -65,13 +67,12 @@ export component RepositoryWindow inherits Window {
     in property <bool> pull-running;
     in property <bool> push-running;
     in property <WorkspaceTab> selected-tab;
-    in property <bool> stash-shown;
     in property <bool> file-shown;
-    in property <[SidebarRow]> sidebar-rows;
-    in property <string> sidebar-selected-id;
-    in property <[MenuEntry]> sidebar-menu-entries;
-    in-out property <string> sidebar-filter;
-    in-out property <length> sidebar-width: Theme.pane-min-size + Theme.space-32 * 2;
+    in property <string> sync-text;
+    in property <int> worktree-count;
+    in property <int> stash-count;
+    in property <int> pull-request-count;
+    in property <bool> show-shortcuts: true;
     in property <string> operation;
     in property <int> operation-conflicts;
     in property <bool> operation-busy;
@@ -94,20 +95,12 @@ export component RepositoryWindow inherits Window {
     callback fetch();
     callback pull();
     callback push();
-    callback create-branch-requested();
     callback stash-requested();
     callback open-terminal();
     callback open-folder();
     callback menu-activated(id: string);
     callback tab-selected(tab: WorkspaceTab);
-    callback sidebar-filter-edited(text: string);
-    callback sidebar-row-clicked(row: SidebarRow);
-    callback sidebar-row-double-clicked(row: SidebarRow);
-    callback sidebar-row-toggled(row: SidebarRow);
-    callback sidebar-row-context-requested(row: SidebarRow, x: length, y: length);
-    callback sidebar-add-requested(row: SidebarRow);
-    callback sidebar-menu-activated(id: string) -> string;
-    callback sidebar-resized(width: length);
+    callback refresh-requested();
     callback cancel-task();
     callback continue-operation();
     callback skip-commit();
@@ -121,18 +114,105 @@ export component RepositoryWindow inherits Window {
 
     property <string> modifier-key: Platform.os == OperatingSystemType.macos ? "⌘" : "Ctrl";
 
-    function copy-text(text: string) {
-        clipboard.copy(text);
-    }
-
     property <BranchDialog> branch-dialog: BranchesState.dialog;
-    property <bool> covered: root.stash-shown || root.file-shown;
     property <FileViewMode> file-mode: FileViewState.mode;
     property <SyncDialog> sync-dialog: SyncState.dialog;
     property <bool> identity-shown: IdentityState.shown;
     property <bool> settings-shown: SettingsState.shown;
     property <bool> details-right: HistoryViewState.details-right;
     property <bool> details-visible: HistoryViewState.details-visible;
+
+    property <[ShortcutHint]> general-hints: [
+        { id: "switcher", keys: [root.modifier-key, "B"], text: "Switch branch" },
+        { id: "next-change", keys: ["F7"], text: "Next change" },
+        { id: "refresh", keys: ["F5"], text: "Refresh" },
+        { id: "", keys: [root.modifier-key, "1–6"], text: "Switch view" },
+    ];
+    property <[ShortcutHint]> search-hints: [
+        { id: "search", keys: [root.modifier-key, "F"], text: "Search" },
+        { id: "switcher", keys: [root.modifier-key, "B"], text: "Switch branch" },
+        { id: "next-change", keys: ["F7"], text: "Next change" },
+        { id: "refresh", keys: ["F5"], text: "Refresh" },
+        { id: "", keys: [root.modifier-key, "1–6"], text: "Switch view" },
+    ];
+    property <[ShortcutHint]> list-hints: [
+        { id: "", keys: ["↑", "↓"], text: "Move" },
+        { id: "search", keys: [root.modifier-key, "F"], text: "Search" },
+        { id: "next-change", keys: ["F7"], text: "Next change" },
+        { id: "switcher", keys: [root.modifier-key, "B"], text: "Switch branch" },
+        { id: "refresh", keys: ["F5"], text: "Refresh" },
+        { id: "", keys: [root.modifier-key, "1–6"], text: "Switch view" },
+    ];
+    property <[ShortcutHint]> history-hints: [
+        { id: "", keys: ["↑", "↓"], text: "Move" },
+        { id: "details", keys: ["Enter"], text: "Show details" },
+        { id: "search", keys: [root.modifier-key, "F"], text: "Search" },
+        { id: "next-change", keys: ["F7"], text: "Next change" },
+        { id: "switcher", keys: [root.modifier-key, "B"], text: "Switch branch" },
+        { id: "refresh", keys: ["F5"], text: "Refresh" },
+    ];
+    property <[ShortcutHint]> changes-hints: [
+        { id: "stage", keys: ["Space"], text: "Stage or unstage" },
+        { id: "stage-all", keys: ["S"], text: "Stage all" },
+        { id: "discard", keys: ["Del"], text: "Discard…" },
+        { id: "next-change", keys: ["F7"], text: "Next change" },
+        { id: "switcher", keys: [root.modifier-key, "B"], text: "Switch branch" },
+        { id: "refresh", keys: ["F5"], text: "Refresh" },
+    ];
+    property <[ShortcutHint]> branches-hints: [
+        { id: "checkout", keys: ["Enter"], text: "Check out" },
+        { id: "rename", keys: ["F2"], text: "Rename…" },
+        { id: "delete", keys: ["Del"], text: "Delete…" },
+        { id: "search", keys: [root.modifier-key, "F"], text: "Search" },
+        { id: "next-change", keys: ["F7"], text: "Next change" },
+        { id: "switcher", keys: [root.modifier-key, "B"], text: "Switch branch" },
+    ];
+    property <[ShortcutHint]> stashes-hints: [
+        { id: "", keys: ["↑", "↓"], text: "Move" },
+        { id: "stash-apply", keys: ["Enter"], text: "Apply" },
+        { id: "stash-drop", keys: ["Del"], text: "Drop…" },
+        { id: "next-change", keys: ["F7"], text: "Next change" },
+        { id: "switcher", keys: [root.modifier-key, "B"], text: "Switch branch" },
+        { id: "refresh", keys: ["F5"], text: "Refresh" },
+    ];
+    property <[ShortcutHint]> file-hints: [
+        { id: "back", keys: ["Esc"], text: "Back" },
+        { id: "next-change", keys: ["F7"], text: "Next change" },
+        { id: "switcher", keys: [root.modifier-key, "B"], text: "Switch branch" },
+        { id: "refresh", keys: ["F5"], text: "Refresh" },
+    ];
+    property <[ShortcutHint]> hints: root.file-shown ? root.file-hints : root.selected-tab == WorkspaceTab.worktrees || root.selected-tab == WorkspaceTab.pull-requests ? root.list-hints : root.selected-tab == WorkspaceTab.history ? (ViewFocus.list-focused ? root.history-hints : root.search-hints) : root.selected-tab == WorkspaceTab.changes ? (ViewFocus.list-focused ? root.changes-hints : root.general-hints) : root.selected-tab == WorkspaceTab.branches ? (ViewFocus.list-focused ? root.branches-hints : root.search-hints) : ViewFocus.list-focused ? root.stashes-hints : root.general-hints;
+
+    function run-shortcut(id: string) {
+        if id == "search" {
+            ViewFocus.search-serial += 1;
+        } else if id == "switcher" {
+            toolbar.open-switcher();
+        } else if id == "next-change" {
+            DiffPanes.step(1);
+        } else if id == "refresh" {
+            root.refresh-requested();
+        } else if id == "back" {
+            FileViewState.back();
+        } else if id == "details" {
+            HistoryViewState.details-visible = true;
+            HistoryViewState.details-toggled(true);
+        } else if id == "stage" {
+            ChangesViewState.toggle-selected();
+        } else if id == "stage-all" {
+            ChangesViewState.stage-all();
+        } else if id == "discard" {
+            ChangesViewState.discard-selected();
+        } else if id == "checkout" {
+            BranchesViewState.row-activated(BranchesViewState.selected-id);
+        } else if id == "rename" || id == "delete" {
+            BranchesViewState.action(id);
+        } else if id == "stash-apply" {
+            StashViewState.action("stash.apply");
+        } else if id == "stash-drop" {
+            StashViewState.action("stash.drop");
+        }
+    }
 
     function focus-view() {
         keys.focus();
@@ -186,9 +266,6 @@ export component RepositoryWindow inherits Window {
     changed file-mode => {
         root.focus-view();
     }
-    changed stash-shown => {
-        root.focus-view();
-    }
 
     title: root.window-title != "" ? root.window-title : root.repository-name;
     icon: @image-url("../assets/icon.png");
@@ -215,7 +292,7 @@ export component RepositoryWindow inherits Window {
                     return accept;
                 }
             }
-            if !root.covered && root.selected-tab == WorkspaceTab.pull-requests {
+            if !root.file-shown && root.selected-tab == WorkspaceTab.pull-requests {
                 if event.text == Key.DownArrow {
                     PullRequestsViewState.moved(1);
                     return accept;
@@ -225,7 +302,7 @@ export component RepositoryWindow inherits Window {
                     return accept;
                 }
             }
-            if !root.covered && root.selected-tab == WorkspaceTab.worktrees {
+            if !root.file-shown && root.selected-tab == WorkspaceTab.worktrees {
                 if event.text == Key.DownArrow {
                     WorktreesViewState.moved(1);
                     return accept;
@@ -239,8 +316,12 @@ export component RepositoryWindow inherits Window {
                 FileViewState.back();
                 return accept;
             }
-            if event.text == Key.Escape && root.stash-shown {
-                StashViewState.closed();
+            if event.text == Key.F5 {
+                root.refresh-requested();
+                return accept;
+            }
+            if event.text == Key.F7 {
+                DiffPanes.step(event.modifiers.shift ? -1 : 1);
                 return accept;
             }
             if event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift {
@@ -260,12 +341,28 @@ export component RepositoryWindow inherits Window {
                     root.tab-selected(WorkspaceTab.pull-requests);
                     return accept;
                 }
+                if event.text == "5" {
+                    root.tab-selected(WorkspaceTab.branches);
+                    return accept;
+                }
+                if event.text == "6" {
+                    root.tab-selected(WorkspaceTab.stashes);
+                    return accept;
+                }
+                if event.text == "b" || event.text == "B" {
+                    toolbar.open-switcher();
+                    return accept;
+                }
+                if event.text == "," {
+                    root.menu-activated("settings");
+                    return accept;
+                }
                 if event.text == "w" || event.text == "W" {
                     root.menu-activated("close");
                     return accept;
                 }
                 if event.text == "f" || event.text == "F" {
-                    sidebar.focus-filter();
+                    ViewFocus.search-serial += 1;
                     return accept;
                 }
             }
@@ -273,8 +370,7 @@ export component RepositoryWindow inherits Window {
         }
 
         VerticalLayout {
-            RepositoryToolbar {
-                repository-name: root.repository-name;
+            toolbar := RepositoryToolbar {
                 branch-label: root.branch-label;
                 has-branch: root.has-branch;
                 ahead: root.ahead;
@@ -282,7 +378,7 @@ export component RepositoryWindow inherits Window {
                 fetch-running: root.fetch-running;
                 pull-running: root.pull-running;
                 push-running: root.push-running;
-                branch-busy: BranchesState.dialog == BranchDialog.create && BranchesState.busy;
+                sync-text: root.sync-text;
                 stash-busy: root.dialog == RepositoryDialog.stash && root.dialog-busy;
                 modifier-key: root.modifier-key;
                 fetch => {
@@ -293,9 +389,6 @@ export component RepositoryWindow inherits Window {
                 }
                 push => {
                     root.push();
-                }
-                create-branch => {
-                    root.create-branch-requested();
                 }
                 stash => {
                     root.stash-requested();
@@ -311,64 +404,48 @@ export component RepositoryWindow inherits Window {
                 }
             }
 
-            split := SplitView {
+            HorizontalLayout {
                 vertical-stretch: 1;
-                first-size <=> root.sidebar-width;
-                min-first-size: Theme.pane-min-size;
-                min-second-size: Theme.pane-min-size * 3.75;
-                resized(size) => {
-                    root.sidebar-resized(size);
-                }
 
-                sidebar := RepositorySidebar {
-                    width: split.pane-size;
-                    rows: root.sidebar-rows;
-                    selected-id: root.sidebar-selected-id;
-                    filter <=> root.sidebar-filter;
-                    filter-edited(text) => {
-                        root.sidebar-filter-edited(text);
+                RepositoryRail {
+                    selected-tab: root.selected-tab;
+                    changes: root.changed-files;
+                    worktrees: root.worktree-count;
+                    pull-requests: root.pull-request-count;
+                    stashes: root.stash-count;
+                    modifier-key: root.modifier-key;
+                    selected(tab) => {
+                        root.tab-selected(tab);
                     }
-                    row-clicked(row) => {
-                        keys.focus();
-                        root.sidebar-row-clicked(row);
-                    }
-                    row-double-clicked(row) => {
-                        root.sidebar-row-double-clicked(row);
-                    }
-                    row-toggled(row) => {
-                        root.sidebar-row-toggled(row);
-                    }
-                    row-add-requested(row) => {
-                        root.sidebar-add-requested(row);
-                    }
-                    row-context-requested(row, x, y) => {
-                        root.sidebar-row-context-requested(row, x, y);
-                        if root.sidebar-menu-entries.length > 0 {
-                            sidebar-menu.open(sidebar.absolute-position.x + x, sidebar.absolute-position.y + y);
-                        }
+                    settings => {
+                        root.menu-activated("settings");
                     }
                 }
 
                 VerticalLayout {
                     horizontal-stretch: 1;
 
-                    if !root.covered && root.selected-tab == WorkspaceTab.history: HistoryView {
+                    if !root.file-shown && root.selected-tab == WorkspaceTab.history: HistoryView {
                         vertical-stretch: 1;
                     }
 
-                    if !root.covered && root.selected-tab == WorkspaceTab.changes: ChangesView {
+                    if !root.file-shown && root.selected-tab == WorkspaceTab.changes: ChangesView {
                         vertical-stretch: 1;
                     }
 
-                    if !root.covered && root.selected-tab == WorkspaceTab.worktrees: WorktreesView {
+                    if !root.file-shown && root.selected-tab == WorkspaceTab.worktrees: WorktreesView {
                         vertical-stretch: 1;
                     }
 
-                    if !root.covered && root.selected-tab == WorkspaceTab.pull-requests: PullRequestsView {
+                    if !root.file-shown && root.selected-tab == WorkspaceTab.pull-requests: PullRequestsView {
                         vertical-stretch: 1;
                     }
 
-                    if root.stash-shown && !root.file-shown: StashView {
+                    if !root.file-shown && root.selected-tab == WorkspaceTab.branches: BranchesView {
+                        vertical-stretch: 1;
+                    }
+
+                    if !root.file-shown && root.selected-tab == WorkspaceTab.stashes: StashesView {
                         vertical-stretch: 1;
                     }
 
@@ -409,6 +486,11 @@ export component RepositoryWindow inherits Window {
                 task-count: root.task-count;
                 task-cancelling: root.task-cancelling;
                 watching-text: root.watching-text;
+                show-shortcuts: root.show-shortcuts;
+                hints: root.hints;
+                shortcut-activated(id) => {
+                    root.run-shortcut(id);
+                }
                 cancel-task => {
                     root.cancel-task();
                 }
@@ -419,20 +501,6 @@ export component RepositoryWindow inherits Window {
     BranchOverlay { }
 
     SyncOverlay { }
-
-    clipboard := Clipboard { }
-
-    sidebar-menu := Menu {
-        x: 0px;
-        y: 0px;
-        width: 0px;
-        height: 0px;
-        entries: root.sidebar-menu-entries;
-        activated(index, id) => {
-            root.copy-text(root.sidebar-menu-activated(id));
-            keys.focus();
-        }
-    }
 
     toast-stack := ToastStack {
         x: root.width - self.width - Theme.space-16;

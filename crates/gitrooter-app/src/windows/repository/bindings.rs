@@ -1,10 +1,10 @@
 use std::rc::{Rc, Weak};
 
-use slint::SharedString;
+use slint::{ComponentHandle, SharedString};
 
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::handlers::{handler0, handler1, handler3};
-use crate::{RepositoryWindow, SidebarRow, WorkspaceTab};
+use crate::{BranchesViewState, RefMenuState, RepositoryWindow, WorkspaceTab};
 
 impl RepositoryController {
     pub(super) fn bind(self: &Rc<Self>) {
@@ -12,9 +12,10 @@ impl RepositoryController {
         let this = Rc::downgrade(self);
         bind_toolbar(window, &this);
         bind_operation(window, &this);
-        bind_sidebar(window, &this);
+        bind_refs(window, &this);
         bind_toasts(window, &this);
         self.bind_branches();
+        self.bind_branch_switcher();
         self.bind_sync();
         self.bind_tags();
         self.bind_remotes();
@@ -26,9 +27,7 @@ fn bind_toolbar(window: &RepositoryWindow, this: &Weak<RepositoryController>) {
     window.on_fetch(handler0(this, |controller| controller.open_fetch()));
     window.on_pull(handler0(this, |controller| controller.open_pull()));
     window.on_push(handler0(this, |controller| controller.open_push(None)));
-    window.on_create_branch_requested(handler0(this, |controller| {
-        controller.open_create_branch();
-    }));
+    window.on_refresh_requested(handler0(this, |controller| controller.reload_all()));
     window.on_stash_requested(handler0(this, |controller| controller.stashes.open_stash()));
     window.on_stash(handler3(
         this,
@@ -69,35 +68,35 @@ fn bind_operation(window: &RepositoryWindow, this: &Weak<RepositoryController>) 
     }));
 }
 
-fn bind_sidebar(window: &RepositoryWindow, this: &Weak<RepositoryController>) {
-    window.on_sidebar_filter_edited(handler1(this, |controller, text: SharedString| {
-        controller.filter_sidebar(&text);
+fn bind_refs(window: &RepositoryWindow, this: &Weak<RepositoryController>) {
+    let menu = window.global::<RefMenuState>();
+    menu.on_requested(handler1(this, |controller, id: SharedString| {
+        controller.ref_context_requested(&id);
     }));
-    window.on_sidebar_row_clicked(handler1(this, |controller, row: SidebarRow| {
-        controller.sidebar_row_clicked(&row.id);
+    menu.on_activated(handler1(this, |controller, action: SharedString| {
+        SharedString::from(controller.ref_menu_activated(&action))
     }));
-    window.on_sidebar_row_double_clicked(handler1(this, |controller, row: SidebarRow| {
-        controller.sidebar_row_double_clicked(&row.id);
+    let ui = window.global::<BranchesViewState>();
+    ui.on_filter_edited(handler1(this, |controller, text: SharedString| {
+        controller.filter_refs(&text);
     }));
-    window.on_sidebar_row_toggled(handler1(this, |controller, row: SidebarRow| {
-        controller.toggle_sidebar_row(&row.id);
+    ui.on_row_clicked(handler1(this, |controller, id: SharedString| {
+        controller.branches.show(&id);
     }));
-    window.on_sidebar_row_context_requested(handler3(
-        this,
-        |controller, row: SidebarRow, _: f32, _: f32| {
-            controller.sidebar_context_requested(&row.id);
-        },
-    ));
-    window.on_sidebar_add_requested(handler1(this, |controller, row: SidebarRow| {
-        controller.sidebar_add_requested(&row.id);
+    ui.on_row_activated(handler1(this, |controller, id: SharedString| {
+        controller.ref_row_activated(&id);
     }));
-    window.on_sidebar_menu_activated(handler1(this, |controller, id: SharedString| {
-        controller.sidebar_menu_activated(&id).into()
+    ui.on_row_toggled(handler1(this, |controller, id: SharedString| {
+        controller.toggle_ref_row(&id);
     }));
-    window.on_sidebar_resized(handler1(this, |controller, width: f32| {
-        controller
-            .workspace
-            .update_window_state(|state| state.sidebar_width = Some(width));
+    ui.on_add_requested(handler1(this, |controller, id: SharedString| {
+        controller.ref_add_requested(&id);
+    }));
+    ui.on_folder_requested(handler0(this, |controller| {
+        controller.open_create_folder("")
+    }));
+    ui.on_action(handler1(this, |controller, action: SharedString| {
+        controller.selected_ref_action(&action);
     }));
 }
 

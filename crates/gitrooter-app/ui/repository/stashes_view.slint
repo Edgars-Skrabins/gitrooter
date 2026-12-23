@@ -1,0 +1,126 @@
+import { Theme, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { SplitView } from "../components/split_view.slint";
+import { Toolbar } from "../components/toolbar.slint";
+import { Button, ButtonVariant } from "../components/button.slint";
+import { EmptyState } from "../components/empty_state.slint";
+import { DiffPane, DiffPaneId, DiffPaneTools, DiffPaneTotals } from "../diff/diff_pane.slint";
+import { StashViewState } from "stashes/stash_view_state.slint";
+import { StashListPane } from "stashes/stash_list_pane.slint";
+
+export { StashViewState }
+
+export component StashesView inherits Rectangle {
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: "Stashes view";
+
+    split := SplitView {
+        first-size <=> StashViewState.list-width;
+        min-first-size: Theme.pane-min-size + Theme.space-32 * 2;
+        min-second-size: Theme.pane-min-size * 2.5;
+        resized(size) => {
+            StashViewState.list-resized(size);
+        }
+
+        StashListPane {
+            width: split.pane-size;
+        }
+
+        pane := VerticalLayout {
+            horizontal-stretch: 1;
+
+            if StashViewState.selected-index < 0: EmptyState {
+                vertical-stretch: 1;
+                icon: Icons.changes;
+                title: "No stash selected";
+                message: "Pick a stash on the left to see its changes.";
+            }
+
+            if StashViewState.selected-index >= 0: Toolbar {
+                Text {
+                    text: StashViewState.message;
+                    color: Theme.text;
+                    font-size: Theme.font-size-md;
+                    font-weight: Theme.font-weight-semibold;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    min-width: Theme.space-32;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.text;
+                    accessible-description: StashViewState.name;
+                }
+
+                if root.width - split.pane-size > Theme.pane-min-size * 4: DiffPaneTotals {
+                    pane: DiffPaneId.stash;
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+
+                Button {
+                    text: "Pop";
+                    variant: ButtonVariant.primary;
+                    tooltip: "Apply the changes and drop the stash";
+                    size: ControlSize.small;
+                    enabled: !StashViewState.busy;
+                    clicked => {
+                        StashViewState.action("stash.pop");
+                    }
+                }
+
+                Button {
+                    text: "Apply";
+                    tooltip: "Apply the changes and keep the stash";
+                    size: ControlSize.small;
+                    enabled: !StashViewState.busy;
+                    clicked => {
+                        StashViewState.action("stash.apply");
+                    }
+                }
+
+                Button {
+                    text: "New branch…";
+                    tooltip: "Create a branch with the stashed changes";
+                    size: ControlSize.small;
+                    enabled: !StashViewState.busy;
+                    clicked => {
+                        StashViewState.action("stash.branch");
+                    }
+                }
+
+                Button {
+                    text: "Drop…";
+                    tooltip: "Delete the stash";
+                    size: ControlSize.small;
+                    enabled: !StashViewState.busy;
+                    clicked => {
+                        StashViewState.action("stash.drop");
+                    }
+                }
+
+                DiffPaneTools {
+                    pane: DiffPaneId.stash;
+                    show-diff-options: false;
+                    compact: true;
+                }
+            }
+
+            if StashViewState.selected-index >= 0 && StashViewState.diff-error != "": EmptyState {
+                vertical-stretch: 1;
+                icon: Icons.error;
+                title: "Could not load the stash";
+                message: StashViewState.diff-error;
+            }
+
+            if StashViewState.selected-index >= 0 && StashViewState.diff-error == "": DiffPane {
+                vertical-stretch: 1;
+                pane: DiffPaneId.stash;
+                show-toolbar: false;
+                empty-title: "Empty stash";
+                empty-message: "This stash records no file changes.";
+            }
+        }
+    }
+}

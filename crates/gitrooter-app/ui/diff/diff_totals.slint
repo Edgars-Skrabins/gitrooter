@@ -1,0 +1,24 @@
+import { Theme } from "../theme.slint";
+import { DiffStat } from "diff_stat.slint";
+
+export component DiffTotals inherits HorizontalLayout {
+    in property <int> file-count;
+    in property <int> additions;
+    in property <int> deletions;
+
+    horizontal-stretch: 0;
+    spacing: Theme.space-8;
+
+    if root.file-count > 0: Text {
+        text: root.file-count == 1 ? "1 file" : root.file-count + " files";
+        color: Theme.text-secondary;
+        font-family: Theme.font-ui;
+        font-size: Theme.font-size-sm;
+        vertical-alignment: center;
+    }
+
+    if root.file-count > 0: DiffStat {
+        additions: root.additions;
+        deletions: root.deletions;
+    }
+}

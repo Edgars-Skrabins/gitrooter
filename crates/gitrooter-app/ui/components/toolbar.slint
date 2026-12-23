@@ -3,17 +3,17 @@ import { Theme } from "../theme.slint";
 export component Toolbar inherits Rectangle {
     in property <bool> bottom-border: true;
 
-    min-height: Theme.control-height-md + 2 * Theme.space-8;
+    min-height: Theme.bar-height;
     background: Theme.surface-chrome;
     accessible-role: groupbox;
 
     FlexboxLayout {
         flex-wrap: FlexboxLayoutWrap.no-wrap;
         cross-axis-alignment: CrossAxisAlignment.center;
-        padding-left: Theme.space-16;
-        padding-right: Theme.space-16;
-        padding-top: Theme.space-8;
-        padding-bottom: Theme.space-8;
+        padding-left: Theme.space-12;
+        padding-right: Theme.space-8;
+        padding-top: Theme.space-2;
+        padding-bottom: Theme.space-2;
         spacing: Theme.space-8;
         alignment: LayoutAlignment.stretch;
 

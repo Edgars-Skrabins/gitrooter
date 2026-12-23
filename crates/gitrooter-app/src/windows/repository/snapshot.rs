@@ -127,6 +127,7 @@ mod tests {
             ahead,
             behind,
             worktree_path: None,
+            committed_at: 0,
         }
     }
 

@@ -39,8 +39,6 @@ pub enum Command {
         target: FileTarget,
         mode: FileViewMode,
     },
-    CloseFile,
-    ReturnToTab,
     Ref(RefCommand),
     PushBranch(Option<String>),
     ShowCommit(CommitId),

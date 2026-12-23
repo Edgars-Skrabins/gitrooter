@@ -22,7 +22,8 @@ export component HistoryList inherits Rectangle {
 
     property <length> measured-width;
     property <length> gap: Theme.space-8;
-    property <length> description-space: root.measured-width - HistoryViewState.graph-width - Theme.pane-min-size * 1.5 - 2 * root.gap;
+    property <bool> compact: root.measured-width < Theme.pane-min-size * 4.5;
+    property <length> description-space: root.measured-width - HistoryViewState.graph-width - (root.compact ? Theme.pane-min-size : Theme.pane-min-size * 1.5) - 2 * root.gap;
     property <bool> show-date: root.description-space >= HistoryViewState.date-width + root.gap;
     property <bool> show-author: root.description-space >= HistoryViewState.date-width + HistoryViewState.author-width + 2 * root.gap;
     property <bool> show-commit: root.description-space >= HistoryViewState.date-width + HistoryViewState.author-width + HistoryViewState.commit-width + 3 * root.gap;
@@ -97,6 +98,12 @@ export component HistoryList inherits Rectangle {
         accessible-role: AccessibleRole.list;
         accessible-label: "Commits";
         accessible-delegate-focus: HistoryViewState.selected-index;
+        focus-gained => {
+            ViewFocus.list-focused = true;
+        }
+        focus-lost => {
+            ViewFocus.list-focused = false;
+        }
         key-pressed(event) => {
             if event.text == Key.DownArrow {
                 root.select(HistoryViewState.selected-index + 1);
@@ -144,7 +151,7 @@ export component HistoryList inherits Rectangle {
         }
 
         VerticalLayout {
-            HistoryHeader {
+            if root.show-author: HistoryHeader {
                 graph-width <=> HistoryViewState.graph-width;
                 author-width <=> HistoryViewState.author-width;
                 date-width <=> HistoryViewState.date-width;
@@ -178,6 +185,7 @@ export component HistoryList inherits Rectangle {
                         show-author: root.show-author;
                         show-date: root.show-date;
                         show-commit: root.show-commit;
+                        compact: root.compact;
                         clicked(index) => {
                             keys.focus();
                             HistoryViewState.row-selected(index);

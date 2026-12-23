@@ -1,0 +1,243 @@
+import { Theme } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Motion } from "../motion.slint";
+import { TooltipBubble } from "../components/tooltip_bubble.slint";
+import { WorkspaceTab } from "workspace_tab.slint";
+
+component RailEntry inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <int> count;
+    in property <string> count-text;
+    in property <string> shortcut;
+    in property <string> tooltip: root.text;
+    in property <bool> selected;
+    callback clicked();
+
+    property <color> foreground: root.selected ? Theme.text-strong : touch.has-hover ? Theme.text : Theme.text-secondary;
+
+    height: Theme.scaled(46px);
+    vertical-stretch: 0;
+    background: root.selected ? Theme.selection-subtle : touch.pressed ? Theme.ghost-pressed : touch.has-hover ? Theme.ghost-hover : transparent;
+    accessible-label: root.text;
+    accessible-description: root.count > 0 ? root.count + " " + root.count-text : "";
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    animate background {
+        duration: Motion.duration-fast;
+        easing: Motion.easing;
+    }
+
+    if root.selected: Rectangle {
+        x: 0px;
+        width: Theme.space-2;
+        background: Theme.accent;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    focus-scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                if !event.repeat {
+                    root.clicked();
+                }
+                return accept;
+            }
+            reject
+        }
+    }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: Theme.space-4;
+
+        HorizontalLayout {
+            alignment: center;
+
+            Image {
+                source: root.icon;
+                colorize: root.selected ? Theme.accent : root.foreground;
+                width: Theme.icon-size-md;
+                height: Theme.icon-size-md;
+                accessible-role: none;
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: root.foreground;
+            font-size: Theme.font-size-xs;
+            horizontal-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+
+    if root.count > 0: Rectangle {
+        x: root.width / 2 + Theme.space-4;
+        y: Theme.space-2;
+        width: max(self.height, badge.preferred-width + Theme.space-6);
+        height: Theme.scaled(13px);
+        border-radius: Theme.full-radius(self.height);
+        background: Theme.accent-fill;
+
+        badge := Text {
+            text: root.count > 99 ? "99+" : root.count;
+            color: Theme.accent-text;
+            font-size: Theme.scaled(9px);
+            font-weight: Theme.font-weight-semibold;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    if focus-scope.has-focus: Rectangle {
+        border-width: Theme.focus-ring-width;
+        border-color: Theme.focus-ring;
+    }
+
+    Tooltip {
+        TooltipBubble {
+            text: root.tooltip;
+            shortcut: root.shortcut;
+        }
+    }
+}
+
+component RailTab inherits RailEntry {
+    in property <WorkspaceTab> tab;
+    in property <WorkspaceTab> current;
+
+    selected: root.tab == root.current;
+    accessible-role: AccessibleRole.tab;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+}
+
+export component RepositoryRail inherits Rectangle {
+    in property <WorkspaceTab> selected-tab;
+    in property <int> changes;
+    in property <int> worktrees;
+    in property <int> pull-requests;
+    in property <int> stashes;
+    in property <string> modifier-key;
+    callback selected(tab: WorkspaceTab);
+    callback settings();
+
+    width: Theme.rail-width;
+    background: Theme.surface-chrome;
+
+    Rectangle {
+        x: parent.width - self.width;
+        width: Theme.border-width;
+        background: Theme.border;
+    }
+
+    VerticalLayout {
+        VerticalLayout {
+            accessible-role: tab-list;
+            accessible-label: "Views";
+            accessible-orientation: Orientation.vertical;
+
+            RailTab {
+                text: "History";
+                icon: Icons.history;
+                shortcut: root.modifier-key + "+1";
+                tab: WorkspaceTab.history;
+                current: root.selected-tab;
+                clicked => {
+                    root.selected(self.tab);
+                }
+            }
+
+            RailTab {
+                text: "Changes";
+                icon: Icons.changes;
+                count: root.changes;
+                count-text: "changed files";
+                shortcut: root.modifier-key + "+2";
+                tab: WorkspaceTab.changes;
+                current: root.selected-tab;
+                clicked => {
+                    root.selected(self.tab);
+                }
+            }
+
+            RailTab {
+                text: "Worktrees";
+                icon: Icons.worktree;
+                count: root.worktrees;
+                count-text: "worktrees";
+                shortcut: root.modifier-key + "+3";
+                tab: WorkspaceTab.worktrees;
+                current: root.selected-tab;
+                clicked => {
+                    root.selected(self.tab);
+                }
+            }
+
+            RailTab {
+                text: "Pulls";
+                icon: Icons.pull-request;
+                count: root.pull-requests;
+                count-text: "open";
+                tooltip: "Pull requests";
+                accessible-label: "Pull requests";
+                shortcut: root.modifier-key + "+4";
+                tab: WorkspaceTab.pull-requests;
+                current: root.selected-tab;
+                clicked => {
+                    root.selected(self.tab);
+                }
+            }
+
+            RailTab {
+                text: "Branches";
+                icon: Icons.git-branch;
+                shortcut: root.modifier-key + "+5";
+                tab: WorkspaceTab.branches;
+                current: root.selected-tab;
+                clicked => {
+                    root.selected(self.tab);
+                }
+            }
+
+            RailTab {
+                text: "Stashes";
+                icon: Icons.stash;
+                count: root.stashes;
+                count-text: "stashes";
+                shortcut: root.modifier-key + "+6";
+                tab: WorkspaceTab.stashes;
+                current: root.selected-tab;
+                clicked => {
+                    root.selected(self.tab);
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        RailEntry {
+            text: "Settings";
+            icon: Icons.settings;
+            shortcut: root.modifier-key + "+,";
+            accessible-role: button;
+            clicked => {
+                root.settings();
+            }
+        }
+    }
+}

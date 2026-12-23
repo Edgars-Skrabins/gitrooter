@@ -1,0 +1,64 @@
+import { Theme } from "../theme.slint";
+import { KeyboardShortcut } from "../components/keyboard_shortcut.slint";
+
+export struct ShortcutHint {
+    id: string,
+    keys: [string],
+    text: string,
+}
+
+export component ShortcutBar inherits Rectangle {
+    in property <[ShortcutHint]> hints;
+    callback activated(id: string);
+
+    clip: true;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    accessible-role: groupbox;
+    accessible-label: "Keyboard shortcuts";
+
+    FlexboxLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: self.preferred-height;
+        flex-direction: FlexboxLayoutDirection.row;
+        flex-wrap: FlexboxLayoutWrap.wrap;
+        alignment: LayoutAlignment.start;
+        spacing-horizontal: Theme.space-16;
+
+        for hint in root.hints: Rectangle {
+            height: root.height;
+            accessible-role: AccessibleRole.button;
+            accessible-enabled: hint.id != "";
+            accessible-label: hint.text;
+            accessible-action-default => {
+                root.activated(hint.id);
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-6;
+
+                KeyboardShortcut {
+                    keys: hint.keys;
+                }
+
+                Text {
+                    text: hint.text;
+                    color: touch.has-hover ? Theme.text : Theme.text-muted;
+                    font-size: Theme.font-size-xs;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+
+            touch := TouchArea {
+                enabled: hint.id != "";
+                mouse-cursor: self.enabled ? MouseCursor.pointer : MouseCursor.default;
+                clicked => {
+                    root.activated(hint.id);
+                }
+            }
+        }
+    }
+}

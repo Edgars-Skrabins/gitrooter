@@ -6,6 +6,8 @@ mod menu;
 mod names;
 mod runs;
 mod start_points;
+mod switcher;
+mod view;
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -22,8 +24,9 @@ use crate::windows::toasts::ToastAction;
 use crate::{BranchesState, WorkspaceTab};
 
 pub use checkout::CheckoutTarget;
-pub use menu::{BranchAction, branch_menu, branches_header_menu};
+pub use menu::{BranchAction, branch_folder_menu, branch_menu, branches_header_menu};
 pub use start_points::StartPoint;
+pub use view::BranchesView;
 
 const NO_UPSTREAM: &str = "No upstream";
 
@@ -74,9 +77,9 @@ impl RepositoryController {
     pub(super) fn bind_branches(self: &Rc<Self>) {
         let ui = self.branches_ui();
         let weak = Rc::downgrade(self);
-        ui.on_name_edited(move |name| {
+        ui.on_name_edited(move |_| {
             if let Some(controller) = weak.upgrade() {
-                controller.check_branch_name(&name);
+                controller.check_branch_name(&controller.entered_branch_name());
             }
         });
         let weak = Rc::downgrade(self);

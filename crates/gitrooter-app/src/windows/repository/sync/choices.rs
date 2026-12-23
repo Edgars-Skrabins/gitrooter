@@ -1,6 +1,6 @@
 use gitrooter_git::{Branch, Error, ForcePush, Remote};
 
-use crate::windows::repository::sidebar::ahead_behind_text;
+use crate::windows::repository::ref_tree::ahead_behind_text;
 use crate::windows::repository::sync_target::{PushTarget, split_remote};
 
 const BEHIND_REASONS: [&str; 2] = ["fetch first", "non-fast-forward"];

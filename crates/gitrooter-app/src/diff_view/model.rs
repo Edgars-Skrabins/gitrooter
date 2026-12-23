@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
 
-use gitrooter_git::{ChangeKind, Diff, DiffLine, FileDiff, Hunk};
+use gitrooter_git::{ChangeKind, Diff, DiffLine, DiffLineKind, FileDiff, Hunk};
 
 use crate::diff_view::line_endings::{LineEndingChange, line_ending_change};
 use crate::diff_view::pairing::{HunkBlock, change_rows, hunk_blocks};
@@ -272,6 +272,28 @@ impl DiffModel {
         hunks
     }
 
+    pub fn next_change(&self, row: usize, forward: bool) -> Option<usize> {
+        let starts = |row: &usize| {
+            self.is_change(*row)
+                && !row
+                    .checked_sub(1)
+                    .is_some_and(|above| self.is_change(above))
+        };
+        if forward {
+            (row.saturating_add(1)..self.rows.len()).find(starts)
+        } else {
+            (0..row.min(self.rows.len())).rev().find(starts)
+        }
+    }
+
+    fn is_change(&self, row: usize) -> bool {
+        self.line_refs(row..row + 1).into_iter().any(|line| {
+            self.line(line).is_some_and(|line| {
+                matches!(line.kind, DiffLineKind::Added | DiffLineKind::Removed)
+            })
+        })
+    }
+
     pub fn file_rows(&self, file: usize) -> Range<usize> {
         let Some(entry) = self.files.get(file) else {
             return 0..0;
@@ -441,6 +463,21 @@ mod tests {
                 big,
                 file("new.txt", ChangeKind::Added, vec![hunk(0, 1, &["+x"])]),
             ],
+        }
+    }
+
+    #[test]
+    fn finds_the_start_of_the_next_and_the_previous_change() {
+        for (layout, starts) in [
+            (DiffLayout::Unified, [3, 8]),
+            (DiffLayout::SideBySide, [3, 7]),
+        ] {
+            let model = DiffModel::new(sample(), layout);
+            assert_eq!(model.next_change(0, true), Some(starts[0]));
+            assert_eq!(model.next_change(starts[0], true), Some(starts[1]));
+            assert_eq!(model.next_change(starts[1], false), Some(starts[0]));
+            assert_eq!(model.next_change(starts[0], false), None);
+            assert_eq!(model.next_change(model.rows().len(), true), None);
         }
     }
 

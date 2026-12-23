@@ -137,7 +137,7 @@ impl HistoryView {
                 set(value);
             }
         }
-        ui.set_details_right(state.view_choice(DETAILS_RIGHT).unwrap_or_default());
+        ui.set_details_right(state.view_choice(DETAILS_RIGHT).unwrap_or(true));
         ui.set_details_visible(state.view_choice(DETAILS).unwrap_or(true));
     }
 
@@ -423,6 +423,7 @@ mod tests {
             ahead: 0,
             behind: 0,
             worktree_path: None,
+            committed_at: 0,
         }]);
         let first = refs_signature(&snapshot).unwrap();
         assert_eq!(refs_signature(&snapshot), Some(first));

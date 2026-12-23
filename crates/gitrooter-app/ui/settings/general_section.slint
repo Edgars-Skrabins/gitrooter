@@ -135,6 +135,22 @@ export component GeneralSection inherits VerticalLayout {
     }
 
     SettingsField {
+        label: "Shortcuts";
+
+        Toggle {
+            text: "Show keyboard shortcuts in the status bar";
+            checked: SettingsState.form.show-shortcuts;
+            toggled(checked) => {
+                SettingsState.form.show-shortcuts = checked;
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+
+    SettingsField {
         label: "Updates";
 
         Toggle {

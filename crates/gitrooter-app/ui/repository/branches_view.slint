@@ -1,0 +1,204 @@
+import { Theme, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { SplitView } from "../components/split_view.slint";
+import { Toolbar } from "../components/toolbar.slint";
+import { Button } from "../components/button.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { EmptyState } from "../components/empty_state.slint";
+import { DiffPane, DiffPanes, DiffPaneId, DiffPaneTools, DiffPaneTotals } from "../diff/diff_pane.slint";
+import { DiffFileList } from "../diff/diff_file_list.slint";
+import { BranchesViewState } from "branches/branches_view_state.slint";
+import { RefTreePane } from "branches/ref_tree_pane.slint";
+import { BranchCommitList } from "branches/branch_commit_list.slint";
+import { RefMenu } from "ref_menu.slint";
+
+export { BranchesViewState }
+
+component BranchColumnTitle inherits Rectangle {
+    in property <string> text;
+
+    height: Theme.control-height-sm;
+    vertical-stretch: 0;
+
+    Text {
+        x: Theme.space-12;
+        width: root.width - Theme.space-20;
+        text: root.text;
+        color: Theme.text-muted;
+        font-size: Theme.font-size-xs;
+        font-weight: Theme.font-weight-semibold;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component BranchChanges inherits SplitView {
+    property <int> file-count: DiffPanes.panes[DiffPanes.position(DiffPaneId.branch)].files.length;
+
+    first-size <=> BranchesViewState.commits-width;
+    min-first-size: Theme.pane-min-size;
+    min-second-size: Theme.pane-min-size * 1.75;
+    resized(size) => {
+        BranchesViewState.pane-resized("branches-commits", size);
+    }
+
+    Rectangle {
+        width: root.pane-size;
+        background: Theme.surface-sidebar;
+
+        VerticalLayout {
+            BranchColumnTitle {
+                text: BranchesViewState.commits-title;
+            }
+
+            commits := BranchCommitList {
+                vertical-stretch: 1;
+                min-height: self.row-height * 2;
+                preferred-height: self.row-height * max(2, BranchesViewState.commits.length);
+                max-height: self.row-height * max(2, BranchesViewState.commits.length);
+            }
+
+            Rectangle {
+                height: Theme.border-width;
+                background: Theme.border;
+            }
+
+            BranchColumnTitle {
+                text: root.file-count == 1 ? "1 changed file" : root.file-count + " changed files";
+            }
+
+            DiffFileList {
+                vertical-stretch: 1;
+                min-height: Theme.control-height-xs * 3;
+                files: DiffPanes.panes[DiffPanes.position(DiffPaneId.branch)].files;
+                current-file: diff.current-file;
+                file-clicked(file) => {
+                    diff.scroll-to-file(file);
+                }
+            }
+        }
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+
+        Toolbar {
+            Text {
+                text: BranchesViewState.diff-title;
+                color: Theme.text;
+                font-size: Theme.font-size-sm;
+                vertical-alignment: center;
+                horizontal-stretch: 0;
+                min-width: Theme.space-32;
+                overflow: elide;
+            }
+
+            if root.width - root.pane-size > Theme.pane-min-size * 2.75: DiffPaneTotals {
+                pane: DiffPaneId.branch;
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            DiffPaneTools {
+                pane: DiffPaneId.branch;
+                compact: true;
+            }
+        }
+
+        diff := DiffPane {
+            vertical-stretch: 1;
+            pane: DiffPaneId.branch;
+            show-toolbar: false;
+            show-file-list: false;
+        }
+    }
+}
+
+export component BranchesView inherits Rectangle {
+    background: Theme.surface;
+    accessible-role: groupbox;
+    accessible-label: "Branches view";
+
+    split := SplitView {
+        first-size <=> BranchesViewState.tree-width;
+        min-first-size: Theme.pane-min-size;
+        min-second-size: Theme.pane-min-size * 3;
+        resized(size) => {
+            BranchesViewState.pane-resized("branches-tree", size);
+        }
+
+        RefTreePane {
+            width: split.pane-size;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+
+            if BranchesViewState.name == "": EmptyState {
+                vertical-stretch: 1;
+                icon: Icons.git-branch;
+                title: "No branch selected";
+                message: "Pick a branch or tag on the left to see its commits and changes.";
+            }
+
+            if BranchesViewState.name != "": Toolbar {
+                Text {
+                    text: BranchesViewState.name;
+                    color: Theme.text;
+                    font-size: Theme.font-size-md;
+                    font-weight: Theme.font-weight-semibold;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                    min-width: Theme.space-32;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: BranchesViewState.summary;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-size-sm;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    overflow: elide;
+                }
+
+                for action in BranchesViewState.actions: Button {
+                    text: action.text;
+                    size: ControlSize.small;
+                    clicked => {
+                        BranchesViewState.action(action.id);
+                    }
+                }
+
+                more := IconButton {
+                    icon: Icons.more;
+                    tooltip: "Branch actions";
+                    size: ControlSize.small;
+                    clicked => {
+                        menu.open(BranchesViewState.selected-id, self.absolute-position.x + self.width - Theme.menu-min-width, self.absolute-position.y + self.height + Theme.space-4);
+                    }
+                }
+            }
+
+            if BranchesViewState.name != "" && BranchesViewState.error != "": EmptyState {
+                vertical-stretch: 1;
+                icon: Icons.warning;
+                title: "Could not load the branch";
+                message: BranchesViewState.error;
+            }
+
+            if BranchesViewState.name != "" && BranchesViewState.error == "": BranchChanges {
+                vertical-stretch: 1;
+            }
+        }
+    }
+
+    menu := RefMenu {
+        x: 0px;
+        y: 0px;
+    }
+}

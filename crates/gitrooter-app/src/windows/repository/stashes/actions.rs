@@ -1,12 +1,11 @@
 use gitrooter_git::{CommitId, Error};
 use slint::ComponentHandle;
 
+use crate::windows::repository::Confirmation;
 use crate::windows::repository::handlers::{confirmed, finished};
-use crate::windows::repository::sidebar::stash_id;
 use crate::windows::repository::stashes::{
     NO_FILES, StashAction, StashRef, StashesView, follow, stash_title,
 };
-use crate::windows::repository::{Command, Confirmation};
 use crate::{RepositoryDialog, StashViewState, WorkspaceTab};
 
 impl StashesView {
@@ -20,12 +19,8 @@ impl StashesView {
         let Some(stash) = stash else {
             return;
         };
-        self.workspace.request(Command::CloseFile);
+        self.workspace.select_tab(WorkspaceTab::Stashes);
         self.display(&stash);
-        self.workspace.window.set_stash_shown(true);
-        self.workspace
-            .window
-            .set_sidebar_selected_id(stash_id(stash.index).into());
     }
 
     pub fn show_stash_by_id(&self, id: &CommitId) {
@@ -43,21 +38,6 @@ impl StashesView {
                 .workspace
                 .toasts
                 .info("Stash not found", "It was applied or dropped already."),
-        }
-    }
-
-    pub fn close(&self) -> bool {
-        if !self.workspace.window.get_stash_shown() {
-            return false;
-        }
-        self.workspace.window.set_stash_shown(false);
-        self.clear();
-        true
-    }
-
-    pub(super) fn leave(&self) {
-        if self.close() {
-            self.workspace.request(Command::ReturnToTab);
         }
     }
 
@@ -174,7 +154,7 @@ impl StashesView {
                     "Stash popped",
                     &format!("{} was applied and dropped.", stash.name()),
                 );
-                if view.shown().is_some_and(|shown| shown.id == stash.id) {
+                if view.workspace.window.get_selected_tab() == WorkspaceTab::Stashes {
                     view.workspace.select_tab(WorkspaceTab::Changes);
                 }
             },

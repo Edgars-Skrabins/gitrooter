@@ -61,6 +61,10 @@ export component ChangesView inherits Rectangle {
             ChangesViewState.toggle-selected();
             return accept;
         }
+        if event.text == "s" || event.text == "S" {
+            ChangesViewState.stage-all();
+            return accept;
+        }
         if event.text == Key.Delete || event.text == Key.Backspace {
             if !event.repeat {
                 ChangesViewState.discard-selected();
@@ -324,6 +328,7 @@ export component ChangesView inherits Rectangle {
                 file-actions: ChangesViewState.file-actions;
                 line-actions: ChangesViewState.line-actions;
                 notice: ChangesViewState.patch-notice;
+                show-tools: !ConflictViewState.shown && !ChangesViewState.one-sided;
                 file-action(id) => {
                     ChangesViewState.file-action(id);
                 }
@@ -347,6 +352,7 @@ export component ChangesView inherits Rectangle {
             if ChangesViewState.has-file && !ConflictViewState.shown && !ChangesViewState.one-sided: DiffPane {
                 vertical-stretch: 1;
                 pane: DiffPaneId.changes;
+                show-toolbar: false;
                 show-file-list: false;
             }
 

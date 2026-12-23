@@ -184,6 +184,10 @@ impl DiffViewController {
         Some(next)
     }
 
+    pub fn next_change(&self, row: usize, forward: bool) -> Option<usize> {
+        self.rows.model().as_ref()?.next_change(row, forward)
+    }
+
     pub fn drag(&self, row: usize, side: DiffViewSide) {
         if let Some((anchor, anchor_side)) = self.anchor.get()
             && anchor_side == side

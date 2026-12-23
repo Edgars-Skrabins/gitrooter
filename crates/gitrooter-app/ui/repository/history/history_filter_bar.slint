@@ -3,102 +3,116 @@ import { Icons } from "../../icons.slint";
 import { Toolbar } from "../../components/toolbar.slint";
 import { Select } from "../../components/select.slint";
 import { SearchField } from "../../components/search_field.slint";
-import { Toggle } from "../../components/toggle.slint";
 import { IconButton } from "../../components/icon_button.slint";
 import { Spinner } from "../../components/spinner.slint";
+import { Menu } from "../../components/menu.slint";
 import { HistoryViewState } from "history_state.slint";
 import { ViewFocus } from "../view_focus.slint";
 
-export component HistoryFilterBar inherits Toolbar {
-    public function focus-search() {
+export component HistoryFilterBar inherits Rectangle {
+    property <int> search-serial: ViewFocus.search-serial;
+    property <bool> narrow;
+
+    function fit-width() {
+        root.narrow = root.width < Theme.pane-min-size * 4;
+    }
+
+    vertical-stretch: 0;
+
+    init => {
+        root.fit-width();
+    }
+    changed width => {
+        root.fit-width();
+    }
+    changed search-serial => {
         search.focus();
     }
 
-    Select {
-        icon: Icons.git-branch;
-        label: "Show";
-        items: HistoryViewState.scope-items;
-        current-index: HistoryViewState.scope-index;
-        searchable: true;
-        matches: HistoryViewState.scope-matches;
-        filter <=> HistoryViewState.scope-filter;
-        filter-placeholder: "Filter branches";
-        empty-text: "No matching branches";
-        filter-edited(text) => {
-            HistoryViewState.scope-filter-edited(text);
+    Toolbar {
+        search := SearchField {
+            placeholder: "Search message, author or SHA";
+            text <=> HistoryViewState.search;
+            min-width: Theme.pane-min-size * 0.6;
+            preferred-width: Theme.field-width;
+            horizontal-stretch: 1;
+            edited(text) => {
+                HistoryViewState.search-edited(text);
+            }
+            cleared => {
+                HistoryViewState.search-edited("");
+            }
+            left-downwards => {
+                ViewFocus.serial += 1;
+            }
         }
-        min-width: Theme.pane-min-size;
-        preferred-width: Theme.pane-min-size + Theme.space-32;
-        selected(index, value) => {
-            HistoryViewState.scope-selected(value);
+
+        if HistoryViewState.loading-more: Spinner {
+            size: Theme.icon-size-sm;
         }
-    }
 
-    search := SearchField {
-        placeholder: "Search message, author or SHA";
-        text <=> HistoryViewState.search;
-        min-width: Theme.pane-min-size * 0.75;
-        horizontal-stretch: 1;
-        max-width: Theme.field-width * 1.5;
-        edited(text) => {
-            HistoryViewState.search-edited(text);
+        if !root.narrow || HistoryViewState.search != "": Text {
+            text: HistoryViewState.status-text;
+            color: Theme.text-muted;
+            font-family: Theme.font-ui;
+            font-size: Theme.font-size-sm;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+            min-width: 0px;
+            overflow: elide;
         }
-        cleared => {
-            HistoryViewState.search-edited("");
+
+        Select {
+            icon: Icons.git-branch;
+            accessible-label: "Show";
+            items: HistoryViewState.scope-items;
+            current-index: HistoryViewState.scope-index;
+            searchable: true;
+            matches: HistoryViewState.scope-matches;
+            filter <=> HistoryViewState.scope-filter;
+            filter-placeholder: "Filter branches";
+            empty-text: "No matching branches";
+            min-width: Theme.scaled(Theme.pane-min-size * 0.9);
+            preferred-width: Theme.scaled(Theme.pane-min-size * 0.9);
+            horizontal-stretch: 0;
+            filter-edited(text) => {
+                HistoryViewState.scope-filter-edited(text);
+            }
+            selected(index, value) => {
+                HistoryViewState.scope-selected(value);
+            }
         }
-        left-downwards => {
-            ViewFocus.serial += 1;
-        }
-    }
 
-    Toggle {
-        text: "Remote branches";
-        checked <=> HistoryViewState.show-remotes;
-        toggled(checked) => {
-            HistoryViewState.remotes-toggled(checked);
-        }
-    }
-
-    Rectangle {
-        horizontal-stretch: 1;
-    }
-
-    if HistoryViewState.loading-more: Spinner {
-        size: Theme.icon-size-sm;
-    }
-
-    Text {
-        text: HistoryViewState.status-text;
-        color: Theme.text-faint;
-        font-family: Theme.font-ui;
-        font-size: Theme.font-size-sm;
-        vertical-alignment: center;
-        horizontal-stretch: 0;
-        min-width: 0px;
-        overflow: elide;
-    }
-
-    IconButton {
-        icon: HistoryViewState.details-right ? Icons.sidebar : Icons.list;
-        tooltip: HistoryViewState.details-right ? "Show details below" : "Show details on the right";
-        size: ControlSize.small;
-        enabled: HistoryViewState.details-visible;
-        clicked => {
-            HistoryViewState.details-right = !HistoryViewState.details-right;
-            HistoryViewState.details-moved(HistoryViewState.details-right);
+        IconButton {
+            icon: Icons.sliders;
+            tooltip: "List options";
+            size: ControlSize.small;
+            clicked => {
+                options.open(self.absolute-position.x - root.absolute-position.x + self.width - Theme.menu-min-width, self.absolute-position.y - root.absolute-position.y + self.height + Theme.space-4);
+            }
         }
     }
 
-    IconButton {
-        icon: Icons.info;
-        tooltip: HistoryViewState.details-visible ? "Hide details" : "Show details";
-        accessible-label: "Details";
-        size: ControlSize.small;
-        checkable: true;
-        checked: HistoryViewState.details-visible;
-        clicked => {
-            HistoryViewState.details-visible = !HistoryViewState.details-visible;
-            HistoryViewState.details-toggled(HistoryViewState.details-visible);
+    options := Menu {
+        x: 0px;
+        y: 0px;
+        entries: [
+            { id: "remotes", text: "Show remote branches", icon: HistoryViewState.show-remotes ? Icons.check : @image-url("") },
+            { separator: true },
+            { id: "details", text: "Show details", icon: HistoryViewState.details-visible ? Icons.check : @image-url("") },
+            { id: "position", text: "Details on the right", icon: HistoryViewState.details-right ? Icons.check : @image-url(""), disabled: !HistoryViewState.details-visible },
+        ];
+        activated(index, id) => {
+            if id == "remotes" {
+                HistoryViewState.show-remotes = !HistoryViewState.show-remotes;
+                HistoryViewState.remotes-toggled(HistoryViewState.show-remotes);
+            } else if id == "details" {
+                HistoryViewState.details-visible = !HistoryViewState.details-visible;
+                HistoryViewState.details-toggled(HistoryViewState.details-visible);
+            } else if id == "position" {
+                HistoryViewState.details-right = !HistoryViewState.details-right;
+                HistoryViewState.details-moved(HistoryViewState.details-right);
+            }
         }
     }
 }

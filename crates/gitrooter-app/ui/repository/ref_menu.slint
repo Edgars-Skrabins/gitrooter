@@ -1,0 +1,31 @@
+import { Menu, MenuEntry } from "../components/menu.slint";
+import { Clipboard } from "../components/clipboard.slint";
+
+export global RefMenuState {
+    in property <[MenuEntry]> entries;
+    callback requested(id: string);
+    callback activated(action: string) -> string;
+}
+
+export component RefMenu inherits Rectangle {
+    public function open(id: string, x: length, y: length) {
+        RefMenuState.requested(id);
+        if RefMenuState.entries.length > 0 {
+            menu.open(x - root.absolute-position.x, y - root.absolute-position.y);
+        }
+    }
+
+    width: 0px;
+    height: 0px;
+
+    clipboard := Clipboard { }
+
+    menu := Menu {
+        x: 0px;
+        y: 0px;
+        entries: RefMenuState.entries;
+        activated(index, id) => {
+            clipboard.copy(RefMenuState.activated(id));
+        }
+    }
+}

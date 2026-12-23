@@ -2,10 +2,10 @@ import { Theme } from "../../theme.slint";
 
 export global ChangesMetrics {
     out property <int> unrolled-rows: 50;
-    out property <length> section-min-height: Theme.control-height-md + Theme.row-height * 2;
+    out property <length> section-min-height: Theme.control-height-sm + Theme.control-height-xs * 2;
     out property <length> conflict-row-height: Theme.control-height-sm + Theme.control-height-xs + Theme.space-8;
 
     public pure function conflicts-height(rows: int) -> length {
-        rows == 0 ? 0px : Theme.control-height-md + rows * self.conflict-row-height + Theme.space-4
+        rows == 0 ? 0px : Theme.control-height-sm + rows * self.conflict-row-height + Theme.space-4
     }
 }

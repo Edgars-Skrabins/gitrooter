@@ -63,8 +63,8 @@ export component CommitBox inherits Rectangle {
     }
 
     VerticalLayout {
-        padding: Theme.space-12;
-        spacing: Theme.space-8;
+        padding: Theme.space-8;
+        spacing: Theme.space-6;
 
         summary-field := TextField {
             text <=> root.summary;
@@ -90,7 +90,7 @@ export component CommitBox inherits Rectangle {
         }
 
         MessageField {
-            height: 4 * Theme.font-size-sm * 1.4 + Theme.space-8;
+            height: 3 * Theme.font-size-sm * 1.4 + Theme.space-8;
             text <=> root.description;
             placeholder: "Description";
             edited(text) => {

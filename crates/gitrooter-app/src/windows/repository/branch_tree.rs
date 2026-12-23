@@ -136,14 +136,14 @@ mod tests {
             lines(&[
                 "main",
                 "feat/02-git-read",
-                "feat/ui/sidebar",
+                "feat/ui/panel",
                 "hotfix/login",
                 "feat/01-scaffold",
             ]),
             [
                 "feat/",
                 "  ui/",
-                "    sidebar",
+                "    panel",
                 "  01-scaffold",
                 "  02-git-read",
                 "hotfix/",

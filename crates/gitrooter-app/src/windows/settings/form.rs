@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use gitrooter_store::{
-    CodeFontPreference, DiffStyle, MAX_CORNER_RADIUS, MAX_FONT_SIZE, MIN_FONT_SIZE, PalettePreference, RgbColor,
-    Settings, ThemePreference,
+    CodeFontPreference, DiffStyle, MAX_CORNER_RADIUS, MAX_FONT_SIZE, MIN_FONT_SIZE,
+    PalettePreference, RgbColor, Settings, ThemePreference,
 };
 
 const MAX_FETCH_INTERVAL: u32 = 24 * 60;
@@ -49,6 +49,7 @@ pub struct SettingsInput {
     pub git_executable: String,
     pub confirm_destructive: bool,
     pub check_for_updates: bool,
+    pub show_shortcuts: bool,
 }
 
 pub fn settings_input(settings: &Settings) -> SettingsInput {
@@ -85,6 +86,7 @@ pub fn settings_input(settings: &Settings) -> SettingsInput {
             .unwrap_or_default(),
         confirm_destructive: settings.confirm_destructive,
         check_for_updates: settings.check_for_updates,
+        show_shortcuts: settings.show_shortcuts,
     }
 }
 
@@ -127,6 +129,7 @@ pub fn apply_input(settings: &mut Settings, input: &SettingsInput) -> Result<(),
     settings.git_executable = git_executable;
     settings.confirm_destructive = input.confirm_destructive;
     settings.check_for_updates = input.check_for_updates;
+    settings.show_shortcuts = input.show_shortcuts;
     Ok(())
 }
 
@@ -164,6 +167,7 @@ pub fn reset_theme_input(input: &SettingsInput) -> SettingsInput {
         git_executable: input.git_executable.clone(),
         confirm_destructive: input.confirm_destructive,
         check_for_updates: input.check_for_updates,
+        show_shortcuts: input.show_shortcuts,
         ..settings_input(&Settings::default())
     }
 }
@@ -236,8 +240,10 @@ mod tests {
             git_executable: git.display().to_string(),
             confirm_destructive: false,
             check_for_updates: false,
+            show_shortcuts: false,
         };
         apply_input(&mut settings, &input).unwrap();
+        assert!(!settings.show_shortcuts);
         assert_eq!(settings.theme, ThemePreference::Light);
         assert_eq!(settings.palette, PalettePreference::HighContrast);
         assert_eq!(settings.font_size, MIN_FONT_SIZE);

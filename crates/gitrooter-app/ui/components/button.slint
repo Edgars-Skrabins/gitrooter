@@ -8,6 +8,8 @@ export enum ButtonVariant { primary, secondary, ghost, danger }
 export component Button inherits Rectangle {
     in property <string> text;
     in property <image> icon;
+    in property <image> trailing-icon;
+    in property <bool> strong;
     in property <ButtonVariant> variant: ButtonVariant.secondary;
     in property <ControlSize> size: ControlSize.medium;
     in property <bool> enabled: true;
@@ -105,7 +107,7 @@ export component Button inherits Rectangle {
             color: root.foreground;
             font-family: Theme.font-ui;
             font-size: root.size == ControlSize.small ? Theme.font-size-xs : Theme.font-size-sm;
-            font-weight: root.variant == ButtonVariant.primary || root.variant == ButtonVariant.danger ? Theme.font-weight-medium : Theme.font-weight-regular;
+            font-weight: root.variant == ButtonVariant.primary || root.variant == ButtonVariant.danger ? Theme.font-weight-medium : root.strong ? Theme.font-weight-semibold : Theme.font-weight-regular;
             vertical-alignment: center;
             overflow: elide;
             accessible-role: none;
@@ -118,6 +120,18 @@ export component Button inherits Rectangle {
             font-size: root.size == ControlSize.small ? Theme.font-size-xs : Theme.font-size-sm;
             vertical-alignment: center;
             accessible-role: none;
+        }
+
+        if root.trailing-icon.width > 0: VerticalLayout {
+            alignment: center;
+
+            Image {
+                source: root.trailing-icon;
+                colorize: Theme.text-muted;
+                width: Theme.icon-size-sm;
+                height: Theme.icon-size-sm;
+                accessible-role: none;
+            }
         }
     }
 

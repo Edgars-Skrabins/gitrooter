@@ -37,7 +37,7 @@ export component HistoryView inherits Rectangle {
     clipboard := Clipboard { }
 
     VerticalLayout {
-        HistoryFilterBar { }
+        if !(HistoryViewState.details-visible && HistoryViewState.details-right): HistoryFilterBar { }
 
         if !HistoryViewState.details-visible: HistoryList {
             vertical-stretch: 1;
@@ -86,13 +86,19 @@ export component HistoryView inherits Rectangle {
                 HistoryViewState.pane-resized("list-right", size);
             }
 
-            HistoryList {
+            VerticalLayout {
                 width: split-right.pane-size;
-                context-requested(x, y) => {
-                    root.open-commit-menu(x, y);
-                }
-                ref-context-requested(x, y) => {
-                    root.open-ref-menu(x, y);
+
+                HistoryFilterBar { }
+
+                HistoryList {
+                    vertical-stretch: 1;
+                    context-requested(x, y) => {
+                        root.open-commit-menu(x, y);
+                    }
+                    ref-context-requested(x, y) => {
+                        root.open-ref-menu(x, y);
+                    }
                 }
             }
 

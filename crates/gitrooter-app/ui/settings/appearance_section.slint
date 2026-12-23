@@ -11,8 +11,8 @@ import { SettingsState } from "settings_state.slint";
 
 export component AppearanceSection inherits VerticalLayout {
     property <float> readable: 4.5;
-    property <color> added-behind: Theme.diff-text-only ? Theme.surface : Theme.diff-added-bg;
-    property <color> removed-behind: Theme.diff-text-only ? Theme.surface : Theme.diff-removed-bg;
+    property <color> added-behind: Theme.diff-text-only ? Theme.surface : Contrast.over(Theme.diff-added-bg, Theme.surface);
+    property <color> removed-behind: Theme.diff-text-only ? Theme.surface : Contrast.over(Theme.diff-removed-bg, Theme.surface);
     property <bool> added-faint: Contrast.between(Theme.diff-added-text, root.added-behind) < root.readable;
     property <bool> removed-faint: Contrast.between(Theme.diff-removed-text, root.removed-behind) < root.readable;
 

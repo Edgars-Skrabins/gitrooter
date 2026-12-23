@@ -2,7 +2,7 @@ import { Theme, ControlSize } from "../../theme.slint";
 import { Pill, PillKind } from "../../components/pill.slint";
 import { Avatar } from "../../components/avatar.slint";
 import { TooltipBubble } from "../../components/tooltip_bubble.slint";
-import { HistoryRow } from "history_types.slint";
+import { HistoryRow, HistoryRef } from "history_types.slint";
 import { HistoryGraph } from "history_graph.slint";
 
 export component HistoryRowItem inherits Rectangle {
@@ -18,12 +18,15 @@ export component HistoryRowItem inherits Rectangle {
     in property <bool> show-author: true;
     in property <bool> show-date: true;
     in property <bool> show-commit: true;
+    in property <bool> compact;
     callback clicked(index: int);
     callback double-clicked(index: int);
     callback context-requested(index: int, x: length, y: length);
     callback ref-context-requested(index: int, ref-index: int, x: length, y: length);
     callback ref-clicked(index: int, ref-index: int);
 
+    property <int> shown-refs: root.compact ? min(1, root.entry.refs.length) : root.entry.refs.length;
+    property <int> hidden-refs: root.entry.more-refs + root.entry.refs.length - root.shown-refs;
     property <color> fill: root.selected ? Theme.selection : touch.has-hover ? Theme.hover : Theme.surface;
 
     background: root.fill;
@@ -74,19 +77,21 @@ export component HistoryRowItem inherits Rectangle {
                 height: parent.height;
                 spacing: Theme.space-4;
 
-                for label[ref-index] in root.entry.refs: VerticalLayout {
+                for ref-index in root.shown-refs: ref := VerticalLayout {
+                    property <HistoryRef> label: root.entry.refs[ref-index];
+
                     alignment: center;
                     horizontal-stretch: 0;
 
                     Pill {
-                        text: label.name;
-                        kind: label.kind;
-                        current: label.current;
+                        text: ref.label.name;
+                        kind: ref.label.kind;
+                        current: ref.label.current;
                         lane: root.entry.colour;
                         max-width: Theme.pane-min-size;
 
                         TouchArea {
-                            mouse-cursor: label.kind == PillKind.branch || label.kind == PillKind.remote ? MouseCursor.pointer : MouseCursor.default;
+                            mouse-cursor: ref.label.kind == PillKind.branch || ref.label.kind == PillKind.remote ? MouseCursor.pointer : MouseCursor.default;
                             clicked => {
                                 root.clicked(root.index);
                                 root.ref-clicked(root.index, ref-index);
@@ -101,8 +106,8 @@ export component HistoryRowItem inherits Rectangle {
                     }
                 }
 
-                if root.entry.more-refs > 0: Text {
-                    text: "+" + root.entry.more-refs;
+                if root.hidden-refs > 0: Text {
+                    text: "+" + root.hidden-refs;
                     color: Theme.text-faint;
                     font-family: Theme.font-ui;
                     font-size: Theme.font-size-xs;

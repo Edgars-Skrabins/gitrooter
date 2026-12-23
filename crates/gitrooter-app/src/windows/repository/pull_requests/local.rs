@@ -4,7 +4,7 @@ use gitrooter_git::{Branch, CommitId, Remote};
 use gitrooter_github::{PullRequest, PullRequestState, RepositoryName};
 
 use crate::github_address::repository_name;
-use crate::windows::repository::sidebar::owning_remote;
+use crate::windows::repository::ref_tree::owning_remote;
 
 const PREFERRED_REMOTES: [&str; 2] = ["upstream", "origin"];
 const OWN_REMOTE: &str = "origin";
@@ -158,6 +158,7 @@ mod tests {
             ahead: 0,
             behind: 0,
             worktree_path: None,
+            committed_at: 0,
         }
     }
 

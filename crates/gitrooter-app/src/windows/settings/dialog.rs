@@ -122,6 +122,7 @@ fn view_settings(input: &SettingsInput) -> SettingsForm {
         git_executable: SharedString::from(input.git_executable.as_str()),
         confirm_destructive: input.confirm_destructive,
         check_for_updates: input.check_for_updates,
+        show_shortcuts: input.show_shortcuts,
     }
 }
 
@@ -144,6 +145,7 @@ fn input_from_view(form: &SettingsForm) -> SettingsInput {
         git_executable: form.git_executable.to_string(),
         confirm_destructive: form.confirm_destructive,
         check_for_updates: form.check_for_updates,
+        show_shortcuts: form.show_shortcuts,
     }
 }
 

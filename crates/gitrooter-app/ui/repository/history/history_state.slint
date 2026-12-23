@@ -4,7 +4,7 @@ import { HistoryRow, HistoryCommit, HistoryRef } from "history_types.slint";
 
 export global HistoryViewState {
     out property <length> lane-width: Theme.space-16;
-    out property <length> row-height: Theme.control-height-sm;
+    out property <length> row-height: Theme.scaled(26px);
     in property <[HistoryRow]> rows;
     in property <bool> loading;
     in property <bool> loading-more;
@@ -21,11 +21,11 @@ export global HistoryViewState {
     in property <bool> can-reset;
 
     in-out property <bool> details-visible: true;
-    in-out property <bool> details-right;
+    in-out property <bool> details-right: true;
     in-out property <length> list-size-bottom: Theme.pane-min-size * 2.5;
-    in-out property <length> list-size-right: Theme.pane-min-size * 3.5;
+    in-out property <length> list-size-right: Theme.pane-min-size * 2.9;
     in-out property <length> files-size-bottom: Theme.pane-min-size * 2.5;
-    in-out property <length> files-size-right: Theme.pane-min-size * 1.5;
+    in-out property <length> files-size-right: Theme.pane-min-size * 1.8;
     in-out property <length> graph-width: Theme.space-16 * 6;
     in-out property <length> author-width: Theme.scaled(Theme.pane-min-size);
     in-out property <length> date-width: Theme.scaled(Theme.space-16 * 7);

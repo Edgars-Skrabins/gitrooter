@@ -1,0 +1,105 @@
+import { Theme, ControlSize } from "../theme.slint";
+import { Icons } from "../icons.slint";
+import { Button } from "../components/button.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { SegmentedControl } from "../components/segmented_control.slint";
+import { Menu } from "../components/menu.slint";
+import { Clipboard } from "../components/clipboard.slint";
+
+export component DiffTools inherits Rectangle {
+    in property <int> file-count;
+    in property <int> selected-lines;
+    in property <bool> side-by-side;
+    in property <bool> wrap;
+    in property <bool> show-diff-options: true;
+    in property <int> context-lines: 3;
+    in property <bool> ignore-whitespace;
+    in property <bool> compact;
+    callback layout-toggled(side-by-side: bool);
+    callback wrap-toggled(wrap: bool);
+    callback all-files-toggled(collapsed: bool);
+    callback context-lines-changed(lines: int);
+    callback ignore-whitespace-changed(ignore: bool);
+    callback selection-cleared();
+    callback copy-selection() -> string;
+
+    property <bool> all-collapsed;
+
+    horizontal-stretch: 0;
+
+    clipboard := Clipboard { }
+
+    FlexboxLayout {
+        flex-wrap: FlexboxLayoutWrap.no-wrap;
+        cross-axis-alignment: CrossAxisAlignment.center;
+        spacing: Theme.space-4;
+
+        if root.selected-lines > 0: Button {
+            text: root.compact ? "Copy" : root.selected-lines == 1 ? "Copy 1 line" : "Copy " + root.selected-lines + " lines";
+            icon: Icons.copy;
+            size: ControlSize.small;
+            shortcut: "Ctrl+C";
+            clicked => {
+                clipboard.copy(root.copy-selection());
+            }
+        }
+
+        if root.selected-lines > 0: IconButton {
+            icon: Icons.close;
+            tooltip: "Clear selection";
+            shortcut: "Esc";
+            size: ControlSize.small;
+            clicked => {
+                root.selection-cleared();
+            }
+        }
+
+        SegmentedControl {
+            accessible-label: "Diff layout";
+            items: ["Unified", "Split"];
+            current-index: root.side-by-side ? 1 : 0;
+            selected(index) => {
+                root.layout-toggled(index == 1);
+            }
+        }
+
+        IconButton {
+            icon: Icons.sliders;
+            tooltip: "Diff options";
+            size: ControlSize.small;
+            clicked => {
+                options-menu.open(self.absolute-position.x - root.absolute-position.x + self.width - Theme.menu-min-width, self.absolute-position.y - root.absolute-position.y + self.height + Theme.space-4);
+            }
+        }
+    }
+
+    options-menu := Menu {
+        x: 0px;
+        y: 0px;
+        entries: root.show-diff-options ? [
+            { id: "less-context", text: "Fewer context lines (" + root.context-lines + ")", icon: Icons.minus, disabled: root.context-lines == 0 },
+            { id: "more-context", text: "More context lines (" + root.context-lines + ")", icon: Icons.plus },
+            { separator: true },
+            { id: "whitespace", text: "Ignore whitespace", icon: root.ignore-whitespace ? Icons.check : @image-url("") },
+            { id: "wrap", text: "Wrap lines", icon: root.wrap ? Icons.check : @image-url("") },
+            { id: "collapse", text: root.all-collapsed ? "Expand all files" : "Collapse all files", icon: root.all-collapsed ? Icons.chevron-down : Icons.chevron-up, disabled: root.file-count < 2 },
+        ] : [
+            { id: "wrap", text: "Wrap lines", icon: root.wrap ? Icons.check : @image-url("") },
+            { id: "collapse", text: root.all-collapsed ? "Expand all files" : "Collapse all files", icon: root.all-collapsed ? Icons.chevron-down : Icons.chevron-up, disabled: root.file-count < 2 },
+        ];
+        activated(index, id) => {
+            if id == "less-context" {
+                root.context-lines-changed(max(0, root.context-lines - 1));
+            } else if id == "more-context" {
+                root.context-lines-changed(root.context-lines + 1);
+            } else if id == "whitespace" {
+                root.ignore-whitespace-changed(!root.ignore-whitespace);
+            } else if id == "wrap" {
+                root.wrap-toggled(!root.wrap);
+            } else if id == "collapse" {
+                root.all-collapsed = !root.all-collapsed;
+                root.all-files-toggled(root.all-collapsed);
+            }
+        }
+    }
+}

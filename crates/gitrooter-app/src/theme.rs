@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use gitrooter_store::{CodeFontPreference, DiffStyle, PalettePreference, RgbColor, Settings, ThemePreference};
+use gitrooter_store::{
+    CodeFontPreference, DiffStyle, PalettePreference, RgbColor, Settings, ThemePreference,
+};
 use slint::winit_030::WinitWindowAccessor;
 use slint::winit_030::winit::window::Theme as FrameTheme;
 use slint::{Color, ComponentHandle, Global};

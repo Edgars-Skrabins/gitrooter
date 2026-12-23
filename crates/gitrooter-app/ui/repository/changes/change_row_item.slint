@@ -14,7 +14,7 @@ export component ChangeRowItem inherits Rectangle {
 
     property <string> status-text: root.entry.status == ChangesFileStatus.added ? "added" : root.entry.status == ChangesFileStatus.deleted ? "deleted" : root.entry.status == ChangesFileStatus.renamed ? "renamed" : root.entry.status == ChangesFileStatus.untracked ? "untracked" : root.entry.status == ChangesFileStatus.conflicted ? "conflicted" : "modified";
 
-    height: Theme.control-height-sm;
+    height: Theme.control-height-xs;
     background: root.selected ? (root.focused ? Theme.selection : Theme.selection-subtle) : touch.has-hover ? Theme.hover : transparent;
     border-radius: Theme.radius-md;
     accessible-role: list-item;

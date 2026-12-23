@@ -1,12 +1,12 @@
-import { Theme, ControlSize } from "../theme.slint";
-import { Icons } from "../icons.slint";
-import { Motion } from "../motion.slint";
-import { IconButton } from "../components/icon_button.slint";
+import { Theme, ControlSize } from "../../theme.slint";
+import { Icons } from "../../icons.slint";
+import { Motion } from "../../motion.slint";
+import { IconButton } from "../../components/icon_button.slint";
 
-export enum SidebarRowKind { section, view, folder, branch, remote, remote-branch, tag, stash, placeholder }
+export enum RefRowKind { section, folder, branch, remote, remote-branch, tag, placeholder }
 
-export struct SidebarRow {
-    kind: SidebarRowKind,
+export struct RefRow {
+    kind: RefRowKind,
     id: string,
     text: string,
     detail: string,
@@ -18,8 +18,8 @@ export struct SidebarRow {
     elsewhere: bool,
 }
 
-export component SidebarRowItem inherits Rectangle {
-    in property <SidebarRow> entry;
+export component RefRowItem inherits Rectangle {
+    in property <RefRow> entry;
     in property <bool> selected;
     in property <bool> focused;
     callback clicked();
@@ -28,15 +28,14 @@ export component SidebarRowItem inherits Rectangle {
     callback context-requested(x: length, y: length);
     callback add-requested();
 
-    property <bool> is-section: root.entry.kind == SidebarRowKind.section;
-    property <bool> is-placeholder: root.entry.kind == SidebarRowKind.placeholder;
-    property <string> add-text: root.entry.id == "section:branches" ? "Create branch" : root.entry.id == "section:remotes" ? "Add remote" : root.entry.id == "section:tags" ? "Create tag" : root.entry.id == "section:stashes" ? "Stash changes" : "";
-    property <image> icon: root.entry.kind == SidebarRowKind.view ? (root.entry.id == "view:history" ? Icons.history : root.entry.id == "view:changes" ? Icons.changes : root.entry.id == "view:worktrees" ? Icons.worktree : Icons.pull-request) : root.entry.kind == SidebarRowKind.folder ? (root.entry.expanded ? Icons.folder-open : Icons.folder) : root.entry.kind == SidebarRowKind.branch ? (root.entry.elsewhere ? Icons.worktree : Icons.git-branch) : root.entry.kind == SidebarRowKind.remote ? Icons.cloud : root.entry.kind == SidebarRowKind.remote-branch ? Icons.git-branch : root.entry.kind == SidebarRowKind.tag ? Icons.tag : root.entry.kind == SidebarRowKind.stash ? Icons.stash : Icons.info;
+    property <bool> is-section: root.entry.kind == RefRowKind.section;
+    property <bool> is-placeholder: root.entry.kind == RefRowKind.placeholder;
+    property <string> add-text: root.entry.id == "section:branches" ? "New branch" : root.entry.id == "section:remotes" ? "Add remote" : root.entry.id == "section:tags" ? "Create tag" : "";
+    property <image> icon: root.entry.kind == RefRowKind.folder ? (root.entry.expanded ? Icons.folder-open : Icons.folder) : root.entry.kind == RefRowKind.branch ? (root.entry.elsewhere ? Icons.worktree : Icons.git-branch) : root.entry.kind == RefRowKind.remote ? Icons.cloud : root.entry.kind == RefRowKind.remote-branch ? Icons.git-branch : root.entry.kind == RefRowKind.tag ? Icons.tag : Icons.info;
     property <color> foreground: root.selected ? Theme.text-strong : root.entry.current ? Theme.text : Theme.text-secondary;
 
-    height: root.is-section ? Theme.control-height-sm + Theme.space-6 : Theme.control-height-sm;
+    height: root.is-section ? Theme.control-height-sm : Theme.control-height-xs;
     background: root.selected ? Theme.selection : touch.has-hover && !root.is-placeholder ? Theme.hover : transparent;
-    border-radius: Theme.radius-md;
     accessible-role: list-item;
     accessible-label: root.entry.text;
     accessible-description: (root.entry.current ? "current branch" : root.entry.elsewhere ? "checked out in another worktree" : "") + ((root.entry.current || root.entry.elsewhere) && root.entry.badge != "" ? ", " : "") + root.entry.badge;
@@ -84,7 +83,6 @@ export component SidebarRowItem inherits Rectangle {
     if root.is-section: HorizontalLayout {
         padding-left: Theme.space-8;
         padding-right: Theme.space-8;
-        padding-top: Theme.space-6;
         spacing: Theme.space-4;
 
         VerticalLayout {
@@ -92,7 +90,7 @@ export component SidebarRowItem inherits Rectangle {
 
             Image {
                 source: root.entry.expanded ? Icons.chevron-down : Icons.chevron-right;
-                colorize: Theme.text-faint;
+                colorize: Theme.text-muted;
                 width: Theme.icon-size-xs;
                 height: Theme.icon-size-xs;
                 accessible-role: none;
@@ -101,7 +99,7 @@ export component SidebarRowItem inherits Rectangle {
 
         Text {
             text: root.entry.text;
-            color: Theme.text-faint;
+            color: Theme.text-muted;
             font-size: Theme.font-size-xs;
             font-weight: Theme.font-weight-semibold;
             letter-spacing: 0.06 * Theme.font-size-xs;
@@ -127,7 +125,7 @@ export component SidebarRowItem inherits Rectangle {
 
         Text {
             text: root.entry.badge;
-            color: Theme.text-faint;
+            color: Theme.text-muted;
             font-size: Theme.font-size-xs;
             vertical-alignment: center;
             accessible-role: none;
@@ -144,7 +142,7 @@ export component SidebarRowItem inherits Rectangle {
 
             if root.entry.expandable: Image {
                 source: root.entry.expanded ? Icons.chevron-down : Icons.chevron-right;
-                colorize: Theme.text-faint;
+                colorize: Theme.text-muted;
                 width: Theme.icon-size-xs;
                 height: Theme.icon-size-xs;
                 accessible-role: none;
@@ -171,20 +169,20 @@ export component SidebarRowItem inherits Rectangle {
 
         Text {
             text: root.entry.text;
-            color: root.is-placeholder ? Theme.text-faint : root.foreground;
+            color: root.is-placeholder ? Theme.text-muted : root.foreground;
             font-size: Theme.font-size-md;
             font-italic: root.is-placeholder;
-            font-weight: root.entry.current || (root.selected && root.entry.kind == SidebarRowKind.view) ? Theme.font-weight-semibold : Theme.font-weight-regular;
+            font-weight: root.entry.current ? Theme.font-weight-semibold : Theme.font-weight-regular;
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
             accessible-role: none;
         }
 
-        if root.entry.detail != "" && root.entry.kind != SidebarRowKind.remote: Text {
+        if root.entry.detail != "" && root.entry.kind != RefRowKind.remote: Text {
             text: root.entry.detail;
-            color: Theme.text-faint;
-            font-family: root.entry.kind == SidebarRowKind.tag ? Theme.font-mono : Theme.font-ui;
+            color: Theme.text-muted;
+            font-family: root.entry.kind == RefRowKind.tag ? Theme.font-mono : Theme.font-ui;
             font-size: Theme.font-size-xs;
             vertical-alignment: center;
             horizontal-stretch: 0;
@@ -193,7 +191,7 @@ export component SidebarRowItem inherits Rectangle {
 
         if root.entry.badge != "": Text {
             text: root.entry.badge;
-            color: root.selected && root.entry.kind == SidebarRowKind.view ? Theme.accent : Theme.text-faint;
+            color: Theme.text-muted;
             font-size: Theme.font-size-xs;
             vertical-alignment: center;
             horizontal-stretch: 0;
@@ -202,7 +200,6 @@ export component SidebarRowItem inherits Rectangle {
     }
 
     if root.focused: Rectangle {
-        border-radius: Theme.radius-md;
         border-width: Theme.focus-ring-width;
         border-color: Theme.focus-ring;
     }

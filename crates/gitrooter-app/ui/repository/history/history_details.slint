@@ -9,16 +9,21 @@ import { HistoryViewState } from "history_state.slint";
 import { HistoryCommitInfo } from "history_commit_info.slint";
 
 component HistorySummary inherits Rectangle {
-    in property <bool> fit-info;
+    out property <length> content-height: info.content-height + Theme.border-width + files.content-height;
     callback copy(text: string);
 
     background: Theme.surface;
 
     VerticalLayout {
-        HistoryCommitInfo {
-            vertical-stretch: root.fit-info ? 0 : 2;
-            preferred-height: root.fit-info ? self.content-height : 0px;
-            min-height: Theme.row-height * 2;
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+
+        info := HistoryCommitInfo {
+            vertical-stretch: 0;
+            preferred-height: min(self.content-height, root.height / 2);
+            min-height: Theme.row-height;
             commit: HistoryViewState.details;
             parent-clicked(id) => {
                 HistoryViewState.parent-clicked(id);
@@ -33,9 +38,9 @@ component HistorySummary inherits Rectangle {
             background: Theme.border;
         }
 
-        DiffFileList {
+        files := DiffFileList {
             vertical-stretch: 1;
-            min-height: Theme.row-height * 4;
+            min-height: Theme.control-height-xs * 2;
             files: HistoryViewState.files;
             current-file: HistoryViewState.selected-file;
             file-clicked(file) => {
@@ -53,6 +58,8 @@ component HistoryDiff inherits DiffPane {
 export component HistoryDetails inherits Rectangle {
     callback copy(text: string);
 
+    property <length> fitted-summary: 100000px;
+
     background: Theme.surface;
     accessible-role: groupbox;
     accessible-label: "Selected commit";
@@ -67,7 +74,6 @@ export component HistoryDetails inherits Rectangle {
 
         HistorySummary {
             width: split-bottom.pane-size;
-            fit-info: true;
             copy(text) => {
                 root.copy(text);
             }
@@ -80,15 +86,19 @@ export component HistoryDetails inherits Rectangle {
 
     if HistoryViewState.has-details && HistoryViewState.details-right: split-right := SplitView {
         vertical: true;
+        max-first-size: root.fitted-summary;
         first-size <=> HistoryViewState.files-size-right;
-        min-first-size: Theme.pane-min-size;
+        min-first-size: Theme.pane-min-size * 0.5;
         min-second-size: Theme.pane-min-size;
         resized(size) => {
             HistoryViewState.pane-resized("files-right", size);
         }
 
-        HistorySummary {
+        summary := HistorySummary {
             height: split-right.pane-size;
+            changed content-height => {
+                root.fitted-summary = max(Theme.pane-min-size * 0.75, self.content-height);
+            }
             copy(text) => {
                 root.copy(text);
             }

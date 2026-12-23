@@ -40,7 +40,7 @@ use crate::{
 
 const ACTIVITY_REFRESH: Duration = Duration::from_secs(15);
 const LIST_SPLITTER: &str = "worktrees";
-const DEFAULT_LIST_WIDTH: f32 = 380.0;
+const DEFAULT_LIST_WIDTH: f32 = 290.0;
 const DEFAULT_PATH_CHARS: usize = 48;
 
 impl WorktreesView {

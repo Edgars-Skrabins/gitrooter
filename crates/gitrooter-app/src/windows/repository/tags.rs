@@ -6,17 +6,16 @@ use gitrooter_git::{CommitId, Error, Remote, TAG_PREFIX, Tag};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, VecModel};
 
 use crate::natural_order::natural_order;
-use crate::windows::repository::sidebar::tag_id;
-use crate::windows::repository::sidebar_menu::MenuItem;
+use crate::windows::repository::ref_menu::MenuItem;
 use crate::windows::repository::sync_target::default_remote;
 use crate::windows::repository::{CheckoutTarget, Confirmation, RepositoryController};
 use crate::{RepositoryDialog, TagDialogState, WorkspaceTab};
 
 const REVEAL_DELAY: Duration = Duration::from_millis(50);
 const CREATE: &str = "tag.create";
-const CHECKOUT: &str = "tag.checkout";
+pub(super) const CHECKOUT: &str = "tag.checkout";
 const PUSH: &str = "tag.push:";
-const DELETE: &str = "tag.delete";
+pub(super) const DELETE: &str = "tag.delete";
 const DELETE_REMOTE: &str = "tag.delete-remote:";
 const COPY_NAME: &str = "tag.copy-name";
 
@@ -122,9 +121,6 @@ impl RepositoryController {
             return;
         };
         self.select_history_commit(target);
-        self.workspace
-            .window
-            .set_sidebar_selected_id(tag_id(name).into());
     }
 
     pub fn select_history_commit(self: &Rc<Self>, commit: CommitId) {

@@ -22,6 +22,7 @@ pub(super) struct AutoFetch {
 
 impl RepositoryController {
     pub fn settings_changed(self: &Rc<Self>) {
+        self.show_shortcuts();
         let minutes = self.workspace.settings().fetch_interval_minutes;
         if let Some(interval) = rescheduled(self.auto_fetch.interval.get(), minutes) {
             self.start_auto_fetch_timer(interval);

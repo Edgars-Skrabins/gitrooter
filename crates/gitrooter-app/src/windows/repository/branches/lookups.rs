@@ -4,7 +4,7 @@ use crate::WorkspaceTab;
 use crate::windows::repository::RepositoryController;
 use crate::windows::repository::branches::checkout::CheckoutTarget;
 use crate::windows::repository::branches::start_points::StartPoint;
-use crate::windows::repository::sidebar::{SidebarTarget, parse_target};
+use crate::windows::repository::ref_tree::{RefTarget, parse_target};
 use crate::windows::repository::sync_target::{RemoteBranch, own_remote_branch};
 
 impl RepositoryController {
@@ -57,10 +57,13 @@ impl RepositoryController {
         }
     }
 
-    pub(super) fn selected_sidebar_branch(&self) -> Option<StartPoint> {
-        let id = self.workspace.window.get_sidebar_selected_id();
+    pub(super) fn selected_branch(&self) -> Option<StartPoint> {
+        if self.workspace.window.get_selected_tab() != WorkspaceTab::Branches {
+            return None;
+        }
+        let id = self.branches.selected_id();
         let branch = match parse_target(&id)? {
-            SidebarTarget::Branch(full_ref) | SidebarTarget::RemoteBranch(full_ref) => {
+            RefTarget::Branch(full_ref) | RefTarget::RemoteBranch(full_ref) => {
                 self.branch_by_ref(full_ref)?
             }
             _ => return None,

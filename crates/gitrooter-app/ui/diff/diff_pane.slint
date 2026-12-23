@@ -1,59 +1,62 @@
 import { DiffViewer } from "diff_viewer.slint";
-import { DiffViewRow, DiffViewFile, DiffViewSide, DiffViewAction } from "diff_types.slint";
+import { DiffTools } from "diff_tools.slint";
+import { DiffTotals } from "diff_totals.slint";
+import { DiffPanes, DiffPaneId, DiffPaneData, DiffPaneScroll } from "diff_panes.slint";
 
-export enum DiffPaneId { history, changes, worktrees, stash, file, pull-request }
+export { DiffPanes, DiffPaneId, DiffPaneData, DiffPaneScroll }
 
-export struct DiffPaneData {
-    rows: [DiffViewRow],
-    files: [DiffViewFile],
-    additions: int,
-    deletions: int,
-    max-columns: int,
-    gutter-digits: int,
-    selected-lines: int,
-    loading: bool,
-    empty-title: string,
-    empty-message: string,
-    hunk-actions: [DiffViewAction],
-    side-by-side: bool,
-    wrap: bool,
-    context-lines: int,
-    ignore-whitespace: bool,
-    scroll-serial: int,
+export component DiffPaneTotals inherits DiffTotals {
+    in property <DiffPaneId> pane;
+
+    property <DiffPaneData> data: DiffPanes.panes[DiffPanes.position(root.pane)];
+
+    file-count: root.data.files.length;
+    additions: root.data.additions;
+    deletions: root.data.deletions;
 }
 
-export struct DiffPaneScroll {
-    x: length,
-    y: length,
-}
+export component DiffPaneTools inherits DiffTools {
+    in property <DiffPaneId> pane;
 
-export global DiffPanes {
-    in property <[DiffPaneData]> panes;
-    pure callback scroll-position(pane: DiffPaneId) -> DiffPaneScroll;
-    callback scrolled(pane: DiffPaneId, x: length, y: length);
-    callback layout-toggled(pane: DiffPaneId, side-by-side: bool);
-    callback wrap-toggled(pane: DiffPaneId, wrap: bool);
-    callback context-lines-changed(pane: DiffPaneId, lines: int);
-    callback ignore-whitespace-changed(pane: DiffPaneId, ignore: bool);
-    callback file-toggled(pane: DiffPaneId, file: int);
-    callback all-files-toggled(pane: DiffPaneId, collapsed: bool);
-    callback gutter-pressed(pane: DiffPaneId, row: int, side: DiffViewSide, extend: bool);
-    callback gutter-dragged(pane: DiffPaneId, row: int, side: DiffViewSide);
-    callback line-stepped(pane: DiffPaneId, row: int, delta: int, extend: bool) -> int;
-    callback selection-cleared(pane: DiffPaneId);
-    callback copy-selection(pane: DiffPaneId) -> string;
-    callback rows-shown(pane: DiffPaneId, first: int, count: int);
-    callback open-file(pane: DiffPaneId, file: int);
-    callback show-history(pane: DiffPaneId, file: int);
-    callback hunk-action(pane: DiffPaneId, id: string, file: int, hunk: int);
+    property <DiffPaneData> data: DiffPanes.panes[DiffPanes.position(root.pane)];
+
+    file-count: root.data.files.length;
+    selected-lines: root.data.selected-lines;
+    side-by-side: root.data.side-by-side;
+    wrap: root.data.wrap;
+    context-lines: root.data.context-lines;
+    ignore-whitespace: root.data.ignore-whitespace;
+    layout-toggled(side-by-side) => {
+        DiffPanes.layout-toggled(root.pane, side-by-side);
+    }
+    wrap-toggled(wrap) => {
+        DiffPanes.wrap-toggled(root.pane, wrap);
+    }
+    context-lines-changed(lines) => {
+        DiffPanes.context-lines-changed(root.pane, lines);
+    }
+    ignore-whitespace-changed(ignore) => {
+        DiffPanes.ignore-whitespace-changed(root.pane, ignore);
+    }
+    all-files-toggled(collapsed) => {
+        DiffPanes.all-files-toggled(root.pane, collapsed);
+    }
+    selection-cleared => {
+        DiffPanes.selection-cleared(root.pane);
+    }
+    copy-selection => {
+        DiffPanes.copy-selection(root.pane)
+    }
 }
 
 export component DiffPane inherits DiffViewer {
     in property <DiffPaneId> pane;
 
-    property <int> position: root.pane == DiffPaneId.history ? 0 : root.pane == DiffPaneId.changes ? 1 : root.pane == DiffPaneId.worktrees ? 2 : root.pane == DiffPaneId.stash ? 3 : root.pane == DiffPaneId.file ? 4 : 5;
-    property <DiffPaneData> data: DiffPanes.panes[root.position];
+    property <DiffPaneData> data: DiffPanes.panes[DiffPanes.position(root.pane)];
     property <int> scroll-serial: root.data.scroll-serial;
+
+    property <int> change-serial: DiffPanes.change-serial;
+    property <int> change-margin: 3;
 
     function restore-scroll() {
         let position = DiffPanes.scroll-position(root.pane);
@@ -84,6 +87,12 @@ export component DiffPane inherits DiffViewer {
     }
     changed scroll-serial => {
         root.restore-scroll();
+    }
+    changed change-serial => {
+        let row = DiffPanes.next-change(root.pane, root.first-visible-row + root.change-margin, DiffPanes.change-direction);
+        if row >= 0 {
+            root.scroll-to-row(row - root.change-margin);
+        }
     }
     changed scroll-x => {
         DiffPanes.scrolled(root.pane, root.scroll-x, root.scroll-y);

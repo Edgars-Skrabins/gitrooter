@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use gitrooter_git::{Error, Remote, Repository};
 use slint::ComponentHandle;
 
-use crate::windows::repository::sidebar_menu::MenuItem;
+use crate::windows::repository::ref_menu::MenuItem;
 use crate::windows::repository::{Confirmation, RepositoryController};
 use crate::{RemoteDialogState, RepositoryDialog};
 
